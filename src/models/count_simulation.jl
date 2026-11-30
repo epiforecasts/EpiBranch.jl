@@ -323,12 +323,10 @@ end
 """
     EpiBranch.compact(state::CountSimulationState) -> CountSimulationState
 
-A copy of `state` that keeps only what continuing it needs: the daily counts,
-the cohorts still inside the support of the generation time, and the
-susceptibles. Continuing it with `simulate(model, state; max_time)` drops each
-cohort as it leaves that support, so the state stays the same size however
-long the run. It keeps no record of who infected whom, so the people cannot
-be built from it: [`individuals`](@ref) and the tables raise an error.
+A copy of `state` that keeps the daily counts, the cohorts inside the support
+of the generation time and the susceptibles. Continuing it drops each cohort
+as it leaves that support. [`individuals`](@ref) and the tables raise an error
+on it.
 """
 function compact(s::CountSimulationState)
     keep = max(0, s.day - _max_lag(s.rule) + 1)
@@ -510,22 +508,16 @@ function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes
     for i in eachindex(susceptibles)
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
-        n = _protect(c.dosing, rng, doses[i], c.efficacy, susceptibles[i], protected[i], sizes[i])
+        n = if c.dosing === nothing
+            reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
+            rand(rng, Binomial(reached, c.efficacy))
+        else
+            protected_by_doses(c.dosing, rng, doses[i], c.efficacy, susceptibles[i], protected[i], sizes[i])
+        end
         susceptibles[i] -= n
         protected[i] += n
     end
     return susceptibles
-end
-
-# The number protected by `doses`. A campaign with a dosing rule (a
-# `MassVaccination`) leaves it to the rule, as the individual-based simulation
-# does, with `protected` the people already protected.
-function _protect(::Nothing, rng, doses, efficacy, susceptibles, protected, size)
-    reached = min(rand(rng, Binomial(doses, susceptibles / size)), susceptibles)
-    return rand(rng, Binomial(reached, efficacy))
-end
-function _protect(dosing, rng, doses, efficacy, susceptibles, protected, size)
-    return protected_by_doses(dosing, rng, doses, efficacy, susceptibles, protected, size)
 end
 
 # The doses of `[t - 1, t)` reach the susceptibles before day `t` is drawn.
@@ -537,13 +529,8 @@ function _vaccinate_counts!(s::CountSimulationState, t)
 end
 
 # The contacts kept after thinning `potential` against `susceptibles`, which is
-# lowered by what is kept. Each potential contact reaches a susceptible with
-# the susceptible share of its type, so the draws below give the same law as
-# deciding the contacts one at a time, without visiting every one.
-
-# Poisson contacts with mean `potential[i]`, spread at random over the `sizes[i]`
-# people of the type. Each susceptible is therefore reached with probability
-# `1 - exp(-mean / size)`.
+# lowered by what is kept. Poisson contacts with mean `potential[i]` reach each
+# susceptible with probability `1 - exp(-mean / size)`.
 function _deplete!(rng, potential::Vector{Float64}, susceptibles, sizes)
     kept = zeros(Int, length(potential))
     for i in eachindex(potential)
@@ -555,9 +542,8 @@ function _deplete!(rng, potential::Vector{Float64}, susceptibles, sizes)
     return kept
 end
 
-# A given number of contacts: the number that fall before the next one that
-# reaches a susceptible is geometric, with the susceptible share as its
-# success probability. Only the contacts that infect are visited.
+# A given number of contacts: the number before the next that reaches a
+# susceptible is geometric.
 function _deplete!(rng, potential::Vector{Int}, susceptibles, sizes)
     kept = zeros(Int, length(potential))
     for i in eachindex(potential)
