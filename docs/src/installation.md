@@ -75,9 +75,9 @@ Pkg.add(["Distributions", "StableRNGs", "DataFrames"])
 `PackageSpec` says where to install a package from: here the GitHub repository,
 a branch or commit (`rev`), and for the three companion packages the folder within
 the repository that holds them (`subdir`). Running `Pkg.update()` later brings
-all three up to the latest development version. To fix an analysis to one
+all four up to the latest development version. To fix an analysis to one
 version instead, set `rev` to the full identifier (hash) of a commit from the
 [commit list on GitHub](https://github.com/epiforecasts/EpiBranch.jl/commits/main),
-the same one for all three packages.
+the same one for all four packages.
 
 Once EpiBranch 0.2 is released this becomes an ordinary `Pkg.add`.
