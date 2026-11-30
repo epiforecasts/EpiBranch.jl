@@ -1,1 +1,1 @@
-The hooks the extending guides ask users to define, such as `keep_active`, `traces`, `apply_trace!`, `capacity_key`, `held_until` and `InterventionWrapper`, are now declared `public`. The internal `_settle_case!`, `_at_case!` and `_create_individual` leave the API reference.
+The hooks that the extending guides ask users to define (`keep_active`, `traces`, `apply_trace!`, `capacity_key`, `held_until` and `InterventionWrapper`) are now declared `public`. The internal `_settle_case!`, `_at_case!` and `_create_individual` are removed from the API reference.
