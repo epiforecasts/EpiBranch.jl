@@ -18,10 +18,11 @@ Simulate what has no closed form, such as containment under a combination of
 interventions.
 
 The repository holds the core package at the root and a satellite package per
-contact structure under `lib/` (`EpiNetwork`, `EpiHouseholds`), each with its
-own `Project.toml` and test environment. A new transmission structure goes
+contact structure under `lib/` (`EpiNetwork`, `EpiHouseholds`) and one for the
+mean-field, linear-noise and hybrid approximations (`EpiApproximations`), each
+with its own `Project.toml` and test environment. A new transmission structure goes
 there; the seams it extends stay in core. Each satellite pins
-`EpiBranch = "=X.Y.Z"`. The three packages are released together with the
+`EpiBranch = "=X.Y.Z"`. The four packages are released together with the
 same version until 1.0.
 
 ## Design

@@ -49,11 +49,11 @@ that page needs.
     the development version from GitHub for that reason;
     `Pkg.add("EpiBranch")` would fetch 0.1.0.
 
-## With the household and network packages
+## With the household, network and approximation packages
 
-The household and network packages (EpiHouseholds and EpiNetwork) need a newer
+The household, network and approximation packages (EpiHouseholds, EpiNetwork and EpiApproximations) need a newer
 version of EpiBranch (0.2) than the one registered (0.1.0). Until 0.2 is
-released, install all three from the development version on GitHub (the
+released, install all four from the development version on GitHub (the
 `main` branch):
 
 ```julia
@@ -66,13 +66,14 @@ Pkg.add([
     PackageSpec(url = repo, rev = rev),
     PackageSpec(url = repo, rev = rev, subdir = "lib/EpiHouseholds"),
     PackageSpec(url = repo, rev = rev, subdir = "lib/EpiNetwork"),
+    PackageSpec(url = repo, rev = rev, subdir = "lib/EpiApproximations"),
 ])
 # The examples in these pages also use these
 Pkg.add(["Distributions", "StableRNGs", "DataFrames"])
 ```
 
 `PackageSpec` says where to install a package from: here the GitHub repository,
-a branch or commit (`rev`), and for the two companion packages the folder within
+a branch or commit (`rev`), and for the three companion packages the folder within
 the repository that holds them (`subdir`). Running `Pkg.update()` later brings
 all three up to the latest development version. To fix an analysis to one
 version instead, set `rev` to the full identifier (hash) of a commit from the

@@ -1,0 +1,1 @@
+`EpiBranch.compact(state)` copies a `CountSimulationState` keeping only the daily counts, the cohorts inside the support of the generation time and the susceptibles. Continuing it with `simulate(model, state; max_time)` drops each cohort as it leaves that support, so a copy no longer copies the cohort of every earlier day. The people cannot be built from a compact state.

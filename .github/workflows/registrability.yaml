@@ -7,7 +7,7 @@ name: Registrability
 # compat is stranded by the version under test. Runs when a change could
 # affect registrability (a Project.toml edit), on demand, and on main.
 #
-# Covers the root package alone. `lib/EpiNetwork` and `lib/EpiHouseholds` are
+# Covers the root package alone. `lib/EpiNetwork`, `lib/EpiHouseholds` and `lib/EpiApproximations` are
 # separately registrable (their `[sources]` sections do not affect
 # registration), but the reusable takes its package directory from script
 # arguments rather than a `workflow_call` input, so a caller cannot point it at
