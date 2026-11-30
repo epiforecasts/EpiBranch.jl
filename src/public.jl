@@ -85,6 +85,7 @@ public initialise_state, interventions, attributes, observation, recorder,
 public progression, process
 # The rule that gives a model the count-level path of `simulate`.
 public count_rule, AbstractCountRule, CountRule, CountRules, OffspringCountRule
+public compact
 public case_definition
 # The two hooks of a case definition written outside the package.
 public classify_case, relevant_events
@@ -252,8 +253,3 @@ public has_single_type_law
 public lazily_populate!
 public effect_mode
 public dose_label
-
-# A `BranchingProcess` with a `multiplier`, and `simulate_by_generation`: the
-# mean-scaling rule and the one-step generation total an offspring family can define.
-public scale_mean
-public sum_offspring

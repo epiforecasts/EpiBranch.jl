@@ -92,10 +92,6 @@ using NCDatasets
         b = simulate(make(mixing_rate(M, n)); n_initial = 5, rng = StableRNG(3), max_time = 15.0)
         @test a.cumulative_cases == b.cumulative_cases
         @test a.cumulative_cases > 5
-
-        # And the mean-field approximation reads the same matrix.
-        mf = MixingMeanFieldProcess(make(mixing_rate(M, n)); removal_rate = 1.0)
-        @test mf.contact_matrix ≈ [M[j, i] / n[i] for j in 1:2, i in 1:2]
     end
 
     @testset "contacts_from_table" begin

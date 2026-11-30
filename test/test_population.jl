@@ -364,29 +364,3 @@ end
         transmission_rate = 0.5, population = Population(8), population_size = 8
     )
 end
-
-@testset "Mean-field processes take a population" begin
-    a = MeanFieldProcess(;
-        population = Population(1000), transmission_rate = 0.4, removal_rate = 0.2
-    )
-    b = MeanFieldProcess(; population_size = 1000, transmission_rate = 0.4, removal_rate = 0.2)
-    @test EpiBranch.population_size(a) == EpiBranch.population_size(b) == 1000
-    @test EpiBranch.population_size(
-        LinearNoiseProcess(;
-            population = Population(1000), transmission_rate = 0.4, removal_rate = 0.2
-        )
-    ) == 1000
-    @test_throws ArgumentError MeanFieldProcess(;
-        population = Population([500, 500]), transmission_rate = 0.4, removal_rate = 0.2
-    )
-
-    # A population with sizes by group fixes the group sizes of the mixing
-    # approximation, which reads them from the population it describes.
-    prog = [Transition(:recovered; rate = 0.2, terminal = true)]
-    mixing = MixingProcess(;
-        population = Population([2000, 8000]), mixing_by = (:age_band,),
-        mixing = FrequencyDependent([0.3 0.1; 0.1 0.3])
-    )
-    approx = MixingMeanFieldProcess(ModelSpec(mixing; progression = prog); removal_rate = 0.2)
-    @test approx.group_sizes == [2000, 8000]
-end

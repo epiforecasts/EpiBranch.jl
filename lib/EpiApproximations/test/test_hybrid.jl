@@ -312,7 +312,7 @@ EpiBranch.produced_states(::_HybridLatentStep) = (:infectious,)
         spec = campaign_spec(LeakyMode())
         approx = MixingMeanFieldProcess(spec; removal_rate = 0.2)
         state = simulate(spec; n_initial = 1, max_time = 0.0, rng = StableRNG(3))
-        handed = EpiBranch._to_approx_state(approx, state, 0.0)
+        handed = EpiApproximations._to_approx_state(approx, state, 0.0)
         @test count(isfinite, handed.campaign.dose_time) == 1
         @test only(filter(isfinite, handed.campaign.dose_time)) == 3.0
         @test !any(handed.campaign.fired)

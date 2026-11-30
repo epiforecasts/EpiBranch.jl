@@ -128,14 +128,12 @@ function BranchingProcess(
         dist_fn,
         gt;
         population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(), multiplier = nothing,
-        resolution = Individuals()
+        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels()
     )
     offspring = MultiTypeOffspring(offspring_matrix, dist_fn)
     return BranchingProcess(
         (Infectiousness(offspring; kernel = gt),);
-        n_types = _n_types(offspring), population, population_size, type_labels, multiplier,
-        resolution
+        n_types = _n_types(offspring), population, population_size, type_labels
     )
 end
 
@@ -180,13 +178,11 @@ function BranchingProcess(
         contacts::AbstractMatrix{<:Real}, q::Union{Real, AbstractVector{<:Real}},
         D::Real, dist_fn, gt;
         population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(), multiplier = nothing,
-        resolution = Individuals()
+        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels()
     )
     return BranchingProcess(
         FrequencyDependent(contacts), q, D, dist_fn, gt;
-        population, population_size, type_labels, multiplier,
-        resolution
+        population, population_size, type_labels
     )
 end
 
@@ -202,17 +198,6 @@ function draw_offspring(
         rng::AbstractRNG, offspring::MultiTypeOffspring,
         individual, state::SimulationState
     )
-    return _draw_by_type(rng, offspring, individual, nothing)
-end
-
-function _check_scalable(o::MultiTypeOffspring)
-    for (j, R) in enumerate(o.R_by_type)
-        R > 0 && scale_mean(_type_law(o.dist_fn, R, j), 1.0)
-    end
-    return nothing
-end
-
-function _draw_by_type(rng, offspring::MultiTypeOffspring, individual, m)
     n = _n_types(offspring)
     pt = individual_type(individual)
     R = offspring.R_by_type[pt]
@@ -221,7 +206,6 @@ function _draw_by_type(rng, offspring::MultiTypeOffspring, individual, m)
     # R = 0 because `NegBin` requires R > 0.
     R <= 0 && return zeros(Int, n)
     law = _type_law(offspring.dist_fn, R, pt)
-    m === nothing || (law = scale_mean(law, _type_multiplier(m, pt)))
     total = rand(rng, law)
     total == 0 && return zeros(Int, n)
     return rand(rng, Multinomial(total, offspring.alloc_probs[:, pt]))

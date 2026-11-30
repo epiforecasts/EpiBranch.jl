@@ -114,112 +114,6 @@ function _dose_outcome(mode, efficacy)
     )
 end
 
-# ── The campaign read from a ModelSpec ───────────────────────────────
-
-struct GroupDosing{E, M, C, D, I, W}
-    group_key::Symbol
-    efficacy::E
-    mode::M
-    coverage::C
-    dose_delay::D
-    delay_to_immunity::I
-    waning::W
-end
-
-"""
-    gives_group_doses(intervention) -> Bool
-
-Whether `intervention` gives doses to groups, so that a model of counts or
-compartments can apply it. The default is `false`. An intervention that opts in
-defines `dose_group_key` and `dose_efficacy`, and may define the others:
-
-  - `dose_group_key(iv) -> Symbol`: the attribute whose values are the groups.
-  - `dose_efficacy(iv)`: the efficacy of a dose, a number between 0 and 1.
-  - `dose_mode(iv)`: the [`AbstractEffectMode`](@ref) of a dose (default
-    `LeakyMode()`).
-  - `dose_coverage(iv)`: the share of a triggered group reached (default `1.0`).
-  - `dose_delay(iv)`: the days from the trigger to the dose (default `0.0`).
-  - `dose_delay_to_immunity(iv)`: the days from dose to protection (default `0`).
-  - `dose_waning(iv)`: the waning of protection (default `nothing`).
-
-A model that hands an individual-based run over to a mixing approximation also
-needs `EpiBranch._group_trigger_time` for the intervention.
-"""
-gives_group_doses(::AbstractIntervention) = false
-gives_group_doses(::GroupVaccination) = true
-
-"""
-    dose_group_key(intervention) -> Symbol
-
-For extension authors: the attribute whose values are the groups that
-`intervention` gives doses to. No default; required when
-[`gives_group_doses`](@ref EpiBranch.gives_group_doses) is `true`.
-"""
-function dose_group_key end
-
-"""
-    dose_efficacy(intervention)
-
-For extension authors: the efficacy of a dose of `intervention`, a number between
-0 and 1. No default; required when
-[`gives_group_doses`](@ref EpiBranch.gives_group_doses) is `true`.
-"""
-function dose_efficacy end
-
-"""
-    dose_mode(intervention) -> AbstractEffectMode
-
-For extension authors: whether a dose of `intervention` is leaky or
-all-or-nothing. Defaults to `LeakyMode()`.
-"""
-dose_mode(::AbstractIntervention) = LeakyMode()
-
-"""
-    dose_coverage(intervention)
-
-For extension authors: the share of a triggered group that `intervention`
-reaches. Defaults to `1.0`.
-"""
-dose_coverage(::AbstractIntervention) = 1.0
-
-"""
-    dose_delay(intervention)
-
-For extension authors: the days from the trigger to the dose. Defaults to `0.0`.
-"""
-dose_delay(::AbstractIntervention) = 0.0
-
-"""
-    dose_delay_to_immunity(intervention)
-
-For extension authors: the days from a dose to protection. Defaults to `0`.
-"""
-dose_delay_to_immunity(::AbstractIntervention) = 0
-
-"""
-    dose_waning(intervention)
-
-For extension authors: the waning of protection after a dose. Defaults to
-`nothing`, no waning.
-"""
-dose_waning(::AbstractIntervention) = nothing
-
-dose_group_key(gv::GroupVaccination) = gv.group_key
-dose_efficacy(gv::GroupVaccination) = efficacy(gv)
-dose_mode(gv::GroupVaccination) = effect_mode(gv)
-dose_coverage(gv::GroupVaccination) = gv.coverage
-dose_delay(gv::GroupVaccination) = gv.dose_delay
-dose_delay_to_immunity(gv::GroupVaccination) = delay_to_immunity(gv)
-dose_waning(gv::GroupVaccination) = waning(gv)
-
-function _group_dosing(iv::AbstractIntervention)
-    gives_group_doses(iv) || return nothing
-    return GroupDosing(
-        dose_group_key(iv), dose_efficacy(iv), dose_mode(iv), dose_coverage(iv),
-        dose_delay(iv), dose_delay_to_immunity(iv), dose_waning(iv)
-    )
-end
-
 # A model with no vaccination, so no doses flow between compartments.
 struct NoCampaign end
 
@@ -249,52 +143,6 @@ struct GroupCampaign{B, A <: DoseAllocation, GV <: AbstractIntervention}
     group_names::Vector{Any}
 end
 
-# What every engine that reads a campaign rather than simulating individuals
-# (the approximations here and `simulate_by_generation`) can apply, in the
-# wording of their refusals.
-const _CAMPAIGN_SUPPORT = "a GroupVaccination, alone or under Scheduled (a " *
-    "start_time and end_time only) and CapacityConstrained (one per campaign, " *
-    "with a shared or `PerGroup` budget and `on_refusal = DropRefused()`)"
-
-function _refuse_campaign(engine, what, reason = "")
-    throw(
-        ArgumentError(
-            "$engine cannot apply $what$reason: it reads only $_CAMPAIGN_SUPPORT. " *
-                "To run this intervention, use `simulate` on a model of individuals"
-        )
-    )
-end
-
-# Peel `Scheduled` and `CapacityConstrained` wrappers off an intervention,
-# keeping what each says about when and how many doses are given.
-function _unwrap_campaign(iv, window, budget, engine)
-    if iv isa Scheduled
-        w = _clock_window(iv, engine)
-        return _unwrap_campaign(
-            iv.intervention, (max(window[1], w.start), min(window[2], w.stop)), budget,
-            engine
-        )
-    elseif iv isa CapacityConstrained
-        budget === nothing || _refuse_campaign(
-            engine, "a campaign with more than one CapacityConstrained"
-        )
-        iv.on_refusal isa DropRefused || _refuse_campaign(
-            engine, "`on_refusal = $(nameof(typeof(iv.on_refusal)))`",
-            " (each person is offered a dose once)"
-        )
-        return _unwrap_campaign(iv.intervention, window, iv, engine)
-    end
-    return iv, window, budget
-end
-
-_clock_window(s::Scheduled, engine) = _clock_window(s.window, engine)
-_clock_window(window::ClockWindow, engine) = window
-function _clock_window(::Nothing, engine)
-    return _refuse_campaign(
-        engine, "a Scheduled gated on cases, a trigger or a predicate",
-        " (there is no calendar window to read)"
-    )
-end
 
 _check_allocation(::TriggeredInPriority, budget) = nothing
 function _check_allocation(alloc::Union{SplitByGroupSize, SplitBySusceptibles}, budget)
@@ -669,4 +517,26 @@ function _handover_progress(c::GroupCampaign, es, t, cases)
     end
     append!(progress.log, [(k[1], v, k[2]) for (k, v) in sort!(collect(given))])
     return progress
+end
+
+# The group's trigger time: the earliest time any of its members (found
+# through the group-to-members index, not just this generation's
+# `new_contacts`) meets `eligibility`, tested against the member itself in
+# both the infector and contact slots since the policy describes a property
+# of a case, not a pair. `Inf` if no member has triggered yet.
+
+function _group_trigger_time(gv::GroupVaccination, state, group)
+    key = gv.group_key
+    t = Inf
+    for id in _group_members(state, key, group)
+        m = individuals(state)[id]
+        # Contacts blocked by susceptibility or an intervention hold a
+        # provisional onset but never become cases.
+        is_infected(m) || continue
+        is_eligible(gv.eligibility, m, m, state) || continue
+        tt = trigger_time(gv.eligibility, m, state)
+        isnan(tt) && continue
+        t = min(t, tt)
+    end
+    return t
 end

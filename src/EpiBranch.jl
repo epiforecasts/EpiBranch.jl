@@ -5,7 +5,7 @@ using DataAPI: DataAPI
 using DataFrames
 using Dates
 using Distributions
-using LinearAlgebra: LinearAlgebra, Diagonal, I, Symmetric, eigvals
+using LinearAlgebra: LinearAlgebra, Diagonal, Symmetric, eigvals
 using QuadGK
 using Random
 using SpecialFunctions
@@ -132,15 +132,7 @@ include("model_spec.jl")
 include("observed_cases.jl")
 include("case_definition.jl")
 
-# Approximate population dynamics as state-space models: mean-field and
-# linear-noise approximations of a closed population, and a hybrid that
-# switches from exact simulation to one of them.
-include("models/population_dynamics.jl")
-include("models/mixing_vaccination.jl")
-include("models/mixing_population_dynamics.jl")
-include("models/hybrid.jl")
-include("models/generation_counts.jl")
-include("models/generation_campaign.jl")
+include("models/campaign_doses.jl")
 include("models/population_doses.jl")
 
 # Output
@@ -194,19 +186,10 @@ export case_classification, case_classification_changes
 export TransmissionModel, BranchingProcess, Infectiousness, OffspringTimes,
     RenewalOffspring,
     HomogeneousProcess, MixingProcess, ModelSpec
-export MeanFieldProcess, MeanFieldState, LinearNoiseProcess, LinearNoiseState
 export StratifiedContacts, flatten_contacts, contacts_from_table, mixing_rate
 export Mixing, FrequencyDependent, DensityDependent
 export read_contacts, ContactFileFormat, CSVFormat, NetCDFFormat
 export epicurve, chain_size_plot, containment_plot, end_of_outbreak_plot
-export MixingMeanFieldProcess, MixingMeanFieldState
-export MixingLinearNoiseProcess, MixingLinearNoiseState
-export DoseAllocation, TriggeredInPriority, SplitByGroupSize, SplitBySusceptibles
-export ImmuneShare, ImmuneCount
-export HybridProcess, HybridState
-export GenerationCounts, simulate_by_generation, prepare_generations,
-    GenerationCampaigns
-export AbstractDepletion, PerContactDepletion, ByGeneration, Individuals
 export transmission_timing, implied_R
 export state_from_cases
 export Individual, InfectionEpisode, close_episode!, SimulationState

@@ -303,6 +303,53 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test isempty(state.cohort_members[1][1])
     end
 
+    @testset "a compact state continues as the full state does" begin
+        gt14 = DiscreteNonParametric([3, 7, 14], [0.3, 0.4, 0.3])
+        for (offspring, population, generations) in (
+                (Poisson(1.4), NoPopulation(), nothing),
+                (NegBin(1.4, 0.5), Population(4_000), nothing),
+                (Binomial(3, 0.5), Population(4_000), nothing),
+                (Poisson(1.4), Population(4_000), 4),
+            )
+            model = BranchingProcess(offspring, gt14; population)
+            full = simulate(
+                model; n_initial = 20, max_time = 60.0, max_generations = generations,
+                max_cases = nothing, rng = Xoshiro(1)
+            )
+            light = EpiBranch.compact(full)
+            @test light.compact
+            @test light.first_day == full.day - 13
+            @test length(light.generation_counts) == 14
+            @test light.counts == full.counts
+            simulate(model, full; max_time = 120.0, rng = Xoshiro(2))
+            simulate(model, light; max_time = 120.0, rng = Xoshiro(2))
+            @test light.counts == full.counts
+            @test light.susceptibles == full.susceptibles
+            @test light.protected == full.protected
+            @test light.cumulative_cases == full.cumulative_cases
+            @test light.extinct == full.extinct
+            @test light.capped == full.capped
+            @test length(light.generation_counts) <= 14
+            @test light.first_day == max(0, light.day - 13)
+            @test light.generation_counts == full.generation_counts[(light.first_day + 1):end]
+            @test isempty(light.inflow)
+            @test length(full.inflow) == full.day + 1
+        end
+        light = EpiBranch.compact(
+            simulate(
+                BranchingProcess(Poisson(1.4), gt); n_initial = 5, max_time = 10.0,
+                max_generations = nothing, max_cases = nothing, rng = Xoshiro(3)
+            )
+        )
+        @test_throws ArgumentError individuals(light)
+        @test_throws ArgumentError linelist(light)
+        # A copy of a compact state is independent of it.
+        other = copy(light)
+        other.generation_counts[1][1] = 123
+        @test light.generation_counts[1][1] != 123
+        @test other.compact && other.first_day == light.first_day
+    end
+
     @testset "extinction" begin
         state = count_run(
             BranchingProcess(Poisson(0.2), gt); n_initial = 1, max_time = 200, rng = StableRNG(2)

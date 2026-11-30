@@ -75,61 +75,22 @@ end
     @testset "the protected accumulate in the counts and feed the next batch" begin
         susceptibles = [1_000]
         protected = [0]
-        used = [[0]]
         c = EpiBranch._campaign(
             budget(mass(dosing = FavourVaccinated(0.0)), 5_000.0), (0.0, Inf), nothing
         )
-        EpiBranch._vaccinate_population!(
-            StableRNG(1), [c], used, 14.0, 0, susceptibles, protected, [1_000]
-        )
+        EpiBranch._vaccinate!(StableRNG(1), c, 0.0, 1.0, susceptibles, [1_000], protected)
         @test protected[1] > 0
         @test susceptibles[1] == 1_000 - protected[1]
     end
 
-    @testset "simulate_by_generation takes the protected out of the susceptibles" begin
-        model = BranchingProcess(Poisson(4.0); population = Population(100_000))
-        campaign = budget(
-            mass(), Steps([14.0, 28.0], [0.0, 50_000.0, 0.0]); period = 14.0, unused_budget = ExpireUnused()
-        )
-        spec = ModelSpec(model; interventions = [campaign])
-        start(i) = EpiBranch.GenerationCounts(
-            100, 100, 100_000, 90_000, 100_000, 0, 14.0, PerContactDepletion(),
-            StableRNG(i), (), 0
-        )
-        # The 50,000 doses are given when the second generation starts. Each
-        # reaches a susceptible with probability s / n and protects it with
-        # probability 0.9, so a share 1 - exp(-0.9 * 50,000 / 100,000) of those
-        # then susceptible is protected.
-        reps = 100
-        shares = map(1:reps) do i
-            before = simulate(spec, start(i); max_generations = 1)
-            after = simulate(spec, before; max_generations = 2)
-            infected = after.counts
-            @test after.doses_used == (50_000,)
-            (before.susceptibles - after.susceptibles - infected) / before.susceptibles
-        end
-        @test abs(mean(shares) - (1 - exp(-0.45))) < 4 * std(shares) / sqrt(reps)
-    end
-
     @testset "a budget per type doses one type only" begin
-        campaign = budget(
-            mass(), PerGroup(2 => 40_000.0, 1 => 0.0)
-        )
-        model = BranchingProcess(
-            [0.0 0.0; 0.0 0.0], R -> Poisson(R), EpiBranch.NoGenerationTime();
-            population = Population([50_000, 50_000])
-        )
-        c = EpiBranch._by_type(
-            EpiBranch._campaign(campaign, (0.0, Inf), nothing), EpiBranch.population(model)
-        )
+        campaign = budget(mass(), PerGroup(2 => 40_000.0, 1 => 0.0))
+        pop = Population([50_000, 50_000])
+        c = EpiBranch._by_type(EpiBranch._campaign(campaign, (0.0, Inf), nothing), pop)
         susceptibles = [50_000, 50_000]
-        used = [[0, 0]]
-        EpiBranch._vaccinate_population!(
-            StableRNG(1), [c], used, 14.0, 0, susceptibles, [0, 0], [50_000, 50_000]
-        )
+        EpiBranch._vaccinate!(StableRNG(1), c, 0.0, 1.0, susceptibles, [50_000, 50_000], [0, 0])
         @test susceptibles[1] == 50_000
         @test susceptibles[2] < 50_000 - 10_000
-        @test used == [[0, 40_000]]
     end
 
     @testset "a shared budget is spread over the types by size" begin
@@ -138,82 +99,62 @@ end
         reps = 100
         firsts = map(1:reps) do i
             susceptibles = [20_000, 80_000]
-            used = [[0]]
-            EpiBranch._vaccinate_population!(
-                StableRNG(i), [c], used, 14.0, 0, susceptibles, [0, 0], [20_000, 80_000]
-            )
-            @test sum(susceptibles) == 100_000 - 10_000
-            @test used == [[10_000]]
+            EpiBranch._vaccinate!(StableRNG(i), c, 0.0, 1.0, susceptibles, [20_000, 80_000], [0, 0])
             20_000 - susceptibles[1]
         end
+        # A fifth of the doses go to the first type.
         @test abs(mean(firsts) - 2_000) < 4 * std(firsts) / sqrt(reps)
     end
 
-    @testset "a campaign the counts cannot apply is refused" begin
-        model = BranchingProcess(Poisson(2.0); population = Population(1_000))
-        run(iv) = simulate_by_generation(
-            ModelSpec(model; interventions = [iv]); max_generations = 2,
-            generation_length = 14.0
+    @testset "a campaign the counts cannot apply runs as individuals" begin
+        model = BranchingProcess(
+            Poisson(2.0), DiscreteNonParametric([7], [1.0]); population = Population(1_000)
         )
-        @test_throws ArgumentError run(mass())
-        @test_throws ArgumentError run(budget(mass(coverage = 0.5), 100.0))
-        @test_throws ArgumentError run(budget(mass(delay_to_immunity = 7.0), 100.0))
-        @test_throws ArgumentError run(budget(mass(efficacy = (rng, ind) -> 0.9), 100.0))
-        @test run(budget(mass(), 100.0)) isa EpiBranch.GenerationCounts
+        rule(iv) = EpiBranch.count_rule(ModelSpec(model; interventions = [iv]))
+        @test rule(mass()) === nothing
+        @test rule(budget(mass(coverage = 0.5), 100.0)) === nothing
+        @test rule(budget(mass(delay_to_immunity = 7.0), 100.0)) === nothing
+        @test rule(budget(mass(efficacy = (rng, ind) -> 0.9), 100.0)) === nothing
+        @test rule(budget(mass(), 100.0)) !== nothing
     end
 
     @testset "individual-based runs agree with the counts" begin
         n = 2_000
-        campaign = budget(mass(), 1_000.0)
-        timed = BranchingProcess(Poisson(2.0), Gamma(2.0, 2.0); population = Population(n))
-        untimed = BranchingProcess(Poisson(2.0); population = Population(n))
+        gt = DiscreteNonParametric([2, 4, 6], [0.25, 0.5, 0.25])
+        model = BranchingProcess(Poisson(2.0), gt; population = Population(n))
         reps = 150
-        rng = StableRNG(7)
-        individual = [
-            simulate(
-                ModelSpec(timed; interventions = [campaign]); n_initial = 10,
-                max_generations = 60, max_cases = 10^6, rng
-            ).cumulative_cases for _ in 1:reps
-        ]
-        counts = [
-            simulate_by_generation(
-                ModelSpec(untimed; interventions = [campaign]); n_initial = 10,
-                max_generations = 60, generation_length = 7.0, rng
-            ).cumulative_cases for _ in 1:reps
-        ]
-        se = sqrt(var(individual) / reps + var(counts) / reps)
-        @test abs(mean(individual) - mean(counts)) < 4 * se
-        # Both are well below the unvaccinated outbreak, which infects most of the
-        # population.
-        @test mean(individual) < 0.7 * n
-    end
-
-    @testset "a window that opens late agrees with the counts" begin
-        # The counts date doses by generation interval and the individual-based
-        # run by the clock. The two agree to a few per cent, which is looser
-        # than the noise.
-        n = 2_000
-        campaign = Scheduled(
-            budget(mass(), 200.0; period = 4.0, unused_budget = ExpireUnused());
-            start_time = 12.0, end_time = 40.0
-        )
-        timed = BranchingProcess(Poisson(2.0), Gamma(2.0, 2.0); population = Population(n))
-        untimed = BranchingProcess(Poisson(2.0); population = Population(n))
-        reps = 150
-        rng = StableRNG(11)
-        individual = [
-            simulate(
-                ModelSpec(timed; interventions = [campaign]); n_initial = 10,
-                max_generations = 60, max_cases = 10^6, rng
-            ).cumulative_cases for _ in 1:reps
-        ]
-        counts = [
-            simulate_by_generation(
-                ModelSpec(untimed; interventions = [campaign]); n_initial = 10,
-                max_generations = 60, generation_length = 4.0, rng
-            ).cumulative_cases for _ in 1:reps
-        ]
-        @test abs(mean(individual) - mean(counts)) < 0.1 * mean(counts)
+        for (campaign, seed) in (
+                (budget(mass(), 1_000.0), 7),
+                (
+                    Scheduled(
+                        budget(mass(), 200.0; period = 4.0, unused_budget = ExpireUnused());
+                        start_time = 12.0, end_time = 40.0
+                    ), 11,
+                ),
+            )
+            spec = ModelSpec(model; interventions = [campaign])
+            rng = StableRNG(seed)
+            # The default generation limit sends a run to the individual-based
+            # simulation, and a different one to the counts.
+            individual = [
+                simulate(spec; n_initial = 10, max_time = 120.0, max_cases = 10^6, rng).cumulative_cases
+                    for _ in 1:reps
+            ]
+            counts = [
+                simulate(
+                    spec; n_initial = 10, max_time = 120.0, max_cases = 10^6,
+                    max_generations = 10_000, rng
+                ).cumulative_cases for _ in 1:reps
+            ]
+            @test simulate(
+                spec; n_initial = 10, max_time = 20.0, max_generations = 10_000, rng
+            ) isa CountSimulationState
+            se = sqrt(var(individual) / reps + var(counts) / reps)
+            @test abs(mean(individual) - mean(counts)) < 4 * se
+            # Both are well below the unvaccinated outbreak, which infects most of the
+            # population.
+            @test mean(individual) < 0.7 * n
+        end
     end
 
     @testset "population_ledger is opt-in and read through wrappers" begin

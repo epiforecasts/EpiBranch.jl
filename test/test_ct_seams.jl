@@ -210,7 +210,6 @@ end
                     :refused_action, :InterventionWrapper, :draw_offspring,
                     :offspring_law_unchanged, :has_single_type_law, :lazily_populate!,
                     :effect_mode, :dose_label, :HostImmunity, :AbortedInfection,
-                    :scale_mean, :sum_offspring,
                 )
                 @test Base.ispublic(EpiBranch, n)
             end

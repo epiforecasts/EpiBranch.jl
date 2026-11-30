@@ -22,8 +22,8 @@ include("testutils/protect_from_exposure.jl")
 # `EPIBRANCH_TEST_GROUP` selects a group; `Pkg.test()` without it runs
 # every file. A new file goes in the group matching its subject: engine
 # (core engine and transitions), ad (automatic differentiation), population
-# (density dependence, structure, populations, mixing, generation counts,
-# data handling), interventions, analytical (closed forms, chain statistics,
+# (density dependence, structure, populations, mixing, count-level
+# simulation, data handling), interventions, analytical (closed forms, chain statistics,
 # multitype models) or inference (likelihoods). Keep the running times of the
 # groups close.
 const TEST_GROUPS = (
@@ -62,11 +62,6 @@ const TEST_GROUPS = (
         "test_continuation.jl",
         "test_observed_cases.jl",
         "test_state_space.jl",
-        "test_population_dynamics.jl",
-        "test_mixing_population_dynamics.jl",
-        "test_hybrid.jl",
-        "test_generation_counts.jl",
-        "test_generation_counts_population.jl",
         "test_linelist.jl",
         "test_data_from_tables.jl",
         "test_incidence.jl",
@@ -95,8 +90,6 @@ const TEST_GROUPS = (
         "test_reinfection_quarantine.jl",
         "test_abort_infection.jl",
         "test_prevent_symptoms.jl",
-        "test_mixing_vaccination.jl",
-        "test_generation_campaigns.jl",
         "test_per_group.jl",
         "test_plot_recipe.jl",
     ],

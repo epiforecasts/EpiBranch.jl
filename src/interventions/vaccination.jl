@@ -1242,28 +1242,6 @@ function _group_members(state::SimulationState, key::Symbol, group)
     return get(index, group, Int[])
 end
 
-# The group's trigger time: the earliest time any of its members (found
-# through the group-to-members index, not just this generation's
-# `new_contacts`) meets `eligibility`, tested against the member itself in
-# both the infector and contact slots since the policy describes a property
-# of a case, not a pair. `Inf` if no member has triggered yet.
-
-function _group_trigger_time(gv::GroupVaccination, state, group)
-    key = gv.group_key
-    t = Inf
-    for id in _group_members(state, key, group)
-        m = individuals(state)[id]
-        # Contacts blocked by susceptibility or an intervention hold a
-        # provisional onset but never become cases.
-        is_infected(m) || continue
-        is_eligible(gv.eligibility, m, m, state) || continue
-        tt = trigger_time(gv.eligibility, m, state)
-        isnan(tt) && continue
-        t = min(t, tt)
-    end
-    return t
-end
-
 # What `GroupVaccination` remembers of each group between calls, kept in the
 # run's `scratch` so that a call costs time in the members not yet dealt with
 # and not in the size of the group. It holds the trigger time of the group so
@@ -1291,9 +1269,11 @@ function _group_offers(gv::GroupVaccination, state)
     return rec::_GroupOffers
 end
 
-# Fold `m`, a member of `group`, into the group's trigger time on the same
-# terms as `_group_trigger_time`. A trigger that moves earlier puts every
-# member of the group back in the queue.
+# Fold `m`, a member of `group`, into the group's trigger time: the earliest
+# time any of its cases meets `eligibility`, tested against the case itself in
+# both the infector and contact slots since the policy describes a property of
+# a case, not a pair. A trigger that moves earlier puts every member of the
+# group back in the queue.
 function _note_trigger!(rec::_GroupOffers, gv::GroupVaccination, state, m, group)
     is_infected(m) || return nothing
     is_eligible(gv.eligibility, m, m, state) || return nothing
@@ -1457,8 +1437,8 @@ thinned against those left. On a [`BranchingProcess`](@ref) with a
 [`Population`](@ref) the doses are given as the simulation reaches their days,
 and no dose is recorded on a person. Without a population or with an unlimited
 budget, each person is dosed on their `eligibility_time`.
-[`simulate_by_generation`](@ref) applies a budgeted `MassVaccination` in the
-same way. On a model that names its people, such as a network or household
+The count-level path of [`simulate`](@ref) applies a budgeted `MassVaccination`
+in the same way. On a model that names its people, such as a network or household
 model, the doses are offered on the day set by each person's `eligibility_time`,
 and a person already infected by then takes no dose and uses none of the
 budget.

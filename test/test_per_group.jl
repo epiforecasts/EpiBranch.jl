@@ -181,51 +181,24 @@ _pg_mixing_vaccinated(state, name) = count(
         @test_throws ArgumentError run(PerGroup(:under5 => 1))
     end
 
-    @testset "generation counts read each type's own budget" begin
+    @testset "count-level simulation reads each type's own budget" begin
         spec(budget) = ModelSpec(
             BranchingProcess(
-                _PG_MATRIX, R -> Poisson(R), EpiBranch.NoGenerationTime();
+                _PG_MATRIX, R -> Poisson(R), DiscreteNonParametric([14], [1.0]);
                 population = Population([40_000, 160_000]; groups = _PG_NAMES)
             );
             interventions = [
                 CapacityConstrained(_pg_gv(:type); budget_per_period = budget),
             ]
         )
-        run(budget) = simulate_by_generation(
-            spec(budget); n_initial = [10, 2], max_generations = 3,
-            generation_length = 14.0, rng = StableRNG(1)
+        rule = EpiBranch.count_rule(spec(PerGroup(:under5 => 100.0, :over5 => 30.0)))
+        campaign = only(rule.campaigns)
+        @test EpiBranch._doses_by_type(
+            StableRNG(1), campaign, campaign.budget, 0.0, 14.0, [40_000, 160_000]
+        ) == [100, 30]
+        @test_throws ArgumentError EpiBranch.count_rule(spec(PerGroup(:under5 => 100.0)))
+        @test_throws ArgumentError EpiBranch.count_rule(
+            spec(PerGroup(:under5 => 100.0, :other => 30.0, :over5 => 1.0))
         )
-        campaigns = EpiBranch._generation_campaigns(
-            spec(PerGroup(:under5 => 100.0, :over5 => 30.0)), 14.0, true
-        )
-        campaign = only(campaigns)
-        doses = EpiBranch._generation_doses([campaign], [[0, 0]], 14.0, 0)[1]
-        @test only(doses)[1] == [100, 30]
-        @test run(PerGroup(:under5 => 100.0, :over5 => 30.0)) isa GenerationCounts
-        @test_throws ArgumentError run(PerGroup(:under5 => 100.0))
-        @test_throws ArgumentError run(PerGroup(:under5 => 100.0, :other => 30.0, :over5 => 1.0))
-    end
-
-    @testset "the mixing approximations read each group's own budget" begin
-        iv(budget; kwargs...) = CapacityConstrained(
-            _pg_gv(:age; eligibility = OnSymptomOnset()); budget_per_period = budget, kwargs...
-        )
-        run(budget; allocation = TriggeredInPriority(), kwargs...) = simulate(
-            MixingMeanFieldProcess(
-                _pg_mixing_spec([iv(budget; kwargs...)]); removal_rate = 0.2, allocation
-            ); n_initial = 20, max_time = 30.0
-        )
-        state = run(PerGroup(:under5 => 40.0, :over5 => 70.0))
-        @test state.D[1] ≈ 40
-        @test state.D[2] ≈ 70
-        @test_throws ArgumentError run(PerGroup(:under5 => 40.0))
-
-        # A budget per period and group is a daily rate to each group.
-        state = run(
-            PerGroup(:under5 => 5.0, :over5 => Steps([5.0], [0.0, 10.0])); period = 1.0,
-            allocation = SplitByGroupSize()
-        )
-        @test state.D[1] > 0 && state.D[2] > 0
-        @test state.D[2] > state.D[1]
     end
 end

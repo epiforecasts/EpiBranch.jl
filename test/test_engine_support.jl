@@ -1,10 +1,11 @@
 using Distributions
 using StableRNGs
 
-# Support for the intervention specification in each model, checked against one
-# table. A case is an intervention built for the groups of a model, which
-# either applies it or refuses it with the wording of
-# `EpiBranch._CAMPAIGN_SUPPORT`.
+# Support for the intervention specification in the individual-based simulation
+# and the count-level one, checked against one table. A case is an intervention
+# built for the groups of a model. The individual-based simulation applies every
+# case. The count-level path applies the cases it can read as doses, and leaves
+# the rest to the individual-based simulation.
 
 # Triggers the doses of a group at a fixed calendar day, so the
 # individual-based engine dates a dose without a delay.
@@ -25,35 +26,11 @@ function _support_branching(spec; generations = 3, seed = 1)
     )
 end
 
+# Whether the count-level path takes the spec. A spec it cannot take runs as
+# individuals instead, which is where the intervention it refuses is applied.
 function _support_counts(spec; seed = 1)
-    return simulate_by_generation(
-        spec; n_initial = [10, 2], max_generations = 3,
-        generation_length = 14.0, rng = StableRNG(seed)
-    )
+    return EpiBranch.count_rule(spec) === nothing ? :fell_back : :applied
 end
-
-function _support_mixing_spec(ivs; n = 2_000)
-    clinical = clinical_presentation(incubation_period = Dirac(0.0), prob_asymptomatic = 0.0)
-    return ModelSpec(
-        MixingProcess(;
-            population = Population([n, n]), mixing_by = (:age_band,),
-            mixing = FrequencyDependent([0.5 0.1; 0.1 0.5])
-        );
-        progression = [Transition(:recovered; rate = 0.2, terminal = true)],
-        attributes = clinical, interventions = ivs
-    )
-end
-
-_support_mean_field(spec) = simulate(
-    MixingMeanFieldProcess(spec; removal_rate = 0.2); n_initial = 20, max_time = 10.0
-)
-_support_hybrid(spec) = simulate(
-    HybridProcess(
-        spec, MixingMeanFieldProcess(spec; removal_rate = 0.2);
-        threshold = 30, check_interval = 0.5
-    );
-    n_initial = 20, max_time = 10.0, rng = StableRNG(1)
-)
 
 const _SUPPORT_ENGINES = (
     individual = (
@@ -69,23 +46,15 @@ const _SUPPORT_ENGINES = (
         ),
         run = _support_branching,
     ),
-    generation_counts = (
+    counts = (
         key = :type, groups = (1, 2), eligibility = _SupportEligibleAt(30.0),
         spec = ivs -> ModelSpec(
             BranchingProcess(
-                _SUPPORT_MATRIX, R -> Poisson(R), EpiBranch.NoGenerationTime();
+                _SUPPORT_MATRIX, R -> Poisson(R), DiscreteNonParametric([14], [1.0]);
                 population = Population([40_000, 160_000])
             ); interventions = ivs
         ),
         run = _support_counts,
-    ),
-    mean_field = (
-        key = :age_band, groups = (1, 2), eligibility = OnSymptomOnset(),
-        spec = _support_mixing_spec, run = _support_mean_field,
-    ),
-    hybrid = (
-        key = :age_band, groups = (1, 2), eligibility = OnSymptomOnset(),
-        spec = _support_mixing_spec, run = _support_hybrid,
     ),
 )
 
@@ -94,19 +63,19 @@ _support_gv(e, key = e.key) = GroupVaccination(;
 )
 
 # Each case is an intervention that a model is asked to apply. `applies` lists
-# the models that apply it; every other model refuses it in the shared wording.
+# the models that apply it.
 const _SUPPORT_CASES = [
     (
         name = "GroupVaccination, shared budget",
         build = e -> CapacityConstrained(_support_gv(e); budget_per_period = 100.0),
-        applies = (:individual, :generation_counts, :mean_field, :hybrid),
+        applies = (:individual, :counts),
     ),
     (
         name = "GroupVaccination, budget per group",
         build = e -> CapacityConstrained(
             _support_gv(e); budget_per_period = PerGroup(1 => 100.0, 2 => 50.0)
         ),
-        applies = (:individual, :generation_counts, :mean_field, :hybrid),
+        applies = (:individual, :counts),
     ),
     (
         name = "GroupVaccination, schedule per group",
@@ -114,7 +83,7 @@ const _SUPPORT_CASES = [
             _support_gv(e);
             budget_per_period = PerGroup(1 => Steps([10.0], [0.0, 20.0]), 2 => 5.0), period = 1.0
         ),
-        applies = (:individual, :generation_counts, :mean_field, :hybrid),
+        applies = (:individual, :counts),
     ),
     (
         name = "GroupVaccination under Scheduled with a window",
@@ -122,7 +91,7 @@ const _SUPPORT_CASES = [
             CapacityConstrained(_support_gv(e); budget_per_period = 100.0);
             start_time = 5.0, end_time = 60.0
         ),
-        applies = (:individual, :generation_counts, :mean_field, :hybrid),
+        applies = (:individual, :counts),
     ),
     (
         name = "GroupVaccination under Scheduled after cases",
@@ -182,8 +151,8 @@ const _SUPPORT_CASES = [
 _support_list(iv) = iv isa AbstractVector ? iv : [iv]
 
 _support_outcome(f) = try
-    f()
-    :applied
+    result = f()
+    result isa Symbol ? result : :applied
 catch err
     err isa ArgumentError || rethrow()
     err
@@ -195,6 +164,8 @@ end
             outcome = _support_outcome(() -> e.run(e.spec(_support_list(case.build(e)))))
             if engine in case.applies
                 @test outcome === :applied
+            elseif engine === :counts
+                @test outcome === :fell_back
             else
                 @test outcome isa ArgumentError
                 if outcome isa ArgumentError
@@ -260,15 +231,9 @@ end
         state = _support_branching(e.spec([shared(e)]))
         @test count(is_vaccinated, individuals(state)) == 100
 
-        e = _SUPPORT_ENGINES.mean_field
-        state = _support_mean_field(e.spec([shared(e)]))
-        @test sum(state.D) ≈ 100
-
-        e = _SUPPORT_ENGINES.generation_counts
+        e = _SUPPORT_ENGINES.counts
         campaign = EpiBranch._campaign(shared(e), (0.0, Inf), nothing)
         @test EpiBranch._interval_doses(campaign, 0.0, 14.0) == 100
-        doses = EpiBranch._generation_doses([campaign], [[0]], 14.0, 0)[1]
-        @test only(doses)[1] == 100
     end
 
 end

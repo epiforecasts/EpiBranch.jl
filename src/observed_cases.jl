@@ -194,12 +194,6 @@ function _initialise_observed(
             "starting from observed cases is not supported for a multi-type process"
         )
     )
-    process.multiplier === nothing || throw(
-        ArgumentError(
-            "starting from observed cases does not apply a per-generation " *
-                "`multiplier`: build the process without one"
-        )
-    )
     process.importations === nothing || throw(
         ArgumentError(
             "starting from observed cases does not apply `importations`: " *
