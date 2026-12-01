@@ -679,7 +679,6 @@ HouseholdFinalStatuses
 network_infections
 NetworkInfections
 routed_network_infections
-RoutedNetworkInfections
 EpiNetwork.Distributions.loglikelihood(::NetworkInfections, ::NetworkProcess)
 EpiNetwork.Distributions.loglikelihood(::RoutedInfections, ::RoutedNetwork)
 ```
