@@ -25,8 +25,8 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           ssh: ${{ secrets.DOCUMENTER_KEY }}
       # The satellite packages are registered from their subdirectories and
-      # need a step each, which tags them as EpiNetwork-vX.Y.Z,
-      # EpiHouseholds-vX.Y.Z and EpiApproximations-vX.Y.Z.
+      # need a step each, which tags them as EpiNetwork-vX.Y.Z
+      # and EpiHouseholds-vX.Y.Z.
       - uses: JuliaRegistries/TagBot@a761b867f05e7e410011ab16b244f2fffec16c85 # v1.26.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -37,8 +37,3 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           ssh: ${{ secrets.DOCUMENTER_KEY }}
           subdir: lib/EpiHouseholds
-      - uses: JuliaRegistries/TagBot@a761b867f05e7e410011ab16b244f2fffec16c85 # v1.26.1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          ssh: ${{ secrets.DOCUMENTER_KEY }}
-          subdir: lib/EpiApproximations

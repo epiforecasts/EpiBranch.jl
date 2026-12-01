@@ -1,1 +1,1 @@
-A `CapacityConstrained` budget is now one pool shared by all groups in every model. Previously a `GroupVaccination` with `group_key = :type` in the individual-based simulation gave each type the whole `budget_per_period`. The mixing approximations and `HybridProcess` refuse an intervention they cannot apply, with the same wording.
+A `CapacityConstrained` budget is now one pool shared by all groups in every model. Previously a `GroupVaccination` with `group_key = :type` in the individual-based simulation gave each type the whole `budget_per_period`.
