@@ -175,7 +175,7 @@ jobs:
       # Runners differ in CPU, and packages compiled for one CPU are recompiled
       # on another, which costs up to 11 minutes. These are the targets of the
       # official Julia binaries, so the cached packages load on any runner.
-      JULIA_CPU_TARGET: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'
+      JULIA_CPU_TARGET: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1);x86-64-v4,-rdrnd,base(1)'
     steps:
       - name: Show the runner's CPU
         run: grep -m1 'model name' /proc/cpuinfo
