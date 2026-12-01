@@ -51,10 +51,10 @@ function _eligible_fraction(elig::IsolationEligibility, prob_asymptomatic)
     )
 end
 
-# Share of cases with no onset time: `prob_asymptomatic` plus the share the
-# interventions make asymptomatic on top of it, each as it declares through
-# `analytic_asymptomatic_share`. Combining two such shares is not exact, so at
-# most one intervention may have a non-zero share.
+# Share of cases with no onset time: `prob_asymptomatic` plus the share that
+# each intervention declares through `analytic_asymptomatic_share`. Combining
+# two such shares is not exact, so at most one intervention may have a
+# non-zero share.
 function _asymptomatic_among_cases(prob_asymptomatic, ivs)
     pa = _closed_form_value(prob_asymptomatic)
     shares = filter(!iszero, [analytic_asymptomatic_share(iv) for iv in ivs])

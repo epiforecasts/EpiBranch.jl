@@ -441,15 +441,15 @@ end
     analytic_asymptomatic_share(intervention) -> Real
 
 The share of cases that `intervention` makes asymptomatic, on top of
-`prob_asymptomatic`, for the closed form of [`Isolation`](@ref): a case with no
+`prob_asymptomatic`, in the closed form of [`Isolation`](@ref). A case with no
 onset time never self-reports, so this share lowers the isolated fraction.
-Define a method for an intervention (a vaccine with a `symptom_efficacy`, say)
-that removes onsets and whose share of cases (not of the population) is exact
+Define a method for an intervention that removes onsets (a vaccine with a
+`symptom_efficacy`, say) if its share of cases, not of the population, is exact
 in closed form.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
 throws an `ArgumentError` for a vaccine with a non-zero `symptom_efficacy`,
-including one inside a wrapper such as [`Scheduled`](@ref): a wrapper stays
+including one inside a wrapper such as [`Scheduled`](@ref). A wrapper stays
 refused unless it defines its own method. [`MassVaccination`](@ref) defines one
 for a campaign already complete before the simulation starts.
 """

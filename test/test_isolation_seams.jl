@@ -693,7 +693,7 @@ EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
         spec([Scheduled(mv; start_time = 5.0), iso])
     )
     @test isfinite(reproduction_number(spec([mv, iso])))
-    # Declaring the share lets the custom vaccine through; wrapped, it is refused.
+    # A vaccine that declares its share is accepted; inside a wrapper it is refused.
     declared = _DeclaredOnsetVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
     @test isfinite(reproduction_number(spec([declared, iso])))
     @test_throws ArgumentError reproduction_number(
