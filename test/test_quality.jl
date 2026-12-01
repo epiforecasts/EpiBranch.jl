@@ -77,6 +77,31 @@ end
         named = sort([t for t in interventions if occursin(Regex("\\b$t\\b"), source)])
         @test named == sort(expected)
     end
+
+    # A method on one of the count path's functions extends it from any file,
+    # so the method tables are read too. The dose traits are the documented
+    # way in and are left out.
+    function intervention_name(p)
+        p isa TypeVar && return intervention_name(p.ub)
+        p isa Type && p !== Union{} && p !== EpiBranch.AbstractIntervention &&
+            p <: EpiBranch.AbstractIntervention || return nothing
+        return String(nameof(Base.unwrap_unionall(p)))
+    end
+    dispatched = Set{String}()
+    for name in names(EpiBranch; all = true)
+        isdefined(EpiBranch, name) || continue
+        f = getfield(EpiBranch, name)
+        f isa Function || continue
+        occursin(r"^(gives_group_doses|dose_)", String(name)) && continue
+        ms = methods(f)
+        any(m -> basename(String(m.file)) in keys(allowed), ms) || continue
+        for m in ms, p in Base.unwrap_unionall(m.sig).parameters[2:end]
+            t = intervention_name(p)
+            t === nothing || push!(dispatched, t)
+        end
+    end
+    @test sort(collect(dispatched)) ==
+        ["CapacityConstrained", "InterventionWrapper", "MassVaccination", "Scheduled"]
 end
 
 @testset "Code linting (JET)" begin
