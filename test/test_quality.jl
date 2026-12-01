@@ -52,6 +52,33 @@ end
     @test checked > 100
 end
 
+@testset "Count path names no new intervention" begin
+    # The count path reaches interventions through the dose traits, and any
+    # model it cannot reduce runs as individuals. A new intervention named in
+    # these files is a case for the count path to keep in step with the race,
+    # so adding one to this list should be a decision the review sees.
+    allowed = Dict(
+        "count_simulation.jl" => ["CapacityConstrained"],
+        "campaign_doses.jl" =>
+            ["CapacityConstrained", "GroupVaccination", "MassVaccination", "Scheduled"],
+        "population_doses.jl" =>
+            ["CapacityConstrained", "InterventionWrapper", "MassVaccination", "Scheduled"],
+    )
+    interventions = String[]
+    for name in names(EpiBranch; all = true)
+        isdefined(EpiBranch, name) || continue
+        value = getfield(EpiBranch, name)
+        value isa Type && value !== EpiBranch.AbstractIntervention &&
+            value <: EpiBranch.AbstractIntervention && push!(interventions, String(name))
+    end
+    @test "MassVaccination" in interventions
+    for (file, expected) in allowed
+        source = read(joinpath(@__DIR__, "..", "src", "models", file), String)
+        named = sort([t for t in interventions if occursin(Regex("\\b$t\\b"), source)])
+        @test named == sort(expected)
+    end
+end
+
 @testset "Code linting (JET)" begin
     jet_env = joinpath(@__DIR__, "jet")
     cmd = `$(Base.julia_cmd()) --project=$jet_env $(joinpath(jet_env, "runtests.jl"))`
