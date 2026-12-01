@@ -166,12 +166,19 @@ jobs:
   docs:
     needs: [test, epinetwork, epihouseholds, epiapproximations]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
       pages: write
       id-token: write
+    env:
+      # Runners differ in CPU, and packages compiled for one CPU are recompiled
+      # on another, which costs up to 11 minutes. These are the targets of the
+      # official Julia binaries, so the cached packages load on any runner.
+      JULIA_CPU_TARGET: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1);x86-64-v4,-rdrnd,base(1)'
     steps:
+      - name: Show the runner's CPU
+        run: grep -m1 'model name' /proc/cpuinfo
       # The tags decide which release the docs build publishes as `stable`,
       # so a tag build must see every tag rather than the one it is on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
