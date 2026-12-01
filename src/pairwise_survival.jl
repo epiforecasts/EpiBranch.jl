@@ -1187,10 +1187,10 @@ function compile_contact_pairs(
     return _compile_route_pairs([contacts], is_index, infected, external_hazard, seeded)
 end
 
-# The layout over one or several routes' contact lists, which share the hosts,
-# the infected and index masks and the community hazard. A row carries the
-# route its pair belongs to; with one route that is always 1, which is what the
-# single-route methods compile.
+# The layout over the contact lists of one or several routes, which share the
+# hosts, the infected and index masks and the community hazard. Each row names
+# the route of its pair; with one route that is always 1, as the single-route
+# methods compile it.
 function _compile_route_pairs(routes, is_index, infected, external_hazard, seeded)
     n = length(routes[1])
     for contacts in routes
@@ -1281,8 +1281,8 @@ function _compile_route_pairs(routes, is_index, infected, external_hazard, seede
     )
 end
 
-# Everyone any route connects, as one adjacency list, for the components the
-# per-component likelihood splits by.
+# The contacts of each host over every route, as one adjacency list, for the
+# components of the per-component likelihood.
 _merged_structure(routes) = length(routes) == 1 ? routes[1] :
     [reduce(vcat, (route[i] for route in routes)) for i in eachindex(routes[1])]
 
@@ -1918,8 +1918,8 @@ function _kernel_partype(kernel, layout, data, ::Type{T}) where {T}
 end
 
 # When and for how long the infector `i` of a pair on route `ρ` exposes others.
-# A layer has one window per person, so the route is ignored; a layer over
-# several routes has one per route.
+# A layer has one window per person and ignores the route; a layer over several
+# routes has one per route.
 @inline _open_time(data::InfectionLayer, ρ, i) = data.infectious_time[i]
 @inline _close_time(data::InfectionLayer, ρ, i) = data.removal_time[i]
 
@@ -1932,7 +1932,7 @@ _time_eltype(data::InfectionLayer) = promote_type(
 )
 
 # The stretches an intervention took an infector out of route `ρ` for: every
-# route the interventions end reads them, so with one route that is always `gaps`.
+# route that interventions end reads them. With one route this is always `gaps`.
 _route_gaps(kernel, ρ, gaps) = gaps
 
 # Validation and type promotion shared by the layout-based forms of

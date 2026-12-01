@@ -163,9 +163,9 @@ end
 
 # ── Evaluation ───────────────────────────────────────────────────────
 #
-# Several routes go through the same compiled layout and per-susceptible loop
-# as one: each row of the layout names its route, and these methods say where
-# that route's window, kernel and removal handling are read from.
+# Several routes share the compiled layout and per-susceptible loop of a single
+# route. Each row of the layout names its route, and these methods give the
+# window, kernel and removal handling of that route.
 
 @inline _open_time(data::RoutedInfections, ρ, i) = data.infectious_time[ρ][i]
 @inline _close_time(data::RoutedInfections, ρ, i) = data.removal_time[ρ][i]
@@ -185,7 +185,7 @@ function compile_contact_pairs(
 end
 
 # The kernel of each route and whether interventions end it, in the order of
-# `data`'s routes, standing in for the single kernel of the one-route likelihood.
+# the routes of `data`; it replaces the single kernel of the one-route likelihood.
 struct _RouteKernels{K}
     kernels::K
     gated::Vector{Bool}

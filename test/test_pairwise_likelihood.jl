@@ -1418,8 +1418,9 @@ end
     @test pairwise_surv_loglik([window], routed) ≈ pairwise_surv_loglik(k, single)
     @test_throws ArgumentError EpiBranch.contact_structure(routed)
 
-    # The shared loop carries the layout's per-component split, the earliest
-    # infected as the conditioned host, and a function or per-edge kernel.
+    # The shared loop gives the per-component split of the layout, takes the
+    # earliest infected as the conditioned host, and accepts a function or
+    # per-edge kernel.
     layout = compile_contact_pairs(routed)
     @test layout.route == fill(1, length(layout))
     @test pairwise_surv_loglik([window], routed, layout) ≈ pairwise_surv_loglik(k, single)
@@ -1479,8 +1480,8 @@ end
     @test pairwise_surv_loglik(windows, lonely) == -Inf
     @test pairwise_surv_loglik_by_component(windows, lonely) == [-Inf]
 
-    # A susceptibility effect scales every route's hazard: halving every rate
-    # from time 0 is the same as doubling each kernel's mean.
+    # A susceptibility effect scales the hazard of every route: halving every
+    # rate from time 0 is the same as doubling the mean of each kernel.
     exps = [
         RouteWindow(:household; until = (:recovered,), kernel = Exponential(4.0), reach = hh),
         RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
