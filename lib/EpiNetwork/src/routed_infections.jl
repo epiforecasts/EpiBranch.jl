@@ -8,9 +8,9 @@ const RoutedNetworkInfections = RoutedInfections
         -> RoutedInfections
     routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
 
-Collect who was infected when from a routed-network outbreak simulated from
-`model`, with each route's infectious window and any lapsing removal read back
-as the simulation closed them.
+Collect the infection times of a routed-network outbreak simulated from
+`model`, with the infectious window of each route and any lapsing removal read
+back as the simulation closed them.
 """
 function routed_network_infections(
         state::SimulationState,
@@ -70,12 +70,12 @@ end
                   susceptibility = nothing) -> Real
     loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork}) -> Real
 
-Log-likelihood of routed-network outbreak data under `model`'s route windows
-and community hazard: `pairwise_surv_loglik(model.windows, data; external_hazard
+Log-likelihood of routed-network outbreak data under the route windows and
+community hazard of `model`: `pairwise_surv_loglik(model.windows, data; external_hazard
 = model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
 must declare [`infection_likelihood_compatible`](@ref
-EpiBranch.infection_likelihood_compatible) and `susceptibility` is the model's
-interventions.
+EpiBranch.infection_likelihood_compatible) and `susceptibility` is the
+interventions of the model.
 """
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections, model::RoutedNetwork;

@@ -1,8 +1,9 @@
 # ── Pairwise survival likelihood over several routes ─────────────────
 #
-# Each susceptible faces the sum of every route's hazard from every infector
-# that can reach it: survival sums each route's cumulative hazard, and the event
-# term at an infection time is a log-sum-exp over every route and infector.
+# Each susceptible faces the sum of the hazards of every route from every
+# infector that can reach it. Survival sums the cumulative hazard of each route,
+# and the event term at an infection time is a log-sum-exp over every route and
+# infector.
 
 """
     RoutedInfections(route_names, contacts, infectious_time, removal_time,
@@ -12,12 +13,12 @@
 Outbreak data over several transmission routes for the pairwise likelihood: an infection record
 per person, with a separate infectious window and contact list for each
 route, in the order `route_names` gives. `contacts[r][i]` lists the people `i`
-can infect on route `r`, as [`RouteWindow`](@ref)'s `reach`; `infectious_time[r]`
+can infect on route `r`, as the `reach` of [`RouteWindow`](@ref); `infectious_time[r]`
 and `removal_time[r]` are when route `r` opened and closed for each person,
 the same windows the simulation used. The remaining arguments are as for
 [`InfectionLayer`](@ref): `infection_time`, `is_index`,
-`obs_end`, `followup_end` and `host_times` are shared across routes, since
-they describe the person rather than any one route. `seeded`, a mask like
+`obs_end`, `followup_end` and `host_times` are shared across routes because
+they describe the person. `seeded`, a mask like
 `is_index`, marks chosen initial cases, which the likelihood conditions on even
 when a community hazard explains every other infection.
 """
@@ -162,8 +163,8 @@ end
 
 # ── Evaluation ───────────────────────────────────────────────────────
 
-# A route's contact-interval distribution for infector `i`'s `pos`-th listed
-# contact, `j`: as `_resolve_kernel` resolves it for a network process, minus
+# The contact-interval distribution of a route for the `pos`-th listed contact,
+# `j`, of infector `i`: as `_resolve_kernel` resolves it for a network process, minus
 # the `PairKernel` form, which needs each person's record projected the way
 # the single-route likelihood projects it and is not yet wired up here.
 _route_kernel(k::ContinuousUnivariateDistribution, contacts, i, pos, j) = k
@@ -179,7 +180,7 @@ function _route_kernel(k::PairKernel, contacts, i, pos, j)
 end
 _route_kernel(k, contacts, i, pos, j) = k(i, j)
 
-# A route's own parameter type, found the same way `_kernel_partype` finds it
+# The parameter type of a route, found the same way `_kernel_partype` finds it
 # for the single-route likelihood: a shared distribution exposes it directly
 # through `partype`; a per-edge or covariate kernel is probed on an actual
 # edge of that route. With no edge to probe, the route contributes nothing of
@@ -193,7 +194,7 @@ function _route_kernel_partype(k, contacts, in_neighbours)
     return Union{}
 end
 
-# Route `r`'s possible infectors of each susceptible: for every infected host
+# The possible infectors of each susceptible on route `r`: for every infected host
 # `i`, the (host, position-in-`reach[i]`) pairs of its listed contacts, so a
 # susceptible's row only ever enumerates infected hosts that can reach it.
 function _route_in_neighbours(contacts::Vector{Vector{Int}}, infected::AbstractVector{Bool})
@@ -209,11 +210,11 @@ function _route_in_neighbours(contacts::Vector{Vector{Int}}, infected::AbstractV
     return rev
 end
 
-# A susceptible's escape and event terms under one mixture component's
-# modifier, over every route and the external hazard, with `_scaled_cumhazard`
-# and `_scaled_loghazard` applying the modifier to each route's and the
-# external hazard's own hazard. With `modifier = nothing` this is the
-# susceptible's unmodified likelihood.
+# The escape and event terms of a susceptible under the modifier of one mixture
+# component, over every route and the external hazard. `_scaled_cumhazard` and
+# `_scaled_loghazard` apply the modifier to the hazard of each route and to the
+# external hazard. With `modifier = nothing` this is the unmodified likelihood
+# of the susceptible.
 function _routed_modifier_loglik(
         modifier, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j
     )
@@ -267,8 +268,9 @@ function _routed_modifier_loglik(
     return ll + logsumexp(terms)
 end
 
-# Every susceptible's mixture, by host id, or `nothing` when `effect` modifies
-# none, as `_host_mixtures` finds for a household or network's layout.
+# The mixture of every susceptible, by host id, or `nothing` when `effect`
+# modifies none, as `_host_mixtures` finds for the layout of a household or
+# network.
 _routed_host_mixtures(::Nothing, data, n) = nothing
 function _routed_host_mixtures(effect, data, n)
     mixtures = Dict{Int, Any}()
@@ -300,16 +302,15 @@ end
                          susceptibility = nothing) -> Real
 
 Log-likelihood of an outbreak over several routes under `windows`, a collection of
-[`RouteWindow`](@ref)s in the same order as `data`'s routes, giving each
-route's kernel, its ending states and whether interventions
+[`RouteWindow`](@ref)s in the same order as `data`'s routes, giving the
+kernel and ending states of each route and whether interventions
 ([`removed_by_interventions`](@ref EpiBranch.removed_by_interventions)) end it.
 
-Each susceptible's survival is the sum of every route's cumulative hazard
-from every possible infector on it (routes are independent competing risks),
-and an infected person's event term is the log of the summed hazard, over
-every route and every possible infector, at their infection time — the
-marginal density of whichever route and infector's draw came first in the
-race. A route that is not removed by interventions
+The survival of each susceptible is the sum of the cumulative hazards of every
+route from every possible infector on it (routes are independent competing
+risks). The event term of an infected person is the log of the summed hazard,
+over every route and every possible infector, at their infection time: the
+marginal density of whichever route and infector draw came first in the race. A route that is not removed by interventions
 keeps exposing its susceptibles through a stretch that an intervention such as
 `Isolation` or `Quarantine` removed the infector for on another route; one
 that is removed by them has that stretch, read from `data`'s `host_times` as the
@@ -327,8 +328,8 @@ the single-route likelihood: through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from every route and
 the external hazard alike, and a susceptible it modifies contributes the
-weighted mixture of their escape and infection under each of the effect's
-components. A susceptible it leaves unmodified keeps the plain sum above.
+weighted mixture of their escape and infection under each component of the
+effect. A susceptible it leaves unmodified keeps the plain sum above.
 
 # Example
 
