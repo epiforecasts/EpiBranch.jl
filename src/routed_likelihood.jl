@@ -1,14 +1,8 @@
 # ── Pairwise survival likelihood over several routes ─────────────────
 #
-# An outbreak with several transmission routes open over each case (see
-# `RouteWindow`) is still one race: each susceptible faces the *sum* of every
-# route's hazard from every infector that can reach it. The likelihood below
-# evaluates that exactly: survival sums each route's cumulative hazard
-# (independent competing risks), and the event term at an infected person's
-# own infection time is a log-sum-exp over every route and infector that could
-# have produced it. A route not removed by interventions keeps exposing its
-# susceptibles through a stretch that removes the infector on another route,
-# which is the point of separating them.
+# Each susceptible faces the sum of every route's hazard from every infector
+# that can reach it: survival sums each route's cumulative hazard, and the event
+# term at an infection time is a log-sum-exp over every route and infector.
 
 """
     RoutedInfections(route_names, contacts, infectious_time, removal_time,
@@ -25,9 +19,7 @@ the same windows the simulation used. The remaining arguments are as for
 `obs_end`, `followup_end` and `host_times` are shared across routes, since
 they describe the person rather than any one route. `seeded`, a mask like
 `is_index`, marks chosen initial cases, which the likelihood conditions on even
-when a community hazard explains every other infection. A structure with
-several routes builds one from a simulation, as
-`routed_network_infections` does for `EpiNetwork`'s `RoutedNetwork`.
+when a community hazard explains every other infection.
 """
 struct RoutedInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     route_names::Vector{Symbol}
@@ -109,9 +101,6 @@ Base.length(d::RoutedInfections) = length(d.infection_time)
 
 seeded_hosts(d::RoutedInfections) = d.seeded
 
-# There is no one contact structure to hand `compile_contact_pairs`: each
-# route has its own, and they are combined inside `pairwise_surv_loglik`
-# rather than compiled into a shared layout.
 function contact_structure(data::RoutedInfections)
     throw(
         ArgumentError(
@@ -123,12 +112,6 @@ function contact_structure(data::RoutedInfections)
     )
 end
 
-# A bare `MassActionHazard` has one infectious window per person to read I(t)
-# off, but `RoutedInfections` has one per route; a union across
-# routes would be wrong exactly where routes matter (isolation closing the
-# community route while the household one stays open would still count that
-# person). Caught here, before `mass_action_schedule` is reached with a
-# vector of windows where it expects one.
 function _ext_prepare(::MassActionHazard, ::RoutedInfections)
     throw(
         ArgumentError(
@@ -144,16 +127,9 @@ end
     RoutedMassActionHazard(route, hazard::MassActionHazard)
 
 Mass action confined to one route of a [`RoutedInfections`](@ref):
-`hazard`'s `I(t)` is read off that route's own infectious windows alone,
-`route` naming which one (as given to the windows),
-rather than a union across every route that would still count someone
-infectious on a route an intervention closed for them.
-
-Pass it as [`pairwise_surv_loglik`](@ref)'s `external_hazard` the way a bare
-[`MassActionHazard`](@ref) is passed for a single-route `InfectionLayer`; a
-bare `MassActionHazard` given directly for `RoutedInfections` is
-rejected with a message pointing here, because it has no one route's windows to
-read.
+`hazard`'s `I(t)` is read off the infectious windows of the route named
+`route`. Pass it as [`pairwise_surv_loglik`](@ref)'s `external_hazard`; a bare
+[`MassActionHazard`](@ref) is rejected for `RoutedInfections`.
 """
 struct RoutedMassActionHazard{T <: Real}
     route::Symbol
@@ -164,11 +140,6 @@ _valid_external(::RoutedMassActionHazard) = true
 _ext_active(m::RoutedMassActionHazard) = _ext_active(m.hazard)
 _ext_explains_index(m::RoutedMassActionHazard) = _ext_explains_index(m.hazard)
 
-# A process's own `external_hazard` prepares without an outbreak to read, the
-# same gap a bare `MassActionHazard` falls into; delegating to its one-argument
-# rejection there gives the same clear message instead of reaching the generic
-# calendar-schedule fallback, which has no `calendar_multiplier` method for
-# this type and fails with a bare `MethodError`.
 _ext_prepare(m::RoutedMassActionHazard) = _ext_prepare(m.hazard)
 
 function _routed_mass_action_index(data::RoutedInfections, route::Symbol)

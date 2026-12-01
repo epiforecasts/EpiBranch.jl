@@ -1,7 +1,5 @@
 # ── Reading a routed network outbreak back ───────────────────────────
 
-# The data a `RoutedNetwork` outbreak is read into is EpiBranch's several-route
-# infection layer, evaluated by its `pairwise_surv_loglik(windows, data)`.
 const RoutedNetworkInfections = RoutedInfections
 
 """
@@ -11,12 +9,8 @@ const RoutedNetworkInfections = RoutedInfections
     routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
 
 Collect who was infected when from a routed-network outbreak simulated from
-`model`, with every route's own infectious window read back exactly as the
-race closed it, including a lapsing removal (such as an `Isolation` with a
-finite `duration`) stored in the record's `host_times` the same way
-[`network_infections`](@ref) stores it, for
-[`pairwise_surv_loglik`](@ref) to read back out on whichever routes are
-[`removed_by_interventions`](@ref EpiBranch.removed_by_interventions).
+`model`, with each route's infectious window and any lapsing removal read back
+as the simulation closed them.
 """
 function routed_network_infections(
         state::SimulationState,
@@ -80,9 +74,8 @@ Log-likelihood of routed-network outbreak data under `model`'s route windows
 and community hazard: `pairwise_surv_loglik(model.windows, data; external_hazard
 = model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
 must declare [`infection_likelihood_compatible`](@ref
-EpiBranch.infection_likelihood_compatible), and `susceptibility` is the
-model's interventions, so a vaccination in the model is evaluated from the
-immunity times [`routed_network_infections`](@ref) recorded.
+EpiBranch.infection_likelihood_compatible) and `susceptibility` is the model's
+interventions.
 """
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections, model::RoutedNetwork;
