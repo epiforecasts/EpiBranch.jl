@@ -100,7 +100,9 @@ end
         isdefined(EpiBranch, name) || continue
         f = getfield(EpiBranch, name)
         f isa Function || continue
-        occursin(r"^(gives_group_doses|dose_)", String(name)) && continue
+        # Julia 1.13 also lists hidden bindings to a function, so the trait is
+        # recognised by the function's own name.
+        occursin(r"^(gives_group_doses|dose_)", String(nameof(f))) && continue
         ms = methods(f)
         any(m -> basename(String(m.file)) in keys(allowed), ms) || continue
         for m in ms, p in Base.unwrap_unionall(m.sig).parameters[2:end]
