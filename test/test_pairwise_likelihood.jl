@@ -1404,3 +1404,36 @@ end
     data = PairwiseSurvivalData([1, 1], [0.0, 0.0], [5.0, 30.0], [true, true])
     @test !isnan(pairwise_surv_loglik(k, data))
 end
+
+@testset "RoutedInfections: one route is the single-route likelihood" begin
+    adj = [[2, 3], [1, 3], [1, 2], Int[]]
+    inf = [0.0, 2.0, 3.0, NaN]
+    open_t = [0.0, 2.0, 3.0, NaN]
+    close_t = [6.0, 8.0, 9.0, Inf]
+    isidx = [true, false, false, false]
+    k = Gamma(2.0, 3.0)
+    window = RouteWindow(:only; until = (:recovered,), kernel = k, reach = adj)
+    routed = RoutedInfections([:only], [adj], [open_t], [close_t], inf, isidx; obs_end = 10.0)
+    single = _TestInfections(adj, inf, open_t, close_t, isidx; obs_end = 10.0)
+    @test pairwise_surv_loglik([window], routed) ≈ pairwise_surv_loglik(k, single)
+    @test_throws ArgumentError compile_contact_pairs(routed)
+end
+
+@testset "RoutedInfections: two routes sum their hazards" begin
+    # Host 2 is infected at t = 2 by host 1 over either route; host 3 escapes
+    # both routes until the end of follow-up at t = 5.
+    a, b = Exponential(4.0), Exponential(10.0)
+    windows = [
+        RouteWindow(:a; until = (:recovered,), kernel = a, reach = [[2, 3], Int[], Int[]]),
+        RouteWindow(:b; until = (:recovered,), kernel = b, reach = [[2], Int[], Int[]]),
+    ]
+    data = RoutedInfections(
+        [:a, :b], [windows[1].reach, windows[2].reach],
+        [[0.0, NaN, NaN], [0.0, NaN, NaN]], [[Inf, Inf, Inf], [Inf, Inf, Inf]],
+        [0.0, 2.0, NaN], [true, false, false]; followup_end = 5.0
+    )
+    rate(d) = 1 / mean(d)
+    expected = log(rate(a) + rate(b)) - (rate(a) + rate(b)) * 2.0 - rate(a) * 5.0
+    @test pairwise_surv_loglik(windows, data) ≈ expected
+    @test_throws ArgumentError pairwise_surv_loglik(reverse(windows), data)
+end

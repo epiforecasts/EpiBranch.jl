@@ -1,37 +1,35 @@
-# ── RoutedNetwork pairwise survival likelihood ───────────────────────
+# ── Pairwise survival likelihood over several routes ─────────────────
 #
-# A `RoutedNetwork` outbreak is still one Sellke race, but with several
-# competing routes open over each case rather than one: the race proposes a
-# contact along every route at once and the earliest proposal wins, so each
-# susceptible faces the *sum* of every route's hazard from every infector that
-# can reach it. The likelihood below evaluates that exactly: survival sums each
-# route's cumulative hazard (independent competing risks), and the event term
-# at an infected person's own infection time is a log-sum-exp over every
-# route and infector that could have produced it, exactly as `logsumexp` over
-# `data.contacts` terms would be for a single route. A route not removed
-# by interventions keeps exposing its susceptibles through a
-# stretch that removes the infector on another route, which is the entire
-# point of separating them.
+# An outbreak with several transmission routes open over each case (see
+# `RouteWindow`) is still one race: each susceptible faces the *sum* of every
+# route's hazard from every infector that can reach it. The likelihood below
+# evaluates that exactly: survival sums each route's cumulative hazard
+# (independent competing risks), and the event term at an infected person's
+# own infection time is a log-sum-exp over every route and infector that could
+# have produced it. A route not removed by interventions keeps exposing its
+# susceptibles through a stretch that removes the infector on another route,
+# which is the point of separating them.
 
 """
-    RoutedNetworkInfections(route_names, contacts, infectious_time, removal_time,
+    RoutedInfections(route_names, contacts, infectious_time, removal_time,
                             infection_time, is_index; obs_end = Inf,
                             followup_end = Inf, host_times = (;), seeded = nothing)
 
-Routed-network outbreak data for the pairwise likelihood: an infection record
+Outbreak data over several transmission routes for the pairwise likelihood: an infection record
 per person, with a separate infectious window and contact list for each
 route, in the order `route_names` gives. `contacts[r][i]` lists the people `i`
 can infect on route `r`, as [`RouteWindow`](@ref)'s `reach`; `infectious_time[r]`
 and `removal_time[r]` are when route `r` opened and closed for each person,
-the same windows [`RoutedNetwork`](@ref)'s race used. The remaining arguments
-are as for [`NetworkInfections`](@ref): `infection_time`, `is_index`,
+the same windows the simulation used. The remaining arguments are as for
+[`InfectionLayer`](@ref): `infection_time`, `is_index`,
 `obs_end`, `followup_end` and `host_times` are shared across routes, since
 they describe the person rather than any one route. `seeded`, a mask like
 `is_index`, marks chosen initial cases, which the likelihood conditions on even
-when a community hazard explains every other infection. Read one from a
-simulation with [`routed_network_infections`](@ref).
+when a community hazard explains every other infection. A structure with
+several routes builds one from a simulation, as
+`routed_network_infections` does for `EpiNetwork`'s `RoutedNetwork`.
 """
-struct RoutedNetworkInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
+struct RoutedInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     route_names::Vector{Symbol}
     contacts::Vector{Vector{Vector{Int}}}
     infectious_time::Vector{Vector{T}}
@@ -44,7 +42,7 @@ struct RoutedNetworkInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     seeded::Vector{Bool}
 end
 
-function RoutedNetworkInfections(
+function RoutedInfections(
         route_names::AbstractVector{Symbol},
         contacts::AbstractVector{<:AbstractVector{<:AbstractVector{<:Integer}}},
         infectious_time::AbstractVector{<:AbstractVector{<:Real}},
@@ -98,7 +96,7 @@ function RoutedNetworkInfections(
         (eltype(v) for v in infectious_time)..., (eltype(v) for v in removal_time)...
     )
     adj = [Vector{Int}[Int.(nb) for nb in route] for route in contacts]
-    return RoutedNetworkInfections{T, typeof(host_times)}(
+    return RoutedInfections{T, typeof(host_times)}(
         Vector{Symbol}(route_names), adj,
         [Vector{T}(v) for v in infectious_time], [Vector{T}(v) for v in removal_time],
         Vector{T}(infection_time), Vector{Bool}(is_index),
@@ -107,35 +105,35 @@ function RoutedNetworkInfections(
     )
 end
 
-Base.length(d::RoutedNetworkInfections) = length(d.infection_time)
+Base.length(d::RoutedInfections) = length(d.infection_time)
 
-EpiBranch.seeded_hosts(d::RoutedNetworkInfections) = d.seeded
+seeded_hosts(d::RoutedInfections) = d.seeded
 
 # There is no one contact structure to hand `compile_contact_pairs`: each
 # route has its own, and they are combined inside `pairwise_surv_loglik`
 # rather than compiled into a shared layout.
-function EpiBranch.contact_structure(data::RoutedNetworkInfections)
+function contact_structure(data::RoutedInfections)
     throw(
         ArgumentError(
-            "RoutedNetworkInfections has a separate contact structure per route; " *
+            "RoutedInfections has a separate contact structure per route; " *
                 "evaluate it with `pairwise_surv_loglik(windows, data)` or " *
-                "`loglikelihood(data, model::RoutedNetwork)` rather than " *
+                "a structure's own `loglikelihood` rather than " *
                 "`compile_contact_pairs`"
         )
     )
 end
 
 # A bare `MassActionHazard` has one infectious window per person to read I(t)
-# off, but `RoutedNetworkInfections` has one per route; a union across
+# off, but `RoutedInfections` has one per route; a union across
 # routes would be wrong exactly where routes matter (isolation closing the
 # community route while the household one stays open would still count that
 # person). Caught here, before `mass_action_schedule` is reached with a
 # vector of windows where it expects one.
-function EpiBranch._ext_prepare(::MassActionHazard, ::RoutedNetworkInfections)
+function _ext_prepare(::MassActionHazard, ::RoutedInfections)
     throw(
         ArgumentError(
             "MassActionHazard reads a single infectious window per person, but " *
-                "RoutedNetworkInfections carries a separate one per route; wrap it in " *
+                "RoutedInfections carries a separate one per route; wrap it in " *
                 "RoutedMassActionHazard(route, hazard), naming the route whose windows " *
                 "it should read"
         )
@@ -145,15 +143,15 @@ end
 """
     RoutedMassActionHazard(route, hazard::MassActionHazard)
 
-Mass action confined to one route of a [`RoutedNetworkInfections`](@ref):
+Mass action confined to one route of a [`RoutedInfections`](@ref):
 `hazard`'s `I(t)` is read off that route's own infectious windows alone,
-`route` naming which one (as given to [`RoutedNetwork`](@ref)'s windows),
+`route` naming which one (as given to the windows),
 rather than a union across every route that would still count someone
 infectious on a route an intervention closed for them.
 
 Pass it as [`pairwise_surv_loglik`](@ref)'s `external_hazard` the way a bare
 [`MassActionHazard`](@ref) is passed for a single-route `InfectionLayer`; a
-bare `MassActionHazard` given directly for `RoutedNetworkInfections` is
+bare `MassActionHazard` given directly for `RoutedInfections` is
 rejected with a message pointing here, because it has no one route's windows to
 read.
 """
@@ -162,18 +160,18 @@ struct RoutedMassActionHazard{T <: Real}
     hazard::MassActionHazard{T}
 end
 
-EpiBranch._valid_external(::RoutedMassActionHazard) = true
-EpiBranch._ext_active(m::RoutedMassActionHazard) = EpiBranch._ext_active(m.hazard)
-EpiBranch._ext_explains_index(m::RoutedMassActionHazard) = EpiBranch._ext_explains_index(m.hazard)
+_valid_external(::RoutedMassActionHazard) = true
+_ext_active(m::RoutedMassActionHazard) = _ext_active(m.hazard)
+_ext_explains_index(m::RoutedMassActionHazard) = _ext_explains_index(m.hazard)
 
 # A process's own `external_hazard` prepares without an outbreak to read, the
 # same gap a bare `MassActionHazard` falls into; delegating to its one-argument
 # rejection there gives the same clear message instead of reaching the generic
 # calendar-schedule fallback, which has no `calendar_multiplier` method for
 # this type and fails with a bare `MethodError`.
-EpiBranch._ext_prepare(m::RoutedMassActionHazard) = EpiBranch._ext_prepare(m.hazard)
+_ext_prepare(m::RoutedMassActionHazard) = _ext_prepare(m.hazard)
 
-function _routed_mass_action_index(data::RoutedNetworkInfections, route::Symbol)
+function _routed_mass_action_index(data::RoutedInfections, route::Symbol)
     r = findfirst(==(route), data.route_names)
     r === nothing && throw(
         ArgumentError(
@@ -184,84 +182,17 @@ function _routed_mass_action_index(data::RoutedNetworkInfections, route::Symbol)
     return r
 end
 
-function EpiBranch._ext_prepare(m::RoutedMassActionHazard, data::RoutedNetworkInfections)
+function _ext_prepare(m::RoutedMassActionHazard, data::RoutedInfections)
     r = _routed_mass_action_index(data, m.route)
-    return EpiBranch.mass_action_schedule(
+    return mass_action_schedule(
         m.hazard, data.infectious_time[r], data.removal_time[r]
     )
-end
-
-"""
-    routed_network_infections(state, model::ModelSpec{<:RoutedNetwork};
-                              obs_end = model.process.obs_end, followup_end = Inf)
-        -> RoutedNetworkInfections
-    routed_network_infections(state, process::RoutedNetwork) -> RoutedNetworkInfections
-
-Collect who was infected when from a routed-network outbreak simulated from
-`model`, with every route's own infectious window read back exactly as the
-race closed it, including a lapsing removal (such as an `Isolation` with a
-finite `duration`) stored in the record's `host_times` the same way
-[`network_infections`](@ref) stores it, for
-[`pairwise_surv_loglik`](@ref) to read back out on whichever routes are
-[`removed_by_interventions`](@ref EpiBranch.removed_by_interventions).
-"""
-function routed_network_infections(
-        state::SimulationState,
-        model::ModelSpec{<:RoutedNetwork}; obs_end = model.process.obs_end,
-        followup_end = Inf
-    )
-    process = model.process
-    n = process.n
-    length(individuals(state)) == n || throw(
-        ArgumentError(
-            "the state has $(length(individuals(state))) individuals but the routed " *
-                "network has $n nodes"
-        )
-    )
-    derived = something(process.from, infectious_from(model.progression))
-    windows = [_start_unset(w, derived) for w in process.windows]
-    n_routes = length(windows)
-
-    infection_time = fill(NaN, n)
-    is_index = falses(n)
-    infectious_time = [fill(NaN, n) for _ in 1:n_routes]
-    removal_time = [fill(Inf, n) for _ in 1:n_routes]
-    for (k, ind) in enumerate(individuals(state))
-        get(ind.state, :infected, false) || continue
-        infection_time[k] = ind.infection_time
-        is_index[k] = get(ind.state, :index, false)
-        for (r, w) in enumerate(windows)
-            infectious_time[r][k] = window_open(ind, w)
-            removal_time[r][k] = window_close(ind, w, model.interventions)
-        end
-    end
-
-    for w in windows
-        EpiBranch.proposes_own_contacts(w.reach) && throw(
-            ArgumentError(
-                "route :$(w.name) proposes its own contacts, which the routed-network " *
-                    "likelihood does not yet read back into a fixed adjacency list"
-            )
-        )
-    end
-    contacts = [Vector{Int}[Int.(nb) for nb in w.reach] for w in windows]
-    route_names = Symbol[w.name for w in windows]
-    host_times = layer_host_times(state, model, ())
-    return RoutedNetworkInfections(
-        route_names, contacts, infectious_time, removal_time,
-        infection_time, is_index; obs_end, followup_end, host_times,
-        seeded = EpiBranch._seeded_column(state)
-    )
-end
-
-function routed_network_infections(state::SimulationState, process::RoutedNetwork; kwargs...)
-    return routed_network_infections(state, ModelSpec(process); kwargs...)
 end
 
 # ── Evaluation ───────────────────────────────────────────────────────
 
 # A route's contact-interval distribution for infector `i`'s `pos`-th listed
-# contact, `j`: as `_resolve_kernel` resolves it for `NetworkProcess`, minus
+# contact, `j`: as `_resolve_kernel` resolves it for a network process, minus
 # the `PairKernel` form, which needs each person's record projected the way
 # the single-route likelihood projects it and is not yet wired up here.
 _route_kernel(k::ContinuousUnivariateDistribution, contacts, i, pos, j) = k
@@ -269,7 +200,7 @@ _route_kernel(k::AbstractVector{<:AbstractVector}, contacts, i, pos, j) = k[i][p
 function _route_kernel(k::PairKernel, contacts, i, pos, j)
     throw(
         ArgumentError(
-            "the routed-network likelihood does not yet resolve a PairKernel route " *
+            "the several-route likelihood does not yet resolve a PairKernel route " *
                 "kernel; fit this route with a shared distribution, a per-edge vector, " *
                 "or a covariate function (infector, susceptible) -> Distribution"
         )
@@ -347,7 +278,7 @@ function _routed_modifier_loglik(
     route_terms = [
         _scaled_loghazard(
             modifier,
-            EpiBranch._loghazard(
+            _loghazard(
                 _route_kernel(windows[r].kernel, data.contacts[r], i, pos, j),
                 tj - data.infectious_time[r][i]
             ) + (gates[r] ? _leak_log_at(gaps, i, tj) : 0.0),
@@ -394,10 +325,10 @@ function _routed_mixture_loglik(
 end
 
 """
-    pairwise_surv_loglik(windows, data::RoutedNetworkInfections; external_hazard = 0.0,
+    pairwise_surv_loglik(windows, data::RoutedInfections; external_hazard = 0.0,
                          susceptibility = nothing) -> Real
 
-Log-likelihood of a routed-network outbreak under `windows`, a collection of
+Log-likelihood of an outbreak over several routes under `windows`, a collection of
 [`RouteWindow`](@ref)s in the same order as `data`'s routes, giving each
 route's kernel, its ending states and whether interventions
 ([`removed_by_interventions`](@ref EpiBranch.removed_by_interventions)) end it.
@@ -414,14 +345,14 @@ that is removed by them has that stretch, read from `data`'s `host_times` as the
 single-route likelihood reads it, taken out of its own exposure.
 
 `external_hazard` is community infection shared across every route, as for
-[`NetworkProcess`](@ref)'s likelihood. A bare [`MassActionHazard`](@ref) is
+the single-route likelihood. A bare [`MassActionHazard`](@ref) is
 rejected here, because it has no single infectious window to read when `data`
 has one per route; pass a [`RoutedMassActionHazard`](@ref) naming the
 route whose windows it should read instead.
 
 `susceptibility` is an effect on people's own risk of infection, such as a
 candidate [`VaccineEffect`](@ref) or a model's interventions, exactly as for
-[`NetworkProcess`](@ref)'s likelihood: through
+the single-route likelihood: through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from every route and
 the external hazard alike, and a susceptible it modifies contributes the
@@ -431,21 +362,24 @@ components. A susceptible it leaves unmodified keeps the plain sum above.
 # Example
 
 ```julia
-using EpiNetwork, EpiBranch, Distributions
+using EpiBranch, Distributions
 household = [[2, 3], [1, 3], [1, 2], Int[]]
 community = [[4], Int[], Int[], [1]]
 windows = [
     RouteWindow(:household; until = (:recovered,), kernel = Exponential(4.0), reach = household),
     RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = community),
 ]
-progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
-state = simulate(ModelSpec(RoutedNetwork(windows); progression); n_initial = 2)
-data = routed_network_infections(state, RoutedNetwork(windows))
+data = RoutedInfections(
+    [:household, :community], [household, community],
+    [[0.0, 0.0, 0.0, NaN], [0.0, 0.0, 0.0, NaN]],
+    [[6.0, 6.0, 6.0, NaN], [6.0, 6.0, 6.0, NaN]],
+    [0.0, 2.0, 3.0, NaN], [true, false, false, false]
+)
 pairwise_surv_loglik(windows, data)
 ```
 """
-function EpiBranch.pairwise_surv_loglik(
-        windows::AbstractVector{<:RouteWindow}, data::RoutedNetworkInfections;
+function pairwise_surv_loglik(
+        windows::AbstractVector{<:RouteWindow}, data::RoutedInfections;
         external_hazard = 0.0, susceptibility = nothing
     )
     n_routes = length(data.contacts)
@@ -460,7 +394,7 @@ function EpiBranch.pairwise_surv_loglik(
 
     n = length(data)
     external = _ext_active(external_hazard)
-    explain_index = external && EpiBranch._ext_explains_index(external_hazard)
+    explain_index = external && _ext_explains_index(external_hazard)
     external && _check_external(external_hazard, n)
     extsrc = external ? _ext_prepare(external_hazard, data) : nothing
     tfollow = followup_end(data)
@@ -504,34 +438,4 @@ function EpiBranch.pairwise_surv_loglik(
         ll += v
     end
     return ll
-end
-
-"""
-    loglikelihood(data::RoutedNetworkInfections, model::RoutedNetwork;
-                  susceptibility = nothing) -> Real
-    loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork}) -> Real
-
-Log-likelihood of routed-network outbreak data under `model`'s route windows
-and community hazard: `pairwise_surv_loglik(model.windows, data; external_hazard
-= model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
-must declare [`infection_likelihood_compatible`](@ref
-EpiBranch.infection_likelihood_compatible), and `susceptibility` is the
-model's interventions, so a vaccination in the model is evaluated from the
-immunity times [`routed_network_infections`](@ref) recorded.
-"""
-function Distributions.loglikelihood(
-        data::RoutedNetworkInfections, model::RoutedNetwork;
-        susceptibility = nothing
-    )
-    return pairwise_surv_loglik(
-        model.windows, data; external_hazard = model.external_hazard, susceptibility
-    )
-end
-
-function Distributions.loglikelihood(
-        data::RoutedNetworkInfections,
-        model::ModelSpec{<:RoutedNetwork}
-    )
-    validate_infection_likelihood(model)
-    return loglikelihood(data, model.process; susceptibility = model.interventions)
 end
