@@ -57,7 +57,19 @@ end
 # that can self-report.
 function _asymptomatic_among_cases(prob_asymptomatic, ivs)
     pa = _closed_form_value(prob_asymptomatic)
-    mvs = [iv for iv in ivs if iv isa MassVaccination && !_no_symptom_efficacy(iv)]
+    # Any vaccine with a symptom efficacy counts, however it is wrapped; only a
+    # bare `MassVaccination` has a closed form for it.
+    vaccines = [
+        w for iv in ivs for w in _wrapped_interventions(iv)
+            if w isa AbstractVaccination && !_no_symptom_efficacy(w)
+    ]
+    all(v -> v isa MassVaccination, vaccines) || throw(
+        ArgumentError(
+            "Isolation's analytic effect covers a vaccine with a non-zero " *
+                "`symptom_efficacy` only as a bare MassVaccination; simulate instead."
+        )
+    )
+    mvs = vaccines
     isempty(mvs) && return pa
     length(mvs) == 1 || throw(
         ArgumentError(

@@ -976,3 +976,10 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             4 * hypot(by_counts.mcse, by_people.mcse)
     end
 end
+
+@testset "count_rule follows the attributes" begin
+    model = BranchingProcess(NegBin(2.0, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
+    spec(attrs) = ModelSpec(model; attributes = attrs)
+    @test EpiBranch.count_rule(spec(transmission_traits())) !== nothing
+    @test EpiBranch.count_rule(spec(transmission_traits(susceptibility = 0))) === nothing
+end

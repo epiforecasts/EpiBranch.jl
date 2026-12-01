@@ -664,3 +664,37 @@ end
     # Simulated value from the same model: about 1.12.
     @test isapprox(R9, 1.12; atol = 0.05)
 end
+
+struct _OnsetBlockingVaccine <: AbstractVaccination
+    effect::VaccineEffect
+end
+EpiBranch.vaccine_effect(v::_OnsetBlockingVaccine) = v.effect
+# A closed form of its own for the offspring law, silent about onset.
+EpiBranch.analytic_offspring_effect(::_OnsetBlockingVaccine, offspring, spec) = offspring
+
+@testset "Isolation's closed form refuses a vaccine it cannot read" begin
+    off, gt = NegBin(2.0, 0.5), Gamma(2.0, 2.5)
+    cp = clinical_presentation(incubation_period = Gamma(2.0, 2.0), prob_asymptomatic = 0.3)
+    iso = Isolation(delay = 1.0, duration = Inf)
+    mv = MassVaccination(
+        efficacy = 0.5, eligibility_time = 0.0, coverage = 0.6, symptom_efficacy = 0.9
+    )
+    custom = _OnsetBlockingVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
+    spec(ivs) = ModelSpec(BranchingProcess(off, gt); interventions = ivs, attributes = cp)
+    @test_throws ArgumentError reproduction_number(spec([custom, iso]))
+    @test_throws ArgumentError reproduction_number(
+        spec([Scheduled(mv; start_time = 5.0), iso])
+    )
+    @test isfinite(reproduction_number(spec([mv, iso])))
+end
+
+@testset "A Testing sensitivity is checked inside a wrapper" begin
+    test = Testing(
+        assay = Assay(value = load -> 40.0 - 3.3 * load, detect = 2.0), delay = Gamma(2.0, 1.0)
+    )
+    iso = Isolation(delay = 1.0, test_sensitivity = test, duration = Inf)
+    @test_throws ArgumentError ModelSpec(
+        BranchingProcess(NegBin(2.0, 0.5), Gamma(2.0, 2.5));
+        interventions = [Scheduled(iso; start_time = 5.0)]
+    )
+end

@@ -1537,8 +1537,8 @@ function _mass_vaccination_block(mv::MassVaccination)
     return mv.coverage * efficacy(mv)
 end
 
-_no_symptom_efficacy(mv::MassVaccination) =
-    symptom_efficacy(mv) isa Real && symptom_efficacy(mv) == 0
+_no_symptom_efficacy(v::AbstractVaccination) =
+    symptom_efficacy(v) isa Real && symptom_efficacy(v) == 0
 
 # Probability that a case becomes asymptomatic because of the vaccine: it is
 # vaccinated with probability c(1 - e) / (1 - c e) (vaccination blocks
