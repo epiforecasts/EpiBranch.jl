@@ -1557,6 +1557,8 @@ function _breakthrough_symptom_loss(mv::MassVaccination)
     return vaccinated * _closed_form_value(se)
 end
 
+analytic_asymptomatic_share(mv::MassVaccination) = _breakthrough_symptom_loss(mv)
+
 function analytic_offspring_effect(mv::MassVaccination, offspring::Union{NegativeBinomial, Poisson})
     return scale_distribution(offspring, 1 - _mass_vaccination_block(mv))
 end

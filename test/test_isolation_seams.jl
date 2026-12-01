@@ -672,6 +672,13 @@ EpiBranch.vaccine_effect(v::_OnsetBlockingVaccine) = v.effect
 # A closed form of its own for the offspring law, silent about onset.
 EpiBranch.analytic_offspring_effect(::_OnsetBlockingVaccine, offspring, spec) = offspring
 
+struct _DeclaredOnsetVaccine <: AbstractVaccination
+    effect::VaccineEffect
+end
+EpiBranch.vaccine_effect(v::_DeclaredOnsetVaccine) = v.effect
+EpiBranch.analytic_offspring_effect(::_DeclaredOnsetVaccine, offspring, spec) = offspring
+EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
+
 @testset "Isolation's closed form refuses a vaccine it cannot read" begin
     off, gt = NegBin(2.0, 0.5), Gamma(2.0, 2.5)
     cp = clinical_presentation(incubation_period = Gamma(2.0, 2.0), prob_asymptomatic = 0.3)
@@ -686,6 +693,12 @@ EpiBranch.analytic_offspring_effect(::_OnsetBlockingVaccine, offspring, spec) = 
         spec([Scheduled(mv; start_time = 5.0), iso])
     )
     @test isfinite(reproduction_number(spec([mv, iso])))
+    # Declaring the share lets the custom vaccine through; wrapped, it is refused.
+    declared = _DeclaredOnsetVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
+    @test isfinite(reproduction_number(spec([declared, iso])))
+    @test_throws ArgumentError reproduction_number(
+        spec([Scheduled(declared; start_time = 5.0), iso])
+    )
 end
 
 @testset "A Testing sensitivity is checked inside a wrapper" begin
