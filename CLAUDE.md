@@ -72,10 +72,12 @@ engine loop, work through these:
    path (`count_rule` and the daily-count `simulate`) is the one route to
    counts and takes only the models it can reduce exactly: any other model
    falls back to the individual race, and a vaccination campaign reaches it
-   only through the dose traits (`gives_group_doses` and the `dose_*`
-   methods). Teaching it about an intervention in its own code, or adding a
-   second route to counts, rebuilds the generation-stepped engine that was
-   removed.
+   through the dose traits (`gives_group_doses` and the `dose_*` methods).
+   `MassVaccination` and the `Scheduled` and `CapacityConstrained` wrappers
+   still reach it by name, through internal methods; the guard in
+   `test/test_quality.jl` lists them, and the list should not grow. Teaching
+   it about an intervention in its own code, or adding a second route to
+   counts, rebuilds the generation-stepped engine that was removed.
 4. **Say in the pull request which seam was used**, or which was considered
    and why it did not fit. A new `Bool`, `Symbol` or `Union` field on a core
    type, or a new verb alongside an existing one, needs that justification.
