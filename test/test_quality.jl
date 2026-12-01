@@ -61,8 +61,6 @@ end
         "count_simulation.jl" => ["CapacityConstrained"],
         "campaign_doses.jl" =>
             ["CapacityConstrained", "GroupVaccination", "MassVaccination", "Scheduled"],
-        "population_doses.jl" =>
-            ["CapacityConstrained", "InterventionWrapper", "MassVaccination", "Scheduled"],
     )
     interventions = String[]
     for name in names(EpiBranch; all = true)
@@ -100,8 +98,7 @@ end
             t === nothing || push!(dispatched, t)
         end
     end
-    @test sort(collect(dispatched)) ==
-        ["CapacityConstrained", "InterventionWrapper", "MassVaccination", "Scheduled"]
+    @test sort(collect(dispatched)) == ["CapacityConstrained", "MassVaccination", "Scheduled"]
 end
 
 @testset "Code linting (JET)" begin
