@@ -13,7 +13,7 @@ Pkg.activate(; temp = true)
 
 companions = [
     PackageSpec(; url = repo, rev = revision, subdir = "lib/$name")
-        for name in ("EpiHouseholds", "EpiNetwork")
+        for name in ("EpiHouseholds", "EpiNetwork", "EpiApproximations")
 ]
 if mode == "reject-old"
     # Only a dependency-resolution error satisfies this check; network or load
@@ -33,7 +33,7 @@ else
     root_info = only(info for info in values(dependencies) if info.name == "EpiBranch")
     @test !root_info.is_tracking_path
     @test mode != "released" || !root_info.is_tracking_repo
-    @eval using EpiBranch, EpiNetwork, EpiHouseholds, Distributions, Random
+    @eval using EpiBranch, EpiNetwork, EpiHouseholds, EpiApproximations, Distributions, Random
     network = NetworkProcess([Int[], Int[]], Exponential(2.0))
     @test simulate(network; rng = Xoshiro(42)).cumulative_cases == 1
     household = ModelSpec(
@@ -46,4 +46,8 @@ else
         ]
     )
     @test simulate(household; rng = Xoshiro(42)).cumulative_cases == 1
+    mean_field = MeanFieldProcess(;
+        population_size = 100, transmission_rate = 0.4, removal_rate = 0.2
+    )
+    @test simulate(mean_field; n_initial = 1, max_time = 5.0).S < 100
 end

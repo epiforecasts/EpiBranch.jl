@@ -185,3 +185,42 @@ end
         @test occursin("MixingLinearNoiseState(S=", sprint(show, state))
     end
 end
+
+@testset "MixingMeanFieldProcess reads a contact matrix from mixing_rate" begin
+    n = [1500, 1500]
+    M = [3.0 0.5; 0.5 0.5]
+    band = (rng, ind) -> (ind.state[:age_band] = ind.id <= n[1] ? 1 : 2)
+    prog = [Transition(:recovered; from = :infection, rate = 1.0, terminal = true)]
+    spec = ModelSpec(
+        MixingProcess(; population_size = sum(n), mixing_by = (:age_band,), rate = mixing_rate(M, n));
+        progression = prog, attributes = band
+    )
+    mf = MixingMeanFieldProcess(spec; removal_rate = 1.0)
+    @test mf.contact_matrix ≈ [M[j, i] / n[i] for j in 1:2, i in 1:2]
+end
+
+@testset "Mean-field processes take a population" begin
+    a = MeanFieldProcess(;
+        population = Population(1000), transmission_rate = 0.4, removal_rate = 0.2
+    )
+    b = MeanFieldProcess(; population_size = 1000, transmission_rate = 0.4, removal_rate = 0.2)
+    @test EpiBranch.population_size(a) == EpiBranch.population_size(b) == 1000
+    @test EpiBranch.population_size(
+        LinearNoiseProcess(;
+            population = Population(1000), transmission_rate = 0.4, removal_rate = 0.2
+        )
+    ) == 1000
+    @test_throws ArgumentError MeanFieldProcess(;
+        population = Population([500, 500]), transmission_rate = 0.4, removal_rate = 0.2
+    )
+
+    # A population with sizes by group fixes the group sizes of the mixing
+    # approximation, which reads them from the population it describes.
+    prog = [Transition(:recovered; rate = 0.2, terminal = true)]
+    mixing = MixingProcess(;
+        population = Population([2000, 8000]), mixing_by = (:age_band,),
+        mixing = FrequencyDependent([0.3 0.1; 0.1 0.3])
+    )
+    approx = MixingMeanFieldProcess(ModelSpec(mixing; progression = prog); removal_rate = 0.2)
+    @test approx.group_sizes == [2000, 8000]
+end

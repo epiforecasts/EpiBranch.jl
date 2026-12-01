@@ -550,15 +550,16 @@ Each dose goes to a person picked at random (the `dosing` rule, [`RandomDosing`]
 [`SusceptibleDosing`](@ref) gives every dose to a susceptible. [`FavourVaccinated`](@ref)`(weight)` makes a person already protected `weight` times as likely as anyone else to receive each dose.
 Those it protects leave the susceptibles, as infected people do.
 A [`PerGroup`](@ref) budget gives one type of a model with several types its own doses.
-This applies to a [`BranchingProcess`](@ref) with a [`Population`](@ref) and to [`simulate_by_generation`](@ref); there the doses of a generation are given at the start of its interval.
+This applies to a [`BranchingProcess`](@ref) with a [`Population`](@ref), on the individual-based and the count-level path; on the count-level path the doses of each day are given before that day's infections.
 
 ```julia
-model = BranchingProcess(Poisson(4.0); population = Population(100_000; immune = 10_000))
+model = BranchingProcess(Poisson(4.0), DiscreteNonParametric([14], [1.0]);
+    population = Population(100_000; immune = 10_000))
 campaign = CapacityConstrained(MassVaccination(efficacy = 0.9, eligibility_time = 0.0);
     budget_per_period = Steps([14.0, 28.0], [0.0, 50_000.0, 0.0]), period = 14.0,
     unused_budget = ExpireUnused())
-state = simulate_by_generation(ModelSpec(model; interventions = [campaign]);
-    n_initial = 100, max_generations = 4, generation_length = 14.0)
+state = simulate(ModelSpec(model; interventions = [campaign]);
+    n_initial = 100, max_time = 56.0, max_generations = 10_000)
 ```
 
 ## Multi-dose schedules

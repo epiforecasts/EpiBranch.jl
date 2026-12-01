@@ -149,12 +149,7 @@ end
     @test [i.infection_time for i in individuals(state)] == [0.0, 7.0]
 end
 
-@testset "Entry points that cannot apply importations refuse them" begin
-    model = BranchingProcess(Poisson(1.0); importations = [7.0])
-    @test_throws ArgumentError simulate_by_generation(model; rng = StableRNG(7))
-    @test_throws ArgumentError simulate_by_generation(
-        ModelSpec(model); rng = StableRNG(7)
-    )
+@testset "Starting from observed cases refuses importations" begin
     cases = DataFrame(
         id = [1, 2], parent_id = [missing, 1], infection_time = [0.0, 2.0]
     )

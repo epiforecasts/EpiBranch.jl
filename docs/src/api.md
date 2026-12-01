@@ -20,7 +20,7 @@ documentation uses days throughout. Names written as `EpiBranch.name` are not
 made available by `using EpiBranch` and have to be written in full. The
 network and household names, such as [`NetworkProcess`](@ref) and
 [`HouseholdProcess`](@ref), come from the satellite packages and need `using
-EpiNetwork` or `using EpiHouseholds`. A function whose name ends in `!`
+EpiNetwork`, `using EpiHouseholds` or `using EpiApproximations`. A function whose name ends in `!`
 changes one of its arguments in place. For the hooks called during a simulation,
 that argument is the simulation state or the person being resolved, and the
 first argument is the intervention, step or action the method is written for.
@@ -70,11 +70,11 @@ EpiBranch.offspring_law_unchanged
 EpiBranch.reporting_probability
 EpiBranch.reporting_from
 EpiBranch.onset_law
-EpiBranch.scale_mean
-EpiBranch.sum_offspring
 ```
 
 ## Approximate population dynamics
+
+The approximations are in the EpiApproximations package, and need `using EpiApproximations`.
 
 [`MeanFieldProcess`](@ref) and [`LinearNoiseProcess`](@ref) approximate a
 closed, homogeneously-mixing SIR population (the dynamics
@@ -114,40 +114,6 @@ ImmuneShare
 ImmuneCount
 HybridProcess
 HybridState
-```
-
-## Simulating a branching process by generation
-
-A [`BranchingProcess`](@ref) with discrete generations and
-`resolution = ByGeneration()` is simulated by `simulate` using case counts,
-reducing computation for a large or finite population. A plain
-`BranchingProcess` (`resolution = Individuals()`) still returns individuals.
-[`simulate_by_generation`](@ref) builds the generation-level model from a plain one
-and calls `simulate`. Both continue with `simulate(model, state;
-max_generations)`.
-
-The state holds the susceptibles of each type, set from the population size
-and the number immune. The `immune` of the population and the `multiplier` of the model
-also apply to an individual run. `PerContactDepletion` removes them one potential contact
-at a time, as the individual-based simulation does, but draws the result
-without visiting every contact. With a `Poisson` or `NegBin` offspring law the
-cost of a generation is independent of the number of cases; with another law it
-is proportional to the number of new infections.
-
-A [`ModelSpec`](@ref) built on the process, with a `generation_length`, also
-runs here. It applies its `GroupVaccination` campaigns by giving their doses to the
-contacts of each generation in order.
-
-```@docs
-simulate_by_generation
-ByGeneration
-Individuals
-EpiBranch.AbstractResolution
-GenerationCounts
-prepare_generations
-GenerationCampaigns
-AbstractDepletion
-PerContactDepletion
 ```
 
 ## Population characteristics
@@ -337,6 +303,7 @@ MaxTime
 AbstractSimulationState
 SimulationState
 CountSimulationState
+EpiBranch.compact
 EpiBranch.count_rule
 EpiBranch.AbstractCountRule
 EpiBranch.CountRule

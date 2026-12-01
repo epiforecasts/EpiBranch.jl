@@ -26,13 +26,13 @@
 The rule by which [`simulate`](@ref) runs `model` as daily counts rather than
 as individuals, or `nothing` if `model` has to be simulated as individuals.
 A model qualifies when nothing about an individual feeds back on
-transmission, apart from the depletion of a finite population by type and the
-vaccination campaigns, which are applied to the counts as doses, and its
-generation time is a distribution on whole days. A
-[`BranchingProcess`](@ref) may have several infectiousness windows or several
-types, but not a `multiplier`, which runs as
-individuals. A method for a new model type gives it the count-level path. The rule is
-a [`CountRule`](@ref), or a [`CountRules`](@ref) for several windows or types.
+transmission, apart from the depletion of a finite population by type, which
+may start with immune people, and the vaccination campaigns, which are applied
+to the counts as doses, and its generation time is a distribution on whole
+days. A [`BranchingProcess`](@ref) may have several infectiousness windows or
+several types. A method for a new model type gives it the count-level path.
+The rule is a [`CountRule`](@ref), or a [`CountRules`](@ref) for several
+windows or types.
 """
 count_rule(::TransmissionModel) = nothing
 
@@ -91,8 +91,7 @@ infectiousness for each window independently. A cohort of one type therefore
 holds one total for each window. The channels are all of one kind. Only a
 model with one window has counted channels. `campaigns` are the vaccination
 campaigns of a [`ModelSpec`](@ref) on a finite population: the doses of
-`[t - 1, t)` reach the susceptibles before day `t` is drawn, as
-[`simulate_by_generation`](@ref) gives them between generations.
+`[t - 1, t)` reach the susceptibles before day `t` is drawn.
 """
 struct CountRules{C <: AbstractMatrix{<:AbstractCountRule}, V <: AbstractVector}
     channels::C
@@ -116,8 +115,7 @@ function count_rule(spec::ModelSpec)
     isempty(spec.interventions) && return rule
     _count_sizes(population(spec.process)) === nothing && return nothing
     # Eligibility depends only on how the interventions are read. A budget that
-    # does not fit the population is a configuration error and raises, as in
-    # `simulate_by_generation`.
+    # does not fit the population is a configuration error and raises.
     campaigns = try
         [_campaign(iv, (0.0, Inf), nothing) for iv in spec.interventions]
     catch err
@@ -131,7 +129,6 @@ end
 
 function count_rule(model::BranchingProcess)
     isempty(transmission_risks(model)) || return nothing
-    model.multiplier === nothing || return nothing
     model.importations === nothing || return nothing
     _counts_population(population(model), n_types(model)) || return nothing
     windows = model.infectiousness
@@ -249,18 +246,25 @@ Fields:
   cases) to `day`.
 - `max_generation`: the generation at which cases make no contacts, or
   `nothing` when generations are not tracked.
-- `generation_counts`: for each day, a matrix of the number infected of each
+- `generation_counts`: for each day from `first_day`, a matrix of the number infected of each
   type (rows) in each generation (columns) from 0 up to `max_generation`, or
   up to the day itself where that is earlier, because a generation cannot
   exceed the day of infection (a single column, the count for the day, when
   generations are not tracked).
-- `cohort_infectiousness` and `cohort_members`: for each day, the total
-  infectiousness of each cohort, and the infectiousness of each member where
-  it is kept, indexed by window, type and generation.
-- `inflow`: for each day, the number infected by each cohort, indexed by lag,
-  window, type and generation of the infector, and type of the infected.
+- `cohort_infectiousness` and `cohort_members`: for each day from `first_day`,
+  the total infectiousness of each cohort, and the infectiousness of each member
+  where it is kept, indexed by window, type and generation.
+- `inflow`: for each day from `first_day`, the number infected by each cohort,
+  indexed by lag, window, type and generation of the infector, and type of the
+  infected.
+- `first_day`: the first day whose cohort the state holds. It is 0 unless the
+  state is compact ([`EpiBranch.compact`](@ref)).
+- `compact`: whether the state keeps only what continuing it needs.
 - `susceptibles`, `sizes`: the number of susceptibles left in each type and
   the size of each type, or `nothing` when the population is unlimited.
+- `protected`: the number of people in each type that a campaign with a dosing
+  rule has protected, or `nothing` when the population is unlimited.
+- `capped`: whether any cases have reached `max_generation`.
 - `day`: the last day simulated.
 - `cumulative_cases`: the total number of cases.
 - `extinct`: whether transmission had died out.
@@ -275,8 +279,12 @@ mutable struct CountSimulationState{M, L, R <: CountRules} <: AbstractSimulation
     cohort_infectiousness::Vector{Array{Float64, 3}}
     cohort_members::Vector{Array{Vector{Float64}, 3}}
     inflow::Vector{Array{Int, 5}}
+    first_day::Int
+    compact::Bool
     susceptibles::Union{Nothing, Vector{Int}}
     sizes::Union{Nothing, Vector{Int}}
+    protected::Union{Nothing, Vector{Int}}
+    capped::Bool
     day::Int
     cumulative_cases::Int
     extinct::Bool
@@ -305,10 +313,31 @@ function Base.copy(s::CountSimulationState)
         s.model, s.layers, s.rule, copy(s.counts), s.max_generation,
         copy.(s.generation_counts), copy.(s.cohort_infectiousness),
         [copy.(members) for members in s.cohort_members], copy.(s.inflow),
-        _copy_susceptibles(s.susceptibles),
-        s.sizes, s.day, s.cumulative_cases,
+        s.first_day, s.compact, _copy_susceptibles(s.susceptibles), s.sizes,
+        _copy_susceptibles(s.protected), s.capped, s.day, s.cumulative_cases,
         s.extinct, _copy_count_rng(s.rng), copy(s.individual_stream),
         built === nothing ? nothing : copy(built)
+    )
+end
+
+"""
+    EpiBranch.compact(state::CountSimulationState) -> CountSimulationState
+
+A copy of `state` that keeps the daily counts, the cohorts inside the support
+of the generation time and the susceptibles. Continuing it drops each cohort
+as it leaves that support. [`individuals`](@ref) and the tables raise an error
+on it.
+"""
+function compact(s::CountSimulationState)
+    keep = max(0, s.day - _max_lag(s.rule) + 1)
+    window = (keep - s.first_day + 1):length(s.generation_counts)
+    return CountSimulationState(
+        s.model, s.layers, s.rule, copy(s.counts), s.max_generation,
+        copy.(s.generation_counts[window]), copy.(s.cohort_infectiousness[window]),
+        fill(Array{Vector{Float64}, 3}(undef, 0, 0, 0), length(window)), Array{Int, 5}[],
+        keep, true, _copy_susceptibles(s.susceptibles), s.sizes,
+        _copy_susceptibles(s.protected), s.capped, s.day, s.cumulative_cases, s.extinct,
+        _copy_count_rng(s.rng), copy(s.individual_stream), nothing
     )
 end
 
@@ -343,22 +372,37 @@ _next_class(max_generation, k) = max_generation === nothing ? k : k + 1
 # A generation is at least one day after the last, so day `d` holds at most
 # `d + 1` classes however large the cap.
 _classes_on(max_generation, d) = min(_n_classes(max_generation), d + 1)
+# The cohort of day `d`, which the state holds from `first_day`.
+_cohort_counts(s::CountSimulationState, d) = s.generation_counts[d - s.first_day + 1]
+
+# Whether any cases are in the generation at which cases make no contacts.
+_reaches_cap(by_class, g) =
+    g !== nothing && size(by_class, 2) > g && any(>(0), view(by_class, :, g + 1))
+
 # Whether the last cohorts that can still infect anyone are all empty.
 function _count_exhausted(s::CountSimulationState)
-    first_day = max(0, s.day - _max_lag(s.rule) + 1)
     g = s.max_generation
-    for d in (first_day + 1):(s.day + 1), k in axes(s.generation_counts[d], 2)
-        _infects(g, k) && any(>(0), view(s.generation_counts[d], :, k)) && return false
+    for d in max(0, s.day - _max_lag(s.rule) + 1):(s.day)
+        counts = _cohort_counts(s, d)
+        for k in axes(counts, 2)
+            _infects(g, k) && any(>(0), view(counts, :, k)) && return false
+        end
     end
     return true
 end
 
-function _count_extinct(s::CountSimulationState)
-    g = s.max_generation
-    g !== nothing &&
-        any(c -> size(c, 2) > g && any(>(0), view(c, :, g + 1)), s.generation_counts) &&
-        return false
-    return _count_exhausted(s)
+_count_extinct(s::CountSimulationState) = !s.capped && _count_exhausted(s)
+
+# Drop the cohorts that are beyond the support of the generation time.
+function _trim!(s::CountSimulationState)
+    keep = max(0, s.day - _max_lag(s.rule) + 1)
+    while s.first_day < keep
+        popfirst!(s.generation_counts)
+        popfirst!(s.cohort_infectiousness)
+        popfirst!(s.cohort_members)
+        s.first_day += 1
+    end
+    return s
 end
 
 _count_R_at(rule::CountRule, t) = _renewal_R_at(rule.R, t)
@@ -377,9 +421,9 @@ function _count_step!(s::CountSimulationState)
     inflow = zeros(Int, max_lag, n_windows, n_types, ncls, n_types)
     by_class = zeros(Int, n_types, ncls)
     sources = Tuple{Int, Int, Int, Int, Float64}[]
-    for lag in 1:min(max_lag, t), k in axes(s.generation_counts[t - lag + 1], 2), j in 1:n_types
+    for lag in 1:min(max_lag, t), k in axes(_cohort_counts(s, t - lag), 2), j in 1:n_types
         _infects(g, k) || continue
-        n = s.generation_counts[t - lag + 1][j, k]
+        n = _cohort_counts(s, t - lag)[j, k]
         n == 0 && continue
         for w in 1:n_windows
             lag <= length(channels[w, j].g) || continue
@@ -394,25 +438,27 @@ function _count_step!(s::CountSimulationState)
     else
         _deplete_sources!(s, first(channels), sources, inflow, by_class)
     end
-    push!(s.inflow, inflow)
+    s.compact || push!(s.inflow, inflow)
     push!(s.counts, sum(by_class))
     push!(s.generation_counts, by_class)
     _push_cohorts!(s, by_class)
     s.cumulative_cases += sum(by_class)
     s.day = t
+    s.capped |= _reaches_cap(by_class, g)
     s.extinct = _count_extinct(s)
-    return s
+    return s.compact ? _trim!(s) : s
 end
 
 # The mean number of people a cohort infects on this lag; for an
 # `OffspringCountRule`, the number of its remaining offspring that fall on it.
 _lag_infections!(s, rule::CountRule, day, idx, lag, r) =
-    s.cohort_infectiousness[day + 1][idx] * r * rule.g[lag]
+    s.cohort_infectiousness[day - s.first_day + 1][idx] * r * rule.g[lag]
 function _lag_infections!(s, rule::OffspringCountRule, day, idx, lag, r)
-    remaining = round(Int, s.cohort_infectiousness[day + 1][idx])
+    cohort = s.cohort_infectiousness[day - s.first_day + 1]
+    remaining = round(Int, cohort[idx])
     tail = sum(@view rule.g[lag:end])
     x = remaining == 0 ? 0 : rand(s.rng, Binomial(remaining, min(1.0, rule.g[lag] / tail)))
-    s.cohort_infectiousness[day + 1][idx] = remaining - x
+    cohort[idx] = remaining - x
     return Float64(x)
 end
 
@@ -457,13 +503,19 @@ end
 # susceptible of a type with probability equal to the share of susceptibles in
 # the population of the type at the start of the interval, and protects with
 # probability `efficacy`. With no doses nothing is drawn.
-function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes)
+function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes, protected)
     doses = _doses_by_type(rng, c, c.budget, t0, t1, sizes)
     for i in eachindex(susceptibles)
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
-        reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
-        susceptibles[i] -= rand(rng, Binomial(reached, c.efficacy))
+        n = if c.dosing === nothing
+            reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
+            rand(rng, Binomial(reached, c.efficacy))
+        else
+            protected_by_doses(c.dosing, rng, doses[i], c.efficacy, susceptibles[i], protected[i], sizes[i])
+        end
+        susceptibles[i] -= n
+        protected[i] += n
     end
     return susceptibles
 end
@@ -471,9 +523,39 @@ end
 # The doses of `[t - 1, t)` reach the susceptibles before day `t` is drawn.
 function _vaccinate_counts!(s::CountSimulationState, t)
     for c in s.rule.campaigns
-        _vaccinate!(s.rng, c, t - 1, t, s.susceptibles, s.sizes)
+        _vaccinate!(s.rng, c, t - 1, t, s.susceptibles, s.sizes, s.protected)
     end
     return s
+end
+
+# The contacts kept after thinning `potential` against `susceptibles`, which is
+# lowered by what is kept. Poisson contacts with mean `potential[i]` reach each
+# susceptible with probability `1 - exp(-mean / size)`.
+function _deplete!(rng, potential::Vector{Float64}, susceptibles, sizes)
+    kept = zeros(Int, length(potential))
+    for i in eachindex(potential)
+        (potential[i] <= 0 || susceptibles[i] <= 0) && continue
+        reached = -expm1(-potential[i] / sizes[i])
+        kept[i] = rand(rng, Binomial(susceptibles[i], reached))
+        susceptibles[i] -= kept[i]
+    end
+    return kept
+end
+
+# A given number of contacts: the number before the next that reaches a
+# susceptible is geometric.
+function _deplete!(rng, potential::Vector{Int}, susceptibles, sizes)
+    kept = zeros(Int, length(potential))
+    for i in eachindex(potential)
+        remaining = potential[i]
+        while remaining > 0 && susceptibles[i] > 0
+            remaining -= rand(rng, Geometric(susceptibles[i] / sizes[i])) + 1
+            remaining < 0 && break
+            kept[i] += 1
+            susceptibles[i] -= 1
+        end
+    end
+    return kept
 end
 
 # Thin the day's contacts against the susceptibles of each type, then share the
@@ -486,7 +568,7 @@ function _deplete_sources!(s, ::CountRule, sources, inflow, by_class)
     for (_, w, j, _, mean_infections) in sources, i in 1:nt
         rates[i] += mean_infections * allocation[w][i, j]
     end
-    kept = _deplete!(s.rng, PerContactDepletion(), rates, s.susceptibles, s.sizes)
+    kept = _deplete!(s.rng, rates, s.susceptibles, s.sizes)
     for i in 1:nt
         kept[i] == 0 && continue
         weights = [mean_infections * allocation[w][i, j] for (_, w, j, _, mean_infections) in sources]
@@ -508,7 +590,7 @@ function _deplete_sources!(s, ::OffspringCountRule, sources, inflow, by_class)
     for (n, (_, w, j, _, x)) in enumerate(sources)
         contacts[n, :] = rand(s.rng, Multinomial(Int(x), allocation[w][:, j]))
     end
-    kept = _deplete!(s.rng, PerContactDepletion(), vec(sum(contacts; dims = 1)), s.susceptibles, s.sizes)
+    kept = _deplete!(s.rng, vec(sum(contacts; dims = 1)), s.susceptibles, s.sizes)
     for i in 1:nt
         taken = _rand_multivariate_hypergeometric(s.rng, @view(contacts[:, i]), kept[i])
         for (n, (lag, w, j, k, _)) in enumerate(sources)
@@ -533,7 +615,7 @@ function _push_cohorts!(s::CountSimulationState, by_class)
         end
     end
     push!(s.cohort_infectiousness, total)
-    push!(s.cohort_members, members)
+    push!(s.cohort_members, s.compact ? Array{Vector{Float64}, 3}(undef, 0, 0, 0) : members)
     return s
 end
 
@@ -578,8 +660,9 @@ function _simulate_counts(
         process_of(model), layers, rules, [n_initial], max_generations, [by_class],
         Array{Float64, 3}[], Array{Vector{Float64}, 3}[],
         [zeros(Int, _max_lag(rules), size(rules.channels, 1), n_types, ncls, n_types)],
-        available === nothing ? nothing : available .- vec(sum(by_class; dims = 2)), sizes,
-        0, n_initial, n_initial == 0, rng, stream, nothing
+        0, false, available === nothing ? nothing : available .- vec(sum(by_class; dims = 2)),
+        sizes, sizes === nothing ? nothing : zeros(Int, n_types),
+        _reaches_cap(by_class, max_generations), 0, n_initial, n_initial == 0, rng, stream, nothing
     )
     _push_cohorts!(state, by_class)
     return _count_advance!(state, max_time, max_cases)
@@ -647,6 +730,12 @@ end
 function _realise!(s::CountSimulationState)
     built = s.built
     built isa SimulationState && return built
+    s.compact && throw(
+        ArgumentError(
+            "a compact CountSimulationState keeps no record of who infected whom, so " *
+                "it has no individuals"
+        )
+    )
     rng = copy(s.individual_stream)
     layers = s.layers
     sim = new_state(s.model, layers.progression, layers.attributes, rng)

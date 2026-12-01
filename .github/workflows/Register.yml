@@ -5,7 +5,8 @@
 # actor having write access:
 #
 #   - Comment `/register` on any issue or pull request, or
-#     `/register lib/EpiNetwork` (or `lib/EpiHouseholds`) for a satellite.
+#     `/register lib/EpiNetwork` (or `lib/EpiHouseholds`, `lib/EpiApproximations`) for a
+#     satellite.
 #     The lines after the command become the release notes.
 #   - Run this workflow manually (Actions -> Register -> Run workflow).
 #
@@ -23,7 +24,7 @@ on:
         description: "Satellite package to register (blank for EpiBranch)"
         type: choice
         default: ""
-        options: ["", "lib/EpiNetwork", "lib/EpiHouseholds"]
+        options: ["", "lib/EpiNetwork", "lib/EpiHouseholds", "lib/EpiApproximations"]
 
 jobs:
   register:
@@ -79,7 +80,7 @@ jobs:
             LINE=$(printf '%s\n' "$COMMENT" | sed -nE '1s#[[:space:]]*$##p')
             case "$LINE" in
               /register) SUBDIR="" ;;
-              "/register lib/EpiNetwork"|"/register lib/EpiHouseholds")
+              "/register lib/EpiNetwork"|"/register lib/EpiHouseholds"|"/register lib/EpiApproximations")
                 SUBDIR="${LINE#/register }" ;;
               *) echo "::error::unrecognised register command: $LINE"; exit 1 ;;
             esac

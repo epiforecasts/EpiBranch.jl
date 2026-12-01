@@ -273,25 +273,8 @@ end
 # ── BranchingProcess type and constructors ──────────────────────────
 
 """
-    AbstractResolution
-
-The level at which a [`BranchingProcess`](@ref) is simulated: [`Individuals`](@ref)
-(the default) or [`ByGeneration`](@ref). `simulate` dispatches on it.
-"""
-abstract type AbstractResolution end
-
-"""
-    Individuals()
-
-The default `resolution` of a [`BranchingProcess`](@ref): `simulate` creates an
-`Individual` for every case and returns a [`SimulationState`](@ref).
-"""
-struct Individuals <: AbstractResolution end
-
-"""
     BranchingProcess(offspring, generation_time; population = NoPopulation(),
-                     multiplier = nothing, importations = nothing,
-                     resolution = Individuals())
+                     importations = nothing)
     BranchingProcess(offspring)
     BranchingProcess(windows::Infectiousness...)
 
@@ -312,20 +295,6 @@ multi-type model (an offspring function or a contact matrix) takes the size of
 each type's population, `Population(sizes)`, and depletes each type against
 its own size. The `immune` of the population are never infected.
 
-`multiplier` is a `Distribution` of mean one, or one per type, drawn once for
-each generation (index cases are generation 0): it scales the offspring mean of
-every case in that generation, across every infectiousness window. A vector
-gives each type its own draw. The offspring must be a `Distribution` with an
-[`EpiBranch.scale_mean`](@ref) method, or an offspring matrix whose laws have
-one; any other model raises an `ArgumentError` when built. A model with a
-`multiplier` runs as individuals, not on the daily count-level path of
-[`simulate`](@ref). A model with `resolution = ByGeneration()` draws the same
-multiplier in each generation of its counts.
-
-`resolution` is [`Individuals`](@ref) (the default) or [`ByGeneration`](@ref).
-With [`ByGeneration`](@ref), [`simulate`](@ref) returns a
-[`GenerationCounts`](@ref) of case counts instead of a [`SimulationState`](@ref).
-
 `importations` is a vector of times at which further index cases arrive,
 or a rate of arrivals per day: a number, a [`Steps`](@ref) schedule giving
 the rate on each day, or a function of the day returning it. A
@@ -340,9 +309,8 @@ that bound raises an `ArgumentError`. Imports come in addition to the
 `:external`. In a multi-type model each import's type is drawn uniformly from
 the types; `index_types` applies only to the index cases at time 0. Only the
 offspring route of `BranchingProcess` reads `importations`; a model with its
-own `initialise_state` does not. Simulating with `resolution = ByGeneration()`
-and starting from observed cases both raise an `ArgumentError` for a model with
-`importations`.
+own `initialise_state` does not. Starting from observed cases raises an
+`ArgumentError` for a model with `importations`.
 
 The transmission model describes only who infects whom and when. Add the
 natural history, interventions, population characteristics and reporting
@@ -380,47 +348,16 @@ For transmission by several routes, or starting and stopping at points in
 the natural history, build the process from [`Infectiousness`](@ref)
 windows. The forms above make a single one that starts at infection.
 """
-struct BranchingProcess{W <: Tuple, P, L, M, I, R <: AbstractResolution} <: TransmissionModel
+struct BranchingProcess{W <: Tuple, P, L, I} <: TransmissionModel
     infectiousness::W
     population::P
     n_types::Int
     type_labels::L
-    multiplier::M
     importations::I
-    resolution::R
 end
 
 function BranchingProcess(windows::Tuple, population, n_types::Int, type_labels)
-    return BranchingProcess(
-        windows, population, n_types, type_labels, nothing, nothing, Individuals()
-    )
-end
-
-_check_multiplier(::Nothing, windows, n_types::Integer) = nothing
-function _check_multiplier(multiplier, windows, n_types::Integer)
-    all(d -> d isa UnivariateDistribution, multiplier isa AbstractVector ? multiplier : (multiplier,)) ||
-        throw(
-        ArgumentError(
-            "`multiplier` must be a Distribution, or a vector with one per type, " *
-                "not $(typeof(multiplier))"
-        )
-    )
-    multiplier isa AbstractVector && length(multiplier) != n_types && throw(
-        ArgumentError(
-            "`multiplier` has $(length(multiplier)) distributions for $n_types types"
-        )
-    )
-    foreach(w -> _check_scalable(w.offspring), windows)
-    return multiplier
-end
-_check_scalable(o::Distribution) = scale_mean(o, 1.0)
-function _check_scalable(o)
-    throw(
-        ArgumentError(
-            "`multiplier` scales the mean of an offspring law, so the offspring must be " *
-                "a Distribution or an offspring matrix, not $(typeof(o))"
-        )
-    )
+    return BranchingProcess(windows, population, n_types, type_labels, nothing)
 end
 
 _check_importations(::Nothing) = nothing
@@ -593,8 +530,7 @@ _progvec(::Tuple{}) = AbstractClinicalTransition[]
 population(m::BranchingProcess) = m.population
 
 # A multi-type process given only a total has no size for each type to deplete
-# against. `simulate_by_generation` can still take the sizes as the deprecated
-# `population_by_type`; the individual-based simulation cannot.
+# against.
 function _check_population(m::BranchingProcess)
     (m.n_types > 1 && m.population isa SinglePopulation) || return nothing
     throw(
@@ -611,13 +547,11 @@ n_types(m::BranchingProcess) = m.n_types
 
 # A finite population thins transmission as cases accumulate, a window with
 # `until` stops it before every drawn contact happens, a window's
-# `calendar` scales its kernel's hazard over time, and a `multiplier` makes
-# cases of a generation share their variation; all four reshape the
+# `calendar` scales its kernel's hazard over time; all three reshape the
 # offspring law away from the bare distribution, so the analytical chain-size
 # likelihood must not take the model's offspring law as read.
 function offspring_law_unchanged(m::BranchingProcess)
     m.population isa NoPopulation || return false
-    m.multiplier === nothing || return false
     return all(w -> isempty(w.until) && w.calendar === nothing, m.infectiousness)
 end
 
@@ -686,26 +620,22 @@ end
 # Single-type with a contact interval (one default window).
 function BranchingProcess(
         offspring::Distribution, gt;
-        population = NoPopulation(), population_size = NoPopulation(), multiplier = nothing,
-        importations = nothing,
-        resolution = Individuals()
+        population = NoPopulation(), population_size = NoPopulation(),
+        importations = nothing
     )
     return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt),); population, population_size, multiplier,
-        importations, resolution
+        (Infectiousness(offspring; kernel = gt),); population, population_size, importations
     )
 end
 
 # Single-type without a contact interval (pure chain statistics).
 function BranchingProcess(
         offspring::Distribution;
-        population = NoPopulation(), population_size = NoPopulation(), multiplier = nothing,
-        importations = nothing,
-        resolution = Individuals()
+        population = NoPopulation(), population_size = NoPopulation(),
+        importations = nothing
     )
     return BranchingProcess(
-        (Infectiousness(offspring),); population, population_size, multiplier, importations,
-        resolution
+        (Infectiousness(offspring),); population, population_size, importations
     )
 end
 
@@ -713,13 +643,12 @@ end
 function BranchingProcess(
         offspring, gt;
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(), multiplier = nothing,
-        importations = nothing,
-        resolution = Individuals()
+        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
+        importations = nothing
     )
     return BranchingProcess(
         (Infectiousness(offspring; kernel = gt),); n_types, population, population_size,
-        type_labels, multiplier, importations, resolution
+        type_labels, importations
     )
 end
 
@@ -727,15 +656,13 @@ end
 function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(), multiplier = nothing,
-        importations = nothing,
-        resolution = Individuals()
+        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
+        importations = nothing
     )
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),
-        _check_multiplier(multiplier, windows, n_types), _check_importations(importations),
-        resolution
+        _check_importations(importations)
     )
 end
 function BranchingProcess(window::Infectiousness, windows::Infectiousness...; kwargs...)
