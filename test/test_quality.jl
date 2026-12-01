@@ -79,11 +79,21 @@ end
     # A method on one of the count path's functions extends it from any file,
     # so the method tables are read too. The dose traits are the documented
     # way in and are left out.
-    function intervention_name(p)
-        p isa TypeVar && return intervention_name(p.ub)
-        p isa Type && p !== Union{} && p !== EpiBranch.AbstractIntervention &&
-            p <: EpiBranch.AbstractIntervention || return nothing
-        return String(nameof(Base.unwrap_unionall(p)))
+    # An intervention can also sit inside an argument's type, as the wrapped
+    # type of a `Scheduled{<:RingVaccination}` or a member of a `Union`.
+    function interventions_in!(found, p)
+        if p isa TypeVar
+            interventions_in!(found, p.ub)
+        elseif p isa UnionAll
+            interventions_in!(found, Base.unwrap_unionall(p))
+        elseif p isa Union
+            foreach(u -> interventions_in!(found, u), Base.uniontypes(p))
+        elseif p isa DataType
+            p !== EpiBranch.AbstractIntervention && p <: EpiBranch.AbstractIntervention &&
+                push!(found, String(nameof(p)))
+            foreach(q -> interventions_in!(found, q), p.parameters)
+        end
+        return found
     end
     dispatched = Set{String}()
     for name in names(EpiBranch; all = true)
@@ -94,8 +104,7 @@ end
         ms = methods(f)
         any(m -> basename(String(m.file)) in keys(allowed), ms) || continue
         for m in ms, p in Base.unwrap_unionall(m.sig).parameters[2:end]
-            t = intervention_name(p)
-            t === nothing || push!(dispatched, t)
+            interventions_in!(dispatched, p)
         end
     end
     @test sort(collect(dispatched)) == ["CapacityConstrained", "MassVaccination", "Scheduled"]
