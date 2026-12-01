@@ -1953,7 +1953,7 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
     )
     # The @inbounds passes index the time vectors by host id up to the population
     # the layout was compiled for; guard against a `data` with fewer individuals.
-_covered_hosts(data) >= layout.nhosts ||
+    _covered_hosts(data) >= layout.nhosts ||
         throw(
         DimensionMismatch(
             "data covers fewer individuals than the layout " *
@@ -1969,7 +1969,7 @@ _covered_hosts(data) >= layout.nhosts ||
             "followup_end must be a non-negative number (Inf allowed), got $tfollow"
         )
     )
-Tdata = promote_type(_time_eltype(data), typeof(tfollow), Float64)
+    Tdata = promote_type(_time_eltype(data), typeof(tfollow), Float64)
     Text = external ? _ext_partype(extsrc, layout.nhosts) : Union{}
     T = promote_type(Tdata, _kernel_partype(kernel, layout, data, Tdata), Text)
     return extsrc, convert(Tdata, tfollow), T
