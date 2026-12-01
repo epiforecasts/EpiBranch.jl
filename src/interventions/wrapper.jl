@@ -69,9 +69,6 @@ function keep_active(w::InterventionWrapper, state, targets, is_new)
     return keep_active(w.intervention, state, targets, is_new)
 end
 
-# Action admission passes through to the wrapped intervention, so a
-# `Scheduled` or `CapacityConstrained` inside a wrapper keeps its schedule and
-# budget. A wrapper that restricts admission itself defines its own method.
 function _admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
     return _admit_actions!(w.intervention, state, actions, admitter)
 end
