@@ -162,139 +162,89 @@ function _ext_prepare(m::RoutedMassActionHazard, data::RoutedInfections)
 end
 
 # ── Evaluation ───────────────────────────────────────────────────────
+#
+# Several routes go through the same compiled layout and per-susceptible loop
+# as one: each row of the layout names its route, and these methods say where
+# that route's window, kernel and removal handling are read from.
 
-# The contact-interval distribution of a route for the `pos`-th listed contact,
-# `j`, of infector `i`: as `_resolve_kernel` resolves it for a network process, minus
-# the `PairKernel` form, which needs each person's record projected the way
-# the single-route likelihood projects it and is not yet wired up here.
-_route_kernel(k::ContinuousUnivariateDistribution, contacts, i, pos, j) = k
-_route_kernel(k::AbstractVector{<:AbstractVector}, contacts, i, pos, j) = k[i][pos]
-function _route_kernel(k::PairKernel, contacts, i, pos, j)
-    throw(
+@inline _open_time(data::RoutedInfections, ρ, i) = data.infectious_time[ρ][i]
+@inline _close_time(data::RoutedInfections, ρ, i) = data.removal_time[ρ][i]
+_covered_hosts(data::RoutedInfections) = length(data.infection_time)
+_time_eltype(data::RoutedInfections) = eltype(data.infection_time)
+_component_structure(data::RoutedInfections) = _merged_structure(data.contacts)
+
+function compile_contact_pairs(
+        data::RoutedInfections; external_hazard = 0.0,
+        condition_on::ConditionOn = RecruitedIndex()
+    )
+    infected = .!isnan.(data.infection_time)
+    return _compile_route_pairs(
+        data.contacts, condition_mask(condition_on, data), infected,
+        external_hazard, seeded_hosts(data)
+    )
+end
+
+# The kernel of each route and whether interventions end it, in the order of
+# `data`'s routes, standing in for the single kernel of the one-route likelihood.
+struct _RouteKernels{K}
+    kernels::K
+    gated::Vector{Bool}
+end
+
+function _route_kernels(windows, data::RoutedInfections)
+    n_routes = length(data.contacts)
+    length(windows) == n_routes || throw(
         ArgumentError(
-            "the several-route likelihood does not yet resolve a PairKernel route " *
-                "kernel; fit this route with a shared distribution, a per-edge vector, " *
-                "or a covariate function (infector, susceptible) -> Distribution"
+            "windows must have one entry per route ($n_routes), got $(length(windows))"
         )
     )
-end
-_route_kernel(k, contacts, i, pos, j) = k(i, j)
-
-# The parameter type of a route, found the same way `_kernel_partype` finds it
-# for the single-route likelihood: a shared distribution exposes it directly
-# through `partype`; a per-edge or covariate kernel is probed on an actual
-# edge of that route. With no edge to probe, the route contributes nothing of
-# its own and `T` falls back to whatever the rest of the likelihood needs.
-_route_kernel_partype(k::ContinuousUnivariateDistribution, contacts, in_neighbours) =
-    Distributions.partype(k)
-function _route_kernel_partype(k, contacts, in_neighbours)
-    for (j, row) in enumerate(in_neighbours), (i, pos) in row
-        return Distributions.partype(_route_kernel(k, contacts, i, pos, j))
-    end
-    return Union{}
-end
-
-# The possible infectors of each susceptible on route `r`: for every infected host
-# `i`, the (host, position-in-`reach[i]`) pairs of its listed contacts, so a
-# susceptible's row only ever enumerates infected hosts that can reach it.
-function _route_in_neighbours(contacts::Vector{Vector{Int}}, infected::AbstractVector{Bool})
-    n = length(contacts)
-    rev = [Tuple{Int, Int}[] for _ in 1:n]
-    for i in 1:n
-        infected[i] || continue
-        for (pos, j) in enumerate(contacts[i])
-            j == i && continue
-            push!(rev[j], (i, pos))
-        end
-    end
-    return rev
-end
-
-# The escape and event terms of a susceptible under the modifier of one mixture
-# component, over every route and the external hazard. `_scaled_cumhazard` and
-# `_scaled_loghazard` apply the modifier to the hazard of each route and to the
-# external hazard. With `modifier = nothing` this is the unmodified likelihood
-# of the susceptible.
-function _routed_modifier_loglik(
-        modifier, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j
+    Symbol[w.name for w in windows] == data.route_names || throw(
+        ArgumentError("windows must be given in the same order as data's routes")
     )
-    n_routes = length(windows)
-    tj = data.infection_time[j]
-    tend = (isnan(tj) || tj > tfollow) ? tfollow : tj
-
-    survival = 0.0
-    extdist = _ext_survival_of(extsrc, j)
-    if extdist !== nothing
-        stop = min(tend, data.obs_end)
-        stop > 0 && (survival += _scaled_cumhazard(modifier, extdist, zero(stop), stop))
-    end
-    for r in 1:n_routes
-        for (i, pos) in in_neighbours[r][j]
-            oi = data.infectious_time[r][i]
-            isfinite(oi) || continue
-            oi < tend || continue
-            stop = min(data.removal_time[r][i], tend) - oi
-            stop > 0 || continue
-            pk = _route_kernel(windows[r].kernel, data.contacts[r], i, pos, j)
-            survival += gates[r] ?
-                _gapped_cumhazard(
-                    t -> _scaled_cumhazard(modifier, pk, oi, t), _host_stretches(gaps, i), oi, stop,
-                    _host_leaky_stretches(gaps, i)
-                ) :
-                _scaled_cumhazard(modifier, pk, oi, stop)
-        end
-    end
-    ll = -survival
-
-    (isnan(tj) || tj > tfollow) && return ll
-    route_terms = [
-        _scaled_loghazard(
-            modifier,
-            _loghazard(
-                _route_kernel(windows[r].kernel, data.contacts[r], i, pos, j),
-                tj - data.infectious_time[r][i]
-            ) + (gates[r] ? _leak_log_at(gaps, i, tj) : 0.0),
-            tj
-        )
-            for r in 1:n_routes for (i, pos) in in_neighbours[r][j]
-            if isfinite(data.infectious_time[r][i]) &&
-            data.infectious_time[r][i] < tj <= data.removal_time[r][i] &&
-            (!gates[r] || !_removed_at(gaps, i, tj))
-    ]
-    ext_term = (extdist !== nothing && 0 <= tj <= data.obs_end) ?
-        [_scaled_loghazard(modifier, _fast_loghazard(extdist, tj), tj)] : Float64[]
-    terms = vcat(route_terms, ext_term)
-    isempty(terms) && return -Inf
-    return ll + logsumexp(terms)
+    return _RouteKernels(
+        [w.kernel for w in windows], Bool[removed_by_interventions(w) for w in windows]
+    )
 end
 
-# The mixture of every susceptible, by host id, or `nothing` when `effect`
-# modifies none, as `_host_mixtures` finds for the layout of a household or
-# network.
-_routed_host_mixtures(::Nothing, data, n) = nothing
-function _routed_host_mixtures(effect, data, n)
-    mixtures = Dict{Int, Any}()
-    for j in 1:n
-        mixture = susceptibility_components(effect, _layer_host(data, j))
-        mixture === nothing || (mixtures[j] = mixture)
+# A route that interventions do not end keeps exposing its susceptibles through a
+# stretch they removed the infector for on another route.
+_route_gaps(k::_RouteKernels, ρ, gaps) = k.gated[ρ] ? gaps : nothing
+
+_pair_kernel(k::_RouteKernels, layout::ContactPairsLayout, r, data) =
+    _pair_kernel(k.kernels[layout.route[r]], layout, r, data)
+
+# The parameter type over every route: a shared distribution gives it directly,
+# any other kernel is probed on the first row of its route.
+function _kernel_partype(k::_RouteKernels, layout, data, ::Type{T}) where {T}
+    S = Union{}
+    probed = falses(length(k.kernels))
+    for (ρ, kernel) in enumerate(k.kernels)
+        kernel isa ContinuousUnivariateDistribution || continue
+        S = promote_type(S, Distributions.partype(kernel))
+        probed[ρ] = true
     end
-    return isempty(mixtures) ? nothing : mixtures
+    for r in eachindex(layout.is_ext)
+        layout.is_ext[r] && continue
+        ρ = layout.route[r]
+        probed[ρ] && continue
+        S = promote_type(S, Distributions.partype(_pair_kernel(k, layout, r, data)))
+        probed[ρ] = true
+    end
+    return promote_type(T, S)
 end
 
-# Host `j`'s contribution as the weighted mixture of `_routed_modifier_loglik`
-# under each of `mixture`'s components, combined by the same weighted
-# log-sum-exp `_mixture_loglik` uses for a household or network: the weights
-# enter linearly, never through `log(weight)`, so a weight of exactly zero
-# still has a derivative with respect to itself.
-function _routed_mixture_loglik(
-        mixture, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j, ::Type{T}
-    ) where {T}
-    terms = map(mixture) do (weight, modifier)
-        weight => _routed_modifier_loglik(
-            modifier, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j
-        )
-    end
-    return _weighted_logsumexp(terms, T)
+function pairwise_reduce(
+        reduction::PairwiseReduction, windows::AbstractVector{<:RouteWindow},
+        data::RoutedInfections, layout::ContactPairsLayout;
+        external_hazard = 0.0, susceptibility = nothing
+    )
+    all(<=(length(windows)), layout.route) || throw(
+        ArgumentError("the layout has a route beyond the $(length(windows)) windows given")
+    )
+    return pairwise_reduce(
+        reduction, _route_kernels(windows, data), data, layout;
+        external_hazard, susceptibility
+    )
 end
 
 """
@@ -354,60 +304,6 @@ function pairwise_surv_loglik(
         windows::AbstractVector{<:RouteWindow}, data::RoutedInfections;
         external_hazard = 0.0, susceptibility = nothing
     )
-    n_routes = length(data.contacts)
-    length(windows) == n_routes || throw(
-        ArgumentError(
-            "windows must have one entry per route ($n_routes), got $(length(windows))"
-        )
-    )
-    Symbol[w.name for w in windows] == data.route_names || throw(
-        ArgumentError("windows must be given in the same order as data's routes")
-    )
-
-    n = length(data)
-    external = _ext_active(external_hazard)
-    explain_index = external && _ext_explains_index(external_hazard)
-    external && _check_external(external_hazard, n)
-    extsrc = external ? _ext_prepare(external_hazard, data) : nothing
-    tfollow = followup_end(data)
-    (!isnan(tfollow) && tfollow >= 0) || throw(
-        ArgumentError("followup_end must be a non-negative number (Inf allowed), got $tfollow")
-    )
-    gaps = _removal_gaps(data)
-    gates = Bool[removed_by_interventions(w) for w in windows]
-    infected = .!isnan.(data.infection_time)
-    in_neighbours = [_route_in_neighbours(data.contacts[r], infected) for r in 1:n_routes]
-    mixtures = _routed_host_mixtures(susceptibility, data, n)
-    Twindows = promote_type(
-        (
-            _route_kernel_partype(windows[r].kernel, data.contacts[r], in_neighbours[r])
-                for r in 1:n_routes
-        )...
-    )
-    Text = external ? _ext_partype(extsrc, n) : Union{}
-    T = promote_type(Float64, Twindows, _mixtures_partype(mixtures), Text)
-
-    ll = zero(T)
-    for j in 1:n
-        ((!explain_index && data.is_index[j]) || data.seeded[j]) && continue
-        mixture = mixtures === nothing ? nothing : get(mixtures, j, nothing)
-        v = if mixture === nothing
-            _routed_modifier_loglik(
-                nothing, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j
-            )
-        else
-            _routed_mixture_loglik(
-                mixture, windows, extsrc, data, in_neighbours, gaps, gates, tfollow, j, T
-            )
-        end
-        # Returning `-Inf` directly, rather than adding it to `ll`, discards
-        # whatever AD partials `ll` has accumulated from this host and every
-        # earlier one. Once a host is structurally unexplainable the
-        # likelihood is the constant -Inf at every parameter value, so its
-        # gradient must be exactly zero, and those partials would otherwise
-        # survive into a nonzero one.
-        _is_minus_inf(v) && return T(-Inf)
-        ll += v
-    end
-    return ll
+    layout = compile_contact_pairs(data; external_hazard)
+    return pairwise_surv_loglik(windows, data, layout; external_hazard, susceptibility)
 end
