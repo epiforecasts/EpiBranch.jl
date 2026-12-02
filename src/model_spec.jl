@@ -647,7 +647,8 @@ function _simulate_each(
         stopping_rules, nothing, rng
     )
     rule === nothing || return _simulate_n_counts(
-        each, T, spec, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel
+        each, T, spec, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel,
+        max_generations, sim_opts.index_types
     )
     horizon = _max_time(sim_opts)
     classified(s) = each(_classify_cases!(s, spec.case_definition, horizon))

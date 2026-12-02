@@ -1,0 +1,1 @@
+`simulate(model, n)` on a model that takes the count path now applies `max_generations` and `index_types`, as the single-run `simulate` does. Before, the vector method dropped the generation cap and drew each index case type at random.

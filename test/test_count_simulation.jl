@@ -983,3 +983,34 @@ end
     @test EpiBranch.count_rule(spec(transmission_traits())) !== nothing
     @test EpiBranch.count_rule(spec(transmission_traits(susceptibility = 0))) === nothing
 end
+
+@testset "simulate(model, n) on the count path matches single runs" begin
+    model = BranchingProcess(Poisson(2.0), DiscreteUniform(1, 3))
+    @test EpiBranch.count_rule(model) !== nothing
+    sizes(states) = [length(individuals(s)) for s in states]
+    n = 200
+
+    @testset "max_generations" begin
+        kw = (; max_generations = 2, max_time = 40, max_cases = nothing)
+        singles = sizes([simulate(model; kw..., rng = Xoshiro(i)) for i in 1:n])
+        many = sizes(simulate(model, n; kw..., rng = Xoshiro(1)))
+        @test abs(mean(singles) - mean(many)) < 1.0
+        @test maximum(many) < 100
+    end
+
+    @testset "index_types" begin
+        typed = BranchingProcess([0.9 0.5; 0.4 0.8], R -> NegBin(R, 0.8), DiscreteUniform(1, 3))
+        @test EpiBranch.count_rule(typed) !== nothing
+        kw = (; index_types = [2, 1, 2], max_generations = 1, max_time = 40)
+        for s in simulate(typed, 20; kw..., rng = Xoshiro(1))
+            @test individual_type.(individuals(s)[1:3]) == [1, 2, 2]
+        end
+    end
+
+    @testset "max_cases and n_initial" begin
+        kw = (; n_initial = 3, max_cases = 30, max_generations = nothing, max_time = 40)
+        singles = sizes([simulate(model; kw..., rng = Xoshiro(i)) for i in 1:n])
+        many = sizes(simulate(model, n; kw..., rng = Xoshiro(1)))
+        @test abs(mean(singles) - mean(many)) < 3.0
+    end
+end
