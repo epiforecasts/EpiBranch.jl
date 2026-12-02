@@ -141,6 +141,43 @@ function _discretize_report_delay(
     return _bin_cdf(_step_lag_cdf(delay, substeps), 0, tol, max_lag, "reporting delay")
 end
 
+# Pmf over sub-step lags 0, 1, ... of the event `delay` after a point-time
+# start at the beginning of a step: `p[l + 1]` is the probability it falls `l`
+# sub-steps later. Used for index cases seeded at the start of step 0, as
+# `simulate` seeds them.
+function _discretize_from_start(
+        delay::Distribution, what::AbstractString; tol::Real = 1.0e-8,
+        max_lag::Int = 10_000, substeps::Integer = 1
+    )
+    minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    # `interval_censored` keeps the cdf differentiable in the delay's parameters.
+    H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
+    return _bin_cdf(H, 0, tol, max_lag, what)
+end
+# A fixed delay lands in the sub-step `floor(c)`, which the cdf cannot say at
+# a step boundary.
+function _discretize_from_start(delay::Dirac, what::AbstractString; substeps::Integer = 1, kwargs...)
+    delay.value >= 0 || throw(ArgumentError("$what must be non-negative"))
+    p = zeros(floor(Int, substeps * delay.value) + 1)
+    p[end] = 1.0
+    return p
+end
+_discretize_from_start(delay::Real, what; kwargs...) =
+    _discretize_from_start(Dirac(delay), what; kwargs...)
+_discretize_from_start(::Nothing, what; kwargs...) = [1.0]
+
+# The index cases' own generation-time and report-delay pmfs for the chosen
+# seeding time; `nothing` keeps them spread uniformly over step 0.
+function _seed_pmfs(seed_time::Symbol, generation_time, reporting_delay; kwargs...)
+    seed_time in (:start, :uniform) ||
+        throw(ArgumentError("seed_time must be :start or :uniform, got :$seed_time"))
+    seed_time == :uniform && return (nothing, nothing)
+    return (
+        _discretize_from_start(generation_time, "generation-time distribution"; kwargs...),
+        _discretize_from_start(reporting_delay, "reporting delay"; kwargs...),
+    )
+end
+
 # The offspring law's own numeric element type, promoted with `eltype(u)` in
 # `_incidence_log_pgf`. `Distributions.partype` gives this for any
 # `Distribution`; a `GeneratingFunctionOffspring`'s `pgf` closure is opaque, so
@@ -170,7 +207,7 @@ end
 """
     incidence_moments(offspring, generation_time::Distribution, n::Integer; n_initial = 1,
         reporting_probability = 1, reporting_delay = nothing, substeps = 1,
-        tol = 1e-8, max_lag = 10_000)
+        seed_time = :start, tol = 1e-8, max_lag = 10_000)
 
 Mean vector and covariance matrix of the incidence counts a branching process
 produces at steps `1:n`, started by `n_initial` index cases at step 0, with
@@ -191,6 +228,12 @@ case counted in the step it is infected. The result is exact for
 independent reporting, and `reporting_probability` can be differentiated
 like the offspring parameters.
 
+The index cases are infected at the start of step 0 (`seed_time = :start`), as
+[`simulate`](@ref) seeds them at time 0, so simulated incidence summed into the
+steps `[k, k + 1)` matches the moments. With `seed_time = :uniform` they are
+instead spread uniformly over step 0, as are all later cases; to match that in
+simulation, shift each simulated index case by a draw from `Uniform(0, 1)`.
+
 Offspring infected in the same step as their infector are kept, as are those
 of the index cases. A generation time so short against the step, or an offspring
 mean so large, that the expected number of infections within a step is
@@ -202,7 +245,7 @@ is short compared with a step: an infectee in the same step as its infector is
 later in that step, so its own infectees are more likely to fall in the next.
 With `substeps` above 1 the recursion runs on a grid of that many sub-steps per
 step. The generation time and reporting delay are discretised on that grid, and
-the index cases are spread uniformly over the sub-steps of step 0. The counts of the
+the index cases are seeded on that grid. The counts of the
 sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
@@ -232,7 +275,8 @@ function incidence_moments(
         offspring::Union{DiscreteUnivariateDistribution, GeneratingFunctionOffspring},
         generation_time::Distribution, n::Integer;
         n_initial::Real = 1, reporting_probability::Real = 1, reporting_delay = nothing,
-        substeps::Integer = 1, tol::Real = 1.0e-8, max_lag::Int = 10_000
+        substeps::Integer = 1, seed_time::Symbol = :start, tol::Real = 1.0e-8,
+        max_lag::Int = 10_000
     )
     n >= 1 || throw(ArgumentError("n must be ≥ 1"))
     substeps >= 1 || throw(ArgumentError("substeps must be ≥ 1"))
@@ -244,11 +288,14 @@ function incidence_moments(
         generation_time; tol, max_lag = max_lag * substeps, substeps
     )
     d = _discretize_report_delay(reporting_delay; tol, max_lag = max_lag * substeps, substeps)
+    seed = _seed_pmfs(
+        seed_time, generation_time, reporting_delay; tol, max_lag = max_lag * substeps, substeps
+    )
     Toff = _offspring_partype(offspring)
     # The one-type case of the multi-type recursion.
     K(u) = _incidence_log_pgf(
         u, w, [s -> _pgf(offspring, s)], ones(1, 1), n, [n_initial], reporting_probability,
-        d, Toff, substeps
+        d, Toff, substeps; seed_w = seed[1], seed_d = seed[2]
     )
     return _incidence_moments_from(K, n)
 end
@@ -289,12 +336,15 @@ function _incidence_log_pgf(
         u::AbstractVector{T}, w::AbstractVector{<:Real}, pgfs::AbstractVector,
         alloc::AbstractMatrix{<:Real}, n::Integer, n_initial::AbstractVector{<:Real},
         ρ::Real, d::AbstractVector{<:Real}, ::Type{Tpar}, substeps::Integer = 1;
-        max_iter::Int = 100_000
+        seed_w = nothing, seed_d = nothing, max_iter::Int = 100_000
     ) where {T <: Real, Tpar <: Real}
     m = length(pgfs)
     s = substeps
     N = n * s
-    S = promote_type(T, eltype(w), eltype(d), eltype(alloc), Tpar, typeof(ρ))
+    S = promote_type(
+        T, eltype(w), eltype(d), eltype(alloc), Tpar, typeof(ρ),
+        eltype(something(seed_w, w)), eltype(something(seed_d, d))
+    )
     # Sub-step q belongs to observed step cld(q, s); every sub-step of a step
     # shares that step's variable, and sub-steps outside 1:n are not observed.
     function U(q, i)
@@ -306,13 +356,13 @@ function _incidence_log_pgf(
     # `wtail[l] = Σ_{l' ≥ l} w[l']`.
     wtail = _tail_sums(w)
     dtail = _tail_sums(d)
-    function report(q, i)
+    function report(q, i, dv = d, dt = dtail)
         r = zero(S)
-        L = min(length(d), N - q + 1)
+        L = min(length(dv), N - q + 1)
         for l in 0:(L - 1)
-            r += d[l + 1] * U(q + l, i)
+            r += dv[l + 1] * U(q + l, i)
         end
-        r += dtail[L + 1]
+        r += dt[L + 1]
         return 1 - ρ + ρ * r
     end
     # Ψ is kept for sub-steps 1 - s, ..., N: those of step 0 are the index cases'
@@ -391,12 +441,33 @@ function _incidence_log_pgf(
         Ψ[q + s, :] = solve_substep(q)
     end
     K = zero(S)
+    if seed_w === nothing
+        for j in 1:m
+            iszero(n_initial[j]) && continue
+            # Seeds are spread uniformly over the sub-steps of step 0.
+            for q in (1 - s):0
+                K += (n_initial[j] / s) * log(Ψ[q + s, j])
+            end
+        end
+        return K
+    end
+    # Seeds are infected at the start of step 0, sub-step `q0`, so their lags
+    # follow `seed_w` and `seed_d` rather than the uniform-start pmfs.
+    q0 = 1 - s
+    seed_wtail = _tail_sums(seed_w)
+    seed_dtail = _tail_sums(seed_d)
+    Lseed = min(length(seed_w) - 1, N - q0)
+    bseed = Vector{S}(undef, m)
+    for i in 1:m
+        acc = zero(S)
+        for l in 0:Lseed
+            acc += seed_w[l + 1] * Ψ[q0 + l + s, i]
+        end
+        bseed[i] = acc + seed_wtail[Lseed + 2]
+    end
     for j in 1:m
         iszero(n_initial[j]) && continue
-        # Seeds are spread uniformly over the sub-steps of step 0.
-        for q in (1 - s):0
-            K += (n_initial[j] / s) * log(Ψ[q + s, j])
-        end
+        K += n_initial[j] * log(report(q0, j, seed_d, seed_dtail) * pgfs[j](mix(bseed, j)))
     end
     return K
 end
@@ -404,14 +475,14 @@ end
 function _incidence_log_pgf(
         u::AbstractVector, w::AbstractVector{<:Real}, o::MultiTypeOffspring,
         n::Integer, n_initial::AbstractVector{<:Real}, ρ::Real, d::AbstractVector{<:Real},
-        substeps::Integer = 1
+        substeps::Integer = 1; seed_w = nothing, seed_d = nothing
     )
     laws = _total_count_laws(o)
     Tpar = promote_type(
         eltype(o.R_by_type), map(Distributions.partype, laws)...
     )
     pgfs = [s -> _pgf(law, s) for law in laws]
-    return _incidence_log_pgf(u, w, pgfs, o.alloc_probs, n, n_initial, ρ, d, Tpar, substeps)
+    return _incidence_log_pgf(u, w, pgfs, o.alloc_probs, n, n_initial, ρ, d, Tpar, substeps; seed_w, seed_d)
 end
 
 # Mean and covariance from the cumulant generating function `K` of `N` step
@@ -425,13 +496,13 @@ end
 """
     incidence_moments(offspring::MultiTypeOffspring, generation_time::Distribution,
         n::Integer; n_initial, reporting_probability = 1, reporting_delay = nothing,
-        substeps = 1, tol = 1e-8, max_lag = 10_000)
+        substeps = 1, seed_time = :start, tol = 1e-8, max_lag = 10_000)
 
 Mean and covariance of the incidence counts of each type of a multi-type
 branching process at steps `1:n`, started by `n_initial[j]` index cases of type
 `j` at step 0. `generation_time` is shared by every type, and
 `reporting_probability` and `reporting_delay` act as in the single-type
-method, as do `substeps`, `tol` and `max_lag`.
+method, as do `substeps`, `seed_time`, `tol` and `max_lag`.
 
 Returns a `(mean, cov)` named tuple: `mean[t, j]` is the expected count of
 type `j` at step `t`, and `cov` is the covariance matrix of `vec(mean)`'s
@@ -449,8 +520,8 @@ m.mean[end, :]  # expected count of each type on the last step
 function incidence_moments(
         offspring::MultiTypeOffspring, generation_time::Distribution, n::Integer;
         n_initial::AbstractVector{<:Real}, reporting_probability::Real = 1,
-        reporting_delay = nothing, substeps::Integer = 1, tol::Real = 1.0e-8,
-        max_lag::Int = 10_000
+        reporting_delay = nothing, substeps::Integer = 1, seed_time::Symbol = :start,
+        tol::Real = 1.0e-8, max_lag::Int = 10_000
     )
     m = _n_types(offspring)
     n >= 1 || throw(ArgumentError("n must be ≥ 1"))
@@ -467,8 +538,12 @@ function incidence_moments(
         generation_time; tol, max_lag = max_lag * substeps, substeps
     )
     d = _discretize_report_delay(reporting_delay; tol, max_lag = max_lag * substeps, substeps)
+    seed = _seed_pmfs(
+        seed_time, generation_time, reporting_delay; tol, max_lag = max_lag * substeps, substeps
+    )
     K(u) = _incidence_log_pgf(
-        u, w, offspring, n, n_initial, reporting_probability, d, substeps
+        u, w, offspring, n, n_initial, reporting_probability, d, substeps;
+        seed_w = seed[1], seed_d = seed[2]
     )
     μ, cov = _incidence_moments_from(K, n * m)
     return (mean = reshape(μ, n, m), cov = cov)
