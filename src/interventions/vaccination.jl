@@ -260,8 +260,8 @@ end
     required_dose_labels(rule) -> Tuple
 
 The dose labels that the prerequisite `rule` reads. Each must be given earlier
-in the intervention stack. A rule of your own must define a method; there is
-no default, so that the check is never skipped.
+in the intervention stack. A rule of your own must define a method. There is
+no default, because a default would let the check be skipped.
 """
 required_dose_labels(::Nothing) = ()
 required_dose_labels(label::Symbol) = (label,)
