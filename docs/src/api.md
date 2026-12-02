@@ -651,6 +651,8 @@ EpiBranch.seeded_hosts
 ContactPairsLayout
 MassActionHazard
 SumHazard
+RoutedInfections
+RoutedMassActionHazard
 PairKernel
 EpiBranch.watched_records
 EpiBranch.kernel_projection
@@ -677,10 +679,8 @@ HouseholdFinalStatuses
 network_infections
 NetworkInfections
 routed_network_infections
-RoutedNetworkInfections
-RoutedMassActionHazard
 EpiNetwork.Distributions.loglikelihood(::NetworkInfections, ::NetworkProcess)
-EpiNetwork.Distributions.loglikelihood(::RoutedNetworkInfections, ::RoutedNetwork)
+EpiNetwork.Distributions.loglikelihood(::RoutedInfections, ::RoutedNetwork)
 ```
 
 ### Serial interval likelihood

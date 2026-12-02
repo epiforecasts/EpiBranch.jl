@@ -170,6 +170,7 @@ include("likelihood_dists.jl")
 # Pairwise survival likelihood of an infection layer over any contact structure
 # (households, networks), shared by the structure-driven companion packages.
 include("pairwise_survival.jl")
+include("routed_likelihood.jl")
 
 # Natural-history likelihood of a ModelSpec's progression, the counterpart to
 # the pairwise survival likelihood above.
@@ -293,6 +294,7 @@ export GeneratingFunctionOffspring
 export end_of_outbreak_probability, end_of_outbreak_inputs
 # Pairwise survival likelihood over a contact structure
 export PairKernel, PairContext, Steps, Seasonal, record_kernel, LayerHost
+export RoutedInfections, RoutedMassActionHazard
 export InfectionLayer, PairwiseSurvivalData, ContactPairsLayout, MassActionHazard, SumHazard
 export compile_contact_pairs, pairwise_surv_loglik, pairwise_surv_loglik_by_component
 export ConditionOn, RecruitedIndex, EarliestInfected

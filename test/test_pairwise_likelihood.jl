@@ -1404,3 +1404,164 @@ end
     data = PairwiseSurvivalData([1, 1], [0.0, 0.0], [5.0, 30.0], [true, true])
     @test !isnan(pairwise_surv_loglik(k, data))
 end
+
+@testset "RoutedInfections: one route is the single-route likelihood" begin
+    adj = [[2, 3], [1, 3], [1, 2], Int[]]
+    inf = [0.0, 2.0, 3.0, NaN]
+    open_t = [0.0, 2.0, 3.0, NaN]
+    close_t = [6.0, 8.0, 9.0, Inf]
+    isidx = [true, false, false, false]
+    k = Gamma(2.0, 3.0)
+    window = RouteWindow(:only; until = (:recovered,), kernel = k, reach = adj)
+    routed = RoutedInfections([:only], [adj], [open_t], [close_t], inf, isidx; obs_end = 10.0)
+    single = _TestInfections(adj, inf, open_t, close_t, isidx; obs_end = 10.0)
+    @test pairwise_surv_loglik([window], routed) ≈ pairwise_surv_loglik(k, single)
+    @test_throws ArgumentError EpiBranch.contact_structure(routed)
+
+    # The shared loop gives the per-component split of the layout, takes the
+    # earliest infected as the conditioned host, and accepts a function or
+    # per-edge kernel.
+    layout = compile_contact_pairs(routed)
+    @test layout.route == fill(1, length(layout))
+    @test pairwise_surv_loglik([window], routed, layout) ≈ pairwise_surv_loglik(k, single)
+    by_part = pairwise_surv_loglik_by_component([window], routed)
+    @test sum(by_part) ≈ pairwise_surv_loglik(k, single)
+    @test by_part ≈ pairwise_surv_loglik_by_component(k, single)
+    @test pairwise_surv_loglik([window], routed; external_hazard = 0.05) ≈
+        pairwise_surv_loglik(k, single; external_hazard = 0.05)
+    @test EpiBranch.condition_mask(EarliestInfected(), routed) ==
+        EpiBranch.condition_mask(EarliestInfected(), single)
+
+    fn(i, j) = Gamma(2.0, 3.0)
+    peredge = [[Gamma(2.0, 3.0) for _ in nb] for nb in adj]
+    pk = PairKernel(ctx -> Gamma(2.0, 3.0))
+    for kernel in (fn, peredge, pk)
+        w = RouteWindow(:only; until = (:recovered,), kernel, reach = adj)
+        @test pairwise_surv_loglik([w], routed) ≈ pairwise_surv_loglik(k, single)
+    end
+    @test_throws ArgumentError pairwise_surv_loglik([window], routed, layout; external_hazard = 0.1)
+    bad = deepcopy(layout)
+    bad.route[1] = 2
+    @test_throws ArgumentError pairwise_surv_loglik([window], routed, bad)
+end
+
+@testset "RoutedInfections: routes keep their own kernels and windows" begin
+    # Host 3 is infected at t = 3 by hosts 1 or 2; a person-by-person kernel on
+    # the second route and an ungated first route.
+    hh = [[2, 3], [1, 3], [1, 2]]
+    comm = [[3], Int[], Int[]]
+    a, b = Exponential(4.0), Gamma(2.0, 3.0)
+    windows = [
+        RouteWindow(:household; until = (:recovered,), kernel = a, reach = hh),
+        RouteWindow(:community; until = (:recovered,), kernel = (i, j) -> b, reach = comm),
+    ]
+    data = RoutedInfections(
+        [:household, :community], [hh, comm],
+        [[0.0, 1.0, NaN], [0.0, NaN, NaN]], [[5.0, 5.0, Inf], [5.0, Inf, Inf]],
+        [0.0, 1.0, 3.0], [true, false, false]; obs_end = 10.0
+    )
+    # Host 2 is infected at 1 by host 1 on the household route; host 3 at 3 by
+    # host 1 on either route or host 2 on the household route.
+    h2 = pdf(a, 1.0) / ccdf(a, 1.0)
+    esc2 = -logccdf(a, 1.0)
+    h3 = pdf(a, 3.0) / ccdf(a, 3.0) + pdf(a, 2.0) / ccdf(a, 2.0) + pdf(b, 3.0) / ccdf(b, 3.0)
+    esc3 = -logccdf(a, 3.0) - logccdf(a, 2.0) - logccdf(b, 3.0)
+    @test pairwise_surv_loglik(windows, data) ≈ log(h2) - esc2 + log(h3) - esc3
+    parts = pairwise_surv_loglik_by_component(windows, data)
+    @test sum(parts) ≈ pairwise_surv_loglik(windows, data)
+    @test_throws ArgumentError pairwise_surv_loglik(windows[1:1], data)
+
+    # A host the routes leave without an infector is impossible.
+    lonely = RoutedInfections(
+        [:household, :community], [hh, comm],
+        [[0.0, NaN, NaN], [0.0, NaN, NaN]], [[5.0, Inf, Inf], [5.0, Inf, Inf]],
+        [0.0, NaN, 7.0], [true, false, false]
+    )
+    @test pairwise_surv_loglik(windows, lonely) == -Inf
+    @test pairwise_surv_loglik_by_component(windows, lonely) == [-Inf]
+
+    # A susceptibility effect scales the hazard of every route: halving every
+    # rate from time 0 is the same as doubling the mean of each kernel.
+    exps = [
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(4.0), reach = hh),
+        RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
+    ]
+    halved = [
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(8.0), reach = hh),
+        RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = comm),
+    ]
+    vaxed = RoutedInfections(
+        [:household, :community], [hh, comm],
+        data.infectious_time, data.removal_time, data.infection_time, data.is_index;
+        obs_end = 10.0, host_times = (immunity_time = zeros(3),)
+    )
+    @test pairwise_surv_loglik(
+        exps, vaxed; susceptibility = VaccineEffect(efficacy = 0.5)
+    ) ≈ pairwise_surv_loglik(halved, vaxed)
+end
+
+@testset "RoutedInfections: construction and the mass-action hazard" begin
+    adj = [[2], [1]]
+    ok = [[0.0, 0.0], [0.0, 0.0]]
+    names = [:a, :b]
+    @test_throws ArgumentError RoutedInfections([:a], [adj, adj], ok, ok, ok[1], [false, false])
+    @test_throws ArgumentError RoutedInfections(names, [adj, adj], ok, ok, [0.0], [false, false])
+    @test_throws ArgumentError RoutedInfections(names, [adj, adj[1:1]], ok, ok, ok[1], [false, false])
+    @test_throws ArgumentError RoutedInfections(names, [adj, [[3], Int[]]], ok, ok, ok[1], [false, false])
+    @test_throws ArgumentError RoutedInfections(names, [adj, adj], ok, ok, ok[1], [false])
+    @test_throws ArgumentError RoutedInfections(
+        names, [adj, adj], ok, ok, ok[1], [false, false]; host_times = (a = [1.0],)
+    )
+    @test_throws ArgumentError RoutedInfections(
+        names, [adj, adj], ok, ok, ok[1], [false, false]; host_times = [1.0]
+    )
+
+    empty_contacts = [Int[], Int[]]
+    windows = [
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+        RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+    ]
+    args = (
+        [:household, :community], [empty_contacts, empty_contacts],
+        [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
+        [0.0, 3.0], [true, false],
+    )
+    data = RoutedInfections(args...; obs_end = 5.0)
+    bare = MassActionHazard(; transmission_rate = 1.0, population_size = 5)
+    @test_throws ArgumentError pairwise_surv_loglik(windows, data; external_hazard = bare)
+    hazard = RoutedMassActionHazard(
+        :community, MassActionHazard(; transmission_rate = 5, population_size = 5)
+    )
+    @test pairwise_surv_loglik(windows, data; external_hazard = hazard) ≈ -3.0
+    @test_throws ArgumentError pairwise_surv_loglik(
+        windows, data;
+        external_hazard = RoutedMassActionHazard(
+            :nonexistent, MassActionHazard(; transmission_rate = 5, population_size = 5)
+        )
+    )
+
+    seeded = RoutedInfections(args...; obs_end = 5.0, seeded = [false, true])
+    @test !any(EpiBranch.seeded_hosts(data))
+    @test EpiBranch.seeded_hosts(seeded) == [false, true]
+    @test pairwise_surv_loglik(windows, seeded; external_hazard = hazard) >
+        pairwise_surv_loglik(windows, data; external_hazard = hazard)
+end
+
+@testset "RoutedInfections: two routes sum their hazards" begin
+    # Host 2 is infected at t = 2 by host 1 over either route; host 3 escapes
+    # both routes until the end of follow-up at t = 5.
+    a, b = Exponential(4.0), Exponential(10.0)
+    windows = [
+        RouteWindow(:a; until = (:recovered,), kernel = a, reach = [[2, 3], Int[], Int[]]),
+        RouteWindow(:b; until = (:recovered,), kernel = b, reach = [[2], Int[], Int[]]),
+    ]
+    data = RoutedInfections(
+        [:a, :b], [windows[1].reach, windows[2].reach],
+        [[0.0, NaN, NaN], [0.0, NaN, NaN]], [[Inf, Inf, Inf], [Inf, Inf, Inf]],
+        [0.0, 2.0, NaN], [true, false, false]; followup_end = 5.0
+    )
+    rate(d) = 1 / mean(d)
+    expected = log(rate(a) + rate(b)) - (rate(a) + rate(b)) * 2.0 - rate(a) * 5.0
+    @test pairwise_surv_loglik(windows, data) ≈ expected
+    @test_throws ArgumentError pairwise_surv_loglik(reverse(windows), data)
+end

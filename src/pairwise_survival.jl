@@ -957,6 +957,7 @@ struct ContactPairsLayout
     nhosts::Int                            # population the layout was compiled for
     component::Vector{Int}                 # host → connected-component id (1:ncomponents)
     ncomponents::Int                       # number of connected components of the contact structure
+    route::Vector{Int}                     # row r → transmission route (always 1 with a single route)
 end
 
 Base.length(L::ContactPairsLayout) = length(L.sus)
@@ -1014,7 +1015,7 @@ end
 # an infection of one has zero density.
 function _contact_pairs_layout(
         sus, infector, contact_index, is_ext, external, explain_index,
-        conditioned, n, component, ncomponents
+        conditioned, n, component, ncomponents, route
     )
     n_rows = length(sus)
     sus_row_order = sortperm(sus)
@@ -1041,7 +1042,7 @@ function _contact_pairs_layout(
     return ContactPairsLayout(
         sus, infector, contact_index, is_ext, sus_unique,
         sus_row_ranges, sus_row_order, no_rows, external, explain_index, n,
-        component, ncomponents
+        component, ncomponents, route
     )
 end
 
@@ -1084,8 +1085,11 @@ Which people `rule` conditions on: a vector shaped like `data.is_index`, `true`
 for each conditioned person and `false` elsewhere. One method per rule.
 """
 condition_mask(::RecruitedIndex, data::InfectionLayer) = data.is_index
+
+# The structure whose connected parts are the groups of a layer.
+_component_structure(data::InfectionLayer) = contact_structure(data)
 function condition_mask(::EarliestInfected, data::InfectionLayer)
-    component, _ = _structure_components(contact_structure(data))
+    component, _ = _structure_components(_component_structure(data))
     n = length(component)
     earliest_time = Dict{Int, eltype(data.infection_time)}()
     earliest_host = Dict{Int, Int}()
@@ -1180,7 +1184,20 @@ function compile_contact_pairs(
         external_hazard = 0.0,
         seeded::Union{Nothing, AbstractVector{Bool}} = nothing
     )
-    n = length(contacts)
+    return _compile_route_pairs([contacts], is_index, infected, external_hazard, seeded)
+end
+
+# The layout over the contact lists of one or several routes, which share the
+# hosts, the infected and index masks and the community hazard. Each row names
+# the route of its pair; with one route that is always 1, as the single-route
+# methods compile it.
+function _compile_route_pairs(routes, is_index, infected, external_hazard, seeded)
+    n = length(routes[1])
+    for contacts in routes
+        length(contacts) == n || throw(
+            ArgumentError("every route's contact structure must cover the same $n hosts")
+        )
+    end
     _check_host_masks(n, is_index, infected)
     external = _ext_active(external_hazard)
     explain_index = external && _ext_explains_index(external_hazard)
@@ -1195,41 +1212,48 @@ function compile_contact_pairs(
 
     # Invert the out-lists of infected hosts into in-lists (compressed rows), so
     # each susceptible's possible infectors come out together, in infector order.
-    indeg = zeros(Int, n + 1)
-    for i in 1:n
-        infected[i] || continue
-        for j in contacts[i]
-            1 <= j <= n || throw(
-                ArgumentError(
-                    "host $i lists contact $j, outside the $n hosts in the structure"
+    inlists = map(routes) do contacts
+        indeg = zeros(Int, n + 1)
+        for i in 1:n
+            infected[i] || continue
+            for j in contacts[i]
+                1 <= j <= n || throw(
+                    ArgumentError(
+                        "host $i lists contact $j, outside the $n hosts in the structure"
+                    )
                 )
-            )
-            j == i || (indeg[j + 1] += 1)
+                j == i || (indeg[j + 1] += 1)
+            end
         end
-    end
-    ptr = cumsum(indeg) .+ 1                      # in-edges of j: ptr[j]:(ptr[j+1]-1)
-    src = Vector{Int}(undef, ptr[end] - 1)
-    pos = Vector{Int}(undef, ptr[end] - 1)
-    fill_at = ptr[1:n]
-    for i in 1:n
-        infected[i] || continue
-        for (k, j) in enumerate(contacts[i])
-            j == i && continue
-            src[fill_at[j]] = i
-            pos[fill_at[j]] = k
-            fill_at[j] += 1
+        ptr = cumsum(indeg) .+ 1                  # in-edges of j: ptr[j]:(ptr[j+1]-1)
+        src = Vector{Int}(undef, ptr[end] - 1)
+        pos = Vector{Int}(undef, ptr[end] - 1)
+        fill_at = ptr[1:n]
+        for i in 1:n
+            infected[i] || continue
+            for (k, j) in enumerate(contacts[i])
+                j == i && continue
+                src[fill_at[j]] = i
+                pos[fill_at[j]] = k
+                fill_at[j] += 1
+            end
         end
+        (ptr, src, pos)
     end
 
     n_rows = 0
     for j in 1:n
         conditioned[j] && continue
-        n_rows += (ptr[j + 1] - ptr[j]) + external
+        n_rows += external
+        for (ptr, _, _) in inlists
+            n_rows += ptr[j + 1] - ptr[j]
+        end
     end
     sus = Vector{Int}(undef, n_rows)
     infector = Vector{Int}(undef, n_rows)
     contact_index = Vector{Int}(undef, n_rows)
     is_ext = Vector{Bool}(undef, n_rows)
+    route = Vector{Int}(undef, n_rows)
     r = 0
     for j in 1:n
         conditioned[j] && continue
@@ -1239,21 +1263,28 @@ function compile_contact_pairs(
             infector[r] = 0
             contact_index[r] = 0
             is_ext[r] = true
+            route[r] = 1
         end
-        for e in ptr[j]:(ptr[j + 1] - 1)
+        for (ρ, (ptr, src, pos)) in enumerate(inlists), e in ptr[j]:(ptr[j + 1] - 1)
             r += 1
             sus[r] = j
             infector[r] = src[e]
             contact_index[r] = pos[e]
             is_ext[r] = false
+            route[r] = ρ
         end
     end
-    component, ncomponents = _structure_components(contacts)
+    component, ncomponents = _structure_components(_merged_structure(routes))
     return _contact_pairs_layout(
         sus, infector, contact_index, is_ext, external, explain_index,
-        conditioned, n, component, ncomponents
+        conditioned, n, component, ncomponents, route
     )
 end
+
+# The contacts of each host over every route, as one adjacency list, for the
+# components of the per-component likelihood.
+_merged_structure(routes) = length(routes) == 1 ? routes[1] :
+    [reduce(vcat, (route[i] for route in routes)) for i in eachindex(routes[1])]
 
 function compile_contact_pairs(
         data::InfectionLayer; external_hazard = 0.0,
@@ -1813,7 +1844,7 @@ function _pair_kernel(k::AbstractVector{<:AbstractVector}, layout::ContactPairsL
 end
 function _pair_kernel(k, layout::ContactPairsLayout, r, data)
     i = layout.infector[r]
-    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], data.infectious_time[i])
+    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], _open_time(data, layout.route[r], i))
 end
 
 # A live PairKernel reads each host through its projection, applied here to the
@@ -1825,18 +1856,18 @@ function _pair_kernel(k::PairKernel, layout::ContactPairsLayout, r, data)
         PairContext(i, j, data.infection_time[i]),
         k.state(_layer_host(data, i)), k.state(_layer_host(data, j))
     )
-    return _finish_kernel(k, result, data.infectious_time[i])
+    return _finish_kernel(k, result, _open_time(data, layout.route[r], i))
 end
 function _pair_kernel(k::PairKernel{F, Nothing}, layout::ContactPairsLayout, r, data) where {F}
     i = layout.infector[r]
-    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], data.infectious_time[i])
+    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], _open_time(data, layout.route[r], i))
 end
 function _pair_kernel(
         k::PairKernel{F, <:AbstractVector}, layout::ContactPairsLayout,
         r, data
     ) where {F}
     i = layout.infector[r]
-    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], data.infectious_time[i])
+    return pair_kernel(k, i, layout.sus[r], data.infection_time[i], _open_time(data, layout.route[r], i))
 end
 
 # Streaming logsumexp, so the per-susceptible reduction allocates no
@@ -1886,6 +1917,24 @@ function _kernel_partype(kernel, layout, data, ::Type{T}) where {T}
     return T
 end
 
+# When and for how long the infector `i` of a pair on route `ρ` exposes others.
+# A layer has one window per person and ignores the route; a layer over several
+# routes has one per route.
+@inline _open_time(data::InfectionLayer, ρ, i) = data.infectious_time[i]
+@inline _close_time(data::InfectionLayer, ρ, i) = data.removal_time[i]
+
+# The hosts the time vectors cover, and the number type they hold.
+_covered_hosts(data::InfectionLayer) = min(
+    length(data.infection_time), length(data.infectious_time), length(data.removal_time)
+)
+_time_eltype(data::InfectionLayer) = promote_type(
+    eltype(data.infection_time), eltype(data.infectious_time), eltype(data.removal_time)
+)
+
+# The stretches an intervention took an infector out of route `ρ` for: every
+# route that interventions end reads them. With one route this is always `gaps`.
+_route_gaps(kernel, ρ, gaps) = gaps
+
 # Validation and type promotion shared by the layout-based forms of
 # `pairwise_surv_loglik`: the community-hazard survival distribution, the time
 # to truncate at, and the number type the reduction runs in, promoted against
@@ -1904,10 +1953,7 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
     )
     # The @inbounds passes index the time vectors by host id up to the population
     # the layout was compiled for; guard against a `data` with fewer individuals.
-    min(
-        length(data.infection_time), length(data.infectious_time),
-        length(data.removal_time)
-    ) >= layout.nhosts ||
+    _covered_hosts(data) >= layout.nhosts ||
         throw(
         DimensionMismatch(
             "data covers fewer individuals than the layout " *
@@ -1923,13 +1969,7 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
             "followup_end must be a non-negative number (Inf allowed), got $tfollow"
         )
     )
-    Tdata = promote_type(
-        eltype(data.infection_time),
-        eltype(data.infectious_time),
-        eltype(data.removal_time),
-        typeof(tfollow),
-        Float64
-    )
+    Tdata = promote_type(_time_eltype(data), typeof(tfollow), Float64)
     Text = external ? _ext_partype(extsrc, layout.nhosts) : Union{}
     T = promote_type(Tdata, _kernel_partype(kernel, layout, data, Tdata), Text)
     return extsrc, convert(Tdata, tfollow), T
@@ -2157,15 +2197,17 @@ function _component_loglik(
             ll -= _scaled_cumhazard(modifier, extdist, zero(stop), stop)
         else
             i = infector[r]
-            oi = data.infectious_time[i]
+            ρ = layout.route[r]
+            oi = _open_time(data, ρ, i)
             isfinite(oi) || continue
             oi < tend || continue
-            stop = min(data.removal_time[i], tend) - oi
+            stop = min(_close_time(data, ρ, i), tend) - oi
             stop > 0 || continue
             pk = _pair_kernel(kernel, layout, r, data)
+            rgaps = _route_gaps(kernel, ρ, gaps)
             ll -= _gapped_cumhazard(
                 t -> _scaled_cumhazard(modifier, pk, oi, t),
-                _host_stretches(gaps, i), oi, stop, _host_leaky_stretches(gaps, i)
+                _host_stretches(rgaps, i), oi, stop, _host_leaky_stretches(rgaps, i)
             )
         end
     end
@@ -2182,11 +2224,13 @@ function _component_loglik(
             _push!(acc, _scaled_loghazard(modifier, _fast_loghazard(extdist, tj), tj))
         else
             i = infector[r]
-            oi = data.infectious_time[i]
+            ρ = layout.route[r]
+            oi = _open_time(data, ρ, i)
             isfinite(oi) || continue
-            if oi < tj && tj <= data.removal_time[i] && !_removed_at(gaps, i, tj)
+            rgaps = _route_gaps(kernel, ρ, gaps)
+            if oi < tj && tj <= _close_time(data, ρ, i) && !_removed_at(rgaps, i, tj)
                 lh = _loghazard(_pair_kernel(kernel, layout, r, data), tj - oi) +
-                    _leak_log_at(gaps, i, tj)
+                    _leak_log_at(rgaps, i, tj)
                 _push!(acc, _scaled_loghazard(modifier, lh, tj))
             end
         end
