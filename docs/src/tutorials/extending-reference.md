@@ -1046,6 +1046,28 @@ their own `draw_offspring` method are used as they are. Closed-form results need
 offspring distribution with the corresponding analytical methods; a rule that
 works for simulation has no closed form.
 
+## A model that runs on counts
+
+`simulate` runs a model as daily counts, without simulating each person, when `EpiBranch.count_rule(model)` returns a rule rather than `nothing`; the default method returns `nothing`. [`BranchingProcess`](@ref) and [`ModelSpec`](@ref) define it, and a transmission model of your own gets the count-level path by adding a method for its type. The conditions on a model and on the run are in [Simulating daily counts without individuals](count-simulation.md); the rule has to describe the same daily counts as simulating the people would.
+
+The rule is one of:
+
+- [`CountRule`](@ref)`(R, ν, g)`: a cohort infected on one day infects `Poisson(Λ R(t) g[lag])` people on day `t`, where `Λ` is the total infectiousness of the cohort, the sum of its members' infectiousnesses drawn from `ν` (a distribution of mean one, or a gamma shape `k`), `R` is a function of the day and `g` is the generation time on the daily lags;
+- [`OffspringCountRule`](@ref)`(law, g)`: each member draws its number of offspring from a discrete `law` that is not a Poisson mixture, and each offspring falls on lag `l` with probability `g[l]`;
+- [`CountRules`](@ref)`(channels, allocation)`: a matrix of the two rules above, one for each window and type, with the share of each channel's infections that fall on each type.
+
+```julia
+struct SeasonalProcess <: TransmissionModel
+    R::Float64
+    generation_time::DiscreteNonParametric
+end
+
+EpiBranch.count_rule(m::SeasonalProcess) =
+    EpiBranch.CountRule(t -> m.R * (1 + 0.2 * sin(2π * t / 365)), Inf, probs(m.generation_time))
+```
+
+Return `nothing` for a model, or a configuration of one, whose individuals feed back on transmission: it is then simulated as individuals. A wrapper that adds layers, as `ModelSpec` does, returns `nothing` unless each layer leaves the rule exact.
+
 ## Common random numbers
 
 A draw that belongs to one person, or one pair of them, should come from
@@ -1090,6 +1112,7 @@ before.
 | A model, attribute or progression transition that leaves the single-type offspring law exactly as drawn | `EpiBranch.offspring_law_unchanged` | The chain-size likelihood's analytical path |
 | A progression transition that reports cases with a fixed probability, and the time it reports from | `EpiBranch.reporting_probability`, `EpiBranch.reporting_from` | The chain-size closed forms and `end_of_outbreak_probability`, which thin by it |
 | An attribute that sets the onset time, with its incubation period and asymptomatic share | `EpiBranch.onset_law` | The analytic effect of `Isolation` and the closed forms for reporting timed from onset |
+| The count-level path for a transmission model | `EpiBranch.count_rule(model)` returning a `CountRule`, `OffspringCountRule` or `CountRules` | `simulate` for a run counts can answer |
 | A stopping rule | A type `<: AbstractStoppingRule` and `should_stop` | Each step |
 | A case definition | A type `<: AbstractCaseDefinition` and `EpiBranch.classify_case`, or a function `history -> label`; `relevant_events` to name the events it reads | After the run, at each time an event was recorded on a case |
 | A contact recorder | A type `<: ContactRecorder` and `records_contacts` | Continuous-time models, each blocked proposal |

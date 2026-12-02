@@ -31,6 +31,7 @@ users](../julia-for-r-users.md) covers what you need.
 | A latent period, several routes of transmission (community, household, funeral), seasonal transmission | infectiousness windows and routes | [New transmission structures](new-structures.md) |
 | A contact structure the package lacks (a ward, a school, a network you build), or a closed population with structured mixing | a transmission model type | [New transmission structures](new-structures.md) |
 | A new way cases are observed, or new data to fit | an observation model or a likelihood method | [New transmission structures](new-structures.md) |
+| A transmission model whose daily counts can be simulated without its people | a `count_rule` method | [A model that runs on counts](extending-reference.md#A-model-that-runs-on-counts) |
 | The per-person values the package reserves, which interventions can be fitted exactly, numerical caveats | nothing; look things up | [Extension reference](extending-reference.md) |
 
 ## Words used in these pages

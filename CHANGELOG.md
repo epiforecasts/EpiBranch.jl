@@ -14,6 +14,7 @@ EpiBranch 0.1.0 lacks the interfaces they use. Release publication is pending.
 
 ### Added
 
+- The design page describes the count-level engine and the signal likelihood, and the extension reference documents `count_rule`, the seam that gives a transmission model the count-level path.
 - `pairwise_surv_loglik_by_component` splits the pairwise survival
   log-likelihood by connected component of the contact structure (households,
   under a household partition), reusing one compiled `ContactPairsLayout` so
@@ -336,6 +337,7 @@ EpiBranch 0.1.0 lacks the interfaces they use. Release publication is pending.
 
 ### Fixed
 
+- The network, households and intervention guides no longer say backward tracing is unsupported, which `SourceTracing` does on network and household models, and the EpiHouseholds comment no longer says it uses EpiBranch internals.
 - `initial_cases` can now be combined with an active `external_hazard` on
   `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess`: the chosen cases are
   seeded at time zero, and the hazard still acts on everyone else from the
