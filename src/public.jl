@@ -260,3 +260,4 @@ public _ext_active, _ext_prepare, _ext_draw, _ext_survival_of, _ext_partype,
 public _check_obs_end, _check_finite_obs_end
 public seeded_hosts, _seeded_column, _seeded_mask, _seed_candidates!
 public _infection_layer_fields, _populate!, _state_pair_kernel
+public _merge_stretches, _shorthand_window, @warn_unconverged_extinction

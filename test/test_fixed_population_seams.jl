@@ -34,6 +34,8 @@ struct _UndeclaredIntervention <: AbstractIntervention end
                     :_check_obs_end, :_check_finite_obs_end, :seeded_hosts,
                     :_seeded_column, :_seeded_mask, :_seed_candidates!,
                     :_infection_layer_fields, :_populate!, :_state_pair_kernel,
+                    :_merge_stretches, :_shorthand_window,
+                    Symbol("@warn_unconverged_extinction"),
                 )
                 @test Base.ispublic(EpiBranch, name)
             end
