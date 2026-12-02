@@ -2088,6 +2088,23 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
             end
 
+            @testset "a rule without required_dose_labels is refused" begin
+                struct _UnlabelledRule end
+                EpiBranch.has_required_dose(::_UnlabelledRule, ind, t) = true
+                @test_throws ArgumentError EpiBranch.required_dose_labels(_UnlabelledRule())
+                @test_throws ArgumentError ModelSpec(
+                    process;
+                    interventions = [
+                        iso, ct,
+                        RingVaccination(
+                            efficacy = 0.5, requires_dose = _UnlabelledRule(),
+                            dose_label = :boost
+                        ),
+                    ],
+                    attributes = clinical
+                )
+            end
+
             @testset "Boost coverage thins the boosted among the primed" begin
                 # Full coverage boosts everyone primed; partial coverage
                 # boosts a strict subset. Each run is checked on its own,

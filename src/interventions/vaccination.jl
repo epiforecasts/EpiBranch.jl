@@ -260,11 +260,17 @@ end
     required_dose_labels(rule) -> Tuple
 
 The dose labels that the prerequisite `rule` reads. Each must be given earlier
-in the intervention stack. The default is `()`.
+in the intervention stack. A rule of your own must define a method; there is
+no default, so that the check is never skipped.
 """
 required_dose_labels(::Nothing) = ()
 required_dose_labels(label::Symbol) = (label,)
-required_dose_labels(_) = ()
+required_dose_labels(rule) = throw(
+    ArgumentError(
+        "`requires_dose` rule of type $(typeof(rule)) needs a method of " *
+            "`EpiBranch.required_dose_labels` naming the doses it reads"
+    )
+)
 
 """Name of the dose (for example `:prime` or `:boost`), so several doses can
 be told apart. Each person's record of the dose is stored under keys that include the name (`:vaccinated_prime`, `:vaccination_time_prime` and so on); the
