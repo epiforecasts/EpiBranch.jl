@@ -1537,8 +1537,8 @@ function _mass_vaccination_block(mv::MassVaccination)
     return mv.coverage * efficacy(mv)
 end
 
-_no_symptom_efficacy(mv::MassVaccination) =
-    symptom_efficacy(mv) isa Real && symptom_efficacy(mv) == 0
+_no_symptom_efficacy(v::AbstractVaccination) =
+    symptom_efficacy(v) isa Real && symptom_efficacy(v) == 0
 
 # Probability that a case becomes asymptomatic because of the vaccine: it is
 # vaccinated with probability c(1 - e) / (1 - c e) (vaccination blocks
@@ -1556,6 +1556,8 @@ function _breakthrough_symptom_loss(mv::MassVaccination)
     vaccinated = mv.coverage * (1 - efficacy(mv)) / (1 - c)
     return vaccinated * _closed_form_value(se)
 end
+
+analytic_asymptomatic_share(mv::MassVaccination) = _breakthrough_symptom_loss(mv)
 
 function analytic_offspring_effect(mv::MassVaccination, offspring::Union{NegativeBinomial, Poisson})
     return scale_distribution(offspring, 1 - _mass_vaccination_block(mv))

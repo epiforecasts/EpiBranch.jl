@@ -51,21 +51,20 @@ function _eligible_fraction(elig::IsolationEligibility, prob_asymptomatic)
     )
 end
 
-# Share of cases with no onset time. A vaccine with a `symptom_efficacy` makes
-# some breakthrough cases asymptomatic on top of `prob_asymptomatic`. Breakthrough
-# cases are a larger share of cases than of the population, which lowers the share
-# that can self-report.
+# Share of cases with no onset time: `prob_asymptomatic` plus the share that
+# each intervention declares through `analytic_asymptomatic_share`. Combining
+# two such shares is not exact, so at most one intervention may have a
+# non-zero share.
 function _asymptomatic_among_cases(prob_asymptomatic, ivs)
     pa = _closed_form_value(prob_asymptomatic)
-    mvs = [iv for iv in ivs if iv isa MassVaccination && !_no_symptom_efficacy(iv)]
-    isempty(mvs) && return pa
-    length(mvs) == 1 || throw(
+    shares = filter(!iszero, [analytic_asymptomatic_share(iv) for iv in ivs])
+    length(shares) <= 1 || throw(
         ArgumentError(
-            "Isolation's analytic effect covers at most one MassVaccination with " *
-                "a non-zero `symptom_efficacy`; simulate instead."
+            "Isolation's analytic effect covers at most one intervention that makes " *
+                "cases asymptomatic (`analytic_asymptomatic_share`); simulate instead."
         )
     )
-    return pa + (1.0 - pa) * _breakthrough_symptom_loss(only(mvs))
+    return pa + (1.0 - pa) * sum(shares; init = 0.0)
 end
 
 # `duration` enters the keep-probability nonlinearly (through F_g(T + D)), so

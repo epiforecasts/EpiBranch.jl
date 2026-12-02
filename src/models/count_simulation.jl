@@ -110,6 +110,7 @@ _max_lag(rules::CountRules) = maximum(c -> length(c.g), rules.channels)
 function count_rule(spec::ModelSpec)
     spec.case_definition === nothing || return nothing
     spec.recorder isa NoContactRecorder || return nothing
+    offspring_law_unchanged(spec.attributes) || return nothing
     rule = count_rule(spec.process)
     rule === nothing && return nothing
     isempty(spec.interventions) && return rule

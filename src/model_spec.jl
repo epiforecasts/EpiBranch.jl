@@ -409,9 +409,9 @@ end
 # result that step writes into the progression. The progression must contain
 # a `Testing` step.
 function _validate_testing_sensitivity(interventions, progression)
-    for iv in interventions
-        iv isa Isolation || continue
-        iv.test_sensitivity isa Testing || continue
+    for iv in interventions, w in _wrapped_interventions(iv)
+        w isa Isolation || continue
+        w.test_sensitivity isa Testing || continue
         any(t -> t isa Testing, progression) && continue
         throw(
             ArgumentError(
