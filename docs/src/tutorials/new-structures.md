@@ -446,7 +446,7 @@ population. It defines instead:
 - [`contacts_of`](@ref)`(model, node, state)`: the people the case `node`
   exposes, as `(contact, infection_time)` pairs. The simulation asks once per
   case, when the case's infection is decided. Return existing people (on a
-  network), or create new ones with [`make_contact!`](@ref). Do not set
+  network), or create new ones with [`EpiBranch.make_contact!`](@ref). Do not set
   `:infected` yourself. A person exposed by several cases is infected at most
   once, by the earliest exposure that gets through; one that is blocked is not
   tried again. A ring of contact tracing grows past a person only once they
