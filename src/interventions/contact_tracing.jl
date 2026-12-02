@@ -538,7 +538,7 @@ end
 # ── ContactTracing intervention ──────────────────────────────────────
 
 # What `ContactTracing` and `SourceTracing` share: both read an `eligibility`,
-# a `trace_rate`, an `delay` and an `action`, and write the
+# a `trace_rate`, a `delay` and an `action`, and write the
 # same tracing state, so the methods that depend only on those are written once.
 abstract type _Tracing <: AbstractIntervention end
 
