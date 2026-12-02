@@ -264,9 +264,9 @@ end
 """
     doses_between(budget, t0, t1; group = nothing) -> Int
 
-The whole doses that `budget`, the [`CapacityConstrained`](@ref) a
-[`population_ledger`](@ref EpiBranch.population_ledger) receives, gives in the
-periods that begin in `[t0, t1)`. A budget with no `period` gives its doses at
+The whole doses given in the periods that begin in `[t0, t1)` by `budget`, the
+[`CapacityConstrained`](@ref) that a
+[`population_ledger`](@ref EpiBranch.population_ledger) receives. A budget with no `period` gives its doses at
 time 0. For a [`PerGroup`](@ref) budget, `group` names the group read.
 """
 function doses_between(budget::CapacityConstrained, t0::Real, t1::Real; group = nothing)

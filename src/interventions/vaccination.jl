@@ -259,8 +259,8 @@ end
 """
     required_dose_labels(rule) -> Tuple
 
-The dose labels that the prerequisite `rule` reads, each of which must be given
-earlier in the intervention stack. The default is `()`.
+The dose labels that the prerequisite `rule` reads. Each must be given earlier
+in the intervention stack. The default is `()`.
 """
 required_dose_labels(::Nothing) = ()
 required_dose_labels(label::Symbol) = (label,)

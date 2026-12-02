@@ -3,9 +3,9 @@
 
 An intervention that modifies another intervention, such as [`Scheduled`](@ref)
 (when it may act) or [`CapacityConstrained`](@ref) (how many it may reach). A
-subtype returns the wrapped intervention from
-[`wrapped_intervention`](@ref EpiBranch.wrapped_intervention), which reads an
-`intervention` field unless the subtype defines it, and
+subtype gives its wrapped intervention through
+[`wrapped_intervention`](@ref EpiBranch.wrapped_intervention), whose default reads an
+`intervention` field, and
 inherits plain delegation of every hook and overrides only the hooks it
 restricts. `trace_contacts!` has no default, so each wrapper defines it.
 `keep_active` forwards to the wrapped intervention unless the wrapper

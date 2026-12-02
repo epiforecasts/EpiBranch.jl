@@ -910,10 +910,10 @@ The new type then gets, without further code:
   [`RingVaccination`](@ref) can name its dose in `requires_dose`.
 
 A prerequisite other than a single named dose, such as "either of two primes",
-is a type of your own passed as `requires_dose`, with a method of
-`EpiBranch.has_required_dose(rule, ind, vacc_t)` that says whether `ind` meets
-it by `vacc_t`. `EpiBranch.required_dose_labels(rule)` returns the doses the
-rule reads, so the order of the stack is checked.
+is a type of your own passed as `requires_dose`. Define
+`EpiBranch.has_required_dose(rule, ind, vacc_t)` to say whether `ind` meets
+it by `vacc_t`, and `EpiBranch.required_dose_labels(rule)` to return the doses
+the rule reads. The model uses the labels to check the order of the stack.
 
 ```julia
 struct EitherDose
