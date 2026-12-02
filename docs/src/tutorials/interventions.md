@@ -146,7 +146,7 @@ With a finite duration, the line list from [`linelist`](@ref) gains a
 ## Contact tracing
 
 [`ContactTracing`](@ref) finds the contacts of a case. Each contact is found
-with `probability` 0.7, and `delay` (mean 1 day) is the
+with `probability` 0.7. The `delay` (mean 1 day) is the
 time from the infector's isolation until the contact is traced.
 
 Isolation applies to cases; quarantine applies to traced contacts who are not
