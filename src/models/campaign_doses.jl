@@ -261,6 +261,23 @@ function _doses_by(cc::CapacityConstrained, t)
         init = 0.0
     )
 end
+"""
+    doses_between(budget, t0, t1; group = nothing) -> Int
+
+The whole doses `budget`, the [`CapacityConstrained`](@ref) that
+[`population_ledger`](@ref EpiBranch.population_ledger) receives, gives in the
+periods that begin in `[t0, t1)`. A budget with no `period` gives its doses at
+time 0, so they count for `t1 > 0` and a `t0` of 0 or less. For a
+[`PerGroup`](@ref) budget, `group` names the group whose doses are read.
+"""
+function doses_between(budget::CapacityConstrained, t0::Real, t1::Real; group = nothing)
+    budget.budget_per_period isa PerGroup && group === nothing && throw(
+        ArgumentError("`doses_between` needs `group` for a `PerGroup` budget")
+    )
+    cc = _for_resource(budget, group)
+    return max(0, floor(Int, _doses_by(cc, t1)) - floor(Int, _doses_by(cc, t0)))
+end
+
 _doses_of(c::_Campaign, cc::CapacityConstrained, t0, t1, used) =
     _doses_left(c, cc, t0, t1, only(used))
 _doses_of(c::_Campaign, budgets::AbstractVector, t0, t1, used) =

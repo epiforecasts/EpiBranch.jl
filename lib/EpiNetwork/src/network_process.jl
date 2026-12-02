@@ -24,7 +24,7 @@ _as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), external_hazard = 0.0,
-                   obs_end = Inf, eager = false)
+                   obs_end = Inf)
 
 Transmission over a fixed contact network: who can infect whom is set by the
 network, and each infectious person infects a neighbour after a random delay,
@@ -71,9 +71,8 @@ Each node is created only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
 infected or not), drawing its population characteristics from the same
 per-person streams used for every other draw. Run time scales with
-the number of people the outbreak reaches. Pass
-`eager = true` to create and draw every node upfront instead; [`EpiBranch.realise!`](@ref) creates the rest of
-the population after a lazy run, for the characteristics of people the
+the number of people the outbreak reaches. [`EpiBranch.realise!`](@ref) creates the rest of
+the population after a run, for the characteristics of people the
 outbreak never reached.
 
 # Example
@@ -92,7 +91,6 @@ struct NetworkProcess{K, E} <: FixedPopulationProcess
     until::Tuple                     # removal states that close the infectious window
     external_hazard::E               # community force of infection (0 = none)
     obs_end::Float64                 # end of the community-importation window
-    eager::Bool                      # build and draw every node upfront, rather than lazily
 end
 
 function NetworkProcess(
@@ -101,8 +99,7 @@ function NetworkProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         external_hazard = 0.0,
-        obs_end = Inf,
-        eager::Bool = false
+        obs_end = Inf
     )
     adj = _as_adjacency(adjacency)
     edge_kernel = _validate_kernel(kernel, adj)
@@ -110,7 +107,7 @@ function NetworkProcess(
 
     return NetworkProcess(
         adj, edge_kernel, from, Tuple(until),
-        hazard, obs_end_value, eager
+        hazard, obs_end_value
     )
 end
 

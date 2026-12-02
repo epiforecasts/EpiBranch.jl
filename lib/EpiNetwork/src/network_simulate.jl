@@ -38,7 +38,7 @@ function simulate_once(
 
     state = new_state(model, progression, attributes, rng)
     n = length(model.adjacency)
-    EpiBranch.populate!(state, n, interventions, model.eager)
+    EpiBranch.lazily_populate!(state, n, interventions)
 
     EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
     EpiBranch.sellke_race!(

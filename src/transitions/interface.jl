@@ -68,17 +68,17 @@ the default `()` is invisible to those checks. [`Transition`](@ref) returns
 """
 produced_states(::AbstractClinicalTransition) = ()
 
-# Whether a terminal transition, taken alone, is guaranteed to occur once its
-# anchor is reached: `true` when nothing can stop it, `false` when a constant
-# gate sits below certainty (including a gate fixed at 0, which never lets a
-# case through), `missing` when it depends on the individual (a `Function`-valued
-# gate, say) and so cannot be judged without one. Used only
-# by `_warn_incomplete_terminal_coverage` in model_spec.jl, to spot a
-# progression whose terminal transitions are all independently gated below
-# certainty. A transition that does not override this is simply treated as
-# unknown rather than guessed at from its field layout; override it alongside
-# `is_terminal` and `terminal_event` to make that check see past it. Not part
-# of the transition interface documented in `extending.md`.
+"""
+    terminal_certainty(transition::AbstractClinicalTransition) -> Union{Bool, Missing}
+
+Whether a terminal step, taken alone, is guaranteed to occur once its anchor
+is reached: `true` when nothing can stop it, `false` when a constant gate sits
+below certainty (including a gate fixed at 0), and `missing` when it depends on
+the individual, such as a function-valued gate. A model check reads it to warn
+when every terminal step of a progression is gated below certainty. The default
+is `missing`, which that check treats as unknown; define it alongside
+[`is_terminal`](@ref) and [`terminal_event`](@ref) for a terminal step of your own.
+"""
 terminal_certainty(::AbstractClinicalTransition) = missing
 
 # Whether a constant `probability` guarantees the gate it sits behind passes;

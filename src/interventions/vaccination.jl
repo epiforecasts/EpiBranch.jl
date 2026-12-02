@@ -234,9 +234,42 @@ immunity), or `nothing` if protection does not wane. See
 [`AbstractVaccination`](@ref)."""
 waning(v::AbstractVaccination) = vaccine_effect(v).waning
 
-"""Name of the dose a person must already have received before this
-vaccination is given, or `nothing` if no earlier dose is needed."""
+"""
+    required_dose(vaccination)
+
+The prerequisite of `vaccination`: `nothing` if no earlier dose is needed (the
+default), the `Symbol` name of a dose the person must already have received,
+or a rule of your own. [`has_required_dose`](@ref EpiBranch.has_required_dose)
+decides whether a person meets it.
+"""
 required_dose(::AbstractVaccination) = nothing
+
+"""
+    has_required_dose(rule, ind, vacc_t) -> Bool
+
+Whether `ind` meets the dose prerequisite `rule` by time `vacc_t`, when the
+dose falls due. A `Symbol` is met by a dose of that name given by `vacc_t`,
+and `nothing` always. Define a method for a rule of your own, such as one
+met by either of two doses, and give it
+[`required_dose_labels`](@ref EpiBranch.required_dose_labels) so that the
+order of the doses is checked.
+"""
+has_required_dose(::Nothing, ind, vacc_t) = true
+function has_required_dose(label::Symbol, ind, vacc_t)
+    required_t = get(ind.state, _vaccination_time_key(label), Inf)
+    return isfinite(required_t) && required_t <= vacc_t
+end
+
+"""
+    required_dose_labels(rule) -> Tuple
+
+The dose labels that the prerequisite `rule` reads. Each must be given earlier
+in the intervention stack, which is checked when the [`ModelSpec`](@ref) is
+built. The default is `()`, for a rule of your own that names none.
+"""
+required_dose_labels(::Nothing) = ()
+required_dose_labels(label::Symbol) = (label,)
+required_dose_labels(_) = ()
 
 """Name of the dose (for example `:prime` or `:boost`), so several doses can
 be told apart. Each person's record of the dose is stored under keys that include the name (`:vaccinated_prime`, `:vaccination_time_prime` and so on); the
@@ -695,7 +728,8 @@ dose's `waning` too makes both effects fade at the same rate.
 
 A dose is given at the trace, or `dose_delay` days after it.
 `requires_dose` names a dose the contact must have received by the time this
-dose is due; a contact without it does not get this dose. A prime-boost
+dose is due; a contact without it does not get this dose. It can also be a
+rule of your own, read through [`has_required_dose`](@ref EpiBranch.has_required_dose). A prime-boost
 schedule is two `RingVaccination`s:
 
 ```julia
@@ -748,11 +782,11 @@ For extension authors: each contact's dose is recorded in `ind.state` under
 label), plus `:post_exposure_efficacy` and `:onward_efficacy` when those vary
 between people.
 """
-struct RingVaccination{V <: VaccineEffect, C, DD, W, PE, OE} <: AbstractVaccination
+struct RingVaccination{V <: VaccineEffect, C, DD, R, W, PE, OE} <: AbstractVaccination
     effect::V
     coverage::C
     dose_delay::DD
-    requires_dose::Union{Nothing, Symbol}
+    requires_dose::R
     eligibility_window::W
     post_exposure_efficacy::PE
     onward_efficacy::OE
@@ -979,12 +1013,7 @@ _covers(p, ind, rng) = rand(rng) < sample_value(p, rng, ind)
 # `MassVaccination` records a dose as soon as it draws a time, and that
 # time can fall after the later dose.
 function _has_required_dose(v::AbstractVaccination, ind, vacc_t)
-    return _has_required_dose(required_dose(v), ind, vacc_t)
-end
-_has_required_dose(::Nothing, ind, vacc_t) = true
-function _has_required_dose(label::Symbol, ind, vacc_t)
-    required_t = get(ind.state, _vaccination_time_key(label), Inf)
-    return isfinite(required_t) && required_t <= vacc_t
+    return has_required_dose(required_dose(v), ind, vacc_t)
 end
 
 """
@@ -1006,9 +1035,8 @@ function _validate_dose_schedule(interventions)
         vacc = _innermost(iv)
         vacc isa AbstractVaccination || continue
         label = dose_label(vacc)
-        req = required_dose(vacc)
         offset = _dose_offset(vacc)
-        if req !== nothing
+        for req in required_dose_labels(required_dose(vacc))
             haskey(given, req) || throw(
                 ArgumentError(
                     "vaccination with dose_label = :$label requires dose :$req, " *

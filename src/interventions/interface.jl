@@ -550,7 +550,7 @@ end
 # intervention, the one a wrapper holds, and the action of a `ContactTracing`.
 function _store_traits!(iv::AbstractIntervention)
     _store_traits!(typeof(iv))
-    iv isa InterventionWrapper && _store_traits!(iv.intervention)
+    iv isa InterventionWrapper && _store_traits!(wrapped_intervention(iv))
     iv isa ContactTracing && _store_traits!(typeof(iv.action))
     return nothing
 end

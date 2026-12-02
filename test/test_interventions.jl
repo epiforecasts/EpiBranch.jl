@@ -1,5 +1,15 @@
 using ForwardDiff
 
+# A dose prerequisite written outside the package: met by either of two doses.
+struct _EitherDose
+    first::Symbol
+    second::Symbol
+end
+EpiBranch.has_required_dose(r::_EitherDose, ind, t) =
+    EpiBranch.has_required_dose(r.first, ind, t) ||
+    EpiBranch.has_required_dose(r.second, ind, t)
+EpiBranch.required_dose_labels(r::_EitherDose) = (r.first, r.second)
+
 struct _CaseSensitivity end
 (::_CaseSensitivity)(rng, ind) = isodd(ind.id) ? 1.0 : 0.0
 struct _PolicyEnabled
@@ -2045,6 +2055,36 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 @test !any(
                     i -> get(i.state, :vaccinated_boost, false),
                     individuals(state)
+                )
+            end
+
+            @testset "a dispatched prerequisite is met by either prime" begin
+                rule = _EitherDose(:prime_a, :prime_b)
+                boost = RingVaccination(
+                    efficacy = 0.5, requires_dose = rule, dose_label = :boost
+                )
+                @test EpiBranch.required_dose(boost) === rule
+                make_prime(label, coverage) = RingVaccination(
+                    efficacy = 0.6, coverage = coverage, dose_label = label
+                )
+                run(a, b) = simulate(
+                    ModelSpec(
+                        process;
+                        interventions = [iso, ct, make_prime(:prime_a, a), make_prime(:prime_b, b), boost],
+                        attributes = clinical
+                    );
+                    condition = 50:200, max_cases = 200, rng = StableRNG(5)
+                )
+                boosted(state) = count(
+                    i -> get(i.state, :vaccinated_boost, false), individuals(state)
+                )
+                @test boosted(run(0.0, 1.0)) > 0
+                @test boosted(run(1.0, 0.0)) > 0
+                @test boosted(run(0.0, 0.0)) == 0
+                # Every label the rule reads must be given earlier in the stack.
+                @test_throws ArgumentError ModelSpec(
+                    process; interventions = [iso, ct, make_prime(:prime_a, 1.0), boost],
+                    attributes = clinical
                 )
             end
 
