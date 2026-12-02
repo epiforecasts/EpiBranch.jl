@@ -34,3 +34,20 @@ end
     @test_throws ArgumentError extinction_probability(mt; n_initial = 2)
     @test_throws ArgumentError epidemic_probability(mt; n_initial = 2)
 end
+
+@testset "extinction_probability with k = Inf and R = 0" begin
+    # Poisson(2) solves q = exp(2(q - 1)); reference from the closed form
+    # q = -W(-R exp(-R)) / R with the principal-branch Lambert W.
+    @test extinction_probability(2.0, Inf) ≈ 0.20318786 atol = 1.0e-7
+    @test extinction_probability(2.0, Inf) ≈ extinction_probability(Poisson(2.0))
+    @test extinction_probability(2.0, Inf; n_initial = 3) ≈
+        extinction_probability(Poisson(2.0))^3
+    # Large finite k approaches the limit.
+    @test extinction_probability(2.0, 1.0e8) ≈ extinction_probability(2.0, Inf) atol = 1.0e-6
+    @test extinction_probability(0.5, Inf) == 1.0
+    @test extinction_probability(0.0, 0.5) == 1.0
+    @test extinction_probability(0.0, 0.5) == extinction_probability(Poisson(0.0))
+    @test extinction_probability(0.0, Inf) == 1.0
+    @test_throws ArgumentError extinction_probability(-0.5, 1.0)
+    @test_throws ArgumentError extinction_probability(2.0, NaN)
+end
