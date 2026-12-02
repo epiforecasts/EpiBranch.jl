@@ -1309,7 +1309,7 @@ function _sellke_race_typed!(
                 else
                     if opening.route == 0
                         source_ext, close_t = introduction
-                        kernel = _ext_survival_of(source_ext, members[j])
+                        kernel = community_introduction_law(source_ext, members[j])
                         open_t = zero(T)
                         mult = ind.susceptibility
                     else
@@ -1353,7 +1353,7 @@ function _sellke_race_typed!(
             # reachable again after this episode.
             if introduction !== nothing
                 source_ext, close_t = introduction
-                kernel = _ext_survival_of(source_ext, members[j])
+                kernel = community_introduction_law(source_ext, members[j])
                 nxt = _next_contact(rng, kernel, ind.susceptibility, bt, close_t)
                 nxt <= close_t &&
                     _propose!(queue, proposals, head, best, represents, j, 1, nxt, true)

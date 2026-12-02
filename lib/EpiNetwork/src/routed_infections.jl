@@ -57,7 +57,7 @@ function routed_network_infections(
     return RoutedInfections(
         route_names, contacts, infectious_time, removal_time,
         infection_time, is_index; obs_end, followup_end, host_times,
-        seeded = EpiBranch._seeded_column(state)
+        seeded = EpiBranch.seeded_column(state)
     )
 end
 

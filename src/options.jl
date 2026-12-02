@@ -314,14 +314,14 @@ end
 # rng)` places the index cases at time 0 when there is no hazard either. The
 # placement is the only part that differs between structures. Passing it in
 # keeps the random stream of each structure unchanged.
-function _seed_candidates!(
+function seed_candidates!(
         place_index!, best, members, state, extsrc, Tobs, rng, initial_cases
     )
     if initial_cases !== nothing
         chosen = initial_cases isa AbstractSet ? initial_cases : Set(initial_cases)
         seed_initial_cases!(best, members, chosen)
-        _ext_active(extsrc) && _seed_external!(best, members, state, extsrc, Tobs, rng, chosen)
-    elseif _ext_active(extsrc)
+        community_hazard_active(extsrc) && _seed_external!(best, members, state, extsrc, Tobs, rng, chosen)
+    elseif community_hazard_active(extsrc)
         _seed_external!(best, members, state, extsrc, Tobs, rng)
     else
         place_index!(best, members, rng)
@@ -332,8 +332,8 @@ end
 # A community hazard over an unbounded window would introduce everyone, so it
 # requires a finite observation window. `seeds` completes the error message with
 # what an unbounded window would seed.
-function _check_finite_obs_end(external_hazard, obs_end, seeds::AbstractString)
-    _ext_active(external_hazard) && !isfinite(obs_end) && throw(
+function check_finite_obs_end(external_hazard, obs_end, seeds::AbstractString)
+    community_hazard_active(external_hazard) && !isfinite(obs_end) && throw(
         ArgumentError(
             "an external hazard needs a finite `obs_end` (an unbounded window seeds " *
                 "$seeds); build the process with e.g. `obs_end = 30.0`"
@@ -354,6 +354,15 @@ function _check_obs_end(obs_end)
     return value
 end
 
+# What a structure's constructor does with its community hazard and window: check
+# `external_hazard` covers `n` people and `obs_end` is a valid window, and return
+# the hazard with each rate as a `Float64` together with `obs_end` as a `Float64`.
+function validate_community_hazard(external_hazard, n::Integer, obs_end)
+    _check_external(external_hazard, n)
+    obs_end_value = _check_obs_end(obs_end)
+    return _normalise_external(external_hazard), obs_end_value
+end
+
 # Build `n` individuals upfront, or create them lazily as the race reaches them.
 function _populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
     if eager
@@ -367,7 +376,7 @@ end
 # The contact-interval distribution for an ordered (infector `i`, susceptible
 # `j`) pair from a kernel that depends on the pair: a callable for covariate
 # models or a `PairKernel`.
-function _state_pair_kernel(k, i, j, state, from)
+function state_pair_kernel(k, i, j, state, from)
     return pair_kernel(
         k, i, j, state.individuals[i].infection_time,
         _window_open(state.individuals[i], from), state

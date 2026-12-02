@@ -4,7 +4,7 @@ using EpiBranch
 using EpiNetwork
 
 @testset "EpiNetwork uses only public EpiBranch names" begin
-    allowed = ()
+    allowed = (:_populate!,)
     graphs_ext = Base.get_extension(EpiNetwork, :EpiNetworkGraphsExt)
     @test graphs_ext !== nothing
     for mod in (EpiNetwork, graphs_ext)

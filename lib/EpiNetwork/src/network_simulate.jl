@@ -40,7 +40,7 @@ function simulate_once(
     n = length(model.adjacency)
     EpiBranch._populate!(state, n, interventions, model.eager)
 
-    EpiBranch._check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
     EpiBranch.sellke_race!(
         state, collect(1:n), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
@@ -52,8 +52,8 @@ function simulate_once(
             initial_cases = sim_opts.initial_cases,
             n_initial_given = sim_opts.n_initial_given
         ),
-        introduction = _ext_active(model.external_hazard) ?
-            (EpiBranch._ext_prepare(model.external_hazard), Tobs) : nothing,
+        introduction = community_hazard_active(model.external_hazard) ?
+            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = sim_opts.initial_cases,
         targets = (inf, st) -> (
             (nb, _edge_kernel(model, inf, k, st, from))
@@ -77,7 +77,7 @@ function _seed_network!(
         best, members, state, extsrc, n_initial, Tobs, rng;
         initial_cases = nothing, n_initial_given = false
     )
-    EpiBranch._seed_candidates!(
+    EpiBranch.seed_candidates!(
         best, members, state, extsrc, Tobs, rng, initial_cases
     ) do b, m, r
         n_initial_given && n_initial > length(m) &&

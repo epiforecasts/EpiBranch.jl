@@ -18,7 +18,7 @@ import EpiBranch: new_state, add_individuals!, apply_observation!,
     FixedPopulationProcess, supports_initial_cases, offspring_law_unchanged
 # The infection layer is built and read out of a simulation by EpiBranch's
 # helpers, which close each case's window where the simulator's race does.
-import EpiBranch: infection_layer_columns, _infection_layer_fields,
+import EpiBranch: infection_layer_columns, infection_layer_fields,
     layer_host_times, validate_removal_gap_keys
 # The within-household person-time calculation reads each intervention's own
 # removed stretches together with the fraction of transmission each one
@@ -29,9 +29,9 @@ import EpiBranch: removal_gap_host_times, removal_block_probability, removal_str
 # EpiBranch, which handles a household population through `contact_structure`.
 # The simulator and the likelihood share EpiBranch's community-hazard helpers
 # and agree on when that term applies and what it is.
-import EpiBranch: pairwise_surv_loglik, _ext_active, _ext_draw,
+import EpiBranch: pairwise_surv_loglik, community_hazard_active,
     ConditionOn, RecruitedIndex, EarliestInfected,
-    _check_external, _check_obs_end, _normalise_external, _ext_survival_of
+    validate_community_hazard, community_introduction_law
 
 export HouseholdProcess, household_sizes, household_members, external_hazard, observation_end
 export HouseholdInfections, household_infections

@@ -41,11 +41,11 @@ function NetworkInfections(
     )
     adj = contacts isa Vector{Vector{Int}} ? contacts :
         Vector{Int}[Int.(nbrs) for nbrs in contacts]
-    fields = _infection_layer_fields(
+    fields = infection_layer_fields(
         length(adj), infection_time, infectious_time,
-        removal_time, is_index; obs_end, followup_end, host_times
+        removal_time, is_index; obs_end, followup_end, host_times, seeded
     )
-    return NetworkInfections(adj, fields..., EpiBranch._seeded_mask(seeded, length(adj)))
+    return NetworkInfections(adj, fields...)
 end
 
 Base.length(d::NetworkInfections) = length(d.contacts)
@@ -95,7 +95,7 @@ function network_infections(
     return NetworkInfections(
         adjacency, columns...; obs_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
-        seeded = EpiBranch._seeded_column(state)
+        seeded = EpiBranch.seeded_column(state)
     )
 end
 

@@ -29,13 +29,10 @@ struct _UndeclaredIntervention <: AbstractIntervention end
     @testset "seeding, community hazard and layer helpers are public" begin
         if VERSION >= v"1.11"
             for name in (
-                    :_ext_active, :_ext_prepare, :_ext_draw, :_ext_survival_of,
-                    :_ext_partype, :_check_external, :_normalise_external,
-                    :_check_obs_end, :_check_finite_obs_end, :seeded_hosts,
-                    :_seeded_column, :_seeded_mask, :_seed_candidates!,
-                    :_infection_layer_fields, :_populate!, :_state_pair_kernel,
-                    :_merge_stretches, :_shorthand_window,
-                    Symbol("@warn_unconverged_extinction"),
+                    :community_hazard_active, :community_introduction_law,
+                    :prepare_community_hazard, :validate_community_hazard,
+                    :check_finite_obs_end, :seeded_hosts, :seeded_column,
+                    :seed_candidates!, :infection_layer_fields, :state_pair_kernel,
                 )
                 @test Base.ispublic(EpiBranch, name)
             end

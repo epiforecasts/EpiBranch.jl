@@ -255,9 +255,7 @@ public effect_mode
 public dose_label
 
 # Used by `EpiHouseholds` and `EpiNetwork`; see the new-structures guide.
-public _ext_active, _ext_prepare, _ext_draw, _ext_survival_of, _ext_partype,
-    _check_external, _normalise_external
-public _check_obs_end, _check_finite_obs_end
-public seeded_hosts, _seeded_column, _seeded_mask, _seed_candidates!
-public _infection_layer_fields, _populate!, _state_pair_kernel
-public _merge_stretches, _shorthand_window, @warn_unconverged_extinction
+public community_hazard_active, community_introduction_law,
+    prepare_community_hazard, validate_community_hazard, check_finite_obs_end
+public seeded_hosts, seeded_column, seed_candidates!
+public infection_layer_fields, state_pair_kernel

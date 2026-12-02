@@ -1,8 +1,8 @@
 using Test
 using Distributions
 using StableRNGs
-using EpiBranch: _seed_candidates!, _seed_external!, _check_obs_end,
-    _check_finite_obs_end, _populate!, _state_pair_kernel
+using EpiBranch: seed_candidates!, _seed_external!, _check_obs_end,
+    check_finite_obs_end, _populate!, state_pair_kernel, validate_community_hazard
 using Random
 
 # Stand-in for a simulation state: every member is already realised with unit
@@ -15,6 +15,13 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
     state = SeedState()
     place_at_first!(best, members, rng) = (best[1] = 0.0; nothing)
 
+    @testset "validate_community_hazard" begin
+        @test validate_community_hazard(1, 3, 30) === (1.0, 30.0)
+        @test validate_community_hazard(Gamma(2.0, 3.0), 3, Inf) == (Gamma(2.0, 3.0), Inf)
+        @test_throws DimensionMismatch validate_community_hazard([0.1, 0.2], 3, 30)
+        @test_throws ArgumentError validate_community_hazard(0.1, 3, -1)
+    end
+
     @testset "_check_obs_end" begin
         @test _check_obs_end(30) === 30.0
         @test _check_obs_end(Inf) == Inf
@@ -22,10 +29,10 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
         @test_throws ArgumentError _check_obs_end(NaN)
     end
 
-    @testset "_check_finite_obs_end" begin
-        @test _check_finite_obs_end(0.1, 30.0, "everyone") === nothing
-        @test _check_finite_obs_end(0.0, Inf, "everyone") === nothing
-        @test_throws ArgumentError _check_finite_obs_end(0.1, Inf, "everyone")
+    @testset "check_finite_obs_end" begin
+        @test check_finite_obs_end(0.1, 30.0, "everyone") === nothing
+        @test check_finite_obs_end(0.0, Inf, "everyone") === nothing
+        @test_throws ArgumentError check_finite_obs_end(0.1, Inf, "everyone")
     end
 
     @testset "_seed_external!" begin
@@ -46,10 +53,10 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
         @test all(isinf, best)
     end
 
-    @testset "_seed_candidates!" begin
+    @testset "seed_candidates!" begin
         # Chosen cases at time 0 and no hazard: nothing else is seeded.
         best = fill(Inf, 6)
-        _seed_candidates!(
+        seed_candidates!(
             place_at_first!, best, members, state, 0.0, 10.0, StableRNG(1), [2, 4]
         )
         @test best[2] == 0 && best[4] == 0
@@ -57,7 +64,7 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
 
         # A set of chosen cases and a hazard: the rest are drawn.
         best = fill(Inf, 6)
-        _seed_candidates!(
+        seed_candidates!(
             place_at_first!, best, members, state, Exponential(1.0), 1.0e6,
             StableRNG(1), Set([2])
         )
@@ -66,7 +73,7 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
 
         # No chosen cases: the hazard alone seeds the table.
         best = fill(Inf, 6)
-        _seed_candidates!(
+        seed_candidates!(
             place_at_first!, best, members, state, Exponential(1.0), 1.0e6,
             StableRNG(1), nothing
         )
@@ -74,7 +81,7 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
 
         # Neither: the structure places the index cases itself.
         best = fill(Inf, 6)
-        _seed_candidates!(
+        seed_candidates!(
             place_at_first!, best, members, state, 0.0, 10.0, StableRNG(1), nothing
         )
         @test best[1] == 0.0
@@ -96,7 +103,7 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
         @test lazy.lazy !== nothing
     end
 
-    @testset "_state_pair_kernel" begin
+    @testset "state_pair_kernel" begin
         ind = Individual(; id = 1, state = Dict{Symbol, Any}(:infected => true))
         ind.infection_time = 2.0
         state = SimulationState(
@@ -104,8 +111,8 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
             NoAttributes(), EpiBranch.AbstractClinicalTransition[]
         )
         d = Exponential(2.0)
-        @test _state_pair_kernel(d, 1, 2, state, :infection) === d
-        @test _state_pair_kernel((i, j) -> Exponential(i + j), 1, 2, state, :infection) ==
+        @test state_pair_kernel(d, 1, 2, state, :infection) === d
+        @test state_pair_kernel((i, j) -> Exponential(i + j), 1, 2, state, :infection) ==
             Exponential(3.0)
     end
 end
