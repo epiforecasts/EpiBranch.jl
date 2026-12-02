@@ -13,8 +13,7 @@ using Random
 import EpiBranch: population_size, new_state, add_individuals!, apply_observation!,
     simulate_once, SimOpts, infectious_from,
     honours_termination_controls, validate_process_windows,
-    warn_uncovered_terminal_states, FixedPopulationProcess, supports_initial_cases,
-    _state_real
+    warn_uncovered_terminal_states, FixedPopulationProcess, supports_initial_cases
 # The infection layer is built and read out of a simulation by EpiBranch's
 # helpers, which close each node's window where the simulator's race does. The
 # simulator and the likelihood share EpiBranch's community-hazard helpers as

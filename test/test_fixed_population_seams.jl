@@ -26,6 +26,22 @@ end
 struct _UndeclaredIntervention <: AbstractIntervention end
 
 @testset "Seams for a fixed-population structure" begin
+    @testset "seeding, community hazard and layer helpers are public" begin
+        if VERSION >= v"1.11"
+            for name in (
+                    :_ext_active, :_ext_prepare, :_ext_draw, :_ext_survival_of,
+                    :_ext_partype, :_check_external, :_normalise_external,
+                    :_check_obs_end, :_check_finite_obs_end, :seeded_hosts,
+                    :_seeded_column, :_seeded_mask, :_seed_candidates!,
+                    :_infection_layer_fields, :_populate!, :_state_pair_kernel,
+                )
+                @test Base.ispublic(EpiBranch, name)
+            end
+        else
+            @test_skip true
+        end
+    end
+
     @testset "names are public" begin
         if VERSION >= v"1.11"
             for name in (

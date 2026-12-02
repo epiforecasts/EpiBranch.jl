@@ -267,7 +267,7 @@ function _route_contacts(
         if w.contacts_from === :infection
             t = T(-Inf)
         else
-            t = _state_real(ind.state, Symbol(w.contacts_from, :_time), T(Inf))
+            t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
             (isfinite(t) && window_close(ind, w, interventions) > t) || continue
         end
         neighbours = EpiBranch.proposes_own_contacts(route_targets) ?
