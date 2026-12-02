@@ -733,11 +733,11 @@ The community hazard (`external_hazard`) is a rate, a distribution, a calendar s
 
 | Name | What it does |
 |---|---|
-| `validate_community_hazard(source, n, obs_end)` | Called by a constructor. It checks that `source` is a valid hazard for `n` people and that `obs_end` is non-negative (`Inf` allowed), then returns `(source, obs_end)` with a rate and the window as `Float64`. |
-| `community_hazard_active(source)` | True when the hazard is in force; a zero rate is not. |
-| `community_introduction_law(source, j)` | Person `j`'s introduction-time distribution, or `nothing` when they face none. |
-| `prepare_community_hazard(source)` | The source with each rate turned into its distribution once, for passes that read it person by person. |
-| `check_finite_obs_end(source, obs_end, seeds)` | Throws when the hazard is active and `obs_end` is infinite; `seeds` completes the message. |
+| [`validate_community_hazard`](@ref EpiBranch.validate_community_hazard)`(source, n, obs_end)` | Called by a constructor. It checks that `source` is a valid hazard for `n` people and that `obs_end` is non-negative (`Inf` allowed), then returns `(source, obs_end)` with a rate and the window as `Float64`. |
+| [`community_hazard_active`](@ref EpiBranch.community_hazard_active)`(source)` | True when the hazard is in force; a zero rate is not. |
+| [`community_introduction_law`](@ref EpiBranch.community_introduction_law)`(source, j)` | Person `j`'s introduction-time distribution, or `nothing` when they face none. |
+| [`prepare_community_hazard`](@ref EpiBranch.prepare_community_hazard)`(source)` | The source with each rate turned into its distribution once, for passes that read it person by person. |
+| [`check_finite_obs_end`](@ref EpiBranch.check_finite_obs_end)`(source, obs_end)` | Throws when the hazard is active and `obs_end` is infinite. |
 
 A new kind of hazard source defines `community_hazard_active`, `community_introduction_law` and `prepare_community_hazard` for its type.
 
@@ -745,20 +745,18 @@ Initial cases are chosen once and read back by the likelihood:
 
 | Name | What it does |
 |---|---|
-| `seed_candidates!(place_index!, best, members, state, source, obs_end, rng, initial_cases)` | Fills a table of candidate infection times: chosen `initial_cases` at time 0, then the introductions from the hazard, or `place_index!(best, members, rng)` when neither is given. |
-| `seeded_column(state)` | The people of a simulation chosen as initial cases. |
+| [`seed_candidates!`](@ref EpiBranch.seed_candidates!)`(place_index!, best, members, state, source, obs_end, rng, initial_cases)` | Fills a table of candidate infection times: chosen `initial_cases` at time 0, then the introductions from the hazard, or `place_index!(best, members, rng)` when neither is given. |
+| [`seeded_column`](@ref EpiBranch.seeded_column)`(state)` | The people of a simulation chosen as initial cases. |
 | [`seeded_hosts`](@ref EpiBranch.seeded_hosts)`(layer)` | The hosts of an [`InfectionLayer`](@ref) chosen as initial cases, or `nothing`. |
 
-Five further helpers set up the parts of a model:
+Four further helpers set up the parts of a model:
 
 | Name | What it does |
 |---|---|
-| `infection_layer_fields(n, infection_time, infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded)` | The per-host fields of an `InfectionLayer` subtype after its contact structure, with one shared number type, ending with the `seeded` column as `n` `Bool`s (none seeded for `nothing`). |
-| `populate!(state, n, interventions, eager; setup)` | Builds `n` individuals upfront, or lazily as the race reaches them. |
-| `state_pair_kernel(kernel, i, j, state, from)` | The contact-interval distribution of an ordered pair from a pair-dependent kernel. |
-| `merge_stretches(stretches)` | Sorts removal stretches by start and folds them into disjoint ones. The simulator and the likelihood share this merge. |
-| `shorthand_window(from, until)` | The single-route `RouteWindow` that the `from`/`until` shorthand stands for, so that a likelihood closes each window as the simulator does. |
-| `@warn_unconverged_extinction(max_iter, cause)` | The warning for an extinction-probability iteration that did not converge, with its own `maxlog` count at each call site. |
+| [`infection_layer_fields`](@ref EpiBranch.infection_layer_fields)`(n, infection_time, infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded)` | The per-host fields of an `InfectionLayer` subtype after its contact structure, with one shared number type, ending with the `seeded` column as `n` `Bool`s (none seeded for `nothing`). |
+| [`populate!`](@ref EpiBranch.populate!)`(state, n, interventions, eager; setup)` | Builds `n` individuals upfront, or lazily as the race reaches them. |
+| [`state_pair_kernel`](@ref EpiBranch.state_pair_kernel)`(kernel, i, j, state, from)` | The contact-interval distribution of an ordered pair from a pair-dependent kernel. |
+| [`merge_stretches`](@ref EpiBranch.merge_stretches)`(stretches)` | Sorts removal stretches by start and folds them into disjoint ones. The simulator and the likelihood share this merge. |
 
 ### Observation on a new model
 

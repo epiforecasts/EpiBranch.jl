@@ -2,7 +2,7 @@ using Test
 using Distributions
 using StableRNGs
 using EpiBranch: seed_candidates!, _seed_external!, _check_obs_end,
-    check_finite_obs_end, populate!, state_pair_kernel, validate_community_hazard
+    check_finite_obs_end, populate!, merge_stretches, state_pair_kernel, validate_community_hazard
 using Random
 
 # Stand-in for a simulation state: every member is already realised with unit
@@ -30,9 +30,15 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
     end
 
     @testset "check_finite_obs_end" begin
-        @test check_finite_obs_end(0.1, 30.0, "everyone") === nothing
-        @test check_finite_obs_end(0.0, Inf, "everyone") === nothing
-        @test_throws ArgumentError check_finite_obs_end(0.1, Inf, "everyone")
+        @test check_finite_obs_end(0.1, 30.0) === nothing
+        @test check_finite_obs_end(0.0, Inf) === nothing
+        @test_throws ArgumentError check_finite_obs_end(0.1, Inf)
+    end
+
+    @testset "merge_stretches" begin
+        unsorted = [(5.0, 6.0), (0.0, 2.0), (1.0, 3.0), (3.0, 4.0)]
+        @test merge_stretches(unsorted) == [(0.0, 4.0), (5.0, 6.0)]
+        @test unsorted[1] == (5.0, 6.0)
     end
 
     @testset "_seed_external!" begin

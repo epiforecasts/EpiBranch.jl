@@ -43,7 +43,7 @@ function simulate_once(
     from = something(model.from, infectious_from(progression))
     Tobs = model.obs_end
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs, "every household member")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
 
     state = new_state(model, progression, attributes, rng)
     add_individuals!(

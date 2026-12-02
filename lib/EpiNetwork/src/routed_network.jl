@@ -321,7 +321,7 @@ function simulate_once(
     state = new_state(model, progression, attributes, rng)
     EpiBranch.populate!(state, model.n, interventions, model.eager)
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
 
     windows = [_start_unset(w, derived) for w in model.windows]
     # A route that proposes its own contacts records what it proposed only

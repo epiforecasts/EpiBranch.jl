@@ -330,8 +330,12 @@ function EpiBranch.extinction_probability(
         s = s_new
         converged && break
     end
-    converged || EpiBranch.@warn_unconverged_extinction(
-        max_iter, "the reproduction number"
+    converged || @warn(
+        "Fixed-point iteration for the extinction probability stopped after " *
+            "$max_iter iterations without converging, which happens when the " *
+            "reproduction number is close to 1. The result may be inaccurate; " *
+            "raise `max_iter`.",
+        maxlog = 1
     )
     return [_pgf(law, s) for law in o.laws]
 end
@@ -499,7 +503,12 @@ function _simulated_person_time(
     validate_removal_gap_keys(state, sample_spec)
 
     from = something(process.from, infectious_from(spec.progression))
-    window = EpiBranch.shorthand_window(from, process.until)
+    # The window the simulator's `from`/`until` shorthand stands for, so the
+    # likelihood closes each case's window as the simulator does.
+    window = RouteWindow(
+        :transmission; from, until = something(process.until, ()),
+        removed_by_interventions = true, kernel = nothing
+    )
     # A removal that lapses, such as a finite-duration isolation or quarantine,
     # does not close the window (see `infectious_removal_time`); the fraction
     # of transmission it blocks comes out of the exposure here instead,
@@ -576,7 +585,7 @@ function _removal_gap_duration(ind, gap_fractions, opened::Float64, closed::Floa
     for frac in unique(last.(gap_fractions))
         keys = (key for (key, f) in gap_fractions if f == frac)
         stretches = reduce(vcat, (removal_stretches(ind, key) for key in keys))
-        push!(groups, (frac, EpiBranch.merge_stretches(sort(stretches; by = first))))
+        push!(groups, (frac, EpiBranch.merge_stretches(stretches)))
     end
     return _combined_removed_duration(groups, opened, closed)
 end

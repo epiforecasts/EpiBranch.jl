@@ -489,11 +489,17 @@ function _leak_log_at(gaps, i, t)
     return 0.0
 end
 
-# The per-host fields of an `InfectionLayer` subtype over `n` hosts, in field
-# order after the contact structure: the three time vectors, `is_index`,
-# `obs_end`, `followup_end`, `host_times` and the `seeded` mask (see
-# `seeded_hosts`; none seeded for `nothing`). Every time shares one number type,
-# at least `Float64`. A constructor can then take integers or AD values.
+"""
+    infection_layer_fields(n, infection_time, infectious_time, removal_time, is_index;
+        obs_end, followup_end, host_times = (;), seeded = nothing)
+
+The per-host fields of an [`InfectionLayer`](@ref) subtype over `n` hosts, as a
+tuple in field order after the contact structure: the three time vectors,
+`is_index`, `obs_end`, `followup_end`, `host_times` and the `seeded` mask (see
+[`seeded_hosts`](@ref EpiBranch.seeded_hosts); none seeded for `nothing`).
+Every time shares one number type, at least `Float64`, so a constructor can take
+integers or AD values.
+"""
 function infection_layer_fields(
         n, infection_time, infectious_time, removal_time,
         is_index; obs_end, followup_end, host_times = (;), seeded = nothing
@@ -845,7 +851,7 @@ function _merged_gap_column(columns, keys, individuals)
             key -> coalesce(columns[key][i], _NO_STRETCHES), vcat, keys;
             init = _NO_STRETCHES
         )
-        return merge_stretches(sort(stretches; by = first))
+        return merge_stretches(stretches)
     end
 end
 
@@ -1308,7 +1314,11 @@ returns a vector with the same shape as `data.is_index`.
 """
 seeded_hosts(::InfectionLayer) = nothing
 
-# Which of a simulation's people were chosen initial cases.
+"""
+    seeded_column(state::SimulationState) -> Vector{Bool}
+
+Which of the people of a simulation were chosen as initial cases.
+"""
 seeded_column(state::SimulationState) =
     Bool[get(ind.state, :seeded, false) for ind in individuals(state)]
 
@@ -1404,9 +1414,14 @@ function _check_external(source, n::Integer)
     return nothing
 end
 
-# The community hazard is off at a zero rate; a distribution is always on. A
-# per-person vector is on when anyone's is, a function is taken to be on, and
-# so is a calendar schedule.
+"""
+    community_hazard_active(source) -> Bool
+
+Whether the community hazard `source` is in force. A zero rate is not; a
+distribution is always on. A per-person vector is on when anyone's is, and a
+function or a calendar schedule is taken to be on. Define a method for a new
+kind of hazard source.
+"""
 community_hazard_active(α::Real) = α > 0
 community_hazard_active(::ContinuousUnivariateDistribution) = true
 community_hazard_active(v::AbstractVector) = any(community_hazard_active, v)
@@ -1430,9 +1445,14 @@ _ext_survival(α::Real) = Exponential(1 / α)
 _ext_survival(d::ContinuousUnivariateDistribution) = d
 _ext_survival(source) = _calendar_external_survival(source)
 
-# Person `j`'s survival distribution under the community hazard, or `nothing`
-# when they face none. A calendar schedule is the same for everyone, like a
-# shared distribution. A `_CalendarScaledKernel` is itself a distribution.
+"""
+    community_introduction_law(source, j)
+
+Person `j`'s introduction-time distribution under the community hazard
+`source`, or `nothing` when they face none. A calendar schedule is the same for
+everyone, like a shared distribution. Define a method for a new kind of hazard
+source.
+"""
 community_introduction_law(::Nothing, j) = nothing
 community_introduction_law(d::ContinuousUnivariateDistribution, j) = d
 community_introduction_law(α::Real, j) = community_hazard_active(α) ? _ext_survival(α) : nothing
@@ -1443,17 +1463,22 @@ function community_introduction_law(f::Function, j)
 end
 community_introduction_law(source, j) = _calendar_external_survival(source)
 
-# The source with each rate turned into its survival distribution once, for
-# the passes that read it person by person.
+"""
+    prepare_community_hazard(source)
+    prepare_community_hazard(source, data)
+
+The community hazard `source` with each rate turned into its introduction-time
+distribution once, for the passes that read it person by person. The second
+form also receives the `InfectionLayer` `data`, which a source read off the
+infection record, such as [`MassActionHazard`](@ref), uses; every other source
+ignores it. Define a method for a new kind of hazard source.
+"""
 prepare_community_hazard(α::Real) = community_introduction_law(α, 0)
 prepare_community_hazard(d::ContinuousUnivariateDistribution) = d
 prepare_community_hazard(v::AbstractVector) = map(s -> community_introduction_law(s, 0), v)
 prepare_community_hazard(f::Function) = f
 prepare_community_hazard(source) = _calendar_external_survival(source)
 
-# `pairwise_surv_loglik` is the only caller that has an `InfectionLayer` to
-# offer, for a source such as `MassActionHazard` that is read off its infection
-# record rather than drawn independently of it; every other source ignores it.
 prepare_community_hazard(source, data) = prepare_community_hazard(source)
 
 # The parameter type of the community hazard over the `n` people, so that AD

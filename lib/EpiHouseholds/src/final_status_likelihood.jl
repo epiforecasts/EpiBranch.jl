@@ -294,7 +294,7 @@ function Distributions.loglikelihood(
                 "fixed set of index cases"
         )
     )
-    EpiBranch.check_finite_obs_end(model.external_hazard, model.obs_end, "every household member")
+    EpiBranch.check_finite_obs_end(model.external_hazard, model.obs_end)
 
     ll = 0.0
     for mem in model.members

@@ -40,7 +40,7 @@ function simulate_once(
     n = length(model.adjacency)
     EpiBranch.populate!(state, n, interventions, model.eager)
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
     EpiBranch.sellke_race!(
         state, collect(1:n), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,

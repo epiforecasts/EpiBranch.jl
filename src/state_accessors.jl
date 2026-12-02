@@ -771,11 +771,16 @@ function _with_stretch(old::Vector{Tuple{T, T}}, stretch::Tuple{S, S}) where {T,
     P = promote_type(T, S)
     return _merge_stretches!(sort!(push!(Vector{Tuple{P, P}}(old), stretch); by = first))
 end
-_with_stretch(old, stretch) = merge_stretches(sort!(push!(copy(old), stretch); by = first))
+_with_stretch(old, stretch) = merge_stretches(push!(copy(old), stretch))
 
-# Overlapping and touching stretches folded into disjoint ones, so that no
-# stretch counts twice. `stretches` must already be sorted by its starts.
-merge_stretches(stretches) = _merge_stretches!(copy(stretches))
+"""
+    merge_stretches(stretches)
+
+Sort `(start, stop)` stretches by start and fold overlapping and touching ones
+into disjoint ones, so that no stretch counts twice. Returns a new vector and
+leaves `stretches` as it was. The simulator and the likelihood share this merge.
+"""
+merge_stretches(stretches) = _merge_stretches!(sort(stretches; by = first))
 
 function _merge_stretches!(stretches::AbstractVector)
     n = 0
