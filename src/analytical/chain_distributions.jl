@@ -720,8 +720,8 @@ function Base.rand(rng::AbstractRNG, d::IndexChainSize)
     return 1 + sum(rand(rng, d.dist) for _ in 1:j)
 end
 
-# A cluster with `s` index cases is conditioned on its own `s`-seed total, which
-# `truncated(base, ...)` would not do.
+# A cluster with `s` index cases is conditioned on its own `s`-seed total.
+# `truncated(base, ...)` does not do this.
 """
     TruncatedChainSize(base, min_size)
 
