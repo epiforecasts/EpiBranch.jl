@@ -81,7 +81,7 @@ iso = Isolation(delay = Exponential(2.0), duration = 7.0)
 # Each contact of an isolated case is traced with probability 0.5, on average
 # 1.5 days after the case isolates, and quarantined for 7 days
 ct = ContactTracing(
-    probability = 0.5, isolation_to_trace_delay = Exponential(1.5),
+    probability = 0.5, delay = Exponential(1.5),
     action = Quarantine(duration = 7.0)
 )
 

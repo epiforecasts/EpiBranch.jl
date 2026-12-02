@@ -235,7 +235,7 @@ end
         interventions = [
             Isolation(delay = Dirac(6.0), duration = Inf),
             ContactTracing(
-                probability = 0.5, isolation_to_trace_delay = Dirac(0.1),
+                probability = 0.5, delay = Dirac(0.1),
                 action = Quarantine(duration = Inf), depth = 2
             ),
         ],
@@ -299,7 +299,7 @@ end
         interventions = [
             Isolation(delay = Exponential(1.0), duration = Inf),
             ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             ),
             RingVaccination(efficacy = 0.9),

@@ -411,7 +411,7 @@ EpiBranch.interventions(m::_ProcessWithInterventions) = m.interventions
         # `test_analytical.jl` for its own closed form and the limits of it.
         bp = BranchingProcess(NegativeBinomial(2.5, 0.5), Gamma(4.0, 1.25))
         ct = ContactTracing(
-            probability = 0.8, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.8, delay = Exponential(1.0),
             action = Quarantine(duration = 7.0)
         )
         spec = ModelSpec(bp; interventions = [ct])

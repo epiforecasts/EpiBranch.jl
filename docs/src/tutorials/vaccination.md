@@ -29,7 +29,7 @@ scenario(interventions = AbstractIntervention[], attributes = clinical) =
 
 iso = Isolation(delay = Exponential(2.0), duration = Inf)
 ct = ContactTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Inf)
 )
 nothing # hide
@@ -126,7 +126,7 @@ memory at a time, instead of all of them from `simulate`:
 
 ```@example vaccination
 ct_onset = ContactTracing(probability = 0.7,
-    isolation_to_trace_delay = Exponential(1.0),
+    delay = Exponential(1.0),
     eligibility = OnSymptomOnset(), action = FlagOnly())
 
 for (label, interventions) in (
@@ -205,7 +205,7 @@ extend past them. The same
 
 ```@example vaccination
 ct2 = ContactTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Inf), depth = 2
 )
 
@@ -259,7 +259,7 @@ five generations instead, below that bound, where every contact was decided:
 
 ```@example vaccination
 ct_noquarantine = ContactTracing(probability = 0.7,
-    isolation_to_trace_delay = Exponential(1.0), action = FlagOnly())
+    delay = Exponential(1.0), action = FlagOnly())
 
 function secondary_per_traced(runs)
     mean(count(id -> is_infected(individuals(s)[id]), ind.secondary_case_ids)

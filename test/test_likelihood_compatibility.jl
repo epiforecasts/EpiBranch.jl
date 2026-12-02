@@ -54,7 +54,7 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         @test compatible(
             ContactTracing(
                 probability = 0.5,
-                isolation_to_trace_delay = Exponential(1.0),
+                delay = Exponential(1.0),
                 action = quarantine ? Quarantine(duration = Inf) : FlagOnly()
             )
         )
@@ -188,11 +188,11 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         @test withdrawn(leaky) == ()
 
         quarantine = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = Quarantine(duration = 5.0)
         )
         flagging = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = FlagOnly()
         )
         # A releasing quarantine's own key already names the days; the shared
@@ -202,7 +202,7 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         @test withdrawn(flagging) == ()
 
         source_quarantine = SourceTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = Quarantine(duration = 5.0)
         )
         # `SourceTracing` withdraws the same shared key as `ContactTracing`,

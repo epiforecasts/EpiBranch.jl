@@ -187,12 +187,12 @@ to [`HouseholdProcess`](@ref). Zero means no community introductions.
 external_hazard(m::HouseholdProcess) = m.external_hazard
 
 """
-    observation_end(model) -> Float64
+    obs_end(model) -> Float64
 
 The end, in days, of the window in which `model`'s community introductions can
 happen. `Inf` when `model` has no `external_hazard`.
 """
-observation_end(m::HouseholdProcess) = m.obs_end
+obs_end(m::HouseholdProcess) = m.obs_end
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
 # along here (see `EpiBranch.trace_contacts!`).

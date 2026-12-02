@@ -337,7 +337,7 @@ no_interventions = AbstractIntervention[]   # an empty list of interventions
 println("no control:               ", mean_final_size(no_interventions))
 println("isolation:                ", mean_final_size([iso]))
 for p in (0.5, 1.0)
-    ct = ContactTracing(probability = p, isolation_to_trace_delay = Exponential(1.0),
+    ct = ContactTracing(probability = p, delay = Exponential(1.0),
         action = Quarantine(duration = Inf))
     println("isolation + $(round(Int, 100 * p))% tracing:  ", mean_final_size([iso, ct]))
 end
@@ -470,7 +470,7 @@ elsewhere.
 # transmission left to prevent.
 iso3 = Isolation(delay = Exponential(4.0), test_sensitivity = 1.0,
     duration = Inf)
-ct3 = ContactTracing(probability = 0.9, isolation_to_trace_delay = Exponential(0.5),
+ct3 = ContactTracing(probability = 0.9, delay = Exponential(0.5),
     action = Quarantine(duration = Inf))
 traced_routes(community_traceable) = [
     RouteWindow(:household; until = (:recovered,),

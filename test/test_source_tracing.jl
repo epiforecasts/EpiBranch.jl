@@ -6,13 +6,13 @@
 @testset "SourceTracing trait seams" begin
     @testset "Constructors lower kwargs to trait form" begin
         st = SourceTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test st.eligibility isa SymptomaticParent
         @test st.trace_rate isa ConstantRate
         @test st.trace_rate.p == 0.5
-        @test st.isolation_to_trace_delay isa Distribution
+        @test st.delay isa Distribution
         @test st.action isa Quarantine
 
         st2 = SourceTracing(OnSymptomOnset(), 0.7, Exponential(2.0), FlagOnly())
@@ -24,13 +24,13 @@
 
     @testset "action is required" begin
         @test_throws UndefKeywordError SourceTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0)
+            probability = 1.0, delay = Exponential(1.0)
         )
     end
 
     @testset "SourceTracing traces backward only; ContactTracing forward only" begin
         st = SourceTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test !EpiBranch.traces_contacts(st)
@@ -38,7 +38,7 @@
         @test EpiBranch.traces_source(Scheduled(st; start_time = 5.0))
 
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test EpiBranch.traces_contacts(ct)
@@ -77,7 +77,7 @@
         # The default eligibility, SymptomaticParent, needs the case isolated;
         # this one never is.
         st = SourceTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+            probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = Inf)
         )
         source = Individual(id = 1)
@@ -93,7 +93,7 @@
 
     @testset "reset! clears the backward tracing keys" begin
         st = SourceTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+            probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = Inf)
         )
         ind = Individual(id = 1)
@@ -201,7 +201,7 @@ end
         interventions = [
             isolation,
             SourceTracing(
-                probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+                probability = 1.0, delay = Dirac(0.0),
                 action = Quarantine(duration = Inf)
             ),
         ]
@@ -228,7 +228,7 @@ end
     )
     iso = Isolation(delay = Exponential(0.1), duration = Inf)
     st = SourceTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf)
     )
     state = simulate(
@@ -254,11 +254,11 @@ end
     )
     iso = Isolation(delay = Exponential(0.5), duration = Inf)
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+        probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
     st = SourceTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf)
     )
     state = simulate(
@@ -292,11 +292,11 @@ end
     bp = BranchingProcess(NegBin(2.0, 0.3), Gamma(4.0, 2.5))
     iso = Isolation(delay = 1.0, duration = Inf, test_sensitivity = 0.5)
     st = SourceTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf)
     )
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf), eligibility = OnIsolation()
     )
     spec = ModelSpec(
@@ -324,11 +324,11 @@ end
     bp = BranchingProcess(NegBin(2.0, 0.3), Gamma(4.0, 2.5))
     iso = Isolation(delay = 1.0, duration = Inf, test_sensitivity = 0.5)
     st = SourceTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf)
     )
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf), eligibility = OnIsolation()
     )
     rv = RingVaccination(efficacy = 1.0)
@@ -359,7 +359,7 @@ end
 @testset "A contact is offered forward tracing from an infector once" begin
     @testset "A second trace of the same contacts draws nothing" begin
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Dirac(0.0),
+            probability = 0.5, delay = Dirac(0.0),
             action = Quarantine(duration = Inf), eligibility = SymptomaticParent()
         )
         n = 4000
@@ -384,11 +384,11 @@ end
         bp = BranchingProcess(NegBin(2.0, 0.3), Gamma(4.0, 2.5))
         iso = Isolation(delay = 1.0, duration = Inf, test_sensitivity = 0.5)
         st = SourceTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+            probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = Inf)
         )
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Dirac(0.0),
+            probability = 0.5, delay = Dirac(0.0),
             action = Quarantine(duration = Inf), eligibility = OnSymptomOnset()
         )
         spec = ModelSpec(

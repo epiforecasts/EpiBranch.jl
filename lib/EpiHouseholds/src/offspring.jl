@@ -631,11 +631,11 @@ end
 # ── The within-household final size ──────────────────────────────────
 
 """
-    household_final_size(size, kernel, window; initial_infectives = 1)
+    household_final_size(size, kernel, window; n_initial = 1)
 
 The final-size distribution of the epidemic within a single household of `size`
 members: how many of them are ultimately infected, counting the
-`initial_infectives` it starts with.
+`n_initial` it starts with.
 
 `kernel` is the within-household contact-interval distribution, the time from
 a case becoming infectious to it making infectious contact with a given
@@ -668,15 +668,15 @@ pdf(d, 4)   # probability the whole household is infected
 """
 function household_final_size(
         size::Integer, kernel, window;
-        initial_infectives::Integer = 1
+        n_initial::Integer = 1
     )
     size >= 1 || throw(ArgumentError("household size must be ≥ 1, got $size"))
-    1 <= initial_infectives <= size || throw(
+    1 <= n_initial <= size || throw(
         ArgumentError(
-            "initial_infectives must be between 1 and the household size, got $initial_infectives"
+            "n_initial must be between 1 and the household size, got $n_initial"
         )
     )
-    law = _final_size_law(size, kernel, window, initial_infectives)
+    law = _final_size_law(size, kernel, window, n_initial)
     law === nothing && throw(
         ErrorException(
             "the final-size recursion lost accuracy for a household of $size, " *
@@ -687,10 +687,10 @@ function household_final_size(
 end
 
 # The final-size law, or `nothing` when the recursion cannot compute it accurately.
-function _final_size_law(size::Integer, kernel, window, initial_infectives::Integer)
-    p = _final_size_pmf(size - initial_infectives, initial_infectives, kernel, window)
+function _final_size_law(size::Integer, kernel, window, n_initial::Integer)
+    p = _final_size_pmf(size - n_initial, n_initial, kernel, window)
     p === nothing && return nothing
-    return DiscreteNonParametric(collect(initial_infectives:size), p ./ sum(p))
+    return DiscreteNonParametric(collect(n_initial:size), p ./ sum(p))
 end
 
 # Ball's recursion for the number of the `n` initial susceptibles ultimately

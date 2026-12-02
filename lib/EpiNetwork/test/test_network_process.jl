@@ -378,7 +378,7 @@ end
                 post_isolation_transmission = 1.0, duration = Inf
             ),
             ContactTracing(
-                probability = 0.7, isolation_to_trace_delay = Exponential(0.2),
+                probability = 0.7, delay = Exponential(0.2),
                 action = FlagOnly()
             ),
             _TraceProtection(),
@@ -427,7 +427,7 @@ end
         # the race has infected it.
         flag = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(0.5), action = FlagOnly()
+            delay = Exponential(0.5), action = FlagOnly()
         )
         traced_model = ModelSpec(
             NetworkProcess(ring_adjacency(300), Exponential(2.0));
@@ -576,7 +576,7 @@ end
             return sum(infected(simulate(m; rng = StableRNG(s))) for s in 1:5) / 5
         end
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+            probability = 1.0, delay = Exponential(0.5),
             action = Quarantine(duration = Inf)
         )
         plain = introductions(AbstractIntervention[])
@@ -1036,7 +1036,7 @@ end
             interventions = [
                 ContactTracing(
                     eligibility = TraceEveryone(), probability = 1.0,
-                    isolation_to_trace_delay = Dirac(0.0), action = Quarantine(duration = Inf)
+                    delay = Dirac(0.0), action = Quarantine(duration = Inf)
                 ),
             ]
         )
@@ -1105,7 +1105,7 @@ end
             Isolation(delay = Exponential(0.5), duration = Inf),
             ContactTracing(
                 probability = 1.0,
-                isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                delay = Exponential(0.5), action = Quarantine(duration = Inf)
             ),
         ]
         routed = RoutedNetwork(
@@ -1349,7 +1349,7 @@ end
             Isolation(delay = Exponential(1.0), duration = Inf),
             ContactTracing(
                 probability = 1.0,
-                isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                delay = Exponential(0.5), action = Quarantine(duration = Inf)
             ),
         ]
         on_route = RoutedNetwork(
@@ -1404,7 +1404,7 @@ end
                 Isolation(delay = Exponential(0.5), duration = Inf),
                 ContactTracing(
                     probability = 1.0,
-                    isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                    delay = Exponential(0.5), action = Quarantine(duration = Inf)
                 ),
             ]
         )
@@ -1438,7 +1438,7 @@ end
                 Isolation(delay = Exponential(0.5), duration = Inf),
                 ContactTracing(
                     probability = 1.0,
-                    isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                    delay = Exponential(0.5), action = Quarantine(duration = Inf)
                 ),
             ]
         )
@@ -1564,7 +1564,7 @@ end
             ),
             ContactTracing(
                 probability = 1.0,
-                isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                delay = Exponential(0.5), action = Quarantine(duration = Inf)
             ),
         ]
         build(p) = ModelSpec(
@@ -1615,7 +1615,7 @@ end
             ),
             ContactTracing(
                 probability = 0.5,
-                isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+                delay = Exponential(0.5), action = Quarantine(duration = Inf)
             ),
         ]
         m = ModelSpec(
@@ -1653,7 +1653,7 @@ end
         )
         ct = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+            delay = Exponential(0.5), action = Quarantine(duration = Inf)
         )
 
         build(ivs) = ModelSpec(
@@ -1686,7 +1686,7 @@ end
         # be no worse than isolation alone.
         late = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(500.0), action = Quarantine(duration = Inf)
+            delay = Exponential(500.0), action = Quarantine(duration = Inf)
         )
         @test meansize([iso, late]) <= meansize([iso]) * 1.05
 

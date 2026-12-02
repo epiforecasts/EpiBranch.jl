@@ -69,7 +69,7 @@ for (delay_name, delay_dist) in [("SARS-like", sars_delay), ("Wuhan-like", wuhan
                 interventions = if tracing_prob > 0
                     ct = ContactTracing(
                         probability = tracing_prob,
-                        isolation_to_trace_delay = Exponential(1.0),
+                        delay = Exponential(1.0),
                         action = FlagOnly()
                     )
                     [iso, ct]
