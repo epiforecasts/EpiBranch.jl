@@ -1,0 +1,1 @@
+**Breaking.** `ContactTracing` and `SourceTracing` take their delay as `delay` rather than `isolation_to_trace_delay`, as `Isolation` does, since the delay runs from whichever trigger the tracing uses and not only from isolation. Rename the keyword and the `isolation_to_trace_delay` field.

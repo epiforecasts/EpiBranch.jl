@@ -168,8 +168,7 @@ known cases are quarantined through [`ContactTracing`](@ref).
   the random number generator and the individual, `(rng, ind) -> ...`, drawn
   for each case. The function can read information another intervention has
   recorded on the case, for example to shorten the delay once a case in the
-  same household has been detected. `onset_to_isolation_delay` is a
-  deprecated alias that warns once.
+  same household has been detected.
 - `duration` (required): days a case stays isolated before release.
   A number, a distribution or a function `(rng, ind) -> ...`. `Inf` isolates
   for good; with zero the case is still recorded as isolated, so tracing can
@@ -250,25 +249,14 @@ struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, U} <: A
 end
 
 function Isolation(;
-        delay = nothing,
+        delay,
         duration,
         trigger::IsolationTrigger = AfterSymptomOnset(),
         eligibility::IsolationEligibility = SymptomaticOnly(),
         test_sensitivity = 1.0,
         post_isolation_transmission::Real = 0.0,
-        onset_to_isolation_delay = nothing,
         prevents_contact::Bool = true
     )
-    if onset_to_isolation_delay !== nothing
-        delay === nothing || throw(
-            ArgumentError(
-                "give `delay` or the deprecated `onset_to_isolation_delay`, not both"
-            )
-        )
-        @warn "`onset_to_isolation_delay` is deprecated; use `delay`." maxlog = 1
-        delay = onset_to_isolation_delay
-    end
-    delay === nothing && throw(ArgumentError("`Isolation` needs a `delay`"))
     return Isolation(
         trigger, eligibility, delay, test_sensitivity,
         Float64(post_isolation_transmission), duration, prevents_contact

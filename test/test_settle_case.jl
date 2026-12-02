@@ -61,7 +61,7 @@ end
 
     @testset "branching process leaves uninfected ring members alone" begin
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.1), depth = 3,
+            probability = 1.0, delay = Dirac(0.1), depth = 3,
             action = Quarantine(duration = 14.0)
         )
         iso = Isolation(delay = Dirac(1.0), duration = Inf)

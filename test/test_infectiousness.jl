@@ -798,7 +798,7 @@ end
         delay = Dirac(4.0), duration = Inf, prevents_contact = false
     )
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.5),
+        probability = 1.0, delay = Dirac(0.5),
         action = FlagOnly(), depth = 2
     )
     for offspring in (Dirac(2), (rng, ind) -> 2)

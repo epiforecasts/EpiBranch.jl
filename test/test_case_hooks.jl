@@ -144,7 +144,7 @@ _case_hook_model(ivs) = ModelSpec(
         node = Individual(id = 3, parent_id = 1, infection_time = 3.0)
         append!(individuals(state), [case, member, node])
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.5),
+            probability = 1.0, delay = Dirac(0.5),
             action = FlagOnly(), depth = 2
         )
         EpiBranch.initialise_individual!(ct, member, state)

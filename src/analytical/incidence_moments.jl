@@ -17,11 +17,11 @@
 # (`Ψ_m ≡ 1` beyond the horizon marginalises out what is not observed.) The
 # j = 0 term covers offspring infected in the step of their infector. Ψ_k
 # therefore appears on both sides and is found by fixed-point iteration. The
-# `seeds` index cases at step 0 are not themselves observed, so their shared
+# `n_initial` index cases at step 0 are not themselves observed, so their shared
 # PGF drops the `u_0` factor, Ψ_0(u) = f(Σ_{j≥0} w_j · Ψ_j(u)), and their
 # own offspring follow the same rule. Because they
 # act independently the whole series has cumulant generating function
-# K(u) = log G(u) = seeds · log Ψ_0(u).
+# K(u) = log G(u) = n_initial · log Ψ_0(u).
 #
 # Under-reporting replaces the `u_k` an individual contributes for itself
 # with its report: none with probability 1 - ρ, otherwise one at step k + l
@@ -47,7 +47,7 @@
 # chain-length likelihood.
 
 # With `substeps` = s > 1 the same recursion runs on a grid of s sub-steps per
-# step: lags, the seeds and the report delay are in sub-steps, and all the
+# step: lags, the index cases and the report delay are in sub-steps, and all the
 # sub-steps of observed step k share the variable u_k.
 #
 # Cumulative distribution of the step lag between two events when the first
@@ -168,11 +168,11 @@ function _gradient_and_hessian(K, u)
 end
 
 """
-    incidence_moments(offspring, generation_time::Distribution, n::Integer; seeds = 1,
+    incidence_moments(offspring, generation_time::Distribution, n::Integer; n_initial = 1,
         reporting_probability = 1, reporting_delay = nothing, substeps = 1)
 
 Mean vector and covariance matrix of the incidence counts a branching process
-produces at steps `1:n`, started by `seeds` index cases at step 0, with
+produces at steps `1:n`, started by `n_initial` index cases at step 0, with
 offspring law `offspring` (a `Poisson`, `NegativeBinomial`,
 [`GeneratingFunctionOffspring`](@ref), or any other discrete distribution
 `EpiBranch` knows the generating function of) and a `generation_time`
@@ -184,14 +184,14 @@ With `reporting_probability` below 1, each case is reported independently
 with that probability, and the counts are of reported cases. A
 `reporting_delay` (a distribution or a fixed number of steps, measured from
 infection, in the same unit) dates each report that many steps after the
-infection, so the counts are by report date; the seeds' own reports count
+infection, so the counts are by report date; the index cases' own reports count
 too once a delay moves them into an observed step. Both default to every
 case counted in the step it is infected. The result is exact for
 independent reporting, and `reporting_probability` can be differentiated
 like the offspring parameters.
 
 Offspring infected in the same step as their infector are kept, as are those
-of the seeds. A generation time so short against the step, or an offspring
+of the index cases. A generation time so short against the step, or an offspring
 mean so large, that the expected number of infections within a step is
 unbounded throws an `ArgumentError` asking for a shorter step.
 
@@ -201,7 +201,7 @@ is short compared with a step: an infectee in the same step as its infector is
 later in that step, so its own infectees are more likely to fall in the next.
 With `substeps` above 1 the recursion runs on a grid of that many sub-steps per
 step. The generation time and reporting delay are discretised on that grid, and
-the seeds are spread uniformly over the sub-steps of step 0. The counts of the
+the index cases are spread uniformly over the sub-steps of step 0. The counts of the
 sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
@@ -213,12 +213,12 @@ mode with Mooncake or Enzyme.
 Returns a `(mean, cov)` named tuple: `mean[t]` is the expected count at step
 `t`, and `cov` is their `n × n` covariance matrix, both ignoring susceptible
 depletion. Use it for a forecast, or to compare against simulated incidence
-(`seeds` simulated introductions, summed into steps of the same length).
+(`n_initial` simulated introductions, summed into steps of the same length).
 
 # Examples
 
 ```julia
-m = incidence_moments(NegBin(1.3, 0.5), LogNormal(1.6, 0.5), 20; seeds = 3)
+m = incidence_moments(NegBin(1.3, 0.5), LogNormal(1.6, 0.5), 20; n_initial = 3)
 m.mean[end]
 sqrt(m.cov[end, end])  # standard deviation of the last step's count
 ```
@@ -226,12 +226,12 @@ sqrt(m.cov[end, end])  # standard deviation of the last step's count
 function incidence_moments(
         offspring::Union{DiscreteUnivariateDistribution, GeneratingFunctionOffspring},
         generation_time::Distribution, n::Integer;
-        seeds::Real = 1, reporting_probability::Real = 1, reporting_delay = nothing,
+        n_initial::Real = 1, reporting_probability::Real = 1, reporting_delay = nothing,
         substeps::Integer = 1, tol::Real = 1.0e-8, max_lag::Int = 10_000
     )
     n >= 1 || throw(ArgumentError("n must be ≥ 1"))
     substeps >= 1 || throw(ArgumentError("substeps must be ≥ 1"))
-    seeds > 0 || throw(ArgumentError("seeds must be positive"))
+    n_initial > 0 || throw(ArgumentError("n_initial must be positive"))
     0 < reporting_probability <= 1 ||
         throw(ArgumentError("reporting_probability must be in (0, 1]"))
     # `max_lag` counts steps, so the sub-step grid allows `substeps` times as many lags.
@@ -242,7 +242,7 @@ function incidence_moments(
     Toff = _offspring_partype(offspring)
     # The one-type case of the multi-type recursion.
     K(u) = _incidence_log_pgf(
-        u, w, [s -> _pgf(offspring, s)], ones(1, 1), n, [seeds], reporting_probability,
+        u, w, [s -> _pgf(offspring, s)], ones(1, 1), n, [n_initial], reporting_probability,
         d, Toff, substeps
     )
     return _incidence_moments_from(K, n)
@@ -268,7 +268,7 @@ end
 #   Ψ_{k, j}(u) = r_{k, j}(u) · G_j(Σ_i a[i, j] · B_i(k)),
 #
 # r as in the single-type recursion but reading type j's own variables, and
-# K(u) = Σ_j seeds[j] · log Ψ_{0, j}(u). The variables are ordered step
+# K(u) = Σ_j n_initial[j] · log Ψ_{0, j}(u). The variables are ordered step
 # first, then type, as `vec` orders an n × m matrix.
 #
 # The single-type process is the one-type case, with `pgfs = [pgf]` and
@@ -282,7 +282,7 @@ end
 # R or k gives).
 function _incidence_log_pgf(
         u::AbstractVector{T}, w::AbstractVector{<:Real}, pgfs::AbstractVector,
-        alloc::AbstractMatrix{<:Real}, n::Integer, seeds::AbstractVector{<:Real},
+        alloc::AbstractMatrix{<:Real}, n::Integer, n_initial::AbstractVector{<:Real},
         ρ::Real, d::AbstractVector{<:Real}, ::Type{Tpar}, substeps::Integer = 1;
         max_iter::Int = 100_000
     ) where {T <: Real, Tpar <: Real}
@@ -310,7 +310,7 @@ function _incidence_log_pgf(
         r += dtail[L + 1]
         return 1 - ρ + ρ * r
     end
-    # Ψ is kept for sub-steps 1 - s, ..., N: those of step 0 are the seeds'
+    # Ψ is kept for sub-steps 1 - s, ..., N: those of step 0 are the index cases'
     # own, and an unobserved infection there still has observed descendants.
     # Its slot is `q + s`.
     Ψ = Matrix{S}(undef, N + s, m)
@@ -387,10 +387,10 @@ function _incidence_log_pgf(
     end
     K = zero(S)
     for j in 1:m
-        iszero(seeds[j]) && continue
+        iszero(n_initial[j]) && continue
         # Seeds are spread uniformly over the sub-steps of step 0.
         for q in (1 - s):0
-            K += (seeds[j] / s) * log(Ψ[q + s, j])
+            K += (n_initial[j] / s) * log(Ψ[q + s, j])
         end
     end
     return K
@@ -398,7 +398,7 @@ end
 
 function _incidence_log_pgf(
         u::AbstractVector, w::AbstractVector{<:Real}, o::MultiTypeOffspring,
-        n::Integer, seeds::AbstractVector{<:Real}, ρ::Real, d::AbstractVector{<:Real},
+        n::Integer, n_initial::AbstractVector{<:Real}, ρ::Real, d::AbstractVector{<:Real},
         substeps::Integer = 1
     )
     laws = _total_count_laws(o)
@@ -406,7 +406,7 @@ function _incidence_log_pgf(
         eltype(o.R_by_type), map(Distributions.partype, laws)...
     )
     pgfs = [s -> _pgf(law, s) for law in laws]
-    return _incidence_log_pgf(u, w, pgfs, o.alloc_probs, n, seeds, ρ, d, Tpar, substeps)
+    return _incidence_log_pgf(u, w, pgfs, o.alloc_probs, n, n_initial, ρ, d, Tpar, substeps)
 end
 
 # Mean and covariance from the cumulant generating function `K` of `N` step
@@ -419,11 +419,11 @@ end
 
 """
     incidence_moments(offspring::MultiTypeOffspring, generation_time::Distribution,
-        n::Integer; seeds, reporting_probability = 1, reporting_delay = nothing,
+        n::Integer; n_initial, reporting_probability = 1, reporting_delay = nothing,
         substeps = 1)
 
 Mean and covariance of the incidence counts of each type of a multi-type
-branching process at steps `1:n`, started by `seeds[j]` index cases of type
+branching process at steps `1:n`, started by `n_initial[j]` index cases of type
 `j` at step 0. `generation_time` is shared by every type, and
 `reporting_probability` and `reporting_delay` act as in the single-type
 method, as does `substeps`.
@@ -437,24 +437,24 @@ is the covariance between type `j` at step `t` and type `j′` at step `t′`.
 
 ```julia
 offspring = EpiBranch.MultiTypeOffspring([1.2 0.4; 0.3 0.9], R -> NegBin(R, 0.5))
-m = incidence_moments(offspring, LogNormal(1.6, 0.5), 20; seeds = [0, 1])
+m = incidence_moments(offspring, LogNormal(1.6, 0.5), 20; n_initial = [0, 1])
 m.mean[end, :]  # expected count of each type on the last step
 ```
 """
 function incidence_moments(
         offspring::MultiTypeOffspring, generation_time::Distribution, n::Integer;
-        seeds::AbstractVector{<:Real}, reporting_probability::Real = 1,
+        n_initial::AbstractVector{<:Real}, reporting_probability::Real = 1,
         reporting_delay = nothing, substeps::Integer = 1, tol::Real = 1.0e-8,
         max_lag::Int = 10_000
     )
     m = _n_types(offspring)
     n >= 1 || throw(ArgumentError("n must be ≥ 1"))
     substeps >= 1 || throw(ArgumentError("substeps must be ≥ 1"))
-    length(seeds) == m || throw(
-        ArgumentError("seeds needs one entry per type ($m), got $(length(seeds))")
+    length(n_initial) == m || throw(
+        ArgumentError("n_initial needs one entry per type ($m), got $(length(n_initial))")
     )
-    all(>=(0), seeds) && sum(seeds) > 0 ||
-        throw(ArgumentError("seeds must be ≥ 0 and not all zero"))
+    all(>=(0), n_initial) && sum(n_initial) > 0 ||
+        throw(ArgumentError("n_initial must be ≥ 0 and not all zero"))
     0 < reporting_probability <= 1 ||
         throw(ArgumentError("reporting_probability must be in (0, 1]"))
     # `max_lag` counts steps, so the sub-step grid allows `substeps` times as many lags.
@@ -463,7 +463,7 @@ function incidence_moments(
     )
     d = _discretize_report_delay(reporting_delay; tol, max_lag = max_lag * substeps, substeps)
     K(u) = _incidence_log_pgf(
-        u, w, offspring, n, seeds, reporting_probability, d, substeps
+        u, w, offspring, n, n_initial, reporting_probability, d, substeps
     )
     μ, cov = _incidence_moments_from(K, n * m)
     return (mean = reshape(μ, n, m), cov = cov)

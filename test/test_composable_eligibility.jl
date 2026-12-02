@@ -465,7 +465,7 @@ elig(policy, infector) = is_eligible(policy, infector, _CONTACT, nothing)
         ct = ContactTracing(OnSymptomOnset(), 0.7, Exponential(1.5), Quarantine(duration = Inf))
         @test ct.eligibility isa OnSymptomOnset
         @test ct.trace_rate isa ConstantRate
-        @test ct.isolation_to_trace_delay isa Distribution
+        @test ct.delay isa Distribution
         @test ct.action isa Quarantine
 
         ct2 = ContactTracing(OnSymptomOnset() | OnLabConfirmation(), 0.5, Exponential(2.0), FlagOnly())
@@ -475,7 +475,7 @@ elig(policy, infector) = is_eligible(policy, infector, _CONTACT, nothing)
 
         # Keyword form keeps the original default eligibility.
         ct3 = ContactTracing(
-            probability = 0.6, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.6, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test ct3.eligibility isa SymptomaticParent

@@ -203,7 +203,7 @@ using Dates
         rng = StableRNG(314)
         iso = Isolation(delay = LogNormal(1.0, 0.5), duration = Inf)
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(2.0),
+            probability = 0.5, delay = Exponential(2.0),
             action = Quarantine(duration = Inf)
         )
 

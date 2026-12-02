@@ -34,7 +34,7 @@ import EpiBranch: pairwise_surv_loglik, _ext_active, _ext_draw,
     ConditionOn, RecruitedIndex, EarliestInfected,
     _check_external, _check_obs_end, _normalise_external, _ext_survival_of
 
-export HouseholdProcess, household_sizes, household_members, external_hazard, observation_end
+export HouseholdProcess, household_sizes, household_members, external_hazard, obs_end
 export HouseholdInfections, household_infections
 export PairwiseSurvivalData, pairwise_surv_loglik
 export HouseholdPairsLayout, compile_household_pairs

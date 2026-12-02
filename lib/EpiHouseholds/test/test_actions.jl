@@ -9,7 +9,7 @@ test_continuous_vaccine_actions(k -> HouseholdProcess([4], k))
         post_isolation_transmission = 1.0, duration = Inf
     )
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+        probability = 1.0, delay = Dirac(0.0),
         action = FlagOnly()
     )
     rv = RingVaccination(efficacy = 0.0, dose_delay = 2.0)

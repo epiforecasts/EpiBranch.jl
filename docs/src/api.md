@@ -62,7 +62,7 @@ HouseholdProcess
 household_sizes
 household_members
 external_hazard
-observation_end
+obs_end
 ModelSpec
 single_type_offspring
 EpiBranch.has_single_type_law
@@ -736,7 +736,7 @@ EpiBranch.transmission_time
 EpiBranch.transmission_risks
 EpiBranch.sellke_race!
 EpiBranch.infectious_from
-make_contact!
+EpiBranch.make_contact!
 susceptible_fraction
 EpiBranch.initialise_state
 EpiBranch.new_state
