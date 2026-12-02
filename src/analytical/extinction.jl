@@ -202,7 +202,8 @@ end
 # ── Containment probability (analytical) ─────────────────────────────
 
 """
-    probability_contain(R, k; n_initial=1, ind_control=0.0, pop_control=0.0)
+    probability_contain(R, k; n_initial=1, ind_control=0.0, pop_control=0.0,
+        tol=1e-10, max_iter=1000)
 
 Closed-form probability that an outbreak is contained (dies out), with
 `NegBin(R, k)` offspring, under two simple kinds of control and with several
@@ -216,6 +217,9 @@ introductions. It is the closed-form counterpart of the simulation estimate
   measures such as social distancing; the effective R is
   `(1 - pop_control) * R`.
 - `n_initial`: the number of independent introductions.
+- `tol`, `max_iter`: the tolerance of the fixed-point iteration for `q`, and the
+  number of iterations after which it stops with a warning. Convergence is slow
+  when `(1 - ind_control)` times the effective R is close to 1.
 
 For one introduction, the containment probability `q` solves
 
@@ -266,8 +270,10 @@ function probability_contain(
 end
 
 """
-    probability_contain(d::Poisson; n_initial=1, ind_control=0.0, pop_control=0.0)
-    probability_contain(d::NegativeBinomial; n_initial=1, ind_control=0.0, pop_control=0.0)
+    probability_contain(d::Poisson; n_initial=1, ind_control=0.0, pop_control=0.0,
+        tol=1e-10, max_iter=1000)
+    probability_contain(d::NegativeBinomial; n_initial=1, ind_control=0.0, pop_control=0.0,
+        tol=1e-10, max_iter=1000)
 
 Closed-form containment probability for a Poisson or negative binomial
 offspring distribution, with the same keywords as

@@ -73,6 +73,15 @@ struct ChainSizeMixture{F, D <: Distribution} <: ChainSizeLaw
     mixing::D
 end
 
+"""
+Sample a chain size: draw `θ` from `mixing`, then a size from the chain size
+distribution of `build(θ)`. Throws if that is supercritical, as `rand` does on
+its own.
+"""
+function Base.rand(rng::AbstractRNG, d::ChainSizeMixture)
+    return rand(rng, chain_size_distribution(d.build(rand(rng, d.mixing))))
+end
+
 function Distributions.logpdf(d::ChainSizeMixture, n::Integer)
     n < 1 && return -Inf
     # No absolute tolerance: chain size probabilities can be far below 1e-10.

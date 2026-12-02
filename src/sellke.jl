@@ -170,7 +170,7 @@ _at(p::_Pending, t) = _Pending(p.opening, p.chain, t, p.queued)
 # The kernel of one pair on the route numbered `route`.
 function _route_pair_kernel(rts, route, infector_id, target_id, state)
     return _on_route(
-        (_, route_targets) -> _pair_kernel(route_targets, infector_id, target_id, state),
+        (_, route_targets) -> _target_kernel(route_targets, infector_id, target_id, state),
         rts, route
     )
 end
@@ -178,7 +178,7 @@ end
 # The kernel of one pair on one route, asked of the model again. Only a blocked
 # contact needs it. A route that finds its own contacts answers through the
 # public `route_pair_kernel` instead of being walked for the pair.
-function _pair_kernel(route_targets, infector_id, target_id, state)
+function _target_kernel(route_targets, infector_id, target_id, state)
     proposes_own_contacts(route_targets) &&
         return route_pair_kernel(route_targets, infector_id, target_id, state)
     for (tid, kernel) in route_targets(infector_id, state)

@@ -217,6 +217,19 @@ function Distributions.logpdf(d::DetectedChainSize, n::Integer)
 end
 
 """
+Sample a recorded chain size: draw from `base` and keep the draw with
+probability `recording_probability(n)`, which is the reweighting `logpdf`
+applies.
+"""
+function Base.rand(rng::AbstractRNG, d::DetectedChainSize)
+    n = rand(rng, d.base)
+    while rand(rng) >= d.recording_probability(n)
+        n = rand(rng, d.base)
+    end
+    return n
+end
+
+"""
     observe(base_distribution, obs::ObservationModel)
 
 Turn the true distribution of chain sizes into the distribution a

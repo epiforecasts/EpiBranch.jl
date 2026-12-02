@@ -273,10 +273,10 @@ end
 # ── BranchingProcess type and constructors ──────────────────────────
 
 """
-    BranchingProcess(offspring, generation_time; population = NoPopulation(),
+    BranchingProcess(offspring, generation_time; n_types = 1, population = NoPopulation(),
                      importations = nothing)
     BranchingProcess(offspring)
-    BranchingProcess(windows::Infectiousness...)
+    BranchingProcess(windows::Infectiousness...; n_types = 1)
 
 A stochastic branching process: each case independently infects a random
 number of others, drawn from the offspring distribution `offspring`, and the
@@ -290,7 +290,9 @@ study only chain sizes and lengths, without timing. `population` sets a
 finite [`Population`](@ref): each potential infection succeeds with
 probability equal to the share of people of its type not yet infected.
 Transmission slows as cases accumulate (unlimited by default).
-`population_size = n` is shorthand for `population = Population(n)`. A
+`n_types` is the number of types of a multi-type model whose `offspring` is a
+function returning a per-type count vector, or whose `windows` are given
+directly; a next-generation matrix sets it from its size. `population_size = n` is shorthand for `population = Population(n)`. A
 multi-type model (an offspring function or a contact matrix) takes the size of
 each type's population, `Population(sizes)`, and depletes each type against
 its own size. The `immune` of the population are never infected.

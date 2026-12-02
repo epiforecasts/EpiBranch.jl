@@ -71,7 +71,7 @@ _ContactsOf(model, ::Type{T}) where {T} = _ContactsOf(
 # The exposures exist only as the model names them: the route names no
 # targets for a walker and no pair kernel to redraw from.
 (::_ContactsOf)(infector_id, state) = ()
-_pair_kernel(::_ContactsOf, infector_id, target_id, state) = nothing
+_target_kernel(::_ContactsOf, infector_id, target_id, state) = nothing
 
 # The model times each exposure from the case's infection, and an intervention
 # that removes the case ends its exposures.

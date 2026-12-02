@@ -1,8 +1,10 @@
 using Documenter
 using DocumenterVitepress
+using Distributions
 using EpiBranch
 using EpiNetwork
 using EpiHouseholds
+using Random
 
 makedocs(;
     modules = [EpiBranch, EpiNetwork, EpiHouseholds],

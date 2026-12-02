@@ -169,7 +169,8 @@ end
 
 """
     incidence_moments(offspring, generation_time::Distribution, n::Integer; seeds = 1,
-        reporting_probability = 1, reporting_delay = nothing, substeps = 1)
+        reporting_probability = 1, reporting_delay = nothing, substeps = 1,
+        tol = 1e-8, max_lag = 10_000)
 
 Mean vector and covariance matrix of the incidence counts a branching process
 produces at steps `1:n`, started by `seeds` index cases at step 0, with
@@ -205,6 +206,11 @@ the seeds are spread uniformly over the sub-steps of step 0. The counts of the
 sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
+
+The generation time and reporting delay are discretised up to a lag where less
+than `tol` of their mass remains, and at most `max_lag` steps; a distribution
+with more than `tol` of its mass beyond `max_lag` is truncated there, with a
+warning.
 
 Requires `using ForwardDiff` for the derivatives of the generating function.
 The moments can themselves be differentiated, in forward mode or in reverse
@@ -420,13 +426,13 @@ end
 """
     incidence_moments(offspring::MultiTypeOffspring, generation_time::Distribution,
         n::Integer; seeds, reporting_probability = 1, reporting_delay = nothing,
-        substeps = 1)
+        substeps = 1, tol = 1e-8, max_lag = 10_000)
 
 Mean and covariance of the incidence counts of each type of a multi-type
 branching process at steps `1:n`, started by `seeds[j]` index cases of type
 `j` at step 0. `generation_time` is shared by every type, and
 `reporting_probability` and `reporting_delay` act as in the single-type
-method, as does `substeps`.
+method, as do `substeps`, `tol` and `max_lag`.
 
 Returns a `(mean, cov)` named tuple: `mean[t, j]` is the expected count of
 type `j` at step `t`, and `cov` is the covariance matrix of `vec(mean)`'s
