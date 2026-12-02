@@ -207,7 +207,7 @@ An [`Isolation`](@ref) that leaves some transmission after isolating
 
 ## Large populations
 
-Simulating every person is exact but its cost grows with the outbreak. [Daily counts without individuals](count-simulation.md) gives the daily counts of a branching process without simulating each person. The mean-field, linear-noise and hybrid approximations of a closed population are in the EpiApproximations package: see [Approximate models of large populations](approximations.md).
+Simulating every person is exact but its cost grows with the outbreak. [Daily counts without individuals](count-simulation.md) gives the daily counts of a branching process without simulating each person.
 
 ## Structured mixing
 

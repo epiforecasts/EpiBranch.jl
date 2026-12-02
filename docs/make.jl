@@ -3,10 +3,9 @@ using DocumenterVitepress
 using EpiBranch
 using EpiNetwork
 using EpiHouseholds
-using EpiApproximations
 
 makedocs(;
-    modules = [EpiBranch, EpiNetwork, EpiHouseholds, EpiApproximations],
+    modules = [EpiBranch, EpiNetwork, EpiHouseholds],
     sitename = "EpiBranch.jl",
     authors = "epiforecasts contributors",
     remotes = nothing,
@@ -38,7 +37,6 @@ makedocs(;
                 "Homogeneous models" => "tutorials/homogeneous.md",
                 "Covariates and time-varying transmission" => "tutorials/covariate-transmission.md",
                 "Daily counts without individuals" => "tutorials/count-simulation.md",
-                "Approximate models of large populations" => "tutorials/approximations.md",
             ],
             "Line lists and contacts" => "tutorials/linelist.md",
             "Analysis" => [

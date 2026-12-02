@@ -3,7 +3,7 @@
 An intervention with a dose budget or a schedule behaves the same in every model that applies it.
 This page describes a model by four components: the sharing of its budget, the timing of its schedule, the treatment of a person the budget turns away, and the groups it reads.
 [`simulate`](@ref) on a model of individuals, such as [`BranchingProcess`](@ref), [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) or a network or household model, applies every intervention.
-The count-level path of `simulate` ([Daily counts without individuals](count-simulation.md)) and, in the EpiApproximations package, [`MixingMeanFieldProcess`](@ref), [`MixingLinearNoiseProcess`](@ref) and [`HybridProcess`](@ref) work on groups rather than people. They apply only the interventions listed under "Support in models of groups". A model with any other intervention runs as individuals on the count-level path, and raises an `ArgumentError` naming the intervention in the approximations.
+The count-level path of `simulate` ([Daily counts without individuals](count-simulation.md)) works on groups of people. It applies only the interventions listed under "Support in models of groups". A model with any other intervention runs as individuals.
 
 ## One budget, or one per group
 
@@ -41,13 +41,12 @@ By default `CapacityConstrained` drops a person the budget turns away (`on_refus
 
 ## Support in models of groups
 
-The count-level path, the mean-field and linear-noise approximations and `HybridProcess` apply a [`GroupVaccination`](@ref), or on the count-level path a [`MassVaccination`](@ref) with a dose budget, alone or under `Scheduled` (a `start_time` and `end_time` only) and `CapacityConstrained` (one per campaign, with a shared or `PerGroup` budget and `on_refusal = DropRefused()`).
-They also name any input they cannot represent, such as a distribution as `efficacy`, a `delay_to_immunity` or `waning`: the approximations raise an error and the count-level path runs as individuals.
-The docstring of each approximation lists them.
-[`RingVaccination`](@ref), a [`MassVaccination`](@ref) in the approximations, [`Isolation`](@ref), [`ContactTracing`](@ref), [`HeldCapacity`](@ref) and any other intervention need `simulate` on a model of individuals.
+The count-level path applies a [`GroupVaccination`](@ref) or a [`MassVaccination`](@ref) with a dose budget, alone or under `Scheduled` (a `start_time` and `end_time` only) and `CapacityConstrained` (one per campaign, with a shared or `PerGroup` budget and `on_refusal = DropRefused()`).
+For an input it cannot represent, such as a distribution as `efficacy`, a `delay_to_immunity` or `waning`, it names the input and the model runs as individuals.
+[`RingVaccination`](@ref), a [`MassVaccination`](@ref) without a dose budget, [`Isolation`](@ref), [`ContactTracing`](@ref), [`HeldCapacity`](@ref) and any other intervention need `simulate` on a model of individuals.
 
 An intervention written outside the package is applied to groups by defining `EpiBranch.gives_group_doses` as `true` and the `EpiBranch.dose_*` facts of its dose; see its docstring.
 Without it, it needs `simulate` on a model of individuals.
 
-The test files `test/test_engine_support.jl` and `lib/EpiApproximations/test/test_engine_support.jl` run every kind of model against this page.
+`test/test_engine_support.jl` runs every kind of model against this page.
 If a model reads a different input, the test fails until the page is updated.

@@ -50,7 +50,6 @@ updates:
       - "/"
       - "/lib/EpiNetwork"
       - "/lib/EpiHouseholds"
-      - "/lib/EpiApproximations"
     schedule:
       interval: "weekly"
     cooldown:

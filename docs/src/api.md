@@ -19,8 +19,8 @@ Delays and times are in whatever unit the delay distributions use; the
 documentation uses days throughout. Names written as `EpiBranch.name` are not
 made available by `using EpiBranch` and have to be written in full. The
 network and household names, such as [`NetworkProcess`](@ref) and
-[`HouseholdProcess`](@ref), come from the satellite packages and need `using
-EpiNetwork`, `using EpiHouseholds` or `using EpiApproximations`. A function whose name ends in `!`
+[`HouseholdProcess`](@ref), come from the satellite packages and need
+`using EpiNetwork` or `using EpiHouseholds`. A function whose name ends in `!`
 changes one of its arguments in place. For the hooks called during a simulation,
 that argument is the simulation state or the person being resolved, and the
 first argument is the intervention, step or action the method is written for.
@@ -70,50 +70,6 @@ EpiBranch.offspring_law_unchanged
 EpiBranch.reporting_probability
 EpiBranch.reporting_from
 EpiBranch.onset_law
-```
-
-## Approximate population dynamics
-
-The approximations are in the EpiApproximations package, and need `using EpiApproximations`.
-
-[`MeanFieldProcess`](@ref) and [`LinearNoiseProcess`](@ref) approximate a
-closed, homogeneously-mixing SIR population (the dynamics
-[`HomogeneousProcess`](@ref) simulates exactly) as a state-space model.
-[`MixingMeanFieldProcess`](@ref) and [`MixingLinearNoiseProcess`](@ref) do the
-same for a population with several mixing groups ([`MixingProcess`](@ref)),
-built from the `ModelSpec` they approximate, including its
-group sizes and between-group rate. All four share
-`simulate(model, state; max_time)` with the exact simulation so an external
-Kalman or particle filter can run on any of them. [`HybridProcess`](@ref)
-combines an exact model with its approximation: exact simulation while the
-outbreak is small, the approximation once it is large, with no filtering
-code of its own.
-
-The mixing-population approximations also read a model's vaccination campaign
-and initial immunity. A [`GroupVaccination`](@ref), alone or under
-[`Scheduled`](@ref) and [`CapacityConstrained`](@ref), is read from the
-interventions of the `ModelSpec` as doses into each mixing group, and a
-[`DoseAllocation`](@ref) sets how a budget is shared between groups.
-[`ImmuneShare`](@ref) and [`ImmuneCount`](@ref) set who is immune at the
-start.
-
-```@docs
-MeanFieldProcess
-MeanFieldState
-LinearNoiseProcess
-LinearNoiseState
-MixingMeanFieldProcess
-MixingMeanFieldState
-MixingLinearNoiseProcess
-MixingLinearNoiseState
-DoseAllocation
-TriggeredInPriority
-SplitByGroupSize
-SplitBySusceptibles
-ImmuneShare
-ImmuneCount
-HybridProcess
-HybridState
 ```
 
 ## Population characteristics

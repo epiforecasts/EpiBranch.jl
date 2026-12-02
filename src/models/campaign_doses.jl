@@ -22,9 +22,9 @@ end
 """
     gives_group_doses(intervention) -> Bool
 
-Whether `intervention` gives doses to groups, so that a model of counts or
-compartments can apply it. The default is `false`. An intervention that opts in
-defines `dose_group_key` and `dose_efficacy`, and may define the others:
+Whether `intervention` gives doses to groups, so that a model of counts can
+apply it. The default is `false`. An intervention that opts in defines
+`dose_group_key` and `dose_efficacy`, and may define the others:
 
   - `dose_group_key(iv) -> Symbol`: the attribute whose values are the groups.
   - `dose_efficacy(iv)`: the efficacy of a dose, a number between 0 and 1.

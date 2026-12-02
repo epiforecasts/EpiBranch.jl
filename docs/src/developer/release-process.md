@@ -1,7 +1,7 @@
 # Release process
 
-EpiBranch and its three satellite packages, EpiNetwork, EpiHouseholds and
-EpiApproximations under `lib/`, are released from `main` through the General registry. EpiBranch goes
+EpiBranch and its two satellite packages, EpiNetwork and EpiHouseholds under
+`lib/`, are released from `main` through the General registry. EpiBranch goes
 first, because the satellites depend on it.
 
 ## Releasing EpiBranch
@@ -21,10 +21,10 @@ first, because the satellites depend on it.
 Each satellite has its own `Project.toml`, with its own version and a compat
 bound on EpiBranch; bump those in the release pull request. Once the EpiBranch
 version it needs is in the registry, comment `/register lib/EpiNetwork` or
-`/register lib/EpiHouseholds` or `/register lib/EpiApproximations`, and the workflow adds the `subdir=` the
+`/register lib/EpiHouseholds`, and the workflow adds the `subdir=` the
 Registrator needs. Register each satellite separately. TagBot has a step per
-satellite and tags them as `EpiNetwork-vX.Y.Z`, `EpiHouseholds-vX.Y.Z` and
-`EpiApproximations-vX.Y.Z` once their registry pull requests merge.
+satellite and tags them as `EpiNetwork-vX.Y.Z` and
+`EpiHouseholds-vX.Y.Z` once their registry pull requests merge.
 
 ## Release notes
 
