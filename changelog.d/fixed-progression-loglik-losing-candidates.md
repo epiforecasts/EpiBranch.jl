@@ -1,1 +1,1 @@
-`progression_loglik` on `simulate` output no longer scores a `Death` or `Recovery` candidate time that lost to the other outcome. Only the outcome that happened is scored, so the fatality ratio is no longer overestimated when `Death` competes with `Recovery`.
+`progression_loglik` on `simulate` output no longer scores a `Death` or `Recovery` candidate time that lost to the other outcome. Only the outcome that happened is scored. This removes the overestimate of the fatality ratio when `Death` competes with `Recovery`.

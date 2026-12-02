@@ -688,7 +688,7 @@ end
     st = simulate(spec; max_cases = 300, rng = StableRNG(2))
     @test isfinite(progression_loglik(spec, st))
 
-    # Simulated state keeps the losing candidates; the maximum over p is near the truth.
+    # Simulated state keeps the losing candidates. The likelihood peaks near the true p.
     cfr_spec(p) = ModelSpec(
         BranchingProcess(Poisson(1.5), Exponential(5.0));
         progression = [

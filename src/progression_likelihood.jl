@@ -49,7 +49,7 @@ and a `truncated` keyword to be used with `truncated = true`.
 
 A line list holds only the outcome that happened. With competing outcomes
 such as [`Death`](@ref) and [`Recovery`](@ref), a case that has an `:outcome`
-and `:outcome_time` is treated as the other outcome not having happened by then,
+and `:outcome_time` counts as the other outcome not having happened by then,
 whether or not a candidate time for it is recorded: `p f_D(t) S_R(t)` for a
 death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 
