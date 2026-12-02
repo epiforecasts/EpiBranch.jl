@@ -198,6 +198,12 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         grouped = budget(mass(), PerGroup("a" => 3.0, "b" => 8.0); period = 7.0)
         @test EpiBranch.doses_between(grouped, 0.0, 14.0; group = "b") == 16
         @test_throws ArgumentError EpiBranch.doses_between(grouped, 0.0, 14.0)
+        unlimited = budget(mass(), Inf; period = 7.0)
+        @test EpiBranch.doses_between(unlimited, 0.0, 7.0) == Inf
+        @test EpiBranch.doses_between(unlimited, 7.0, 21.0) == Inf
+        @test EpiBranch.doses_between(unlimited, 3.0, 5.0) == 0
+        @test EpiBranch.doses_between(budget(mass(), Inf), 0.0, 1.0) == Inf
+        @test EpiBranch.doses_between(budget(mass(), Inf), 1.0, 2.0) == 0
     end
 
     @testset "a ledger answers by the time asked, in any order" begin

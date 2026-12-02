@@ -262,19 +262,26 @@ function _doses_by(cc::CapacityConstrained, t)
     )
 end
 """
-    doses_between(budget, t0, t1; group = nothing) -> Int
+    doses_between(budget, t0, t1; group = nothing) -> Union{Int, Float64}
 
 The whole doses given in the periods that begin in `[t0, t1)` by `budget`, the
 [`CapacityConstrained`](@ref) that a
 [`population_ledger`](@ref EpiBranch.population_ledger) receives. A budget with no `period` gives its doses at
-time 0. For a [`PerGroup`](@ref) budget, `group` names the group read.
+time 0. For a [`PerGroup`](@ref) budget, `group` names the group read. An unlimited budget (`budget_per_period = Inf`) gives `Inf` when a period begins in the interval, and `0` otherwise.
 """
 function doses_between(budget::CapacityConstrained, t0::Real, t1::Real; group = nothing)
     budget.budget_per_period isa PerGroup && group === nothing && throw(
         ArgumentError("`doses_between` needs `group` for a `PerGroup` budget")
     )
     cc = _for_resource(budget, group)
-    return max(0, floor(Int, _doses_by(cc, t1)) - floor(Int, _doses_by(cc, t0)))
+    hi, lo = _doses_by(cc, t1), _doses_by(cc, t0)
+    if isinf(hi)
+        # An unlimited budget gives unlimited doses in any period that begins
+        # in the interval; the cumulative difference would be `Inf - Inf`.
+        begun(t) = isinf(cc.period) ? Int(t > 0) : _periods_begun(cc, t)
+        return isinf(lo) && begun(t1) <= begun(t0) ? 0 : Inf
+    end
+    return max(0, floor(Int, hi) - floor(Int, lo))
 end
 
 _doses_of(c::_Campaign, cc::CapacityConstrained, t0, t1, used) =
