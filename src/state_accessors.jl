@@ -771,11 +771,11 @@ function _with_stretch(old::Vector{Tuple{T, T}}, stretch::Tuple{S, S}) where {T,
     P = promote_type(T, S)
     return _merge_stretches!(sort!(push!(Vector{Tuple{P, P}}(old), stretch); by = first))
 end
-_with_stretch(old, stretch) = _merge_stretches(sort!(push!(copy(old), stretch); by = first))
+_with_stretch(old, stretch) = merge_stretches(sort!(push!(copy(old), stretch); by = first))
 
 # Overlapping and touching stretches folded into disjoint ones, so that no
 # stretch counts twice. `stretches` must already be sorted by its starts.
-_merge_stretches(stretches) = _merge_stretches!(copy(stretches))
+merge_stretches(stretches) = _merge_stretches!(copy(stretches))
 
 function _merge_stretches!(stretches::AbstractVector)
     n = 0

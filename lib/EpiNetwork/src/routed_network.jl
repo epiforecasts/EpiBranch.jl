@@ -319,7 +319,7 @@ function simulate_once(
     Tobs = model.obs_end
 
     state = new_state(model, progression, attributes, rng)
-    EpiBranch._populate!(state, model.n, interventions, model.eager)
+    EpiBranch.populate!(state, model.n, interventions, model.eager)
 
     EpiBranch.check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
 

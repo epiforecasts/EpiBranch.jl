@@ -749,12 +749,16 @@ Initial cases are chosen once and read back by the likelihood:
 | `seeded_column(state)` | The people of a simulation chosen as initial cases. |
 | [`seeded_hosts`](@ref EpiBranch.seeded_hosts)`(layer)` | The hosts of an [`InfectionLayer`](@ref) chosen as initial cases, or `nothing`. |
 
-Two further helpers build the pieces of a model:
+Five further helpers build the pieces of a model:
 
 | Name | What it does |
 |---|---|
 | `infection_layer_fields(n, infection_time, infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded)` | The per-host fields of an `InfectionLayer` subtype after its contact structure, with one shared number type, ending with the `seeded` column as `n` `Bool`s (none seeded for `nothing`). |
+| `populate!(state, n, interventions, eager; setup)` | Builds `n` individuals upfront, or lazily as the race reaches them. |
 | `state_pair_kernel(kernel, i, j, state, from)` | The contact-interval distribution of an ordered pair from a pair-dependent kernel. |
+| `merge_stretches(stretches)` | Removal stretches sorted by start, folded into disjoint ones, the merge the simulator and the likelihood share. |
+| `shorthand_window(from, until)` | The single-route `RouteWindow` that the `from`/`until` shorthand stands for, so that a likelihood closes each window as the simulator does. |
+| `@warn_unconverged_extinction(max_iter, cause)` | The warning for an extinction-probability iteration that did not converge, with its own `maxlog` count at each call site. |
 
 ### Observation on a new model
 

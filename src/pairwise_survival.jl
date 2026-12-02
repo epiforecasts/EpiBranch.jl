@@ -565,7 +565,7 @@ have `NaN` times and an infinite removal time.
 function infection_layer_columns(state::SimulationState, model::ModelSpec)
     process_from, until = process_window(model.process)
     from = something(process_from, infectious_from(model.progression))
-    window = _shorthand_window(from, until)
+    window = shorthand_window(from, until)
     n = length(individuals(state))
     infection_time = fill(NaN, n)
     infectious_time = fill(NaN, n)
@@ -845,7 +845,7 @@ function _merged_gap_column(columns, keys, individuals)
             key -> coalesce(columns[key][i], _NO_STRETCHES), vcat, keys;
             init = _NO_STRETCHES
         )
-        return _merge_stretches(sort(stretches; by = first))
+        return merge_stretches(sort(stretches; by = first))
     end
 end
 

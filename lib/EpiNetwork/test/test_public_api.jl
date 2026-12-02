@@ -4,11 +4,10 @@ using EpiBranch
 using EpiNetwork
 
 @testset "EpiNetwork uses only public EpiBranch names" begin
-    allowed = (:_populate!,)
     graphs_ext = Base.get_extension(EpiNetwork, :EpiNetworkGraphsExt)
     @test graphs_ext !== nothing
     for mod in (EpiNetwork, graphs_ext)
-        @test check_all_explicit_imports_are_public(mod; ignore = allowed) === nothing
-        @test check_all_qualified_accesses_are_public(mod; ignore = allowed) === nothing
+        @test check_all_explicit_imports_are_public(mod) === nothing
+        @test check_all_qualified_accesses_are_public(mod) === nothing
     end
 end

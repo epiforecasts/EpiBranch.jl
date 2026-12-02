@@ -330,11 +330,8 @@ function EpiBranch.extinction_probability(
         s = s_new
         converged && break
     end
-    converged || @warn(
-        "Fixed-point iteration for the extinction probability stopped after " *
-            "$max_iter iterations without converging, which happens when the " *
-            "reproduction number is close to 1. The result may be inaccurate; " *
-            "raise `max_iter`.", maxlog = 1
+    converged || EpiBranch.@warn_unconverged_extinction(
+        max_iter, "the reproduction number"
     )
     return [_pgf(law, s) for law in o.laws]
 end
@@ -502,11 +499,7 @@ function _simulated_person_time(
     validate_removal_gap_keys(state, sample_spec)
 
     from = something(process.from, infectious_from(spec.progression))
-    window = RouteWindow(
-        :transmission; from = something(from, :infection),
-        until = something(process.until, ()), removed_by_interventions = true,
-        kernel = nothing
-    )
+    window = EpiBranch.shorthand_window(from, process.until)
     # A removal that lapses, such as a finite-duration isolation or quarantine,
     # does not close the window (see `infectious_removal_time`); the fraction
     # of transmission it blocks comes out of the exposure here instead,
@@ -566,20 +559,6 @@ function _removal_gap_fractions(interventions)
     return pairs
 end
 
-# Overlapping and touching stretches folded into disjoint ones, so that no
-# stretch counts twice. `stretches` must already be sorted by their starts.
-function _merge_stretches(stretches)
-    merged = Tuple{Float64, Float64}[]
-    for (a, b) in stretches
-        if !isempty(merged) && a <= merged[end][2]
-            merged[end] = (merged[end][1], max(merged[end][2], b))
-        else
-            push!(merged, (a, b))
-        end
-    end
-    return merged
-end
-
 # How much of `ind`'s community-infectious window its recorded removals take
 # out. Keys sharing a fraction have their stretches merged into a union
 # first, the way `layer_host_times` merges removal keys for the likelihood:
@@ -597,7 +576,7 @@ function _removal_gap_duration(ind, gap_fractions, opened::Float64, closed::Floa
     for frac in unique(last.(gap_fractions))
         keys = (key for (key, f) in gap_fractions if f == frac)
         stretches = reduce(vcat, (removal_stretches(ind, key) for key in keys))
-        push!(groups, (frac, _merge_stretches(sort(stretches; by = first))))
+        push!(groups, (frac, EpiBranch.merge_stretches(sort(stretches; by = first))))
     end
     return _combined_removed_duration(groups, opened, closed)
 end

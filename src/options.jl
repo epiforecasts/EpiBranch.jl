@@ -364,7 +364,7 @@ function validate_community_hazard(external_hazard, n::Integer, obs_end)
 end
 
 # Build `n` individuals upfront, or create them lazily as the race reaches them.
-function _populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
+function populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
     if eager
         add_individuals!(state, n, interventions; setup)
     else

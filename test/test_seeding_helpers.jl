@@ -2,7 +2,7 @@ using Test
 using Distributions
 using StableRNGs
 using EpiBranch: seed_candidates!, _seed_external!, _check_obs_end,
-    check_finite_obs_end, _populate!, state_pair_kernel, validate_community_hazard
+    check_finite_obs_end, populate!, state_pair_kernel, validate_community_hazard
 using Random
 
 # Stand-in for a simulation state: every member is already realised with unit
@@ -88,17 +88,17 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
         @test count(isfinite, best) == 1
     end
 
-    @testset "_populate!" begin
+    @testset "populate!" begin
         mk() = SimulationState(
             Individual{Float64}[], Int[], 0, Xoshiro(1), 4, true,
             NoPopulation(), 100.0, NoAttributes(),
             EpiBranch.AbstractClinicalTransition[]
         )
-        eager = _populate!(mk(), 4, (), true)
+        eager = populate!(mk(), 4, (), true)
         @test length(eager.individuals) == 4
         @test eager.lazy === nothing
 
-        lazy = _populate!(mk(), 4, (), false)
+        lazy = populate!(mk(), 4, (), false)
         @test length(lazy.individuals) == 4
         @test lazy.lazy !== nothing
     end

@@ -632,7 +632,7 @@ end
 # a single-route model's infectious windows back out of a simulation for the
 # likelihood uses the same window, and the simulator and the likelihood then
 # close each case's window at the same time.
-function _shorthand_window(from, until)
+function shorthand_window(from, until)
     return RouteWindow(
         :transmission; from = something(from, :infection),
         until = something(until, ()), removed_by_interventions = true, kernel = nothing
@@ -962,7 +962,7 @@ function _sellke_race_typed!(
                 "_sellke_race! needs either `routes` or the `targets` shorthand"
             )
         )
-        rts = ((_shorthand_window(from, until), targets),)
+        rts = ((shorthand_window(from, until), targets),)
     else
         (targets === nothing && from === nothing && until === nothing) ||
             throw(
