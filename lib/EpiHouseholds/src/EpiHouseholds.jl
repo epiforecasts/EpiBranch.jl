@@ -10,8 +10,7 @@ using Random
 # `using EpiBranch`. Everything else this package builds on (`TransmissionModel`,
 # `Transition`, `Individual`, `linelist`, …) is exported by EpiBranch, and the
 # population/progression helpers are called qualified. The community-hazard,
-# seeding and window helpers for the race are public too, and keep the
-# household simulator and pairwise likelihood consistent with the shared engine.
+# seeding and window helpers for the race are public too.
 import EpiBranch: new_state, add_individuals!, apply_observation!,
     simulate_once, SimOpts, infectious_from,
     FixedPopulationProcess, supports_initial_cases, offspring_law_unchanged

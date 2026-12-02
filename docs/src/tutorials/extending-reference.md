@@ -1048,7 +1048,7 @@ works for simulation has no closed form.
 
 ## A model that runs on counts
 
-`simulate` runs a model as daily counts, without simulating each person, when `EpiBranch.count_rule(model)` returns a rule rather than `nothing`; the default method returns `nothing`. [`BranchingProcess`](@ref) and [`ModelSpec`](@ref) define it, and a transmission model of your own gets the count-level path by adding a method for its type. The conditions on a model and on the run are in [Simulating daily counts without individuals](count-simulation.md); the rule has to describe the same daily counts as simulating the people would.
+`simulate` runs a model as daily counts, without simulating each person, when `EpiBranch.count_rule(model)` returns a rule rather than `nothing`; the default method returns `nothing`. [`BranchingProcess`](@ref) and [`ModelSpec`](@ref) define it, and a transmission model of your own gets the count-level path by adding a method for its type. The conditions on a model and on the run are in [Simulating daily counts without individuals](count-simulation.md).
 
 The rule is one of:
 
