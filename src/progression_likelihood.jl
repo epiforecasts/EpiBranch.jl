@@ -51,8 +51,7 @@ A line list holds only the outcome that happened. With competing outcomes
 such as [`Death`](@ref) and [`Recovery`](@ref), a case that has an `:outcome`
 and `:outcome_time` is treated as the other outcome not having happened by then,
 whether or not a candidate time for it is recorded: `p f_D(t) S_R(t)` for a
-death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery. The state from
-[`simulate`](@ref) can be passed as it is.
+death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 
 It covers natural history only. Who infected whom and when is the transmission
 part, evaluated by [`pairwise_surv_loglik`](@ref); add the two for the full

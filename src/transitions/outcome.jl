@@ -61,9 +61,7 @@ function _competing_outcome_time(individual::Individual, target::Symbol)
     return outcome_time(individual)
 end
 
-# The candidate time of `target` if it is the outcome that happened (or no
-# outcome is recorded), else `Inf`: a candidate that lost to another outcome
-# never took effect and is not data.
+# `Inf` if the candidate lost to a different recorded outcome.
 function _realised_candidate(individual::Individual, key::Symbol, target::Symbol)
     t = individual.state[key]
     o = get(individual.state, :outcome, nothing)

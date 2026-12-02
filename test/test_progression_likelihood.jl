@@ -688,9 +688,7 @@ end
     st = simulate(spec; max_cases = 300, rng = StableRNG(2))
     @test isfinite(progression_loglik(spec, st))
 
-    # Simulated state is scored as it comes, with the losing candidates left
-    # in: the maximum over the fatality probability sits near the truth.
-    # Death at t scores p f_D(t) S_R(t), recovery at t f_R(t) (1 - p + p S_D(t)).
+    # Simulated state keeps the losing candidates; the maximum over p is near the truth.
     cfr_spec(p) = ModelSpec(
         BranchingProcess(Poisson(1.5), Exponential(5.0));
         progression = [
