@@ -1,7 +1,6 @@
 # Registrability of a satellite package: every dependency other than the root
 # package must be registered in General with a version its compat admits. The
-# root package is released together with the satellites, so its own
-# registration is the root check's concern. Usage:
+# root package is skipped. Usage:
 #   julia scripts/check_satellite_registrability.jl lib/EpiNetwork
 using Pkg
 Pkg.activate(; temp = true)

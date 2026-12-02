@@ -7,10 +7,8 @@ name: Registrability
 # compat is stranded by the version under test. Runs when a change could
 # affect registrability (a Project.toml edit), on demand, and on main.
 #
-# The reusable covers the root package alone: it takes its package directory
-# from script arguments rather than a `workflow_call` input, so a caller cannot
-# point it at `lib/EpiNetwork` or `lib/EpiHouseholds`. The `satellites` job runs
-# a script of this repository over those two instead.
+# The reusable covers the root package alone; the `satellites` job checks
+# `lib/EpiNetwork` and `lib/EpiHouseholds` with a script of this repository.
 #
 # The reverse-dep check is a warning by default; a breaking release
 # legitimately strands a downstream bound. Set fail_on_revdep_break: true on
@@ -42,8 +40,6 @@ jobs:
       # different organisation, finds nothing, and reports that as all-clear.
       org: epiforecasts
 
-  # The reusable above takes no package directory, so the satellites are
-  # checked by a script in this repository.
   satellites:
     runs-on: ubuntu-latest
     timeout-minutes: 20

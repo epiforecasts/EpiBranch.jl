@@ -73,11 +73,7 @@ struct ChainSizeMixture{F, D <: Distribution} <: ChainSizeLaw
     mixing::D
 end
 
-"""
-Sample a chain size: draw `θ` from `mixing`, then a size from the chain size
-distribution of `build(θ)`. Throws if that is supercritical, as `rand` does on
-its own.
-"""
+"""Sample a chain size: draw `θ` from `mixing`, then a size from `build(θ)`."""
 function Base.rand(rng::AbstractRNG, d::ChainSizeMixture)
     return rand(rng, chain_size_distribution(d.build(rand(rng, d.mixing))))
 end

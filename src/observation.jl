@@ -216,11 +216,7 @@ function Distributions.logpdf(d::DetectedChainSize, n::Integer)
         d.log_prob_recorded
 end
 
-"""
-Sample a recorded chain size: draw from `base` and keep the draw with
-probability `recording_probability(n)`, which is the reweighting `logpdf`
-applies.
-"""
+"""Sample a recorded chain size, keeping a draw `n` of `base` with probability `recording_probability(n)`."""
 function Base.rand(rng::AbstractRNG, d::DetectedChainSize)
     n = rand(rng, d.base)
     while rand(rng) >= d.recording_probability(n)

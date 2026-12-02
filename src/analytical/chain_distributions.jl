@@ -734,10 +734,8 @@ and zero below `min_size`. [`observe`](@ref) builds it from a
 [`MinimumSize`](@ref) observation model. Clusters with several index cases are
 conditioned using their own number of index cases.
 """
-# Truncation is written out rather than taken from `truncated(base, min_size,
-# Inf)`, which conditions the single-seed law only. A cluster with `s` index
-# cases is conditioned on its own total reaching `min_size`, so the
-# normalising term below is the tail of the `s`-seed law.
+# Not `truncated(base, ...)`: a cluster with `s` index cases is conditioned on
+# its own `s`-seed total.
 struct TruncatedChainSize{D <: DiscreteUnivariateDistribution} <:
     ChainSizeLaw
     base::D
@@ -748,10 +746,7 @@ Distributions.minimum(d::TruncatedChainSize) = d.min_size
 Distributions.insupport(d::TruncatedChainSize, n::Integer) = n >= d.min_size
 Distributions.logpdf(d::TruncatedChainSize, n::Integer) = _chain_size_logpdf(d, n, 1)
 
-"""
-Sample a recorded single-seed chain size: draw from `base` until the size
-reaches `min_size`, which is the conditioning `logpdf` applies.
-"""
+"""Sample a single-seed chain size of at least `min_size`."""
 function Base.rand(rng::AbstractRNG, d::TruncatedChainSize)
     n = rand(rng, d.base)
     while n < d.min_size

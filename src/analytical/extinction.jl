@@ -218,8 +218,7 @@ introductions. It is the closed-form counterpart of the simulation estimate
   `(1 - pop_control) * R`.
 - `n_initial`: the number of independent introductions.
 - `tol`, `max_iter`: the tolerance of the fixed-point iteration for `q`, and the
-  number of iterations after which it stops with a warning. Convergence is slow
-  when `(1 - ind_control)` times the effective R is close to 1.
+  number of iterations after which it stops with a warning.
 
 For one introduction, the containment probability `q` solves
 

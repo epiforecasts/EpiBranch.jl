@@ -387,8 +387,6 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
         end
 
         @testset "rand agrees with pdf" begin
-            # The empirical frequency of each of the first sizes sits within
-            # five standard errors of the pmf.
             function agrees(d; sizes = 1:8, n = 200_000, seed = 11)
                 rng = StableRNG(seed)
                 draws = [rand(rng, d) for _ in 1:n]
@@ -403,7 +401,6 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test agrees(truncated_law; sizes = 2:9)
             @test agrees(observe(base, ChainDetection(0.3)))
             @test agrees(observe(base, ChainDetection(n -> n < 3 ? 0.0 : 0.5)); sizes = 1:9)
-            # `rand` refuses a supercritical chain, so the mixing stays below 1.
             @test agrees(chain_size_distribution(ClusterMixed(R -> NegBin(R, 0.5), Uniform(0.2, 0.9))))
         end
     end

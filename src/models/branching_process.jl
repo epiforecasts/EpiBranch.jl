@@ -292,7 +292,8 @@ probability equal to the share of people of its type not yet infected.
 Transmission slows as cases accumulate (unlimited by default).
 `n_types` is the number of types of a multi-type model whose `offspring` is a
 function returning a per-type count vector, or whose `windows` are given
-directly; a next-generation matrix sets it from its size. `population_size = n` is shorthand for `population = Population(n)`. A
+directly; a next-generation matrix sets it from its size.
+`population_size = n` is shorthand for `population = Population(n)`. A
 multi-type model (an offspring function or a contact matrix) takes the size of
 each type's population, `Population(sizes)`, and depletes each type against
 its own size. The `immune` of the population are never infected.
