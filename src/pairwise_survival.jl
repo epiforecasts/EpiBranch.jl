@@ -493,7 +493,7 @@ end
 # order after the contact structure: the three time vectors, `is_index`,
 # `obs_end`, `followup_end`, `host_times` and the `seeded` mask (see
 # `seeded_hosts`; none seeded for `nothing`). Every time shares one number type,
-# at least `Float64`, which lets a constructor take integers or AD values.
+# at least `Float64`. A constructor can then take integers or AD values.
 function infection_layer_fields(
         n, infection_time, infectious_time, removal_time,
         is_index; obs_end, followup_end, host_times = (;), seeded = nothing

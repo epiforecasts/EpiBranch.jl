@@ -733,7 +733,7 @@ The community hazard (`external_hazard`) is a rate, a distribution, a calendar s
 
 | Name | What it does |
 |---|---|
-| `validate_community_hazard(source, n, obs_end)` | What a constructor calls: checks that `source` is a valid hazard for `n` people and that `obs_end` is non-negative (`Inf` allowed), and returns `(source, obs_end)` with a rate and the window as `Float64`. |
+| `validate_community_hazard(source, n, obs_end)` | Called by a constructor. It checks that `source` is a valid hazard for `n` people and that `obs_end` is non-negative (`Inf` allowed), then returns `(source, obs_end)` with a rate and the window as `Float64`. |
 | `community_hazard_active(source)` | True when the hazard is in force; a zero rate is not. |
 | `community_introduction_law(source, j)` | Person `j`'s introduction-time distribution, or `nothing` when they face none. |
 | `prepare_community_hazard(source)` | The source with each rate turned into its distribution once, for passes that read it person by person. |
