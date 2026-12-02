@@ -207,10 +207,9 @@ sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
 
-The generation time and reporting delay are discretised up to a lag where less
-than `tol` of their mass remains, and at most `max_lag` steps; a distribution
-with more than `tol` of its mass beyond `max_lag` is truncated there, with a
-warning.
+The generation time and reporting delay are discretised until less than `tol`
+of their mass remains, up to `max_lag` steps. A distribution with more than
+`tol` of its mass beyond `max_lag` is truncated there, with a warning.
 
 Requires `using ForwardDiff` for the derivatives of the generating function.
 The moments can themselves be differentiated, in forward mode or in reverse
