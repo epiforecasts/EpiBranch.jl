@@ -204,6 +204,10 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         @test EpiBranch.doses_between(unlimited, 3.0, 5.0) == 0
         @test EpiBranch.doses_between(budget(mass(), Inf), 0.0, 1.0) == Inf
         @test EpiBranch.doses_between(budget(mass(), Inf), 1.0, 2.0) == 0
+        @test EpiBranch.doses_between(weekly, 0.0, 7.0) isa Float64
+        @test EpiBranch.doses_between(weekly, 3.0, 5.0) isa Float64
+        @test EpiBranch.doses_between(unlimited, 0.0, 7.0) isa Float64
+        @test EpiBranch.doses_between(unlimited, 3.0, 5.0) isa Float64
     end
 
     @testset "a ledger answers by the time asked, in any order" begin
