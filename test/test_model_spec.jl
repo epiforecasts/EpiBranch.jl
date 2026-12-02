@@ -12,6 +12,16 @@ function EpiBranch.terminal_event(r::AlwaysOccursRule, individual)
     return (individual.infection_time + 1.0, r.probability > 0.5 ? :died : :recovered)
 end
 
+# The same transition declaring through the public `terminal_certainty` that it
+# always occurs.
+struct DeclaredCertainRule <: AbstractClinicalTransition
+    probability::Float64
+end
+EpiBranch.is_terminal(::DeclaredCertainRule) = true
+EpiBranch.terminal_certainty(::DeclaredCertainRule) = true
+EpiBranch.terminal_event(r::DeclaredCertainRule, individual) =
+    (individual.infection_time + 1.0, :recovered)
+
 # Two interventions meant to block every transmission, each written so that
 # the engine never reaches the method: `BlockWrongArity`'s `competing_risk`
 # is missing its `state` argument, and `BlockUnqualified`'s is defined
@@ -584,6 +594,8 @@ EpiBranch.interventions(m::_ProcessWithInterventions) = m.interventions
         # transition is skipped rather than misjudged from its field layout.
         @test ismissing(EpiBranch.terminal_certainty(AlwaysOccursRule(0.0)))
         @test_logs ModelSpec(bp; progression = [AlwaysOccursRule(0.0)])
+        @test EpiBranch.terminal_certainty(DeclaredCertainRule(0.0))
+        @test_logs ModelSpec(bp; progression = [DeclaredCertainRule(0.0)])
     end
 
     @testset "an intervention with no reachable hook warns" begin

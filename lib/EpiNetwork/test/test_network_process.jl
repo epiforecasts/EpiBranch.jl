@@ -176,9 +176,6 @@ end
         @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); obs_end = -1.0)
         @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); obs_end = NaN)
 
-        # lazy population by default; `eager` opts into building it upfront
-        @test m.eager == false
-        @test NetworkProcess(ring, Exponential(2.0); eager = true).eager == true
     end
 
     @testset "moderate contact rate spreads to some of a ring" begin
@@ -317,18 +314,14 @@ end
         # `individuals`: no attribute draw, no intervention setup.
         n = 2000
         calls = Ref(0)
-        build(; eager = false) = ModelSpec(
-            NetworkProcess(ring_adjacency(n, 2), Exponential(1.5); eager);
+        build() = ModelSpec(
+            NetworkProcess(ring_adjacency(n, 2), Exponential(1.5));
             progression = _sir(Exponential(4.0)), attributes = (rng, ind) -> (calls[] += 1)
         )
         calls[] = 0
         lazy = simulate(build(); rng = StableRNG(1), n_initial = 1)
         @test calls[] < n_infected(lazy) * 10   # a handful of neighbours per case, not the network
         @test calls[] > 0
-
-        calls[] = 0
-        eager = simulate(build(; eager = true); rng = StableRNG(1), n_initial = 1)
-        @test calls[] == n
 
         # A node never reached reads as never infected, untouched by any
         # intervention, at the neutral susceptibility and infectiousness.
@@ -338,31 +331,27 @@ end
         @test placeholder.susceptibility == 1 && placeholder.infectiousness == 1
         @test isempty(placeholder.state) || collect(keys(placeholder.state)) == [:infected]
 
-        # Under common random numbers, a lazy and an eager run draw the same
-        # attributes for everyone the outbreak reaches, whichever order they
-        # were created in; `realise!` then matches the eager run for everyone
-        # else too.
-        crn_build(; eager = false) = ModelSpec(
-            NetworkProcess(ring_adjacency(n, 2), Exponential(1.5); eager);
+        # `realise!` draws for the nodes the run did not create.
+        reached = calls[]
+        EpiBranch.realise!(lazy)
+        @test calls[] == n
+        @test reached > 0
+
+        # Under common random numbers, a node draws the same attributes
+        # whichever order the nodes were created in, so `realise!` after a run
+        # gives the draws of a population created in order.
+        crn_build() = ModelSpec(
+            NetworkProcess(ring_adjacency(n, 2), Exponential(1.5));
             progression = _sir(Exponential(4.0)),
             attributes = transmission_traits(susceptibility = Beta(2, 5))
         )
-        lazy_crn = simulate(crn_build(); rng = CommonRandomNumbers(7), n_initial = 1)
-        eager_crn = simulate(crn_build(; eager = true); rng = CommonRandomNumbers(7), n_initial = 1)
-        @test lazy_crn.cumulative_cases == eager_crn.cumulative_cases
-        # `isequal` rather than `==`: an uninfected node's infection_time is
-        # NaN on both sides, which `==` never counts as a match.
-        @test all(
-            isequal.(
-                getfield.(individuals(lazy_crn), :infection_time),
-                getfield.(individuals(eager_crn), :infection_time)
-            )
-        )
-
-        EpiBranch.realise!(lazy_crn)
-        @test getfield.(individuals(lazy_crn), :susceptibility) ==
-            getfield.(individuals(eager_crn), :susceptibility)
-        @test all(i -> individuals(lazy_crn)[i].id == i, eachindex(individuals(lazy_crn)))
+        first_run = simulate(crn_build(); rng = CommonRandomNumbers(7), n_initial = 1)
+        second_run = simulate(crn_build(); rng = CommonRandomNumbers(7), n_initial = 1)
+        EpiBranch.realise!(first_run)
+        EpiBranch.realise!(second_run)
+        @test getfield.(individuals(first_run), :susceptibility) ==
+            getfield.(individuals(second_run), :susceptibility)
+        @test all(i -> individuals(first_run)[i].id == i, eachindex(individuals(first_run)))
     end
 
     @testset "a risk reads another case's trace before exposure" begin
@@ -926,9 +915,6 @@ end
         @test_throws DimensionMismatch RoutedNetwork(
             [w(:a, a)]; external_hazard = fill(0.01, 5)
         )
-        # lazy population by default; `eager` opts into building it upfront
-        @test m.eager == false
-        @test RoutedNetwork([w(:a, a)]; eager = true).eager == true
     end
 
     @testset "RoutedNetwork: lazy population" begin
@@ -937,20 +923,19 @@ end
         w(name) = RouteWindow(
             name; until = (:recovered,), kernel = Exponential(1.5), reach = ring_adjacency(n, 2)
         )
-        build(; eager = false) = ModelSpec(
-            RoutedNetwork([w(:community)]; eager);
+        build() = ModelSpec(
+            RoutedNetwork([w(:community)]);
             progression = _sir(Exponential(4.0)), attributes = (rng, ind) -> (calls[] += 1)
         )
         calls[] = 0
         lazy = simulate(build(); rng = StableRNG(1), n_initial = 1)
         @test 0 < calls[] < n_infected(lazy) * 10
 
-        calls[] = 0
-        simulate(build(; eager = true); rng = StableRNG(1), n_initial = 1)
-        @test calls[] == n
-
         untouched = findfirst(ind -> !is_infected(ind) && ind.id == 0, individuals(lazy))
         @test untouched !== nothing
+
+        EpiBranch.realise!(lazy)
+        @test calls[] == n
     end
 
     @testset "RoutedNetwork: a route that proposes its own contacts" begin

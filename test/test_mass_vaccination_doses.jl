@@ -9,6 +9,14 @@ function EpiBranch.protected_by_doses(::_NeverWastes, rng, doses, efficacy, susc
     return min(doses, susceptibles)
 end
 
+# A wrapper that keeps the wrapped intervention under another name.
+struct _InnerWrapper{I <: AbstractIntervention} <: EpiBranch.InterventionWrapper
+    inner::I
+end
+EpiBranch.wrapped_intervention(w::_InnerWrapper) = w.inner
+EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
+    EpiBranch.trace_contacts!(EpiBranch.wrapped_intervention(w), args...)
+
 @testset "MassVaccination with a dose budget" begin
     mass(; kwargs...) = MassVaccination(; efficacy = 0.9, eligibility_time = 0.0, kwargs...)
     budget(iv, doses; kwargs...) = CapacityConstrained(iv; budget_per_period = doses, kwargs...)
@@ -168,6 +176,38 @@ end
         @test EpiBranch.population_ledger(
             budget(Scheduled(mass(); start_time = 3.0), 5.0), pop
         ) !== nothing
+    end
+
+    @testset "a wrapper may store the wrapped intervention under any name" begin
+        pop = Population(1_000)
+        wrapped = _InnerWrapper(budget(mass(), 5.0))
+        @test EpiBranch.wrapped_intervention(wrapped) isa CapacityConstrained
+        @test EpiBranch.population_ledger(wrapped, pop) !== nothing
+    end
+
+    @testset "doses_between reads the doses of the periods begun in an interval" begin
+        weekly = budget(mass(), 10.0; period = 7.0)
+        @test EpiBranch.doses_between(weekly, 0.0, 7.0) == 10
+        @test EpiBranch.doses_between(weekly, 0.0, 7.5) == 20
+        @test EpiBranch.doses_between(weekly, 7.0, 21.0) == 20
+        @test EpiBranch.doses_between(weekly, 3.0, 5.0) == 0
+        @test EpiBranch.doses_between(budget(mass(), 25.0), 0.0, 1.0) == 25
+        @test EpiBranch.doses_between(budget(mass(), 25.0), -1.0, 0.0) == 0
+        scheduled = budget(mass(), Steps([7.0], [4.0, 9.0]); period = 7.0)
+        @test EpiBranch.doses_between(scheduled, 0.0, 14.0) == 13
+        grouped = budget(mass(), PerGroup("a" => 3.0, "b" => 8.0); period = 7.0)
+        @test EpiBranch.doses_between(grouped, 0.0, 14.0; group = "b") == 16
+        @test_throws ArgumentError EpiBranch.doses_between(grouped, 0.0, 14.0)
+        unlimited = budget(mass(), Inf; period = 7.0)
+        @test EpiBranch.doses_between(unlimited, 0.0, 7.0) == Inf
+        @test EpiBranch.doses_between(unlimited, 7.0, 21.0) == Inf
+        @test EpiBranch.doses_between(unlimited, 3.0, 5.0) == 0
+        @test EpiBranch.doses_between(budget(mass(), Inf), 0.0, 1.0) == Inf
+        @test EpiBranch.doses_between(budget(mass(), Inf), 1.0, 2.0) == 0
+        @test EpiBranch.doses_between(weekly, 0.0, 7.0) isa Float64
+        @test EpiBranch.doses_between(weekly, 3.0, 5.0) isa Float64
+        @test EpiBranch.doses_between(unlimited, 0.0, 7.0) isa Float64
+        @test EpiBranch.doses_between(unlimited, 3.0, 5.0) isa Float64
     end
 
     @testset "a ledger answers by the time asked, in any order" begin

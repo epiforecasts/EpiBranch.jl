@@ -301,7 +301,7 @@ end
 _resource_of(::AbstractIntervention, individual, state) = nothing
 
 _resource_of(w::InterventionWrapper, individual, state) =
-    _resource_of(w.intervention, individual, state)
+    _resource_of(wrapped_intervention(w), individual, state)
 
 _resource_budget(cc::CapacityConstrained) = cc.budget_per_period
 _resource_budget(hc) = hc.capacity
@@ -345,7 +345,7 @@ function _per_group_budgets(w::_CapacityWrapper)
     own = _resource_budget(w) isa PerGroup ? [_resource_budget(w)] : PerGroup[]
     return vcat(own, _per_group_budgets(w.intervention))
 end
-_per_group_budgets(w::InterventionWrapper) = _per_group_budgets(w.intervention)
+_per_group_budgets(w::InterventionWrapper) = _per_group_budgets(wrapped_intervention(w))
 _per_group_budgets(::AbstractIntervention) = PerGroup[]
 
 # Fails before a run starts when a budget per group does not fit the
@@ -414,7 +414,7 @@ _repeat_use_passes(::AbstractIntervention) = true
 _repeat_use_passes(ct::_Tracing) = _repeat_use_passes(ct.action)
 _repeat_use_passes(::TraceAction) = true
 _repeat_use_passes(::Quarantine) = false
-_repeat_use_passes(w::InterventionWrapper) = _repeat_use_passes(w.intervention)
+_repeat_use_passes(w::InterventionWrapper) = _repeat_use_passes(wrapped_intervention(w))
 
 function refused_action(p::DeferRefused, cc::CapacityConstrained, times, action)
     period_start, _ = _period_bounds(cc, action.time)

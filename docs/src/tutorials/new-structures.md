@@ -749,12 +749,12 @@ Initial cases are chosen once and read back by the likelihood:
 | [`seeded_column`](@ref EpiBranch.seeded_column)`(state)` | The people of a simulation chosen as initial cases. |
 | [`seeded_hosts`](@ref EpiBranch.seeded_hosts)`(layer)` | The hosts of an [`InfectionLayer`](@ref) chosen as initial cases, or `nothing`. |
 
-Four further helpers set up the parts of a model:
+Three further helpers set up the parts of a model:
 
 | Name | What it does |
 |---|---|
 | [`infection_layer_fields`](@ref EpiBranch.infection_layer_fields)`(n, infection_time, infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded)` | The per-host fields of an `InfectionLayer` subtype after its contact structure, with one shared number type, ending with the `seeded` column as `n` `Bool`s (none seeded for `nothing`). |
-| [`populate!`](@ref EpiBranch.populate!)`(state, n, interventions, eager; setup)` | Builds `n` individuals upfront, or lazily as the race reaches them. |
+| [`lazily_populate!`](@ref EpiBranch.lazily_populate!)`(state, n, interventions; setup)` | Creates `n` individuals lazily, as the race reaches them. [`realise!`](@ref EpiBranch.realise!) creates the rest. |
 | [`state_pair_kernel`](@ref EpiBranch.state_pair_kernel)`(kernel, i, j, state, from)` | The contact-interval distribution of an ordered pair from a pair-dependent kernel. |
 | [`merge_stretches`](@ref EpiBranch.merge_stretches)`(stretches)` | Sorts removal stretches by start and folds them into disjoint ones. The simulator and the likelihood share this merge. |
 

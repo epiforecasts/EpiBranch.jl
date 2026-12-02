@@ -12,8 +12,7 @@
 # another running.
 
 """
-    RoutedNetwork(windows; from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing,
-                  eager = false)
+    RoutedNetwork(windows; from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing)
 
 Transmission over a contact network with several routes, such as household and
 community, each with its own contacts, timing and response to control
@@ -113,9 +112,7 @@ appear in [`linelist`](@ref), so cases can be broken down by setting.
 
 As for [`NetworkProcess`](@ref), each node is created only once a route
 proposes a contact with it or an intervention reaches it. Run time scales
-with the number of people reached; pass `eager = true` to create and draw
-every node upfront
-instead. A route for which `reach` proposes its own contacts reads a target's
+with the number of people reached. A route for which `reach` proposes its own contacts reads a target's
 susceptibility directly, rather than through the race, so it should realise
 the target first with `EpiBranch._realised!(state, target_id)` where it does.
 """
@@ -125,13 +122,11 @@ struct RoutedNetwork{W <: AbstractVector, E} <: TransmissionModel
     external_hazard::E               # community force of infection (0 = none)
     obs_end::Float64                 # end of the community-importation window
     n::Int                           # node count, shared by every route
-    eager::Bool                      # build and draw every node upfront, rather than lazily
 end
 
 function RoutedNetwork(
         windows::AbstractVector{<:RouteWindow};
-        from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing,
-        eager::Bool = false
+        from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing
     )
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
@@ -191,7 +186,7 @@ function RoutedNetwork(
     end
     return RoutedNetwork(
         windows, from, hazard,
-        obs_end_value, n, eager
+        obs_end_value, n
     )
 end
 
@@ -319,7 +314,7 @@ function simulate_once(
     Tobs = model.obs_end
 
     state = new_state(model, progression, attributes, rng)
-    EpiBranch.populate!(state, model.n, interventions, model.eager)
+    EpiBranch.lazily_populate!(state, model.n, interventions)
 
     EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
 

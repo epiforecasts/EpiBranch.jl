@@ -33,7 +33,7 @@ struct _UndeclaredIntervention <: AbstractIntervention end
                     :prepare_community_hazard, :validate_community_hazard,
                     :check_finite_obs_end, :seeded_hosts, :seeded_column,
                     :seed_candidates!, :infection_layer_fields, :state_pair_kernel,
-                    :populate!, :merge_stretches,
+                    :merge_stretches,
                 )
                 @test Base.ispublic(EpiBranch, name)
             end
@@ -52,6 +52,8 @@ struct _UndeclaredIntervention <: AbstractIntervention end
                     :infection_layer_columns, :layer_host_times,
                     :validate_infection_likelihood, :validate_removal_gap_keys,
                     :REMOVAL_STRETCHES_KEY, :LEAKY_REMOVAL_STRETCHES_KEY,
+                    :wrapped_intervention, :doses_between, :required_dose,
+                    :has_required_dose, :required_dose_labels, :terminal_certainty,
                 )
                 @test Base.ispublic(EpiBranch, name)
             end

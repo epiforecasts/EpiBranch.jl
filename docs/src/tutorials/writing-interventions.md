@@ -909,6 +909,22 @@ The new type then gets, without further code:
 - the checks on dose schedules made when a `ModelSpec` is built, so a later
   [`RingVaccination`](@ref) can name its dose in `requires_dose`.
 
+A prerequisite other than a single named dose, such as "either of two primes",
+is a type of your own passed as `requires_dose`. Define
+`EpiBranch.has_required_dose(rule, ind, vacc_t)` to say whether `ind` meets
+it by `vacc_t`, and `EpiBranch.required_dose_labels(rule)` to return the doses
+the rule reads. The model uses the labels to check the order of the stack.
+
+```julia
+struct EitherDose
+    first::Symbol
+    second::Symbol
+end
+EpiBranch.has_required_dose(r::EitherDose, ind, t) =
+    EpiBranch.has_required_dose(r.first, ind, t) || EpiBranch.has_required_dose(r.second, ind, t)
+EpiBranch.required_dose_labels(r::EitherDose) = (r.first, r.second)
+```
+
 It adds an `intervention_actions` method choosing whom to vaccinate and when,
 returning one `EpiBranch.dose_action(v, ind, time)` for each person it will
 dose. That is the same action protocol the built-in vaccinations use, so

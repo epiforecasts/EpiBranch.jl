@@ -115,6 +115,7 @@ exclusive_probabilities
 is_terminal
 terminal_event
 terminal_target
+EpiBranch.terminal_certainty
 produced_states
 progression_loglik
 ```
@@ -186,6 +187,9 @@ FavourVaccinated
 AbstractEffectMode
 EpiBranch.effect_mode
 EpiBranch.dose_label
+EpiBranch.required_dose
+EpiBranch.has_required_dose
+EpiBranch.required_dose_labels
 LeakyMode
 AllOrNothingMode
 ```
@@ -745,7 +749,6 @@ EpiBranch.initialise_state
 EpiBranch.new_state
 EpiBranch.add_individuals!
 EpiBranch.lazily_populate!
-EpiBranch.populate!
 EpiBranch.community_hazard_active
 EpiBranch.community_introduction_law
 EpiBranch.prepare_community_hazard
@@ -826,6 +829,7 @@ EpiBranch.has_competing_risk
 EpiBranch.supplies_contacts
 EpiBranch.keep_active
 EpiBranch.InterventionWrapper
+EpiBranch.wrapped_intervention
 EpiBranch.competing_risk
 Risk
 EpiBranch.HostSusceptibility
@@ -889,6 +893,7 @@ EpiBranch.action_candidates
 EpiBranch.acts_on_population
 EpiBranch.offers_when_due
 EpiBranch.population_ledger
+EpiBranch.doses_between
 EpiBranch.protected_share
 EpiBranch.gates_on_population_clock
 EpiBranch.needs_contacts

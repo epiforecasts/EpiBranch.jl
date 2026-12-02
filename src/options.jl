@@ -379,22 +379,6 @@ function validate_community_hazard(external_hazard, n::Integer, obs_end)
 end
 
 """
-    populate!(state, n, interventions, eager; setup = (ind, i) -> nothing)
-
-Build `n` individuals in `state` upfront when `eager` is true, or create them
-lazily as the race reaches them. `setup(ind, i)` runs on each individual as it
-is created. Returns `state`.
-"""
-function populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
-    if eager
-        add_individuals!(state, n, interventions; setup)
-    else
-        lazily_populate!(state, n, interventions; setup)
-    end
-    return state
-end
-
-"""
     state_pair_kernel(kernel, i, j, state, from)
 
 The contact-interval distribution of the ordered pair (infector `i`,

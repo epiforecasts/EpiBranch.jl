@@ -24,14 +24,15 @@ must come from the susceptibles that infection has not already depleted. A
 campaign defined outside the package can do the same by returning its own
 ledger with a `protected_share` method. The wrappers around `intervention`
 gather `window` and `budget`: [`Scheduled`](@ref) narrows `window` to its
-calendar window and [`CapacityConstrained`](@ref) supplies `budget`. A wrapper
-type defined outside the package forwards them.
+calendar window and [`CapacityConstrained`](@ref) supplies `budget`; a ledger reads its
+doses with [`doses_between`](@ref EpiBranch.doses_between). A
+wrapper type defined outside the package forwards them.
 """
 population_ledger(::Any, population, window = (0.0, Inf), budget = nothing) = nothing
 function population_ledger(
         w::InterventionWrapper, population, window = (0.0, Inf), budget = nothing
     )
-    return population_ledger(w.intervention, population, window, budget)
+    return population_ledger(wrapped_intervention(w), population, window, budget)
 end
 function population_ledger(s::Scheduled, population, window = (0.0, Inf), budget = nothing)
     s.window isa ClockWindow || return nothing

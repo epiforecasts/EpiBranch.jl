@@ -242,6 +242,8 @@ public dose_delay_to_immunity
 public dose_waning
 public refused_action
 public InterventionWrapper
+public wrapped_intervention
+public doses_between
 
 # Offspring and vaccination hooks named in the guides: how a model draws the
 # offspring of a case and says whether that law is unchanged by the
@@ -253,10 +255,12 @@ public has_single_type_law
 public lazily_populate!
 public effect_mode
 public dose_label
+public terminal_certainty
+public required_dose, has_required_dose, required_dose_labels
 
 # Used by `EpiHouseholds` and `EpiNetwork`; see the new-structures guide.
 public community_hazard_active, community_introduction_law,
     prepare_community_hazard, validate_community_hazard, check_finite_obs_end
 public seeded_hosts, seeded_column, seed_candidates!
-public infection_layer_fields, populate!, state_pair_kernel
+public infection_layer_fields, state_pair_kernel
 public merge_stretches
