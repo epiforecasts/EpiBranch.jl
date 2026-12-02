@@ -720,6 +720,8 @@ function Base.rand(rng::AbstractRNG, d::IndexChainSize)
     return 1 + sum(rand(rng, d.dist) for _ in 1:j)
 end
 
+# A cluster with `s` index cases is conditioned on its own `s`-seed total, which
+# `truncated(base, ...)` would not do.
 """
     TruncatedChainSize(base, min_size)
 
@@ -734,8 +736,6 @@ and zero below `min_size`. [`observe`](@ref) builds it from a
 [`MinimumSize`](@ref) observation model. Clusters with several index cases are
 conditioned using their own number of index cases.
 """
-# A cluster with `s` index cases is conditioned on its own `s`-seed total, which
-# `truncated(base, ...)` would not do.
 struct TruncatedChainSize{D <: DiscreteUnivariateDistribution} <:
     ChainSizeLaw
     base::D
