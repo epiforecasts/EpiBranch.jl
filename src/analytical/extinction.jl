@@ -48,8 +48,8 @@ end
 Probability that transmission from `n_initial` independent introduced cases
 dies out without a major outbreak (one by default), when each case infects a negative binomial number of others
 with mean `R` and dispersion `k` (`NegBin(R, k)`; smaller `k` means more
-superspreading). `k = Inf` gives the Poisson limit. It is 1 when `R ≤ 1`,
-including `R = 0`. Interventions are not included; for
+superspreading). `k = Inf` gives the Poisson limit. It is 1 when `R ≤ 1`.
+Interventions are not included; for
 those, see [`probability_contain`](@ref) or simulate and use
 [`containment_probability`](@ref).
 
