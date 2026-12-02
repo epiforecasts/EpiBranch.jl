@@ -118,6 +118,7 @@ sets the actual rate:
 
 ```@example calendar
 using EpiBranch, EpiNetwork, EpiHouseholds, Distributions, Random
+using SurvivalDistributions
 
 policy_day = 3.0
 before_rate = 0.4
@@ -199,7 +200,7 @@ of the multiplier times the profile's constant rate of 0.25 per day:
 seasonal_interval = EpiBranch.pair_kernel(seasonal_kernel, 1, 2, 0.0, 100.0)
 exact = 0.25 * (2 + 0.6 * 365.2425 / 2π *
     (sin(2π * (102 - 30) / 365.2425) - sin(2π * (100 - 30) / 365.2425)))
-(EpiBranch.cumhazard(seasonal_interval, 2.0), exact)
+(SurvivalDistributions.cumhazard(seasonal_interval, 2.0), exact)
 ```
 
 Simulation draws contact intervals by inverting that same integrated hazard,
@@ -217,8 +218,8 @@ seasonal forcing of any other shape:
 ```@example calendar
 seasonal(t) = 1 + 0.6 * cos(2π * (t - 30) / 365.2425)
 plain_kernel = PairKernel(context -> Exponential(4.0); calendar = seasonal)
-EpiBranch.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 100.0), 2.0) ==
-    EpiBranch.cumhazard(seasonal_interval, 2.0)
+SurvivalDistributions.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 100.0), 2.0) ==
+    SurvivalDistributions.cumhazard(seasonal_interval, 2.0)
 ```
 
 [`Seasonal`](@ref) and a plain callable cover most seasonal forcing. Beyond

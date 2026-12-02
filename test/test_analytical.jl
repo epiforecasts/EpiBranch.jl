@@ -385,6 +385,24 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             manual_threshold = unnormalised_threshold(3) / sum(unnormalised_threshold, 1:10_000)
             @test pdf(d_threshold, 3) ≈ manual_threshold atol = 1.0e-8
         end
+
+        @testset "rand agrees with pdf" begin
+            function agrees(d; sizes = 1:8, n = 200_000, seed = 11)
+                rng = StableRNG(seed)
+                draws = [rand(rng, d) for _ in 1:n]
+                return all(sizes) do x
+                    p = pdf(d, x)
+                    abs(count(==(x), draws) / n - p) <= 5 * sqrt(p * (1 - p) / n) + 1.0e-12
+                end
+            end
+            base = chain_size_distribution(NegBin(0.8, 0.5))
+            truncated_law = observe(base, MinimumSize(2))
+            @test minimum(rand(StableRNG(1), truncated_law, 1000)) >= 2
+            @test agrees(truncated_law; sizes = 2:9)
+            @test agrees(observe(base, ChainDetection(0.3)))
+            @test agrees(observe(base, ChainDetection(n -> n < 3 ? 0.0 : 0.5)); sizes = 1:9)
+            @test agrees(chain_size_distribution(ClusterMixed(R -> NegBin(R, 0.5), Uniform(0.2, 0.9))))
+        end
     end
 
     @testset "IndexChainSize" begin

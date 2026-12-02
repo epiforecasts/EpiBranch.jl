@@ -6,7 +6,6 @@ using Runic
 @testset "Code quality (Aqua.jl)" begin
     Aqua.test_all(
         EpiBranch;
-        ambiguities = false,
         piracies = false,
         deps_compat = (ignore = [:Dates, :Random],)
     )

@@ -443,8 +443,8 @@ chain started by an imported case, uses [`IndexChainSize`](@ref).
 
 ```@docs
 IndexChainSize
-EpiBranch.Distributions.logpdf(::IndexChainSize, ::Integer)
-Base.rand(::EpiBranch.Random.AbstractRNG, ::IndexChainSize)
+Distributions.logpdf(::IndexChainSize, ::Integer)
+Base.rand(::Random.AbstractRNG, ::IndexChainSize)
 ```
 
 ### Household reproduction number
@@ -569,9 +569,11 @@ ChainDetection
 observe
 ChainSizeLaw
 ThinnedChainSize
-Base.rand(::EpiBranch.Random.AbstractRNG, ::ThinnedChainSize)
+Base.rand(::Random.AbstractRNG, ::ThinnedChainSize)
 TruncatedChainSize
+Base.rand(::Random.AbstractRNG, ::TruncatedChainSize)
 DetectedChainSize
+Base.rand(::Random.AbstractRNG, ::DetectedChainSize)
 ```
 
 ### Poisson mixtures
@@ -586,6 +588,7 @@ PoissonWeibull
 ```@docs
 ClusterMixed
 ChainSizeMixture
+Base.rand(::Random.AbstractRNG, ::ChainSizeMixture)
 ```
 
 ### Pairwise survival likelihood
@@ -636,8 +639,8 @@ HouseholdFinalStatuses
 network_infections
 NetworkInfections
 routed_network_infections
-EpiNetwork.Distributions.loglikelihood(::NetworkInfections, ::NetworkProcess)
-EpiNetwork.Distributions.loglikelihood(::RoutedInfections, ::RoutedNetwork)
+Distributions.loglikelihood(::NetworkInfections, ::NetworkProcess)
+Distributions.loglikelihood(::RoutedInfections, ::RoutedNetwork)
 ```
 
 ### Serial interval likelihood

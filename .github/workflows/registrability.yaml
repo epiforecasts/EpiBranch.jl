@@ -7,12 +7,8 @@ name: Registrability
 # compat is stranded by the version under test. Runs when a change could
 # affect registrability (a Project.toml edit), on demand, and on main.
 #
-# Covers the root package alone. `lib/EpiNetwork` and `lib/EpiHouseholds` are
-# separately registrable (their `[sources]` sections do not affect
-# registration), but the reusable takes its package directory from script
-# arguments rather than a `workflow_call` input, so a caller cannot point it at
-# them. Covering them needs a `pkg_dir` input upstream in
-# `EpiAware/.github`, and until then their registrability is unguarded.
+# The reusable covers the root package alone; the `satellites` job checks
+# `lib/EpiNetwork` and `lib/EpiHouseholds` with a script of this repository.
 #
 # The reverse-dep check is a warning by default; a breaking release
 # legitimately strands a downstream bound. Set fail_on_revdep_break: true on
@@ -24,9 +20,11 @@ on:
       - main
     paths:
       - 'Project.toml'
+      - 'lib/*/Project.toml'
   pull_request:
     paths:
       - 'Project.toml'
+      - 'lib/*/Project.toml'
   workflow_dispatch:
 
 concurrency:
@@ -41,3 +39,15 @@ jobs:
       # epiforecasts. Left at the default the reverse-dependency scan reads a
       # different organisation, finds nothing, and reports that as all-clear.
       org: epiforecasts
+
+  satellites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: '1'
+      - run: julia --startup-file=no scripts/check_satellite_registrability.jl lib/EpiNetwork lib/EpiHouseholds

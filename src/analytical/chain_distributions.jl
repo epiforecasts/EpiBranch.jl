@@ -720,6 +720,8 @@ function Base.rand(rng::AbstractRNG, d::IndexChainSize)
     return 1 + sum(rand(rng, d.dist) for _ in 1:j)
 end
 
+# A cluster with `s` index cases is conditioned on its own `s`-seed total.
+# `truncated(base, ...)` does not do this.
 """
     TruncatedChainSize(base, min_size)
 
@@ -743,6 +745,15 @@ end
 Distributions.minimum(d::TruncatedChainSize) = d.min_size
 Distributions.insupport(d::TruncatedChainSize, n::Integer) = n >= d.min_size
 Distributions.logpdf(d::TruncatedChainSize, n::Integer) = _chain_size_logpdf(d, n, 1)
+
+"""Sample a single-seed chain size of at least `min_size`."""
+function Base.rand(rng::AbstractRNG, d::TruncatedChainSize)
+    n = rand(rng, d.base)
+    while n < d.min_size
+        n = rand(rng, d.base)
+    end
+    return n
+end
 
 function _chain_size_logpdf(d::TruncatedChainSize, x::Integer, s::Integer)
     x >= d.min_size || return oftype(_chain_size_logpdf(d.base, max(x, 1), 1), -Inf)

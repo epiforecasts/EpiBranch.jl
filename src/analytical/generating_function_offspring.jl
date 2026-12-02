@@ -131,7 +131,8 @@ function extinction_probability(
 end
 
 """
-    probability_contain(o::GeneratingFunctionOffspring; n_initial=1, ind_control=0.0, pop_control=0.0)
+    probability_contain(o::GeneratingFunctionOffspring; n_initial=1, ind_control=0.0,
+        pop_control=0.0, tol=1e-10, max_iter=1000)
 
 Closed-form containment probability for an offspring law given by its
 generating function, with the same keywords as

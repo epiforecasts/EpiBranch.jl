@@ -184,7 +184,7 @@ end
 # A contact made by a branching process exists nowhere else, so no other case
 # can reach it: the route names no targets, and no pair kernel to redraw from.
 (::_Offspring)(infector_id, state) = ()
-_pair_kernel(::_Offspring, infector_id, target_id, state) = nothing
+_target_kernel(::_Offspring, infector_id, target_id, state) = nothing
 
 _route_open(o::_Offspring, ind, w::RouteWindow) = _window_open_time(ind, o.window)
 _route_may_block(::_Offspring) = true
