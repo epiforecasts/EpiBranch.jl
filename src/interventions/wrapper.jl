@@ -19,9 +19,8 @@ abstract type InterventionWrapper <: AbstractIntervention end
 """
     wrapped_intervention(wrapper) -> AbstractIntervention
 
-The intervention that `wrapper` wraps. Core reads the wrapped intervention
-only through this function. The default returns the `intervention` field; a
-wrapper that stores it under another name defines a method.
+The intervention that `wrapper` wraps. The default returns the `intervention`
+field; a wrapper that stores it under another name defines a method.
 """
 wrapped_intervention(w::InterventionWrapper) = w.intervention
 

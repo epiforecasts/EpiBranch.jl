@@ -237,22 +237,18 @@ waning(v::AbstractVaccination) = vaccine_effect(v).waning
 """
     required_dose(vaccination)
 
-The prerequisite of `vaccination`: `nothing` if no earlier dose is needed (the
-default), the `Symbol` name of a dose the person must already have received,
-or a rule of your own. [`has_required_dose`](@ref EpiBranch.has_required_dose)
-decides whether a person meets it.
+The prerequisite of `vaccination`: `nothing` (the default), the `Symbol` name
+of a dose the person must already have, or a rule of your own read by
+[`has_required_dose`](@ref EpiBranch.has_required_dose).
 """
 required_dose(::AbstractVaccination) = nothing
 
 """
     has_required_dose(rule, ind, vacc_t) -> Bool
 
-Whether `ind` meets the dose prerequisite `rule` by time `vacc_t`, when the
-dose falls due. A `Symbol` is met by a dose of that name given by `vacc_t`,
-and `nothing` always. Define a method for a rule of your own, such as one
-met by either of two doses, and give it
-[`required_dose_labels`](@ref EpiBranch.required_dose_labels) so that the
-order of the doses is checked.
+Whether `ind` meets the dose prerequisite `rule` by time `vacc_t`. A `Symbol`
+is met by a dose of that name given by `vacc_t`, and `nothing` always. Define
+a method for a rule of your own.
 """
 has_required_dose(::Nothing, ind, vacc_t) = true
 function has_required_dose(label::Symbol, ind, vacc_t)
@@ -263,9 +259,8 @@ end
 """
     required_dose_labels(rule) -> Tuple
 
-The dose labels that the prerequisite `rule` reads. Each must be given earlier
-in the intervention stack, which is checked when the [`ModelSpec`](@ref) is
-built. The default is `()`, for a rule of your own that names none.
+The dose labels that the prerequisite `rule` reads, each of which must be given
+earlier in the intervention stack. The default is `()`.
 """
 required_dose_labels(::Nothing) = ()
 required_dose_labels(label::Symbol) = (label,)
@@ -729,7 +724,7 @@ dose's `waning` too makes both effects fade at the same rate.
 A dose is given at the trace, or `dose_delay` days after it.
 `requires_dose` names a dose the contact must have received by the time this
 dose is due; a contact without it does not get this dose. It can also be a
-rule of your own, read through [`has_required_dose`](@ref EpiBranch.has_required_dose). A prime-boost
+rule of your own, read by [`has_required_dose`](@ref EpiBranch.has_required_dose). A prime-boost
 schedule is two `RingVaccination`s:
 
 ```julia

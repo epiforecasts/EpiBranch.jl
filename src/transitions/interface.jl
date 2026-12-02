@@ -71,13 +71,9 @@ produced_states(::AbstractClinicalTransition) = ()
 """
     terminal_certainty(transition::AbstractClinicalTransition) -> Union{Bool, Missing}
 
-Whether a terminal step, taken alone, is guaranteed to occur once its anchor
-is reached: `true` when nothing can stop it, `false` when a constant gate sits
-below certainty (including a gate fixed at 0), and `missing` when it depends on
-the individual, such as a function-valued gate. A model check reads it to warn
-when every terminal step of a progression is gated below certainty. The default
-is `missing`, which that check treats as unknown; define it alongside
-[`is_terminal`](@ref) and [`terminal_event`](@ref) for a terminal step of your own.
+Whether a terminal step, taken alone, is certain to occur once its anchor is
+reached: `true` when nothing can stop it, `false` when a constant gate sits
+below certainty, and `missing` (the default) when it depends on the individual.
 """
 terminal_certainty(::AbstractClinicalTransition) = missing
 
