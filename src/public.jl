@@ -254,21 +254,9 @@ public lazily_populate!
 public effect_mode
 public dose_label
 
-# What a structure-driven model with its own infection layer needs, as
-# `EpiHouseholds` and `EpiNetwork` use them (see "Seeding and the infection
-# layer" in the new-structures guide).
-# The community hazard protocol: `_ext_active` says whether a source is in force,
-# `_ext_prepare` and `_ext_survival_of` turn it into per-person survival
-# distributions, `_ext_draw` draws an introduction time, `_ext_partype` gives the
-# number type, and `_check_external` and `_normalise_external` validate and
-# normalise what a constructor is given.
+# Used by `EpiHouseholds` and `EpiNetwork`; see the new-structures guide.
 public _ext_active, _ext_prepare, _ext_draw, _ext_survival_of, _ext_partype,
     _check_external, _normalise_external
-# The window of a community hazard and of the observation: constructors check
-# `obs_end`, and a simulation or likelihood with an active hazard needs it finite.
 public _check_obs_end, _check_finite_obs_end
-# Seeding: reading which hosts were chosen initial cases, from a layer or a
-# simulation, and placing them in a candidate table.
 public seeded_hosts, _seeded_column, _seeded_mask, _seed_candidates!
-# Building a layer's fields, a state's population, and a pair's contact interval.
 public _infection_layer_fields, _populate!, _state_pair_kernel
