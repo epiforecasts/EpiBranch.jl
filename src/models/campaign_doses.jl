@@ -266,8 +266,12 @@ end
 
 The whole doses given in the periods that begin in `[t0, t1)` by `budget`, the
 [`CapacityConstrained`](@ref) that a
-[`population_ledger`](@ref EpiBranch.population_ledger) receives. The result is always a `Float64`, which holds both a whole count and `Inf` exactly. A budget with no `period` gives its doses at
-time 0. For a [`PerGroup`](@ref) budget, `group` names the group read. An unlimited budget (`budget_per_period = Inf`) gives `Inf` if a period begins in the interval and `0.0` otherwise.
+[`population_ledger`](@ref EpiBranch.population_ledger) receives. The result
+is always a `Float64`, so that it can hold `Inf` as well as a whole count. A
+budget with no `period` gives its doses at time 0. For a [`PerGroup`](@ref)
+budget, `group` names the group to read. An unlimited budget
+(`budget_per_period = Inf`) gives `Inf` if a period begins in the interval and
+`0.0` otherwise.
 """
 function doses_between(budget::CapacityConstrained, t0::Real, t1::Real; group = nothing)
     budget.budget_per_period isa PerGroup && group === nothing && throw(
