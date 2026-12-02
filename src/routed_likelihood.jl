@@ -113,7 +113,7 @@ function contact_structure(data::RoutedInfections)
     )
 end
 
-function _ext_prepare(::MassActionHazard, ::RoutedInfections)
+function prepare_community_hazard(::MassActionHazard, ::RoutedInfections)
     throw(
         ArgumentError(
             "MassActionHazard reads a single infectious window per person, but " *
@@ -138,10 +138,10 @@ struct RoutedMassActionHazard{T <: Real}
 end
 
 _valid_external(::RoutedMassActionHazard) = true
-_ext_active(m::RoutedMassActionHazard) = _ext_active(m.hazard)
+community_hazard_active(m::RoutedMassActionHazard) = community_hazard_active(m.hazard)
 _ext_explains_index(m::RoutedMassActionHazard) = _ext_explains_index(m.hazard)
 
-_ext_prepare(m::RoutedMassActionHazard) = _ext_prepare(m.hazard)
+prepare_community_hazard(m::RoutedMassActionHazard) = prepare_community_hazard(m.hazard)
 
 function _routed_mass_action_index(data::RoutedInfections, route::Symbol)
     r = findfirst(==(route), data.route_names)
@@ -154,7 +154,7 @@ function _routed_mass_action_index(data::RoutedInfections, route::Symbol)
     return r
 end
 
-function _ext_prepare(m::RoutedMassActionHazard, data::RoutedInfections)
+function prepare_community_hazard(m::RoutedMassActionHazard, data::RoutedInfections)
     r = _routed_mass_action_index(data, m.route)
     return mass_action_schedule(
         m.hazard, data.infectious_time[r], data.removal_time[r]

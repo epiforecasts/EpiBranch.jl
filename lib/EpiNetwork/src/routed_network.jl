@@ -182,8 +182,7 @@ function RoutedNetwork(
     # route's own adjacency. A route that proposes its own contacts has no
     # kernel to validate.
     windows = [_validate_route_kernel(w) for w in windows]
-    _check_external(external_hazard, n)
-    obs_end_value = EpiBranch._check_obs_end(obs_end)
+    hazard, obs_end_value = validate_community_hazard(external_hazard, n, obs_end)
     # A model-level start applies to every route that leaves its own unset, so
     # the stored routes are the ones the simulation runs and `window_open` on
     # them agrees with it.
@@ -191,7 +190,7 @@ function RoutedNetwork(
         windows = [_start_unset(w, from) for w in windows]
     end
     return RoutedNetwork(
-        windows, from, _normalise_external(external_hazard),
+        windows, from, hazard,
         obs_end_value, n, eager
     )
 end
@@ -267,7 +266,7 @@ function _route_contacts(
         if w.contacts_from === :infection
             t = T(-Inf)
         else
-            t = _state_real(ind.state, Symbol(w.contacts_from, :_time), T(Inf))
+            t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
             (isfinite(t) && window_close(ind, w, interventions) > t) || continue
         end
         neighbours = EpiBranch.proposes_own_contacts(route_targets) ?
@@ -306,7 +305,7 @@ function Base.show(io::IO, m::RoutedNetwork)
     routes = join([":$(w.name)" for w in m.windows], ", ")
     return print(
         io, "RoutedNetwork(nodes=$(m.n), routes=[$routes]",
-        _ext_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
     )
 end
 
@@ -320,9 +319,9 @@ function simulate_once(
     Tobs = model.obs_end
 
     state = new_state(model, progression, attributes, rng)
-    EpiBranch._populate!(state, model.n, interventions, model.eager)
+    EpiBranch.populate!(state, model.n, interventions, model.eager)
 
-    EpiBranch._check_finite_obs_end(model.external_hazard, Tobs, "the whole network")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
 
     windows = [_start_unset(w, derived) for w in model.windows]
     # A route that proposes its own contacts records what it proposed only
@@ -348,8 +347,8 @@ function simulate_once(
             initial_cases = sim_opts.initial_cases,
             n_initial_given = sim_opts.n_initial_given
         ),
-        introduction = _ext_active(model.external_hazard) ?
-            (EpiBranch._ext_prepare(model.external_hazard), Tobs) : nothing,
+        introduction = community_hazard_active(model.external_hazard) ?
+            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng

@@ -43,7 +43,7 @@ function simulate_once(
     from = something(model.from, infectious_from(progression))
     Tobs = model.obs_end
 
-    EpiBranch._check_finite_obs_end(model.external_hazard, Tobs, "every household member")
+    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
 
     state = new_state(model, progression, attributes, rng)
     add_individuals!(
@@ -69,11 +69,11 @@ function simulate_once(
         seed! = (best, members, r) -> _seed_household_race!(
             best, members, model, state, Tobs, r, initial_cases
         ),
-        introduction = _ext_active(model.external_hazard) ?
-            (EpiBranch._ext_prepare(model.external_hazard), Tobs) : nothing,
+        introduction = community_hazard_active(model.external_hazard) ?
+            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = initial_cases,
         targets = (inf, st) -> (
-            (oid, EpiBranch._state_pair_kernel(model.kernel, inf, oid, st, from))
+            (oid, EpiBranch.state_pair_kernel(model.kernel, inf, oid, st, from))
                 for oid in model.members[model.household_of[inf]] if oid != inf
         ),
         # A case's contacts are its household-mates, traced whether or not
@@ -95,7 +95,7 @@ function _seed_clique!(
         best, members, state, extsrc, Tobs, rng;
         initial_cases = nothing
     )
-    EpiBranch._seed_candidates!(
+    EpiBranch.seed_candidates!(
         (b, m, r) -> (b[rand(r, 1:length(m))] = 0.0),
         best, members, state, extsrc, Tobs, rng, initial_cases
     )

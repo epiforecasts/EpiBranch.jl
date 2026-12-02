@@ -253,3 +253,10 @@ public has_single_type_law
 public lazily_populate!
 public effect_mode
 public dose_label
+
+# Used by `EpiHouseholds` and `EpiNetwork`; see the new-structures guide.
+public community_hazard_active, community_introduction_law,
+    prepare_community_hazard, validate_community_hazard, check_finite_obs_end
+public seeded_hosts, seeded_column, seed_candidates!
+public infection_layer_fields, populate!, state_pair_kernel
+public merge_stretches

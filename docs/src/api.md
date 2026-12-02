@@ -745,6 +745,17 @@ EpiBranch.initialise_state
 EpiBranch.new_state
 EpiBranch.add_individuals!
 EpiBranch.lazily_populate!
+EpiBranch.populate!
+EpiBranch.community_hazard_active
+EpiBranch.community_introduction_law
+EpiBranch.prepare_community_hazard
+EpiBranch.validate_community_hazard
+EpiBranch.check_finite_obs_end
+EpiBranch.seed_candidates!
+EpiBranch.seeded_column
+EpiBranch.infection_layer_fields
+EpiBranch.state_pair_kernel
+EpiBranch.merge_stretches
 realise!
 EpiBranch.seed!
 close_episode!

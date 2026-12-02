@@ -65,7 +65,7 @@ end
 # no infector): 1 when they face no hazard at all. This uses `logccdf` because
 # every prepared hazard defines it, including calendar-scaled kernels.
 function _community_escape(external_hazard, j::Int, obs_end::Real, susceptibility::Real)
-    d = _ext_survival_of(external_hazard, j)
+    d = community_introduction_law(external_hazard, j)
     d === nothing && return 1.0
     return exp(susceptibility * Float64(logccdf(d, obs_end)))
 end
@@ -286,7 +286,7 @@ function Distributions.loglikelihood(
     )
     _check_trait_length(susceptibility, n, "susceptibility")
     _check_trait_length(infectiousness, n, "infectiousness")
-    _ext_active(model.external_hazard) || throw(
+    community_hazard_active(model.external_hazard) || throw(
         ArgumentError(
             "loglikelihood(::HouseholdFinalStatuses, ...) needs a community " *
                 "`external_hazard`: without one nothing seeds a household's outbreak, " *
@@ -294,7 +294,7 @@ function Distributions.loglikelihood(
                 "fixed set of index cases"
         )
     )
-    EpiBranch._check_finite_obs_end(model.external_hazard, model.obs_end, "every household member")
+    EpiBranch.check_finite_obs_end(model.external_hazard, model.obs_end)
 
     ll = 0.0
     for mem in model.members

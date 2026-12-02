@@ -39,14 +39,11 @@ function HouseholdInfections(
         removal_time, is_index; obs_end = Inf, followup_end = Inf, host_times = (;),
         seeded = nothing
     )
-    fields = _infection_layer_fields(
+    fields = infection_layer_fields(
         length(household_of), infection_time,
-        infectious_time, removal_time, is_index; obs_end, followup_end, host_times
+        infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded
     )
-    return HouseholdInfections(
-        collect(Int, household_of), fields...,
-        EpiBranch._seeded_mask(seeded, length(household_of))
-    )
+    return HouseholdInfections(collect(Int, household_of), fields...)
 end
 
 Base.length(d::HouseholdInfections) = length(d.household_of)
@@ -88,7 +85,7 @@ function household_infections(
     return HouseholdInfections(
         household_of, columns...; obs_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
-        seeded = EpiBranch._seeded_column(state)
+        seeded = EpiBranch.seeded_column(state)
     )
 end
 

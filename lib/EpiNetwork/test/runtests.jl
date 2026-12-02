@@ -16,3 +16,4 @@ end
 include("test_likelihood_composition.jl")
 include("test_actions.jl")
 include("test_pair_kernels.jl")
+include("test_public_api.jl")

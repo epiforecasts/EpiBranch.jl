@@ -178,37 +178,45 @@ end
     end
 
     @testset "infection-layer fields share one number type" begin
-        fields = EpiBranch._infection_layer_fields(
+        fields = EpiBranch.infection_layer_fields(
             2, [0, 1], [0.0f0, 1.0f0],
             [2.0, Inf], [1, 0]; obs_end = 3, followup_end = Inf
         )
-        @test fields == ([0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false], 3.0, Inf, (;))
-        onsets = EpiBranch._infection_layer_fields(
+        @test fields == ([0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false], 3.0, Inf, (;), [false, false])
+        onsets = EpiBranch.infection_layer_fields(
             2, [0.0, 1.0], [0.0, 1.0],
             [2.0, Inf], [true, false]; obs_end = Inf, followup_end = Inf,
             host_times = (onset_time = [1, NaN], trace_time = [missing, 2])
-        )[end]
+        )[end - 1]
         @test onsets.onset_time isa Vector{Float64}
         @test isequal(onsets.onset_time, [1.0, NaN])
         @test onsets.trace_time isa Vector{Union{Missing, Float64}}
         @test isequal(onsets.trace_time, [missing, 2.0])
-        @test_throws ArgumentError EpiBranch._infection_layer_fields(
+        @test_throws ArgumentError EpiBranch.infection_layer_fields(
             2, [0.0, 1.0],
             [0.0, 1.0], [2.0, Inf], [true, false]; obs_end = Inf, followup_end = Inf,
             host_times = (onset_time = [1.0],)
+        )
+        @test EpiBranch.infection_layer_fields(
+            2, [0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false];
+            obs_end = Inf, followup_end = Inf, seeded = [true, false]
+        )[end] == [true, false]
+        @test_throws ArgumentError EpiBranch.infection_layer_fields(
+            2, [0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false];
+            obs_end = Inf, followup_end = Inf, seeded = [true]
         )
         @test all(v -> eltype(v) == Float64, fields[1:3])
         @test fields[4] isa Vector{Bool}
         dual = ForwardDiff.Dual(1.0, 1.0)
         @test eltype(
             first(
-                EpiBranch._infection_layer_fields(
+                EpiBranch.infection_layer_fields(
                     1, [dual], [0.0], [2.0],
                     [true]; obs_end = Inf, followup_end = Inf
                 )
             )
         ) == typeof(dual)
-        @test_throws ArgumentError EpiBranch._infection_layer_fields(
+        @test_throws ArgumentError EpiBranch.infection_layer_fields(
             2, [0.0], [0.0],
             [1.0], [true]; obs_end = Inf, followup_end = Inf
         )
@@ -222,8 +230,8 @@ end
         @test !EpiBranch._valid_external("0.1")
         @test EpiBranch._normalise_external(1) === 1.0
         @test EpiBranch._normalise_external(Gamma(2.0, 3.0)) == Gamma(2.0, 3.0)
-        @test !EpiBranch._ext_active(0.0)
-        @test EpiBranch._ext_active(Gamma(2.0, 3.0))
+        @test !EpiBranch.community_hazard_active(0.0)
+        @test EpiBranch.community_hazard_active(Gamma(2.0, 3.0))
         # a constant rate draws its exponential waiting time
         @test EpiBranch._ext_draw(StableRNG(1), 0.5, 1, 1.0) ==
             rand(StableRNG(1), Exponential(2.0))
@@ -235,7 +243,7 @@ end
         schedule = Steps([2.0], [0.2, 0.05])
         @test EpiBranch._valid_external(schedule)
         @test EpiBranch._normalise_external(schedule) === schedule
-        @test EpiBranch._ext_active(schedule)
+        @test EpiBranch.community_hazard_active(schedule)
         @test EpiBranch._ext_draw(StableRNG(1), schedule, 1, 1.0) ==
             rand(StableRNG(1), EpiBranch._calendar_external_survival(schedule))
     end
@@ -245,16 +253,16 @@ end
         @test EpiBranch._valid_external(v)
         @test !EpiBranch._valid_external([0.5, -0.1])
         @test !EpiBranch._valid_external([[0.5]])
-        @test EpiBranch._ext_active(v)
-        @test !EpiBranch._ext_active(zeros(3))
-        @test EpiBranch._ext_active(j -> 0.0)
-        @test EpiBranch._ext_survival_of(v, 1) == Exponential(2.0)
-        @test EpiBranch._ext_survival_of(v, 2) === nothing
-        @test EpiBranch._ext_survival_of(v, 3) == Gamma(2.0, 3.0)
-        @test EpiBranch._ext_survival_of(j -> v[j], 1) == Exponential(2.0)
-        @test_throws ArgumentError EpiBranch._ext_survival_of(j -> -1.0, 1)
+        @test EpiBranch.community_hazard_active(v)
+        @test !EpiBranch.community_hazard_active(zeros(3))
+        @test EpiBranch.community_hazard_active(j -> 0.0)
+        @test EpiBranch.community_introduction_law(v, 1) == Exponential(2.0)
+        @test EpiBranch.community_introduction_law(v, 2) === nothing
+        @test EpiBranch.community_introduction_law(v, 3) == Gamma(2.0, 3.0)
+        @test EpiBranch.community_introduction_law(j -> v[j], 1) == Exponential(2.0)
+        @test_throws ArgumentError EpiBranch.community_introduction_law(j -> -1.0, 1)
         schedule = Steps([2.0], [0.2, 0.05])
-        @test EpiBranch._ext_survival_of(schedule, 1) ==
+        @test EpiBranch.community_introduction_law(schedule, 1) ==
             EpiBranch._calendar_external_survival(schedule)
         @test_throws DimensionMismatch EpiBranch._check_external(v, 4)
         @test EpiBranch._check_external(v, 3) === nothing
@@ -550,14 +558,14 @@ end
         @test m.transmission_rate == 0.6
         @test m.population == Population(4)
         @test EpiBranch._valid_external(m)
-        @test EpiBranch._ext_active(m)
-        @test !EpiBranch._ext_active(MassActionHazard(; transmission_rate = 0.0, population_size = 4))
+        @test EpiBranch.community_hazard_active(m)
+        @test !EpiBranch.community_hazard_active(MassActionHazard(; transmission_rate = 0.0, population_size = 4))
         # nobody is infectious before the first case, so it cannot explain an
         # index case the way every other source can
         @test !EpiBranch._ext_explains_index(m)
         @test EpiBranch._ext_explains_index(0.1)
         # it reads an outbreak's own record, so it has nothing to simulate from
-        @test_throws ArgumentError EpiBranch._ext_prepare(m)
+        @test_throws ArgumentError EpiBranch.prepare_community_hazard(m)
     end
 
     @testset "a lone index case is conditioned on, not explained" begin
@@ -610,11 +618,11 @@ end
         @test length((total + mass).sources) == 3
         @test length((total + total).sources) == 4
         @test length((0.2 + total).sources) == 3
-        @test EpiBranch._ext_active(total)
+        @test EpiBranch.community_hazard_active(total)
         @test EpiBranch._ext_explains_index(total)
         # a zero importation rate explains nothing, leaving mass action alone
         @test !EpiBranch._ext_explains_index(mass + 0.0)
-        @test_throws ArgumentError EpiBranch._ext_prepare(total)
+        @test_throws ArgumentError EpiBranch.prepare_community_hazard(total)
 
         # a lone index case is explained by the importation, not conditioned on
         lone = _TestInfections([1], [0.0], [0.0], [3.0], [true]; obs_end = 5.0)
@@ -665,11 +673,11 @@ end
             [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; obs_end = 5.0
         )
         mass = MassActionHazard(; transmission_rate = 5.0, population_size = 5)
-        prepared = EpiBranch._ext_prepare(mass + 0.1 + 0.2, community)
-        @test EpiBranch._ext_survival_of(prepared, 2) isa EpiBranch._SumSurvival
-        single = EpiBranch._ext_prepare(SumHazard(0.0, 0.1), community)
-        @test !(EpiBranch._ext_survival_of(single, 2) isa EpiBranch._SumSurvival)
-        @test isnothing(EpiBranch._ext_survival_of(EpiBranch._ext_prepare(SumHazard(0.0), community), 2))
+        prepared = EpiBranch.prepare_community_hazard(mass + 0.1 + 0.2, community)
+        @test EpiBranch.community_introduction_law(prepared, 2) isa EpiBranch._SumSurvival
+        single = EpiBranch.prepare_community_hazard(SumHazard(0.0, 0.1), community)
+        @test !(EpiBranch.community_introduction_law(single, 2) isa EpiBranch._SumSurvival)
+        @test isnothing(EpiBranch.community_introduction_law(EpiBranch.prepare_community_hazard(SumHazard(0.0), community), 2))
     end
 
     @testset "mass action counts I(t) over (open, close], matching a pairwise row" begin

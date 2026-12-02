@@ -106,12 +106,11 @@ function NetworkProcess(
     )
     adj = _as_adjacency(adjacency)
     edge_kernel = _validate_kernel(kernel, adj)
-    _check_external(external_hazard, length(adj))
-    obs_end_value = EpiBranch._check_obs_end(obs_end)
+    hazard, obs_end_value = validate_community_hazard(external_hazard, length(adj), obs_end)
 
     return NetworkProcess(
         adj, edge_kernel, from, Tuple(until),
-        _normalise_external(external_hazard), obs_end_value, eager
+        hazard, obs_end_value, eager
     )
 end
 
@@ -156,7 +155,7 @@ function Base.show(io::IO, m::NetworkProcess)
     from = m.from === nothing ? "" : ", from=:$(m.from)"
     return print(
         io, "NetworkProcess(nodes=$n, edges=$n_edges, kernel=$kstr", from,
-        _ext_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
     )
 end
 
@@ -204,5 +203,5 @@ end
 _resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
 _resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
 function _resolve_kernel(k, adjacency, i, pos, state, from)
-    return EpiBranch._state_pair_kernel(k, i, adjacency[i][pos], state, from)
+    return EpiBranch.state_pair_kernel(k, i, adjacency[i][pos], state, from)
 end

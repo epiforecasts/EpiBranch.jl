@@ -489,13 +489,20 @@ function _leak_log_at(gaps, i, t)
     return 0.0
 end
 
-# The per-host fields of an `InfectionLayer` subtype over `n` hosts, in field
-# order after the contact structure: the three time vectors, `is_index`,
-# `obs_end`, `followup_end` and `host_times`. Every time shares one number type,
-# at least `Float64`, which lets a constructor take integers or AD values.
-function _infection_layer_fields(
+"""
+    infection_layer_fields(n, infection_time, infectious_time, removal_time, is_index;
+        obs_end, followup_end, host_times = (;), seeded = nothing)
+
+The per-host fields of an [`InfectionLayer`](@ref) subtype over `n` hosts, as a
+tuple in field order after the contact structure: the three time vectors,
+`is_index`, `obs_end`, `followup_end`, `host_times` and the `seeded` mask (see
+[`seeded_hosts`](@ref EpiBranch.seeded_hosts); none seeded for `nothing`).
+Every time shares one number type, at least `Float64`, so a constructor can take
+integers or AD values.
+"""
+function infection_layer_fields(
         n, infection_time, infectious_time, removal_time,
-        is_index; obs_end, followup_end, host_times = (;)
+        is_index; obs_end, followup_end, host_times = (;), seeded = nothing
     )
     host_times isa NamedTuple ||
         throw(ArgumentError("host_times must be a named tuple of per-host vectors"))
@@ -523,7 +530,7 @@ function _infection_layer_fields(
     return (
         Vector{T}(infection_time), Vector{T}(infectious_time),
         Vector{T}(removal_time), Vector{Bool}(is_index), T(obs_end), T(followup_end),
-        map(v -> _host_time_column(v, T), host_times),
+        map(v -> _host_time_column(v, T), host_times), _seeded_mask(seeded, n),
     )
 end
 
@@ -564,7 +571,7 @@ have `NaN` times and an infinite removal time.
 function infection_layer_columns(state::SimulationState, model::ModelSpec)
     process_from, until = process_window(model.process)
     from = something(process_from, infectious_from(model.progression))
-    window = _shorthand_window(from, until)
+    window = shorthand_window(from, until)
     n = length(individuals(state))
     infection_time = fill(NaN, n)
     infectious_time = fill(NaN, n)
@@ -844,7 +851,7 @@ function _merged_gap_column(columns, keys, individuals)
             key -> coalesce(columns[key][i], _NO_STRETCHES), vcat, keys;
             init = _NO_STRETCHES
         )
-        return _merge_stretches(sort(stretches; by = first))
+        return merge_stretches(stretches)
     end
 end
 
@@ -1199,7 +1206,7 @@ function _compile_route_pairs(routes, is_index, infected, external_hazard, seede
         )
     end
     _check_host_masks(n, is_index, infected)
-    external = _ext_active(external_hazard)
+    external = community_hazard_active(external_hazard)
     explain_index = external && _ext_explains_index(external_hazard)
     seeded === nothing || length(seeded) == n ||
         throw(ArgumentError("seeded must cover the same hosts as the contact structure"))
@@ -1307,8 +1314,12 @@ returns a vector with the same shape as `data.is_index`.
 """
 seeded_hosts(::InfectionLayer) = nothing
 
-# Which of a simulation's people were chosen initial cases.
-_seeded_column(state::SimulationState) =
+"""
+    seeded_column(state::SimulationState) -> Vector{Bool}
+
+Which of the people of a simulation were chosen as initial cases.
+"""
+seeded_column(state::SimulationState) =
     Bool[get(ind.state, :seeded, false) for ind in individuals(state)]
 
 # A layer's `seeded` column over `n` hosts, none seeded where it is not given.
@@ -1403,14 +1414,19 @@ function _check_external(source, n::Integer)
     return nothing
 end
 
-# The community hazard is off at a zero rate; a distribution is always on. A
-# per-person vector is on when anyone's is, a function is taken to be on, and
-# so is a calendar schedule.
-_ext_active(α::Real) = α > 0
-_ext_active(::ContinuousUnivariateDistribution) = true
-_ext_active(v::AbstractVector) = any(_ext_active, v)
-_ext_active(::Function) = true
-_ext_active(source) = true
+"""
+    community_hazard_active(source) -> Bool
+
+Whether the community hazard `source` is in force. A zero rate is not; a
+distribution is always on. A per-person vector is on when anyone's is, and a
+function or a calendar schedule is taken to be on. Define a method for a new
+kind of hazard source.
+"""
+community_hazard_active(α::Real) = α > 0
+community_hazard_active(::ContinuousUnivariateDistribution) = true
+community_hazard_active(v::AbstractVector) = any(community_hazard_active, v)
+community_hazard_active(::Function) = true
+community_hazard_active(source) = true
 
 # Whether a source can stand as the explanation for an index case, with
 # nobody infectious yet to draw on: true for every built-in source (a rate, a
@@ -1429,31 +1445,41 @@ _ext_survival(α::Real) = Exponential(1 / α)
 _ext_survival(d::ContinuousUnivariateDistribution) = d
 _ext_survival(source) = _calendar_external_survival(source)
 
-# Person `j`'s survival distribution under the community hazard, or `nothing`
-# when they face none. A calendar schedule is the same for everyone, like a
-# shared distribution. A `_CalendarScaledKernel` is itself a distribution.
-_ext_survival_of(::Nothing, j) = nothing
-_ext_survival_of(d::ContinuousUnivariateDistribution, j) = d
-_ext_survival_of(α::Real, j) = _ext_active(α) ? _ext_survival(α) : nothing
-_ext_survival_of(v::AbstractVector, j) = _ext_survival_of(v[j], j)
-function _ext_survival_of(f::Function, j)
+"""
+    community_introduction_law(source, j)
+
+Person `j`'s introduction-time distribution under the community hazard
+`source`, or `nothing` when they face none. A calendar schedule is the same for
+everyone, like a shared distribution. Define a method for a new kind of hazard
+source.
+"""
+community_introduction_law(::Nothing, j) = nothing
+community_introduction_law(d::ContinuousUnivariateDistribution, j) = d
+community_introduction_law(α::Real, j) = community_hazard_active(α) ? _ext_survival(α) : nothing
+community_introduction_law(v::AbstractVector, j) = community_introduction_law(v[j], j)
+function community_introduction_law(f::Function, j)
     s = _check_person_external(f(j), j)
-    return _ext_survival_of(s, j)
+    return community_introduction_law(s, j)
 end
-_ext_survival_of(source, j) = _calendar_external_survival(source)
+community_introduction_law(source, j) = _calendar_external_survival(source)
 
-# The source with each rate turned into its survival distribution once, for
-# the passes that read it person by person.
-_ext_prepare(α::Real) = _ext_survival_of(α, 0)
-_ext_prepare(d::ContinuousUnivariateDistribution) = d
-_ext_prepare(v::AbstractVector) = map(s -> _ext_survival_of(s, 0), v)
-_ext_prepare(f::Function) = f
-_ext_prepare(source) = _calendar_external_survival(source)
+"""
+    prepare_community_hazard(source)
+    prepare_community_hazard(source, data)
 
-# `pairwise_surv_loglik` is the only caller that has an `InfectionLayer` to
-# offer, for a source such as `MassActionHazard` that is read off its infection
-# record rather than drawn independently of it; every other source ignores it.
-_ext_prepare(source, data) = _ext_prepare(source)
+The community hazard `source` with each rate turned into its introduction-time
+distribution once, for the passes that read it person by person. The second
+form also receives the `InfectionLayer` `data`, which a source read off the
+infection record, such as [`MassActionHazard`](@ref), uses; every other source
+ignores it. Define a method for a new kind of hazard source.
+"""
+prepare_community_hazard(α::Real) = community_introduction_law(α, 0)
+prepare_community_hazard(d::ContinuousUnivariateDistribution) = d
+prepare_community_hazard(v::AbstractVector) = map(s -> community_introduction_law(s, 0), v)
+prepare_community_hazard(f::Function) = f
+prepare_community_hazard(source) = _calendar_external_survival(source)
+
+prepare_community_hazard(source, data) = prepare_community_hazard(source)
 
 # The parameter type of the community hazard over the `n` people, so that AD
 # values in a fitted rate survive the reduction.
@@ -1461,7 +1487,7 @@ _ext_partype(d::ContinuousUnivariateDistribution, n) = Distributions.partype(d)
 function _ext_partype(source, n)
     T = Union{}
     for j in 1:n
-        d = _ext_survival_of(source, j)
+        d = community_introduction_law(source, j)
         d === nothing || (T = promote_type(T, Distributions.partype(d)))
     end
     return T
@@ -1470,7 +1496,7 @@ end
 # A community introduction time drawn under the hazard person `j` faces, or
 # `Inf` when they face none.
 function _ext_draw(rng::AbstractRNG, source, j::Integer, susceptibility)
-    d = _ext_survival_of(source, j)
+    d = community_introduction_law(source, j)
     d === nothing && return oftype(float(susceptibility), Inf)
     return _traits_scaled_draw(rng, d, susceptibility)
 end
@@ -1586,7 +1612,7 @@ _mass_action_size(::NoPopulation, n_people::Integer) = max(Int(n_people), 1)
 _mass_action_size(p::SinglePopulation, ::Integer) = p.size
 
 _valid_external(::MassActionHazard) = true
-_ext_active(m::MassActionHazard) = m.transmission_rate > 0
+community_hazard_active(m::MassActionHazard) = m.transmission_rate > 0
 # Nobody is infectious before the first case, so mass action alone cannot
 # explain one; the likelihood conditions on index cases under it instead.
 _ext_explains_index(::MassActionHazard) = false
@@ -1594,7 +1620,7 @@ _ext_explains_index(::MassActionHazard) = false
 # A process's own `external_hazard` prepares without an outbreak to read, so a
 # `MassActionHazard` given there (rather than to `pairwise_surv_loglik`) is
 # caught here, before simulation reaches for a schedule it cannot build.
-function _ext_prepare(::MassActionHazard)
+function prepare_community_hazard(::MassActionHazard)
     throw(
         ArgumentError(
             "MassActionHazard is read off an outbreak's own infection record and " *
@@ -1706,7 +1732,7 @@ function mass_action_schedule(
     return _MassActionSchedule(Tv(m.transmission_rate), N, breaks, counts)
 end
 
-function _ext_prepare(m::MassActionHazard, data::InfectionLayer)
+function prepare_community_hazard(m::MassActionHazard, data::InfectionLayer)
     return mass_action_schedule(m, data.infectious_time, data.removal_time)
 end
 
@@ -1714,7 +1740,7 @@ end
 # their own `I(t)`, because a person is infected no later than they become
 # infectious and `(open, close]` counting excludes their own window at and
 # before its own opening.
-_ext_survival_of(s::_MassActionSchedule, j) = s
+community_introduction_law(s::_MassActionSchedule, j) = s
 _ext_partype(s::_MassActionSchedule, n) = Distributions.partype(s)
 
 # ── A sum of external sources ────────────────────────────────────────
@@ -1764,10 +1790,10 @@ Base.:+(a::SumHazard, b) = SumHazard(a.sources..., b)
 Base.:+(a, b::SumHazard) = SumHazard(a, b.sources...)
 
 _valid_external(s::SumHazard) = !isempty(s.sources) && all(_valid_external, s.sources)
-_ext_active(s::SumHazard) = any(_ext_active, s.sources)
+community_hazard_active(s::SumHazard) = any(community_hazard_active, s.sources)
 # An inactive part (a zero rate) explains nothing, so only active parts count.
 function _ext_explains_index(s::SumHazard)
-    return any(p -> _ext_active(p) && _ext_explains_index(p), s.sources)
+    return any(p -> community_hazard_active(p) && _ext_explains_index(p), s.sources)
 end
 
 function _check_external(s::SumHazard, n::Integer)
@@ -1782,7 +1808,7 @@ function _check_external(s::SumHazard, n::Integer)
     return nothing
 end
 
-function _ext_prepare(::SumHazard)
+function prepare_community_hazard(::SumHazard)
     throw(
         ArgumentError(
             "a SumHazard is read for the likelihood only and cannot be " *
@@ -1796,7 +1822,7 @@ end
 struct _PreparedSum{S <: Tuple}
     sources::S
 end
-_ext_prepare(s::SumHazard, data) = _PreparedSum(map(p -> _ext_prepare(p, data), s.sources))
+prepare_community_hazard(s::SumHazard, data) = _PreparedSum(map(p -> prepare_community_hazard(p, data), s.sources))
 
 # One person's summed survival distribution: the hazards of their active parts
 # add, and so do their cumulative hazards.
@@ -1804,8 +1830,8 @@ struct _SumSurvival{S <: Tuple}
     parts::S
 end
 
-function _ext_survival_of(s::_PreparedSum, j)
-    parts = Tuple(filter(!isnothing, [_ext_survival_of(p, j) for p in s.sources]))
+function community_introduction_law(s::_PreparedSum, j)
+    parts = Tuple(filter(!isnothing, [community_introduction_law(p, j) for p in s.sources]))
     isempty(parts) && return nothing
     length(parts) == 1 && return only(parts)
     return _SumSurvival(parts)
@@ -1940,7 +1966,7 @@ _route_gaps(kernel, ρ, gaps) = gaps
 # to truncate at, and the number type the reduction runs in, promoted against
 # the kernel's parameter type so AD values in a fitted kernel survive it.
 function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_hazard)
-    external = _ext_active(external_hazard)
+    external = community_hazard_active(external_hazard)
     external == layout.external ||
         throw(ArgumentError("layout.external = $(layout.external) but external_hazard = $external_hazard"))
     explain_index = external && _ext_explains_index(external_hazard)
@@ -1961,7 +1987,7 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
         )
     )
     external && _check_external(external_hazard, layout.nhosts)
-    extsrc = external ? _ext_prepare(external_hazard, data) : nothing
+    extsrc = external ? prepare_community_hazard(external_hazard, data) : nothing
 
     tfollow = followup_end(data)
     (!isnan(tfollow) && tfollow >= 0) || throw(
@@ -2190,7 +2216,7 @@ function _component_loglik(
     @inbounds for k in rg
         r = layout.sus_row_order[k]
         if is_ext[r]
-            extdist = _ext_survival_of(extsrc, layout.sus[r])
+            extdist = community_introduction_law(extsrc, layout.sus[r])
             extdist === nothing && continue
             stop = min(tend, data.obs_end)
             stop > 0 || continue
@@ -2219,7 +2245,7 @@ function _component_loglik(
         r = layout.sus_row_order[k]
         if is_ext[r]
             (tj >= 0 && tj <= data.obs_end) || continue
-            extdist = _ext_survival_of(extsrc, layout.sus[r])
+            extdist = community_introduction_law(extsrc, layout.sus[r])
             extdist === nothing && continue
             _push!(acc, _scaled_loghazard(modifier, _fast_loghazard(extdist, tj), tj))
         else

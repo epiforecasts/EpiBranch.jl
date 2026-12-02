@@ -140,8 +140,7 @@ function HouseholdProcess(
         obs_end = Inf
     )
     all(s -> s >= 1, sizes) || throw(ArgumentError("household sizes must be ≥ 1"))
-    _check_external(external_hazard, sum(sizes))
-    obs_end_value = _check_obs_end(obs_end)
+    hazard, obs_end_value = validate_community_hazard(external_hazard, sum(sizes), obs_end)
 
     household_of = Int[]
     members = Vector{Int}[]
@@ -158,7 +157,7 @@ function HouseholdProcess(
 
     return HouseholdProcess(
         household_of, members, kernel, from, Tuple(until),
-        _normalise_external(external_hazard), obs_end_value
+        hazard, obs_end_value
     )
 end
 
@@ -206,6 +205,6 @@ function Base.show(io::IO, m::HouseholdProcess)
         io, "HouseholdProcess($nh households, $n individuals, ",
         "kernel=$(m.kernel isa Distribution ? nameof(typeof(m.kernel)) : "Function")",
         from,
-        _ext_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
     )
 end

@@ -308,20 +308,25 @@ function _seed_external!(best, members, state, extsrc, Tobs, rng, skip = ())
     return nothing
 end
 
-# Seed a candidate table: chosen `initial_cases` at time 0, then each remaining
-# member from the external hazard when there is one. With no `initial_cases`,
-# the external hazard alone seeds the table, or `place_index!(best, members,
-# rng)` places the index cases at time 0 when there is no hazard either. The
-# placement is the only part that differs between structures. Passing it in
-# keeps the random stream of each structure unchanged.
-function _seed_candidates!(
+"""
+    seed_candidates!(place_index!, best, members, state, extsrc, Tobs, rng, initial_cases)
+
+Seed the candidate infection-time table `best` for `members`: chosen
+`initial_cases` at time 0, then each remaining member from the community hazard
+`extsrc` when there is one, keeping introductions within `[0, Tobs]`. With no
+`initial_cases`, the hazard alone seeds the table, or `place_index!(best,
+members, rng)` places the index cases at time 0 when there is no hazard either.
+The placement is the only part that differs between structures. Passing it in
+keeps the random stream of each structure unchanged.
+"""
+function seed_candidates!(
         place_index!, best, members, state, extsrc, Tobs, rng, initial_cases
     )
     if initial_cases !== nothing
         chosen = initial_cases isa AbstractSet ? initial_cases : Set(initial_cases)
         seed_initial_cases!(best, members, chosen)
-        _ext_active(extsrc) && _seed_external!(best, members, state, extsrc, Tobs, rng, chosen)
-    elseif _ext_active(extsrc)
+        community_hazard_active(extsrc) && _seed_external!(best, members, state, extsrc, Tobs, rng, chosen)
+    elseif community_hazard_active(extsrc)
         _seed_external!(best, members, state, extsrc, Tobs, rng)
     else
         place_index!(best, members, rng)
@@ -329,14 +334,19 @@ function _seed_candidates!(
     return nothing
 end
 
-# A community hazard over an unbounded window would introduce everyone, so it
-# requires a finite observation window. `seeds` completes the error message with
-# what an unbounded window would seed.
-function _check_finite_obs_end(external_hazard, obs_end, seeds::AbstractString)
-    _ext_active(external_hazard) && !isfinite(obs_end) && throw(
+"""
+    check_finite_obs_end(external_hazard, obs_end)
+
+Throw an `ArgumentError` when the community hazard `external_hazard` is in force
+([`community_hazard_active`](@ref EpiBranch.community_hazard_active)) and
+`obs_end` is infinite, and return `nothing` otherwise. A community hazard over
+an unbounded window would introduce everyone.
+"""
+function check_finite_obs_end(external_hazard, obs_end)
+    community_hazard_active(external_hazard) && !isfinite(obs_end) && throw(
         ArgumentError(
-            "an external hazard needs a finite `obs_end` (an unbounded window seeds " *
-                "$seeds); build the process with e.g. `obs_end = 30.0`"
+            "an external hazard needs a finite `obs_end` (an unbounded window would " *
+                "introduce every host); build the process with e.g. `obs_end = 30.0`"
         )
     )
     return nothing
@@ -354,8 +364,28 @@ function _check_obs_end(obs_end)
     return value
 end
 
-# Build `n` individuals upfront, or create them lazily as the race reaches them.
-function _populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
+"""
+    validate_community_hazard(external_hazard, n, obs_end) -> (external_hazard, obs_end)
+
+What a structure's constructor does with its community hazard and window: check
+that `external_hazard` covers `n` people and that `obs_end` is non-negative
+(`Inf` allowed), and return the hazard with each rate as a `Float64` together
+with `obs_end` as a `Float64`.
+"""
+function validate_community_hazard(external_hazard, n::Integer, obs_end)
+    _check_external(external_hazard, n)
+    obs_end_value = _check_obs_end(obs_end)
+    return _normalise_external(external_hazard), obs_end_value
+end
+
+"""
+    populate!(state, n, interventions, eager; setup = (ind, i) -> nothing)
+
+Build `n` individuals in `state` upfront when `eager` is true, or create them
+lazily as the race reaches them. `setup(ind, i)` runs on each individual as it
+is created. Returns `state`.
+"""
+function populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> nothing)
     if eager
         add_individuals!(state, n, interventions; setup)
     else
@@ -364,10 +394,16 @@ function _populate!(state, n, interventions, eager::Bool; setup = (ind, i) -> no
     return state
 end
 
-# The contact-interval distribution for an ordered (infector `i`, susceptible
-# `j`) pair from a kernel that depends on the pair: a callable for covariate
-# models or a `PairKernel`.
-function _state_pair_kernel(k, i, j, state, from)
+"""
+    state_pair_kernel(kernel, i, j, state, from)
+
+The contact-interval distribution of the ordered pair (infector `i`,
+susceptible `j`) from a kernel that depends on the pair: a callable for
+covariate models or a [`PairKernel`](@ref). `from` is the state, as a
+`Symbol`, whose time opens the infector's window (`:infection` for the infection
+time itself).
+"""
+function state_pair_kernel(k, i, j, state, from)
     return pair_kernel(
         k, i, j, state.individuals[i].infection_time,
         _window_open(state.individuals[i], from), state
