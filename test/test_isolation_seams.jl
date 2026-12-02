@@ -695,7 +695,7 @@ EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
     @test isfinite(reproduction_number(spec([mv, iso])))
     # A vaccine that declares its share is accepted; inside a wrapper it is refused.
     declared = _DeclaredOnsetVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
-    # Its 0.4 acts as extra asymptomatic share on top of the baseline 0.3.
+    # The declared 0.4 adds to the baseline asymptomatic share of 0.3.
     cp_equiv = clinical_presentation(
         incubation_period = Gamma(2.0, 2.0), prob_asymptomatic = 0.3 + 0.7 * 0.4
     )
