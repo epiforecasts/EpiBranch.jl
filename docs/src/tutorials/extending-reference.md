@@ -1048,7 +1048,7 @@ works for simulation has no closed form.
 
 ## A model that runs on counts
 
-`simulate` runs a model as daily counts, without simulating each person, when `EpiBranch.count_rule(model)` returns a rule rather than `nothing`; the default method returns `nothing`. [`BranchingProcess`](@ref) and [`ModelSpec`](@ref) define it, and a transmission model of your own gets the count-level path by adding a method for its type. The conditions on a model and on the run are in [Simulating daily counts without individuals](count-simulation.md).
+`simulate` runs a model as daily counts, without simulating each person, when `EpiBranch.count_rule(model)` returns a rule rather than `nothing`; the default method returns `nothing`. [`BranchingProcess`](@ref) and [`ModelSpec`](@ref) define it. A transmission model of your own gets the count-level path by adding a method for its type. The conditions on a model and on the run are in [Simulating daily counts without individuals](count-simulation.md).
 
 The rule is one of:
 
@@ -1066,7 +1066,7 @@ EpiBranch.count_rule(m::SeasonalProcess) =
     EpiBranch.CountRule(t -> m.R * (1 + 0.2 * sin(2π * t / 365)), Inf, probs(m.generation_time))
 ```
 
-Return `nothing` for a model, or a configuration of one, whose individuals feed back on transmission: it is then simulated as individuals. A wrapper that adds layers, as `ModelSpec` does, returns `nothing` unless each layer leaves the rule exact.
+Return `nothing` for a model, or a configuration of one, in which individuals feed back on transmission: it is then simulated as individuals. A wrapper that adds layers, as `ModelSpec` does, returns `nothing` unless each layer leaves the rule exact.
 
 ## Common random numbers
 

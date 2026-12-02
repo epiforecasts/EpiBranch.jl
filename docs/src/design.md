@@ -32,7 +32,7 @@ mechanism as Kenah's pairwise survival analysis and dynamic survival analysis.
 When [`simulate`](@ref) runs a model person by person, every potential
 transmission goes through the same three steps. Only the first depends on the
 transmission model; the other two work the same way for every model. A model
-that qualifies can instead be run as daily counts, which has no individual
+that qualifies can instead be run as daily counts. That run has no individual
 transmissions to pass through the steps (see [Simulating daily counts](@ref)).
 
 As an illustration, an index case gets three potential secondary cases, at days
