@@ -17,7 +17,7 @@ Scheduled(iso; start_time = 14.0)
 # Tracing once there have been 50 cases
 Scheduled(
     ContactTracing(
-        probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+        probability = 0.5, delay = Exponential(1.0),
         action = Quarantine(duration = 7.0),
     );
     start_after_cases = 50,

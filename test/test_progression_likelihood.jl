@@ -508,7 +508,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             interventions = [
                 Isolation(delay = Exponential(1.0), duration = Inf),
                 ContactTracing(
-                    probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                    probability = 1.0, delay = Exponential(0.5),
                     action = FlagOnly()
                 ),
                 RingVaccination(efficacy = 0.0, post_exposure_efficacy = 1.0),

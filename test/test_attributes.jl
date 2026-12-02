@@ -338,8 +338,8 @@ end
                 process, EpiBranch.AbstractClinicalTransition[], attrs, StableRNG(1)
             )
             case = only(EpiBranch.add_individuals!(state, 1, []))
-            child = make_contact!(state, case, 1.0)
-            grandchild = make_contact!(state, child, 2.0)
+            child = EpiBranch.make_contact!(state, case, 1.0)
+            grandchild = EpiBranch.make_contact!(state, child, 2.0)
             @test child.state[:vaccine_acceptance] == case.state[:vaccine_acceptance]
             @test grandchild.state[:vaccine_acceptance] == case.state[:vaccine_acceptance]
         end
@@ -419,7 +419,7 @@ end
         @testset "0/1 propensity gives all-or-nothing groups at the independent mean" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             p = 0.4

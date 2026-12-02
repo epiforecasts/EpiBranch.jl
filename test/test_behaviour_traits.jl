@@ -209,7 +209,7 @@ struct _Bare <: EpiBranch.AbstractIntervention end
                 _UndeclaredTime(), _UndeclaredEffect(), _UndeclaredActions(),
                 _UndeclaredWrapper(_Bare()),
                 ContactTracing(
-                    probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+                    probability = 0.5, delay = Exponential(1.0),
                     action = _UndeclaredTraceAction()
                 ),
             )
@@ -226,7 +226,7 @@ struct _Bare <: EpiBranch.AbstractIntervention end
         @test EpiBranch.time_aware(_DefaultWrapper(_UndeclaredTime()))
         @test EpiBranch.time_aware(_UndeclaredWrapper(_UndeclaredTime()))
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = _UndeclaredTraceAction()
         )
         @test EpiBranch.discovers_actions(ct)

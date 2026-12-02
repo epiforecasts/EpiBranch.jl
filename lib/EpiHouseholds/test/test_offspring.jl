@@ -77,11 +77,11 @@ end
 
     @testset "degenerate households and invalid arguments" begin
         @test probs(household_final_size(1, Exponential(2.0), 1.0)) == [1.0]
-        d = household_final_size(3, Exponential(2.0), 1.0; initial_infectives = 3)
+        d = household_final_size(3, Exponential(2.0), 1.0; n_initial = 3)
         @test support(d) == [3]
         @test_throws ArgumentError household_final_size(0, Exponential(2.0), 1.0)
         @test_throws ArgumentError household_final_size(
-            3, Exponential(2.0), 1.0; initial_infectives = 4
+            3, Exponential(2.0), 1.0; n_initial = 4
         )
     end
 
@@ -404,7 +404,7 @@ end
                     eligibility = AllCases(), duration = Inf
                 ),
                 ContactTracing(
-                    probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                    probability = 1.0, delay = Exponential(0.5),
                     action = FlagOnly()
                 ),
                 RingVaccination(efficacy = 0.0, post_exposure_efficacy = 1.0),

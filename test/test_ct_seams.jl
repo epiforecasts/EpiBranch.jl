@@ -119,13 +119,13 @@ end
 
     @testset "Default constructor lowers kwargs to trait form" begin
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test ct.eligibility isa SymptomaticParent
         @test ct.trace_rate isa ConstantRate
         @test ct.trace_rate.p == 0.5
-        @test ct.isolation_to_trace_delay isa Distribution
+        @test ct.delay isa Distribution
         @test ct.action isa Quarantine
     end
 
@@ -134,7 +134,7 @@ end
         rng = StableRNG(42)
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+            probability = 1.0, delay = Exponential(0.5),
             action = Quarantine(duration = Inf)
         )
         state = simulate(
@@ -154,16 +154,16 @@ end
         calls = Ref(0)
         per_case = (r, ind) -> (calls[] += 1; 2.0 * ind.id)
         ct = ContactTracing(
-            probability = (r, ind) -> 1.0, isolation_to_trace_delay = per_case,
+            probability = (r, ind) -> 1.0, delay = per_case,
             action = FlagOnly()
         )
         @test EpiBranch.traces(ct.trace_rate, infector, nothing, nothing, rng)
-        @test EpiBranch.sample_value(ct.isolation_to_trace_delay, rng, infector) == 2.0
+        @test EpiBranch.sample_value(ct.delay, rng, infector) == 2.0
         @test calls[] == 1
         st = SourceTracing(
             OnSymptomOnset(), Beta(2, 2), 3, FlagOnly()
         )
-        @test EpiBranch.sample_value(st.isolation_to_trace_delay, rng, infector) == 3.0
+        @test EpiBranch.sample_value(st.delay, rng, infector) == 3.0
         @test 0 <= mean(
                 EpiBranch.traces(st.trace_rate, infector, nothing, nothing, rng) for _ in 1:2000
             ) <= 1
@@ -225,11 +225,11 @@ end
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         fast = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Dirac(0.5), action = FlagOnly()
+            delay = Dirac(0.5), action = FlagOnly()
         )
         slow = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Dirac(20.0), action = FlagOnly()
+            delay = Dirac(20.0), action = FlagOnly()
         )
 
         # Each tracer draws its own delay, so the two stack orders consume the
@@ -294,7 +294,7 @@ end
         ).depth == 1
         @test ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+            delay = Exponential(0.5), action = Quarantine(duration = Inf)
         ).depth == 1
     end
 
@@ -303,7 +303,7 @@ end
             OnSymptomOnset(), 1.0, Exponential(0.5), Quarantine(duration = Inf); depth = 2
         ).depth == 2
         @test ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+            probability = 1.0, delay = Exponential(0.5),
             action = Quarantine(duration = Inf), depth = 3
         ).depth == 3
         @test ContactTracing(
@@ -314,7 +314,7 @@ end
 
     @testset "a missing action is rejected" begin
         @test_throws ArgumentError ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5)
+            probability = 1.0, delay = Exponential(0.5)
         )
     end
 
@@ -323,7 +323,7 @@ end
             OnSymptomOnset(), 1.0, Exponential(0.5), Quarantine(duration = Inf); depth = 0
         )
         @test_throws ArgumentError ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+            probability = 1.0, delay = Exponential(0.5),
             action = Quarantine(duration = Inf), depth = -1
         )
         @test_throws ArgumentError ContactTracing(
@@ -560,7 +560,7 @@ end
     @testset "reset! clears traced_by and trace_level" begin
         ct = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(1.0), action = Quarantine(duration = Inf)
+            delay = Exponential(1.0), action = Quarantine(duration = Inf)
         )
         ind = Individual(id = 1)
         ind.state[:traced] = true

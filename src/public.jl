@@ -92,8 +92,8 @@ public classify_case, relevant_events
 
 # Helpers an `initialise_state` / `contacts_of` builds on, so a model never
 # touches the engine's bookkeeping directly.
-public new_state, add_individuals!, seed!, get_generation_time, reads_settled_state,
-    transmission_time
+public new_state, add_individuals!, seed!, make_contact!, get_generation_time,
+    reads_settled_state, transmission_time
 
 # The per-`(id, purpose)` generator a draw belonging to one person or one pair
 # should use, so `CommonRandomNumbers` keeps two runs on the same draws until

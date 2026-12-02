@@ -152,7 +152,7 @@ using Dates
             interventions = [
                 Isolation(delay = Exponential(2.0), duration = Inf),
                 ContactTracing(
-                    probability = 0.8, isolation_to_trace_delay = Exponential(1.0),
+                    probability = 0.8, delay = Exponential(1.0),
                     action = Quarantine(duration = Inf)
                 ),
             ]
@@ -312,7 +312,7 @@ using Dates
                 ),
                 ContactTracing(
                     probability = 0.8,
-                    isolation_to_trace_delay = Exponential(1.0),
+                    delay = Exponential(1.0),
                     action = Quarantine(duration = Inf, prevents_contact = false)
                 ),
                 RingVaccination(efficacy = 0.9),

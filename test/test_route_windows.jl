@@ -423,7 +423,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         infected(state) = [get(ind.state, :infected, false) for ind in individuals(state)]
         iso = Isolation(delay = Dirac(0.0), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+            probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = Inf)
         )
         node1_contacts = (inf, st) -> inf == 1 ? (2,) : ()
@@ -737,7 +737,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             @test EpiBranch.risk_applies(
                 ContactTracing(
                     probability = 1.0,
-                    isolation_to_trace_delay = Dirac(1.0), action = Quarantine(duration = Inf)
+                    delay = Dirac(1.0), action = Quarantine(duration = Inf)
                 ),
                 route
             ) == removes
@@ -1105,7 +1105,7 @@ end
         interventions = [
             Isolation(delay = Exponential(1.0), duration = Inf),
             ContactTracing(
-                probability = 0.8, isolation_to_trace_delay = Exponential(1.0),
+                probability = 0.8, delay = Exponential(1.0),
                 action = Quarantine(duration = Inf)
             ),
         ]

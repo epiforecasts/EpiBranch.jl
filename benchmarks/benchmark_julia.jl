@@ -97,7 +97,7 @@ model_int = BranchingProcess(NegBin(2.5, 0.16), LogNormal(1.6, 0.5))
 # benchmark_r.R never releases isolation, so this matches with Inf.
 iso = Isolation(delay = LogNormal(1.0, 0.5), duration = Inf)
 ct = ContactTracing(
-    probability = 0.5, isolation_to_trace_delay = Exponential(2.0),
+    probability = 0.5, delay = Exponential(2.0),
     action = Quarantine(duration = Inf)
 )
 spec_int = ModelSpec(model_int; interventions = [iso, ct], attributes = clinical)

@@ -262,7 +262,7 @@ export clinical_presentation, demographics, age_bands, transmission_traits, grou
 
 # Exports — simulation
 export outbreak_state_space
-export simulate, make_contact!, susceptible_fraction, realise!
+export simulate, susceptible_fraction, realise!
 export CommonRandomNumbers
 export generate_offspring, contacts_of
 

@@ -94,13 +94,13 @@ struct _MaskLessRule <: EpiHouseholds.ConditionOn end
 
         @test household_members(m) == m.members
         @test external_hazard(m) == m.external_hazard
-        @test observation_end(m) == Inf
+        @test obs_end(m) == Inf
 
         with_hazard = HouseholdProcess(
             [2, 3], Exponential(2.0); external_hazard = 0.1, obs_end = 30.0
         )
         @test external_hazard(with_hazard) == 0.1
-        @test observation_end(with_hazard) == 30.0
+        @test obs_end(with_hazard) == 30.0
 
         # with no latent transition the window opens at :infection
         @test EpiBranch.infectious_from(_sir(6.0)) === :infection
@@ -1168,7 +1168,7 @@ struct _MaskLessRule <: EpiHouseholds.ConditionOn end
         )
         ct = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(0.5), action = Quarantine(duration = Inf)
+            delay = Exponential(0.5), action = Quarantine(duration = Inf)
         )
 
         build(ivs) = ModelSpec(
@@ -1195,7 +1195,7 @@ struct _MaskLessRule <: EpiHouseholds.ConditionOn end
         # suite for the isolation-pathway interaction this guards).
         late = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(500.0), action = Quarantine(duration = Inf)
+            delay = Exponential(500.0), action = Quarantine(duration = Inf)
         )
         @test meansize([iso, late]) <= meansize([iso]) * 1.05
     end

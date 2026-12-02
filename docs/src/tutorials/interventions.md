@@ -146,7 +146,7 @@ With a finite duration, the line list from [`linelist`](@ref) gains a
 ## Contact tracing
 
 [`ContactTracing`](@ref) finds the contacts of a case. Each contact is found
-with `probability` 0.7, and `isolation_to_trace_delay` (mean 1 day) is the
+with `probability` 0.7. The `delay` (mean 1 day) is the
 time from the infector's isolation until the contact is traced.
 
 Isolation applies to cases; quarantine applies to traced contacts who are not
@@ -166,7 +166,7 @@ indefinitely (`duration = Inf`), to keep the comparisons about tracing.
 ```@example interventions
 iso = Isolation(delay = Exponential(2.0), duration = Inf)
 ct = ContactTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Inf)
 )
 
@@ -192,7 +192,7 @@ average 5 days:
 
 ```julia
 ContactTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Exponential(5.0))
 )
 ```
@@ -219,12 +219,12 @@ and never traced) are never quarantined or isolated through tracing.
 [`is_traced`](@ref) still marks them as traced.
 
 Under `OnSymptomOnset` the delay keeps its keyword name,
-`isolation_to_trace_delay`, but counts from onset:
+`delay`, but counts from onset:
 
 ```@example interventions
 # Begin tracing as soon as the infector shows symptoms, without waiting
 # for a positive test or for isolation.
-ct_fast = ContactTracing(probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+ct_fast = ContactTracing(probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Inf), eligibility = OnSymptomOnset())
 nothing # hide
 ```
@@ -239,7 +239,7 @@ elig = OnSymptomOnset() | OnLabConfirmation()
 # who test negative), from their onset.
 elig_gap = OnSymptomOnset() & !OnIsolation()
 
-ct_combined = ContactTracing(probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+ct_combined = ContactTracing(probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = Inf), eligibility = elig)
 nothing # hide
 ```
@@ -375,7 +375,7 @@ A start can also follow the case count:
 # Start contact tracing after 20 cumulative cases
 iso = Isolation(delay = Exponential(2.0), duration = 7.0)
 ct_triggered = Scheduled(
-    ContactTracing(probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    ContactTracing(probability = 0.7, delay = Exponential(1.0),
         action = Quarantine(duration = Inf));
     start_after_cases = 20,
 )
@@ -404,7 +404,7 @@ progression = [
     Recovery(delay = LogNormal(2.0, 0.4)),
 ]
 ct_on_reports = Scheduled(
-    ContactTracing(probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    ContactTracing(probability = 0.7, delay = Exponential(1.0),
         action = Quarantine(duration = Inf));
     start_after = ReportedCases(20),
 )

@@ -106,7 +106,7 @@ using StableRNGs
             (θ, n) -> sum(
                 incidence_moments(
                     EpiBranch.MultiTypeOffspring([θ[1] 0.4; 0.3 θ[2]], R -> NegBin(R, 0.5)),
-                    LogNormal(1.6, 0.5), n; seeds = [0, 1]
+                    LogNormal(1.6, 0.5), n; n_initial = [0, 1]
                 ).cov
             ),
             [1.2, 0.9], incidence_steps
@@ -290,7 +290,7 @@ end
     y = [6, 7, 8, 9, 10, 11]
     function moment_loglik(x)
         m = incidence_moments(
-            NegBin(x[1], x[2]), Gamma(x[3], x[4]), length(y); seeds = 5,
+            NegBin(x[1], x[2]), Gamma(x[3], x[4]), length(y); n_initial = 5,
             reporting_probability = x[5], reporting_delay = Gamma(x[6], 1.0)
         )
         return logpdf(MvNormal(m.mean, Matrix(m.cov)), y)
@@ -510,7 +510,7 @@ end
     )
     iso = Isolation(delay = Exponential(1.0), duration = Inf)
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+        probability = 1.0, delay = Exponential(0.5),
         action = FlagOnly(), depth = 2
     )
     function total_infection_time(μ)
@@ -538,7 +538,7 @@ end
     )
     iso = Isolation(delay = Exponential(1.0), duration = Inf)
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+        probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
     rv = RingVaccination(efficacy = 0.8, onward_efficacy = 0.5)
@@ -600,7 +600,7 @@ end
     )
     iso = Isolation(delay = Exponential(1.0), duration = Inf)
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+        probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
     process = BranchingProcess(Poisson(2.0), Exponential(5.0))
@@ -658,7 +658,7 @@ end
         post_isolation_transmission = 0.3, duration = Inf
     )
     ct = ContactTracing(
-        probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+        probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
     function recorded_effect(make_vaccination, key)

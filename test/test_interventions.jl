@@ -84,7 +84,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         rng = StableRNG(101)
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
 
@@ -173,7 +173,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         # `Isolation`, never quarantined by tracing, must keep that isolation
         # once a `Scheduled` tracing that has not started resets it.
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
 
@@ -1009,7 +1009,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         # release time, not just the isolation time.
         iso = Isolation(delay = Exponential(2.0), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+            probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = 2.0)
         )
         contact = Individual(id = 1, infection_time = 60.0)
@@ -1106,7 +1106,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             interventions = [
                 Isolation(delay = Dirac(0.0), duration = 10.0),
                 ContactTracing(
-                    probability = 1.0, isolation_to_trace_delay = Dirac(1.0),
+                    probability = 1.0, delay = Dirac(1.0),
                     action = Quarantine(; duration)
                 ),
             ]
@@ -1126,7 +1126,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
     @testset "ContactTracing requires action" begin
         @test_throws ArgumentError ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5)
+            probability = 1.0, delay = Exponential(0.5)
         )
     end
 
@@ -1226,7 +1226,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         rng = StableRNG(42)
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ct = ContactTracing(
-            probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.5, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
 
@@ -1275,7 +1275,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "Leaky mode reduces transmission" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
 
@@ -1305,7 +1305,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "All-or-nothing mode" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(efficacy = 0.8, mode = AllOrNothingMode())
@@ -1330,7 +1330,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "Delay to immunity" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
 
@@ -1372,7 +1372,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
                 ct = ContactTracing(
                     probability = 0.8,
-                    isolation_to_trace_delay = Exponential(0.5),
+                    delay = Exponential(0.5),
                     action = FlagOnly()
                 )
                 process = BranchingProcess(Poisson(2.2), Exponential(5.0))
@@ -1574,7 +1574,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # back the same immunity time.
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(efficacy = 0.9, delay_to_immunity = Uniform(7.0, 21.0))
@@ -1608,7 +1608,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "delay_to_immunity accepts a function" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
@@ -1634,7 +1634,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "Coverage thins vaccinations" begin
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
 
@@ -1694,7 +1694,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
             iso = Isolation(delay = Exponential(0.5), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(
@@ -1719,7 +1719,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # fewer vaccinations than an infinite one.
             iso = Isolation(delay = Exponential(5.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+                probability = 1.0, delay = Exponential(1.0),
                 action = Quarantine(duration = Inf)
             )
 
@@ -1816,7 +1816,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             for quarantine in (true, false)
                 ct = ContactTracing(
                     probability = 1.0,
-                    isolation_to_trace_delay = Exponential(1.0),
+                    delay = Exponential(1.0),
                     action = quarantine ? Quarantine(duration = Inf) : FlagOnly()
                 )
                 rv = RingVaccination(efficacy = 0.9)
@@ -1848,7 +1848,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             iso = Isolation(delay = Exponential(2.0), duration = Inf)
             ct = ContactTracing(
                 probability = 1.0,
-                isolation_to_trace_delay = Exponential(1.0),
+                delay = Exponential(1.0),
                 action = FlagOnly()
             )
             rv = RingVaccination(efficacy = 0.9)
@@ -1872,7 +1872,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             iso = Isolation(delay = Exponential(2.0), duration = Inf)
             ct = ContactTracing(
                 probability = 1.0,
-                isolation_to_trace_delay = Exponential(1.0), action = Quarantine(duration = Inf)
+                delay = Exponential(1.0), action = Quarantine(duration = Inf)
             )
             prime = RingVaccination(
                 efficacy = 0.6, delay_to_immunity = 21.0,
@@ -2177,7 +2177,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             iso = Isolation(delay = Exponential(2.0), duration = Inf)
             ct = ContactTracing(
                 probability = 0.7,
-                isolation_to_trace_delay = Exponential(1.0),
+                delay = Exponential(1.0),
                 action = FlagOnly()
             )
             process = BranchingProcess(Poisson(3.0), Exponential(5.0))
@@ -2682,7 +2682,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # certain to block.
             iso = Isolation(delay = Exponential(0.5), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(
@@ -2722,7 +2722,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # same seed.
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = ContactTracing(
-                probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(efficacy = 0.9)  # default onward_efficacy
@@ -2785,7 +2785,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     eligibility = _DetectAfterOutcome(), duration = Inf
                 )
                 ct = ContactTracing(
-                    probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                    probability = 1.0, delay = Exponential(0.5),
                     action = Quarantine(duration = Inf)
                 )
                 progression = [
@@ -2859,7 +2859,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     eligibility = _DetectAfterOutcome(), duration = Inf
                 )
                 ct = ContactTracing(
-                    probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+                    probability = 1.0, delay = Exponential(0.5),
                     action = Quarantine(duration = Inf)
                 )
                 progression = [
@@ -2938,7 +2938,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         rng = StableRNG(42)
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = FlagOnly()
         )
 
@@ -2972,7 +2972,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ct = ContactTracing(
             probability = 1.0,
-            isolation_to_trace_delay = Exponential(0.5), action = FlagOnly()
+            delay = Exponential(0.5), action = FlagOnly()
         )
         rv = RingVaccination(efficacy = 0.8)
         state = simulate(
@@ -2998,7 +2998,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         rng = StableRNG(20260601)
         iso = Isolation(delay = Exponential(1.0), test_sensitivity = 0.4, duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = FlagOnly()
         )
 
@@ -3509,7 +3509,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             iso = Isolation(delay = Exponential(1.0), duration = Inf)
             ct = Scheduled(
                 ContactTracing(
-                    probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+                    probability = 0.5, delay = Exponential(1.0),
                     action = Quarantine(duration = Inf)
                 );
                 start_after_cases = 10
@@ -3683,14 +3683,7 @@ end
 @testset "Isolation delay keyword" begin
     iso = Isolation(delay = 2.0, duration = Inf)
     @test iso.delay == 2.0
-    old = @test_logs (:warn, r"onset_to_isolation_delay.*deprecated") Isolation(
-        onset_to_isolation_delay = 2.0, duration = Inf
-    )
-    @test old.delay == 2.0
-    @test_throws ArgumentError Isolation(
-        delay = 1.0, onset_to_isolation_delay = 1.0, duration = Inf
-    )
-    @test_throws ArgumentError Isolation(duration = Inf)
+    @test_throws UndefKeywordError Isolation(duration = Inf)
 end
 
 @testset "A wrapper passes admission to the intervention it wraps" begin

@@ -1230,7 +1230,7 @@ end
 
 @testset "Tracing on a model that names no contacts is reported" begin
     ct = ContactTracing(
-        probability = 0.5, isolation_to_trace_delay = Exponential(1.0),
+        probability = 0.5, delay = Exponential(1.0),
         action = Quarantine(duration = Inf)
     )
     iso = Isolation(delay = Exponential(1.0), duration = Inf)

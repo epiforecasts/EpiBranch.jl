@@ -181,7 +181,7 @@ Base.:!(a::TraceEligibility) = NoneOf(a)
 
 The time (in days) from which contacts of the case `infector` are traced
 under this eligibility rule; [`ContactTracing`](@ref) adds its
-`isolation_to_trace_delay` on top. By default this is the case's isolation
+`delay` on top. By default this is the case's isolation
 time, or `Inf` (never) if the isolation does not count as a detection (see
 [`is_isolated`](@ref)). [`OnSymptomOnset`](@ref) uses the onset time instead,
 so suspicion-based tracing starts at symptom onset rather than waiting for
@@ -538,7 +538,7 @@ end
 # ── ContactTracing intervention ──────────────────────────────────────
 
 # What `ContactTracing` and `SourceTracing` share: both read an `eligibility`,
-# a `trace_rate`, an `isolation_to_trace_delay` and an `action`, and write the
+# a `trace_rate`, a `delay` and an `action`, and write the
 # same tracing state, so the methods that depend only on those are written once.
 abstract type _Tracing <: AbstractIntervention end
 
@@ -546,9 +546,9 @@ _trace_rate(probability) = ConstantRate(probability)
 _trace_rate(rate::TraceRate) = rate
 
 """
-    ContactTracing(eligibility, probability, isolation_to_trace_delay, action;
+    ContactTracing(eligibility, probability, delay, action;
                    depth = 1)
-    ContactTracing(; probability, isolation_to_trace_delay, action,
+    ContactTracing(; probability, delay, action,
                    eligibility = SymptomaticParent(), depth = 1)
 
 Trace the contacts of cases, and quarantine (or just record) the contacts
@@ -564,7 +564,7 @@ traced contacts who are not yet known cases.
 - `probability`: share of an eligible case's contacts that tracing finds, given
   as a number, a `Distribution` or an `(rng, case) -> value` function, or a
   [`TraceRate`](@ref).
-- `isolation_to_trace_delay`: days from when tracing of the case starts (its
+- `delay`: days from when tracing of the case starts (its
   isolation by default, onset for `OnSymptomOnset`) to each contact being
   reached, given as a number, a `Distribution` or an `(rng, case) -> value` function.
 - `action` (required): what happens to a contact who is found,
@@ -589,7 +589,7 @@ ContactTracing(
 
 # Keyword form with the default eligibility (symptomatic and isolated)
 ContactTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = 7.0)
 )
 ```
@@ -645,29 +645,29 @@ struct ContactTracing{
     } <: _Tracing
     eligibility::E
     trace_rate::F
-    isolation_to_trace_delay::D
+    delay::D
     action::A
     depth::Int
 
     # Every construction path ends here, so the ring radius is validated once
     # and `depth < 1` is rejected.
     function ContactTracing(
-            eligibility::TraceEligibility, probability, isolation_to_trace_delay,
+            eligibility::TraceEligibility, probability, delay,
             action::TraceAction;
             depth::Integer = 1
         )
         depth >= 1 ||
             throw(ArgumentError("ContactTracing depth must be at least 1, got $depth"))
         rate = _trace_rate(probability)
-        return new{typeof(eligibility), typeof(rate), typeof(isolation_to_trace_delay), typeof(action)}(
-            eligibility, rate, isolation_to_trace_delay, action, Int(depth)
+        return new{typeof(eligibility), typeof(rate), typeof(delay), typeof(action)}(
+            eligibility, rate, delay, action, Int(depth)
         )
     end
 end
 
 function ContactTracing(;
         probability,
-        isolation_to_trace_delay,
+        delay,
         action::Union{TraceAction, Nothing} = nothing,
         eligibility::TraceEligibility = SymptomaticParent(),
         depth::Integer = 1
@@ -675,7 +675,7 @@ function ContactTracing(;
     action === nothing &&
         throw(ArgumentError("ContactTracing requires `action`"))
     return ContactTracing(
-        eligibility, probability, isolation_to_trace_delay, action; depth
+        eligibility, probability, delay, action; depth
     )
 end
 
@@ -891,7 +891,7 @@ function _trace_attempt!(
         ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions
     )
     traces(ct.trace_rate, infector, ind, state, rng) || return nothing
-    trace_delay = sample_value(ct.isolation_to_trace_delay, rng, infector)
+    trace_delay = sample_value(ct.delay, rng, infector)
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
     trace_time = max(base, not_before) + trace_delay
@@ -1106,8 +1106,8 @@ end
 # ── SourceTracing intervention ─────────────────────────────────────────
 
 """
-    SourceTracing(eligibility, probability, isolation_to_trace_delay, action)
-    SourceTracing(; probability, isolation_to_trace_delay, action,
+    SourceTracing(eligibility, probability, delay, action)
+    SourceTracing(; probability, delay, action,
                   eligibility = SymptomaticParent())
 
 Trace a case back to its own infector, once the case itself meets
@@ -1123,7 +1123,7 @@ of to a forward contact.
 # Arguments
 Same as [`ContactTracing`](@ref): `eligibility` (which cases are traced back,
 default [`SymptomaticParent`](@ref)), `probability` (share of eligible cases
-whose infector is found), `isolation_to_trace_delay` and `action` (required).
+whose infector is found), `delay` and `action` (required).
 
 # Differences between models
 
@@ -1143,7 +1143,7 @@ for a case that isolated through testing.
 ```julia
 # Quarantine a case's own infector once the case is isolated
 SourceTracing(
-    probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+    probability = 0.7, delay = Exponential(1.0),
     action = Quarantine(duration = 14.0)
 )
 ```
@@ -1163,16 +1163,16 @@ struct SourceTracing{
     } <: _Tracing
     eligibility::E
     trace_rate::F
-    isolation_to_trace_delay::D
+    delay::D
     action::A
 
     function SourceTracing(
-            eligibility::TraceEligibility, probability, isolation_to_trace_delay,
+            eligibility::TraceEligibility, probability, delay,
             action::TraceAction
         )
         rate = _trace_rate(probability)
-        return new{typeof(eligibility), typeof(rate), typeof(isolation_to_trace_delay), typeof(action)}(
-            eligibility, rate, isolation_to_trace_delay, action
+        return new{typeof(eligibility), typeof(rate), typeof(delay), typeof(action)}(
+            eligibility, rate, delay, action
         )
     end
 end
@@ -1181,11 +1181,11 @@ _tracer_owner(::SourceTracing) = :source
 
 function SourceTracing(;
         probability,
-        isolation_to_trace_delay,
+        delay,
         action::TraceAction,
         eligibility::TraceEligibility = SymptomaticParent()
     )
-    return SourceTracing(eligibility, probability, isolation_to_trace_delay, action)
+    return SourceTracing(eligibility, probability, delay, action)
 end
 
 # `trace_contacts!` below traces backward; the forward ring walk the race
@@ -1223,7 +1223,7 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         source.id == case.parent_id || continue
         is_eligible(st.eligibility, case, source, state) || continue
         traces(st.trace_rate, case, source, state, rng) || continue
-        trace_delay = sample_value(st.isolation_to_trace_delay, rng, case)
+        trace_delay = sample_value(st.delay, rng, case)
         base = trigger_time(st.eligibility, case, source, state)
         nb = not_before === nothing ? -Inf : not_before[i]
         trace_time = max(base, nb) + trace_delay

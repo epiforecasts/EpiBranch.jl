@@ -325,7 +325,7 @@ end
                 Isolation(delay = Exponential(1.0), duration = Inf),
                 CapacityConstrained(
                     ContactTracing(
-                        probability = 1.0, isolation_to_trace_delay = Dirac(0.0),
+                        probability = 1.0, delay = Dirac(0.0),
                         action = Quarantine(duration = Inf)
                     );
                     budget_per_period = 1.0
@@ -395,7 +395,7 @@ end
         @test EpiBranch.capacity_time_key(iso) == :_isolation_start
 
         quarantining = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         @test EpiBranch.capacity_key(quarantining) == :_quarantine_removal_handles
@@ -406,7 +406,7 @@ end
         # `FlagOnly` has no removal to ration, so it has no capacity key of
         # its own.
         flagging = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(1.0),
+            probability = 1.0, delay = Exponential(1.0),
             action = FlagOnly()
         )
         @test_throws ArgumentError EpiBranch.capacity_key(flagging)
@@ -1050,7 +1050,7 @@ end
         clinical = CLINICAL
         iso = Isolation(delay = Exponential(2.0), duration = Inf)
         ct = ContactTracing(
-            probability = 0.9, isolation_to_trace_delay = Exponential(1.0),
+            probability = 0.9, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
         rv = RingVaccination(efficacy = 0.8)
@@ -1082,7 +1082,7 @@ end
     clinical = CLINICAL
     iso = Isolation(delay = Exponential(2.0), duration = Inf)
     ct = ContactTracing(
-        probability = 0.7, isolation_to_trace_delay = Exponential(1.0),
+        probability = 0.7, delay = Exponential(1.0),
         action = Quarantine(duration = Inf)
     )
     rv = CapacityConstrained(

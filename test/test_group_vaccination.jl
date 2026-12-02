@@ -345,7 +345,7 @@ end
         )
         iso = Isolation(delay = Exponential(0.5), duration = Inf)
         ct = ContactTracing(
-            probability = 1.0, isolation_to_trace_delay = Exponential(0.5),
+            probability = 1.0, delay = Exponential(0.5),
             action = Quarantine(duration = Inf)
         )
 
@@ -386,7 +386,7 @@ end
         )
         iso = Isolation(delay = Exponential(0.5), duration = Inf)
         ct = ContactTracing(
-            probability = 0.3, isolation_to_trace_delay = Exponential(0.5),
+            probability = 0.3, delay = Exponential(0.5),
             action = Quarantine(duration = Inf)
         )
         rv = RingVaccination(efficacy = 0.9)

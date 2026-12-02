@@ -97,7 +97,7 @@ const BP_ISOLATION = Isolation(
     delay = LogNormal(1.0, 0.5), duration = Inf
 )
 const BP_CONTACT_TRACING = ContactTracing(
-    probability = 0.5, isolation_to_trace_delay = Exponential(2.0),
+    probability = 0.5, delay = Exponential(2.0),
     action = Quarantine(duration = Inf)
 )
 
@@ -115,7 +115,7 @@ SUITE["simulation: branching process, interventions"] = @benchmarkable simulate(
 # refused, and each deferral searches the stays held on the resource. Isolation
 # reaches only some cases, so the outbreak keeps growing.
 const BP_HELD_ISOLATION = Isolation(
-    onset_to_isolation_delay = LogNormal(1.0, 0.5), duration = 14.0, test_sensitivity = 0.3
+    delay = LogNormal(1.0, 0.5), duration = 14.0, test_sensitivity = 0.3
 )
 const BP_HELD_TRACING = HeldCapacity(
     ContactTracing(OnSymptomOnset(), 0.4, Exponential(2.0), Quarantine(duration = 14.0));

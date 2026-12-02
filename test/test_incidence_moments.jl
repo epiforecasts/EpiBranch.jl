@@ -69,31 +69,31 @@ using ForwardDiff
     end
 
     @testset "incidence_moments matches the renewal equation for the mean" begin
-        R, gt, n, seeds = 1.4, LogNormal(1.0, 0.4), 8, 4
+        R, gt, n, n_initial = 1.4, LogNormal(1.0, 0.4), 8, 4
         w = EpiBranch._discretize_generation_interval(gt)
         μ_renewal = zeros(Float64, n)
-        # The seeds' own same-step offspring are infected at step 0 too.
-        get_μ(t) = t == 0 ? seeds / (1 - R * w[1]) : (t < 0 ? 0.0 : μ_renewal[t])
+        # The index cases' own same-step offspring are infected at step 0 too.
+        get_μ(t) = t == 0 ? n_initial / (1 - R * w[1]) : (t < 0 ? 0.0 : μ_renewal[t])
         for t in 1:n
             # The same-step term puts μ_t on both sides.
             μ_renewal[t] = R * sum(w[j + 1] * get_μ(t - j) for j in 1:(length(w) - 1)) /
                 (1 - R * w[1])
         end
 
-        m = incidence_moments(Poisson(R), gt, n; seeds = seeds)
+        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial)
         @test m.mean ≈ μ_renewal
     end
 
     @testset "Lags beyond the horizon are marginalised out" begin
         # Both pmfs are longer than the series. The truncated sums use the
         # tail mass in place of the unobserved steps.
-        R, ρ, n, seeds = 1.4, 0.6, 5, 3
+        R, ρ, n, n_initial = 1.4, 0.6, 5, 3
         gt, delay = Gamma(3.0, 3.0), LogNormal(1.5, 0.5)
         w = EpiBranch._discretize_generation_interval(gt)
         d = EpiBranch._discretize_report_delay(delay)
         @test length(w) > n && length(d) > n
         infections = zeros(Float64, n)
-        get_μ(t) = t == 0 ? seeds / (1 - R * w[1]) : (t < 0 ? 0.0 : infections[t])
+        get_μ(t) = t == 0 ? n_initial / (1 - R * w[1]) : (t < 0 ? 0.0 : infections[t])
         for t in 1:n
             infections[t] = R * sum(w[j + 1] * get_μ(t - j) for j in 1:(length(w) - 1)) /
                 (1 - R * w[1])
@@ -102,7 +102,7 @@ using ForwardDiff
             ρ * sum(d[l + 1] * get_μ(t - l) for l in 0:(length(d) - 1)) for t in 1:n
         ]
         m = incidence_moments(
-            Poisson(R), gt, n; seeds, reporting_probability = ρ, reporting_delay = delay
+            Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay
         )
         @test m.mean ≈ reported
     end
@@ -114,12 +114,12 @@ using ForwardDiff
         # lag ~ Categorical(w)): this isolates the recursion's correctness
         # from the separate approximation of binning a continuous
         # generation time into calendar steps.
-        R, gt, n, seeds = 1.4, LogNormal(1.0, 0.4), 6, 3
+        R, gt, n, n_initial = 1.4, LogNormal(1.0, 0.4), 6, 3
         w = EpiBranch._discretize_generation_interval(gt)
-        m = incidence_moments(Poisson(R), gt, n; seeds = seeds)
+        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial)
 
-        function simulate_discrete(rng, R, w, n, seeds)
-            cohort = Dict(0 => seeds)
+        function simulate_discrete(rng, R, w, n, n_initial)
+            cohort = Dict(0 => n_initial)
             for k in 0:n
                 haskey(cohort, k) || continue
                 i = 0
@@ -135,7 +135,7 @@ using ForwardDiff
 
         nsim = 8000
         sims = reduce(
-            hcat, (simulate_discrete(StableRNG(i), R, w, n, seeds) for i in 1:nsim)
+            hcat, (simulate_discrete(StableRNG(i), R, w, n, n_initial) for i in 1:nsim)
         )'
         emp_mean = vec(sum(sims, dims = 1)) ./ nsim
         emp_cov = [
@@ -149,12 +149,12 @@ using ForwardDiff
 
     @testset "R is recovered when the generation time is shorter than the step" begin
         # Continuous-time branching with a mean generation time of half a
-        # step, counted in unit steps. The seeds are infected uniformly in
+        # step, counted in unit steps. The index cases are infected uniformly in
         # step 0, which is not observed.
-        R_true, gt, n, seeds, nrep = 1.1, Gamma(2.0, 0.25), 6, 5, 150
+        R_true, gt, n, n_initial, nrep = 1.1, Gamma(2.0, 0.25), 6, 5, 150
         function simulate_outbreak(rng)
             counts = zeros(Int, n)
-            queue = collect(-rand(rng, seeds))
+            queue = collect(-rand(rng, n_initial))
             while !isempty(queue)
                 t = pop!(queue)
                 step = t < 0 ? 0 : floor(Int, t) + 1
@@ -170,7 +170,7 @@ using ForwardDiff
         series = [simulate_outbreak(rng) for _ in 1:nrep]
         grid = 0.9:0.02:1.3
         function ll(R)
-            m = incidence_moments(Poisson(R), gt, n; seeds)
+            m = incidence_moments(Poisson(R), gt, n; n_initial)
             dist = MvNormal(m.mean, Matrix(m.cov))
             return sum(logpdf(dist, y) for y in series)
         end
@@ -203,9 +203,9 @@ using ForwardDiff
 
     @testset "Full reporting leaves the moments unchanged" begin
         offspring, gt, n = NegBin(1.3, 0.5), LogNormal(1.0, 0.4), 7
-        m = incidence_moments(offspring, gt, n; seeds = 2)
+        m = incidence_moments(offspring, gt, n; n_initial = 2)
         m1 = incidence_moments(
-            offspring, gt, n; seeds = 2, reporting_probability = 1, reporting_delay = 0
+            offspring, gt, n; n_initial = 2, reporting_probability = 1, reporting_delay = 0
         )
         @test m1.mean ≈ m.mean
         @test m1.cov ≈ m.cov
@@ -218,9 +218,9 @@ using ForwardDiff
     end
 
     @testset "Reported means thin and shift the infection means" begin
-        R, gt, n, seeds, ρ = 1.4, LogNormal(1.0, 0.4), 8, 3, 0.6
-        inf = incidence_moments(Poisson(R), gt, n; seeds)
-        thinned = incidence_moments(Poisson(R), gt, n; seeds, reporting_probability = ρ)
+        R, gt, n, n_initial, ρ = 1.4, LogNormal(1.0, 0.4), 8, 3, 0.6
+        inf = incidence_moments(Poisson(R), gt, n; n_initial)
+        thinned = incidence_moments(Poisson(R), gt, n; n_initial, reporting_probability = ρ)
         @test thinned.mean ≈ ρ .* inf.mean
         # Binomial thinning: Var = ρ²·Var + ρ(1 - ρ)·mean, and covariances
         # between steps scale by ρ².
@@ -228,15 +228,15 @@ using ForwardDiff
             ρ^2 .* [inf.cov[t, t] for t in 1:n] .+ ρ * (1 - ρ) .* inf.mean
         @test thinned.cov[2, 5] ≈ ρ^2 * inf.cov[2, 5]
 
-        # A delay convolves the infection means, the seeds' own reports
+        # A delay convolves the infection means, the index cases' own reports
         # included once they land in an observed step.
         delay = Gamma(2.0, 1.0)
         d = EpiBranch._discretize_report_delay(delay)
         delayed = incidence_moments(
-            Poisson(R), gt, n; seeds, reporting_probability = ρ, reporting_delay = delay
+            Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay
         )
         w0 = EpiBranch._discretize_generation_interval(gt)[1]
-        infected(t) = t == 0 ? seeds / (1 - R * w0) : (t < 0 ? 0.0 : inf.mean[t])
+        infected(t) = t == 0 ? n_initial / (1 - R * w0) : (t < 0 ? 0.0 : inf.mean[t])
         expected = [
             ρ * sum(d[l + 1] * infected(t - l) for l in 0:(length(d) - 1)) for t in 1:n
         ]
@@ -244,16 +244,16 @@ using ForwardDiff
     end
 
     @testset "Reported moments match a discrete-time simulation with reporting" begin
-        R, gt, n, seeds, ρ = 1.4, LogNormal(1.0, 0.4), 6, 3, 0.6
+        R, gt, n, n_initial, ρ = 1.4, LogNormal(1.0, 0.4), 6, 3, 0.6
         delay = Gamma(2.0, 1.0)
         w = EpiBranch._discretize_generation_interval(gt)
         d = EpiBranch._discretize_report_delay(delay)
         m = incidence_moments(
-            Poisson(R), gt, n; seeds, reporting_probability = ρ, reporting_delay = delay
+            Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay
         )
 
-        function simulate_reported(rng, R, w, d, ρ, n, seeds)
-            cohort = Dict(0 => seeds)
+        function simulate_reported(rng, R, w, d, ρ, n, n_initial)
+            cohort = Dict(0 => n_initial)
             reports = zeros(Int, n)
             for k in 0:n
                 haskey(cohort, k) || continue
@@ -274,7 +274,7 @@ using ForwardDiff
 
         nsim = 8000
         sims = reduce(
-            hcat, (simulate_reported(StableRNG(i), R, w, d, ρ, n, seeds) for i in 1:nsim)
+            hcat, (simulate_reported(StableRNG(i), R, w, d, ρ, n, n_initial) for i in 1:nsim)
         )'
         emp_mean = vec(sum(sims, dims = 1)) ./ nsim
         emp_cov = [
@@ -298,18 +298,18 @@ using ForwardDiff
 
         # One type is the single-type process.
         one_type = EpiBranch.MultiTypeOffspring(reshape([1.3], 1, 1), R -> NegBin(R, 0.5))
-        a = incidence_moments(one_type, gt, 6; seeds = [2], reporting_probability = 0.7)
-        b = incidence_moments(NegBin(1.3, 0.5), gt, 6; seeds = 2, reporting_probability = 0.7)
+        a = incidence_moments(one_type, gt, 6; n_initial = [2], reporting_probability = 0.7)
+        b = incidence_moments(NegBin(1.3, 0.5), gt, 6; n_initial = 2, reporting_probability = 0.7)
         @test vec(a.mean) ≈ b.mean
         @test a.cov ≈ b.cov
 
         # The means follow the multi-type renewal equation.
         M = [1.2 0.4; 0.3 0.9]
         o = EpiBranch.MultiTypeOffspring(M, R -> NegBin(R, 0.5))
-        n, seeds = 7, [1, 2]
-        m = incidence_moments(o, gt, n; seeds)
+        n, n_initial = 7, [1, 2]
+        m = incidence_moments(o, gt, n; n_initial)
         μ = zeros(n, 2)
-        past(t) = t == 0 ? inv(one(M) - w[1] * M) * Float64.(seeds) : (t < 0 ? zeros(2) : μ[t, :])
+        past(t) = t == 0 ? inv(one(M) - w[1] * M) * Float64.(n_initial) : (t < 0 ? zeros(2) : μ[t, :])
         for t in 1:n
             # The same-step term puts μ_t on both sides.
             μ[t, :] = (one(M) - w[1] * M) \
@@ -318,20 +318,20 @@ using ForwardDiff
         @test m.mean ≈ μ
         @test size(m.cov) == (2n, 2n)
 
-        @test_throws ArgumentError incidence_moments(o, gt, n; seeds = [1])
-        @test_throws ArgumentError incidence_moments(o, gt, n; seeds = [0, 0])
+        @test_throws ArgumentError incidence_moments(o, gt, n; n_initial = [1])
+        @test_throws ArgumentError incidence_moments(o, gt, n; n_initial = [0, 0])
     end
 
     @testset "Multi-type moments match a discrete-time simulation" begin
         M = [1.0 0.5; 0.3 0.8]
         o = EpiBranch.MultiTypeOffspring(M, R -> Poisson(R))
-        gt, n, seeds, ρ = LogNormal(1.0, 0.4), 5, [2, 1], 0.7
+        gt, n, n_initial, ρ = LogNormal(1.0, 0.4), 5, [2, 1], 0.7
         w = EpiBranch._discretize_generation_interval(gt)
-        m = incidence_moments(o, gt, n; seeds, reporting_probability = ρ)
+        m = incidence_moments(o, gt, n; n_initial, reporting_probability = ρ)
 
         function simulate_types(rng)
             cohort = zeros(Int, n + 1, 2)
-            cohort[1, :] = seeds
+            cohort[1, :] = n_initial
             reports = zeros(Int, n, 2)
             for k in 0:n
                 done = zeros(Int, 2)
@@ -362,9 +362,9 @@ using ForwardDiff
 
     @testset "Sub-steps approach the continuous-time process" begin
         # Continuous-time branching process with a generation time short
-        # compared with a step, seeds infected uniformly within step 0 and
+        # compared with a step, index cases infected uniformly within step 0 and
         # counts by (delayed) report time: the reference `substeps` converges to.
-        R, gt, n, seeds, ρ = 0.6, Gamma(2.0, 0.1), 3, 2, 0.6
+        R, gt, n, n_initial, ρ = 0.6, Gamma(2.0, 0.1), 3, 2, 0.6
         delay = Gamma(2.0, 0.15)
         function simulate_continuous(rng)
             counts = zeros(n)
@@ -373,7 +373,7 @@ using ForwardDiff
                 tr = t + rand(rng, delay)
                 0 < tr <= n && (counts[ceil(Int, tr)] += 1)
             end
-            stack = [rand(rng) - 1 for _ in 1:seeds]
+            stack = [rand(rng) - 1 for _ in 1:n_initial]
             foreach(report!, stack)
             while !isempty(stack)
                 t = pop!(stack)
@@ -394,7 +394,7 @@ using ForwardDiff
                 for t in 1:n, t′ in 1:n
         ]
 
-        kw = (seeds = seeds, reporting_probability = ρ, reporting_delay = delay)
+        kw = (n_initial = n_initial, reporting_probability = ρ, reporting_delay = delay)
         coarse = incidence_moments(Poisson(R), gt, n; kw...)
         fine = incidence_moments(Poisson(R), gt, n; substeps = 24, kw...)
         @test maximum(abs.(emp_mean .- fine.mean)) < 0.06
@@ -408,13 +408,13 @@ using ForwardDiff
     @testset "Sub-steps in the multi-type method" begin
         gt = Gamma(2.0, 0.1)
         kw = (reporting_probability = 0.8, reporting_delay = Gamma(2.0, 0.2), substeps = 6)
-        single = incidence_moments(NegBin(0.9, 0.5), gt, 4; seeds = 2, kw...)
+        single = incidence_moments(NegBin(0.9, 0.5), gt, 4; n_initial = 2, kw...)
         o = EpiBranch.MultiTypeOffspring(fill(0.9, 1, 1), R -> NegBin(R, 0.5))
-        multi = incidence_moments(o, gt, 4; seeds = [2], kw...)
+        multi = incidence_moments(o, gt, 4; n_initial = [2], kw...)
         @test vec(multi.mean) ≈ single.mean
         @test multi.cov ≈ single.cov
         @test_throws ArgumentError incidence_moments(Poisson(1.0), gt, 4; substeps = 0)
-        @test_throws ArgumentError incidence_moments(o, gt, 4; seeds = [1], substeps = 0)
+        @test_throws ArgumentError incidence_moments(o, gt, 4; n_initial = [1], substeps = 0)
     end
 
     @testset "A count that can only be zero has mean and variance 0" begin
@@ -423,7 +423,7 @@ using ForwardDiff
         o = EpiBranch.MultiTypeOffspring([1.2 0.4; 0.3 0.9], R -> NegBin(R, 0.5))
         gt, rd = LogNormal(1.6, 0.5), 2.0
         kw = (reporting_probability = 0.7, reporting_delay = rd)
-        m = incidence_moments(o, gt, 4; seeds = [0, 1], kw...)
+        m = incidence_moments(o, gt, 4; n_initial = [0, 1], kw...)
         @test all(m.mean[1, :] .== 0)
         @test m.cov[1, 1] == 0
     end

@@ -133,8 +133,8 @@ end
             )
         )
         none = runs(AbstractIntervention[])
-        no_effect = runs([Isolation(onset_to_isolation_delay = 1.0e6, duration = Inf)])
-        late = runs([Isolation(onset_to_isolation_delay = 10.0, duration = Inf)])
+        no_effect = runs([Isolation(delay = 1.0e6, duration = Inf)])
+        late = runs([Isolation(delay = 10.0, duration = Inf)])
         @test none == no_effect
         @test all(late .<= none)
         @test any(late .< none)
