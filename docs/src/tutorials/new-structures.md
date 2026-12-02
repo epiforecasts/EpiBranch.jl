@@ -727,7 +727,7 @@ EpiBranch.pairwise_reduce(ByStratum(stratum, nstrata), kernel, data, layout)
 
 ### Seeding, community hazard and layer helpers
 
-`EpiHouseholds` and `EpiNetwork` are built on these `EpiBranch` names only, which are public although they are not exported (call them qualified, or import them). A structure written outside the package can use the same ones.
+`EpiHouseholds` and `EpiNetwork` are built on these `EpiBranch` names only, which are public but not exported (call them qualified, or import them). A structure written outside the package can use the same ones.
 
 The community hazard (`external_hazard`) is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
 
@@ -735,12 +735,12 @@ The community hazard (`external_hazard`) is a rate, a distribution, a calendar s
 |---|---|
 | `_check_external(source, n)` | Throws unless `source` is a valid hazard for `n` people. |
 | `_normalise_external(source)` | Converts a rate to `Float64` and leaves everything else as given. |
-| `_ext_active(source)` | Whether the hazard is in force; a zero rate is not. |
+| `_ext_active(source)` | True when the hazard is in force; a zero rate is not. |
 | `_ext_survival_of(source, j)` | Person `j`'s introduction-time distribution, or `nothing` when they face none. |
 | `_ext_prepare(source)`, `_ext_prepare(source, layer)` | The source with each rate turned into its distribution once, for passes that read it person by person. The second form is called with the layer by `pairwise_surv_loglik`. |
 | `_ext_partype(source, n)` | The number type of the hazard over `n` people, so that automatic-differentiation values survive. |
 | `_ext_draw(rng, source, j, susceptibility)` | An introduction time for person `j`, or `Inf`. |
-| `_check_obs_end(obs_end)` | Validates a constructor's `obs_end` (non-negative, `Inf` allowed) and returns a `Float64`. |
+| `_check_obs_end(obs_end)` | Validates the `obs_end` of a constructor (non-negative, `Inf` allowed) and returns a `Float64`. |
 | `_check_finite_obs_end(source, obs_end, seeds)` | Throws when the hazard is active and `obs_end` is infinite; `seeds` completes the message. |
 
 A new kind of hazard source defines `_ext_active`, `_ext_survival_of`, `_ext_prepare` and `_ext_partype` for its type.
@@ -749,10 +749,10 @@ Initial cases are chosen once and read back by the likelihood:
 
 | Name | What it does |
 |---|---|
-| `_seed_candidates!(place_index!, best, members, state, source, obs_end, rng, initial_cases)` | Fills a table of candidate infection times: chosen `initial_cases` at time 0, then the hazard's introductions, or `place_index!(best, members, rng)` when neither is given. |
-| `_seeded_column(state)` | Which people of a simulation were chosen initial cases. |
-| [`seeded_hosts`](@ref EpiBranch.seeded_hosts)`(layer)` | Which hosts of an [`InfectionLayer`](@ref) were chosen, or `nothing`. |
-| `_seeded_mask(seeded, n)` | A layer's `seeded` column as `n` `Bool`s, none seeded for `nothing`. |
+| `_seed_candidates!(place_index!, best, members, state, source, obs_end, rng, initial_cases)` | Fills a table of candidate infection times: chosen `initial_cases` at time 0, then the introductions from the hazard, or `place_index!(best, members, rng)` when neither is given. |
+| `_seeded_column(state)` | The people of a simulation chosen as initial cases. |
+| [`seeded_hosts`](@ref EpiBranch.seeded_hosts)`(layer)` | The hosts of an [`InfectionLayer`](@ref) chosen as initial cases, or `nothing`. |
+| `_seeded_mask(seeded, n)` | The `seeded` column of a layer as `n` `Bool`s, none seeded for `nothing`. |
 
 Three further helpers build the pieces of a model:
 

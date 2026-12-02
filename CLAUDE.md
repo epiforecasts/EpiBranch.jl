@@ -20,10 +20,10 @@ interventions.
 The repository holds the core package at the root and a satellite package per
 contact structure under `lib/` (`EpiNetwork`, `EpiHouseholds`), each
 with its own `Project.toml` and test environment. A new transmission structure goes
-there; the seams it extends stay in core. The satellites use public EpiBranch
-API only, which each satellite's `test_public_api.jl` checks with
-ExplicitImports: a private core name is never imported or accessed, and a seam
-a satellite needs is made public and documented in the extending guide first.
+there; the seams it extends stay in core. The satellites use only public EpiBranch
+API, which each satellite's `test_public_api.jl` checks with ExplicitImports.
+A satellite never imports or accesses a private core name. If it needs a seam,
+we make that seam public and document it in the extending guide first.
 Each satellite is compatible with `EpiBranch = "0.2"`. The three packages are
 released together with the same version until 1.0.
 
