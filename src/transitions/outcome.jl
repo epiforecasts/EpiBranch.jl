@@ -61,12 +61,21 @@ function _competing_outcome_time(individual::Individual, target::Symbol)
     return outcome_time(individual)
 end
 
+# The candidate time of `target` if it is the outcome that happened (or no
+# outcome is recorded), else `Inf`: a candidate that lost to another outcome
+# never took effect and is not data.
+function _realised_candidate(individual::Individual, key::Symbol, target::Symbol)
+    t = individual.state[key]
+    o = get(individual.state, :outcome, nothing)
+    return (o === nothing || o == target) ? t : oftype(t, Inf)
+end
+
 function transition_loglik(
         r::Recovery, individual::Individual; followup_end = Inf, truncated = false
     )
     anchor = _state_time(individual, r.from)
     isfinite(anchor) || return 0.0
-    t = individual.state[:recovery_candidate_time]
+    t = _realised_candidate(individual, :recovery_candidate_time, :recovered)
     censor = min(infection_aborted_time(individual), followup_end)
     if !isfinite(t)
         # No gate of its own, so a candidate is missing only where an abort
@@ -187,7 +196,7 @@ function transition_loglik(
     )
     anchor = _state_time(individual, d.from)
     isfinite(anchor) || return 0.0
-    t = individual.state[:death_candidate_time]
+    t = _realised_candidate(individual, :death_candidate_time, :died)
     candidate = isfinite(t) && t <= followup_end
     # Without a candidate time, a different outcome at `outcome_time` means
     # the death either did not occur or came later.

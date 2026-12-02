@@ -686,12 +686,26 @@ end
         attributes = CLINICAL
     )
     st = simulate(spec; max_cases = 300, rng = StableRNG(2))
-    for c in filter(is_infected, individuals(st))
-        o = get(c.state, :outcome, nothing)
-        o == :died && (c.state[:recovery_candidate_time] = Inf)
-        o == :recovered && (c.state[:death_candidate_time] = Inf)
-    end
     @test isfinite(progression_loglik(spec, st))
+
+    # Simulated state is scored as it comes, with the losing candidates left
+    # in: the maximum over the fatality probability sits near the truth.
+    # Death at t scores p f_D(t) S_R(t), recovery at t f_R(t) (1 - p + p S_D(t)).
+    cfr_spec(p) = ModelSpec(
+        BranchingProcess(Poisson(1.5), Exponential(5.0));
+        progression = [
+            Death(delay = Gamma(3.0, 3.0), probability = p),
+            Recovery(delay = Gamma(4.0, 2.0)),
+        ],
+        attributes = CLINICAL
+    )
+    sims = [
+        simulate(cfr_spec(0.2); max_cases = 300, rng = StableRNG(100 + i))
+            for i in 1:100
+    ]
+    ps = 0.15:0.025:0.3
+    lls = [sum(progression_loglik(cfr_spec(p), s) for s in sims) for p in ps]
+    @test abs(ps[argmax(lls)] - 0.2) <= 0.025
 
     # One case, scored by hand: a death at t after onset, no recovery time.
     d = Death(delay = LogNormal(2.0, 0.4), probability = 0.4)
