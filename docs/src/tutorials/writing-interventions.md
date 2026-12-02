@@ -230,8 +230,7 @@ earlier time.
 On the built-in models tracing reaches only contacts whose own infection is not
 yet settled. Once a case is settled, its infectious period and onward
 transmissions are fixed, so a trace arriving afterwards has nothing left to
-shorten. Backward tracing, to the person who infected a case, is not supported
-on either kind of model.
+shorten.
 
 What an intervention can rely on:
 

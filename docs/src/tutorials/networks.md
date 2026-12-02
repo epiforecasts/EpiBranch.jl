@@ -183,10 +183,9 @@ your own (see [Extending EpiBranch](extending.md)).
       time is not yet known. Once the network settles the contact's
       infection, it withdraws the dose if the window turns out not to cover
       it, which frees any capacity the dose had used.
-    - Tracing is forward only. It can reach the contacts who had not been
-      infected by the time the case was. Contacts infected before the case,
-      including the case's own infector, are not reached: backward
-      (source) tracing is not supported.
+    - Forward tracing can reach the contacts who had not been infected by the
+      time the case was. Contacts infected before the case, including the
+      case's own infector, are reached only by [`SourceTracing`](@ref).
     - Whether a contact is protected when exposed depends on whether they had
       been traced or vaccinated by then. Once a contact has been given a ring
       vaccination date, tracing them again later does not change it. A case
