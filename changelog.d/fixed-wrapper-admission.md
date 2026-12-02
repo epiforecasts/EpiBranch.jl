@@ -1,0 +1,1 @@
+A wrapper around `Scheduled` or `CapacityConstrained`, including `OnRoutes` and wrappers written outside the package, no longer drops the schedule or budget inside it: action admission passes through any `InterventionWrapper` to the intervention it wraps.

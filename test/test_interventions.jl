@@ -3692,3 +3692,20 @@ end
     )
     @test_throws ArgumentError Isolation(duration = Inf)
 end
+
+@testset "A wrapper passes admission to the intervention it wraps" begin
+    struct _PassThrough{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    bp = BranchingProcess(Poisson(4.0), Exponential(3.0))
+    late() = Scheduled(
+        MassVaccination(efficacy = 0.5, eligibility_time = 0.0); start_time = 1000.0
+    )
+    for iv in (late(), _PassThrough(late()), OnRoutes(late(), (:transmission,)))
+        st = simulate(
+            ModelSpec(bp; interventions = [iv]);
+            max_cases = 200, n_initial = 5, rng = StableRNG(3)
+        )
+        @test count(i -> get(i.state, :vaccinated, false), individuals(st)) == 0
+    end
+end

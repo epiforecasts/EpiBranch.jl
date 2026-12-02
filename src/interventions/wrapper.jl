@@ -69,6 +69,10 @@ function keep_active(w::InterventionWrapper, state, targets, is_new)
     return keep_active(w.intervention, state, targets, is_new)
 end
 
+function _admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
+    return _admit_actions!(w.intervention, state, actions, admitter)
+end
+
 binding_release(w::InterventionWrapper) = binding_release(w.intervention)
 risk_applies(w::InterventionWrapper, route) = risk_applies(w.intervention, route)
 
