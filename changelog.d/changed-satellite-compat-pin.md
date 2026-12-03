@@ -1,1 +1,1 @@
-The EpiNetwork and EpiHouseholds packages now declare `EpiBranch = "~0.2.0"` instead of `"0.2"`. The extending guide and the release-process page state that public but unexported engine helpers may change in a 0.x minor release, while exported names follow semantic versioning.
+The EpiNetwork and EpiHouseholds packages now declare `EpiBranch = "~0.2.0"` instead of `"0.2"`.
