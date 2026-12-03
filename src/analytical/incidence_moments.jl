@@ -89,7 +89,6 @@ function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, k
     x = support(delay)[keep]
     return x, [pdf(delay, xi) for xi in x]
 end
-# A mixture lists the atoms of each component, weighted by the component probability.
 function _atoms(delay::UnivariateMixture{Discrete}; kwargs...)
     parts = [_atoms(c; kwargs...) for c in components(delay)]
     w = probs(delay)
@@ -97,13 +96,10 @@ function _atoms(delay::UnivariateMixture{Discrete}; kwargs...)
     p = reduce(vcat, [w[i] .* last(parts[i]) for i in eachindex(parts)])
     return x, p
 end
-# A location shift of an integer-valued law keeps its atoms one unit apart.
-_unit_lattice(d::LocationScale) = d.σ == 1 && eltype(d.ρ) <: Integer
-_unit_lattice(::DiscreteUnivariateDistribution) = false
-# An integer-valued law has its atoms on the integers. Otherwise they are read from
-# a finite `support`, and a law with neither is rejected.
 function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
-    if !(eltype(delay) <: Integer) && !_unit_lattice(delay)
+    unit_lattice = eltype(delay) <: Integer ||
+        (delay isa LocationScale && delay.σ == 1 && eltype(delay.ρ) <: Integer)
+    if !unit_lattice
         isfinite(maximum(delay)) || throw(
             ArgumentError(
                 "cannot list the atoms of $delay: it is neither integer-valued nor " *
