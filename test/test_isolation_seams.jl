@@ -742,5 +742,11 @@ end
     mix = MixtureModel([Dirac(3.0), Poisson(2.0)], [0.4, 0.6])
     left = 0.4 * 0.0 + 0.6 * cdf(Poisson(2.0), 2)
     @test reproduction_number(mk(mix, iso)) ≈ 2.5 * left
+    # A censored generation time has an atom at its upper bound.
+    cens = censored(Gamma(2.0, 1.0), upper = 3.0)
+    @test EpiBranch._cdf_left(cens, 3.0) ≈ cdf(Gamma(2.0, 1.0), 3.0)
+    @test EpiBranch._cdf_left(cens, 3.0) < cdf(cens, 3.0)
+    @test EpiBranch._cdf_left(cens, 3.5) ≈ 1.0
+    @test reproduction_number(mk(cens, iso)) ≈ 2.5 * cdf(Gamma(2.0, 1.0), 3.0)
     @test_throws ArgumentError EpiBranch._cdf_left("not a distribution", 3.0)
 end

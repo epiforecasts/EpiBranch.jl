@@ -160,6 +160,15 @@ end
 
 # P(G < t): differs from `cdf` only at point masses.
 _cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
+# A censored law has atoms at its bounds, so take the left limit of the
+# uncensored law inside the bounds.
+function _cdf_left(d::Distributions.Censored, t)
+    lo = something(d.lower, -Inf)
+    hi = something(d.upper, Inf)
+    t <= lo && return 0.0
+    t > hi && return 1.0
+    return _cdf_left(d.uncensored, t)
+end
 _cdf_left(d::Dirac, t) = float(d.value < t)
 _cdf_left(d::DiscreteNonParametric, t) = sum(p for (x, p) in zip(support(d), probs(d)) if x < t; init = 0.0)
 _cdf_left(d::DiscreteUnivariateDistribution, t) = cdf(d, ceil(t) - 1)
