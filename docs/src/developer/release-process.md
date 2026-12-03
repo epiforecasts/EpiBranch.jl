@@ -26,6 +26,12 @@ Registrator needs. Register each satellite separately. TagBot has a step per
 satellite and tags them as `EpiNetwork-vX.Y.Z` and
 `EpiHouseholds-vX.Y.Z` once their registry pull requests merge.
 
+## What may change in a release
+
+Exported names follow semantic versioning. Public but unexported engine helpers, which the satellites call, may change in a 0.x minor release. Each satellite therefore pins `EpiBranch = "~0.2.0"`, the core minor version it is tested with, and raises the pin when it is re-released against a newer core.
+
+A core patch release needs the satellites re-released with their compat raised, because the `~` pin does not admit the new version until they are.
+
 ## Release notes
 
 `CHANGELOG.md` holds the folded entries. The GitHub release that TagBot creates
