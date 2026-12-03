@@ -86,7 +86,8 @@ end
 function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, kwargs...)
     keep = findall(<=(max_x), support(delay))
     _check_atoms_kept(keep)
-    return support(delay)[keep], probs(delay)[keep]
+    x = support(delay)[keep]
+    return x, [pdf(delay, xi) for xi in x]
 end
 function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
     # Accumulate the pmf to find the cut. A `quantile` bound would be
