@@ -217,7 +217,6 @@ function _extinction_at_fixed_law(
         max_iter::Int
     )
     R = float(_law_mean(d))
-    # A law that is always exactly one never dies out.
     R <= 1 && return pdf(d, 1) < 1 ? one(R) : zero(R)
     s = zero(R)
     for _ in 1:max_iter
