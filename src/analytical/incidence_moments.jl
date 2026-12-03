@@ -308,8 +308,8 @@ sub-step are kept, so the approximation improves as `substeps` increases.
 
 A generation time or reporting delay that is a point mass (a number, `Dirac`, or
 `DiscreteNonParametric`) is binned as [`simulate`](@ref) bins it: an event exactly on
-a step boundary falls in the step it starts. On whole steps the result is exact at
-`substeps = 1`.
+a step boundary falls in the step it starts. At `substeps = 1` the result is exact for
+delays on whole steps.
 
 The generation time and reporting delay are discretised until less than `tol`
 of their mass remains, up to `max_lag` steps. A distribution with more than

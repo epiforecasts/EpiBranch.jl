@@ -1,1 +1,1 @@
-`incidence_moments` now bins a point mass in the generation time or reporting delay (a `DiscreteNonParametric`, such as a whole-day generation time) the way `simulate` does: an infection exactly on a step boundary falls in the step it starts.
+`incidence_moments` now bins a point mass in the generation time or reporting delay (a `DiscreteNonParametric`, such as a whole-day generation time) as `simulate` does: an infection exactly on a step boundary falls in the step it starts.
