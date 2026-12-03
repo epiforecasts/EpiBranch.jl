@@ -271,9 +271,9 @@ period as its end.
 
 The repository holds EpiBranch at the root and one satellite package per contact structure under `lib/`: `EpiNetwork` (`NetworkProcess`) and `EpiHouseholds` (`HouseholdProcess`). Each has its own `Project.toml` and tests, and is loaded with `using EpiNetwork` or `using EpiHouseholds` alongside `using EpiBranch`. The three packages are released together with the same version until 1.0.
 
-A satellite uses only EpiBranch's public names, and its `test_public_api.jl` checks this with ExplicitImports. That makes each satellite a test that the seams in EpiBranch are enough to add a transmission structure from outside. When a satellite needs something that is not public, the seam is made public and documented in the extending guide first.
+A satellite uses only EpiBranch's public names, and its `test_public_api.jl` checks this with ExplicitImports.
 
-What goes in EpiBranch is a structure that needs nothing beyond population sizes: `HomogeneousProcess` and `MixingProcess` take their contacts from mass action over a population or its groups. A structure that carries its own contact data, such as a network or the households a population is divided into, goes in `lib/`. The seams it extends, such as the route and count rules, stay in EpiBranch. [New transmission structures](tutorials/new-structures.md) shows how to build one.
+What goes in EpiBranch is a structure that needs nothing beyond population sizes: `HomogeneousProcess` and `MixingProcess` take their contacts from mass action over a population or its groups. A structure that carries its own contact data, such as a network or the households a population is divided into, goes in `lib/`. [New transmission structures](tutorials/new-structures.md) shows how to build one.
 
 ## One model for simulating and fitting
 
