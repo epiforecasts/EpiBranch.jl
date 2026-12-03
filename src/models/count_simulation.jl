@@ -397,8 +397,8 @@ _count_extinct(s::CountSimulationState) = !s.capped && _count_exhausted(s)
 
 # The infections the cases so far still have due after the last day. A cohort
 # infected on day `d` has them on lags beyond `s.day - d`. For a Poisson or
-# gamma-mixed rule this is a Poisson mean from the cohort's infectiousness and the
-# rate on each of those days; for a rule with a given offspring law, it is the
+# gamma-mixed rule this is a Poisson mean from the infectiousness of the cohort and
+# the rate on each of those days; for a rule with a given offspring law, it is the
 # number of offspring not yet placed.
 function _infections_due(s::CountSimulationState, ::CountRule)
     due = 0.0
@@ -431,8 +431,7 @@ end
 # At a time cut a run is extinct if no infection from the cases so far is still
 # due, as for individuals. A due infection counts whether or not a susceptible
 # is left to take it, as for individuals. The draw uses a copy of the stream that
-# builds the people, so the state's own stream, and with it a continuation, is
-# unchanged.
+# builds the people. The stream of the state, and any continuation, is unchanged.
 function _none_due(s::CountSimulationState)
     due = _infections_due(s, first(s.rule.channels))
     return due isa Integer ? due == 0 :
