@@ -8,9 +8,8 @@ subtype gives its wrapped intervention through
 `intervention` field, and
 inherits plain delegation of every hook and overrides only the hooks it
 restricts. `trace_contacts!` and `keep_active` forward to the wrapped
-intervention unless the wrapper restricts them; a wrapper that gates tracing
-defines `trace_contacts!` itself. A wrapper that limits which actions are
-admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
+intervention unless the wrapper restricts them. A wrapper that limits which
+actions are admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
 
 A wrapper written outside the package declares through
 [`may_lapse`](@ref EpiBranch.may_lapse) whether its block can later be lifted.
@@ -89,12 +88,10 @@ end
 """
     admit_actions!(intervention, state, actions, admitter = intervention)
 
-Admit the `actions` that `intervention` proposed. A wrapper that limits which
-are admitted defines a method and passes the ones it accepts on with
-`admit_actions!(wrapped_intervention(w), state, accepted, admitter)`; `admitter`
-is the intervention the actions were first offered to and is passed on
-unchanged. The default for an `InterventionWrapper` passes every action
-through, keeping any schedule or budget inside the wrapped intervention.
+Admit the `actions` that `intervention` proposed. `admitter` is the
+intervention they were first offered to. An `InterventionWrapper` passes every
+action through to the intervention it wraps; a wrapper that limits which are
+admitted defines a method and passes on the ones it accepts.
 """
 function admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
     return admit_actions!(wrapped_intervention(w), state, actions, admitter)
