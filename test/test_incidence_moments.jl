@@ -297,6 +297,19 @@ using ForwardDiff
         @test ForwardDiff.derivative(f, 1.5) ≈ fd rtol = 1.0e-4
     end
 
+    @testset "ForwardDiff through a parametric discrete delay" begin
+        f(r) = sum(incidence_moments(Poisson(1.2), Poisson(r) + 1, 4).mean)
+        fd = (f(2.0 + 1.0e-6) - f(2.0 - 1.0e-6)) / 2.0e-6
+        @test ForwardDiff.derivative(f, 2.0) ≈ fd rtol = 1.0e-4
+        g(r) = sum(
+            incidence_moments(
+                Poisson(1.2), LogNormal(1.0, 0.4), 4; reporting_delay = Poisson(r)
+            ).mean
+        )
+        fdg = (g(1.5 + 1.0e-6) - g(1.5 - 1.0e-6)) / 2.0e-6
+        @test ForwardDiff.derivative(g, 1.5) ≈ fdg rtol = 1.0e-4
+    end
+
     @testset "Multi-type incidence moments" begin
         gt = LogNormal(1.0, 0.4)
         w = EpiBranch._discretize_generation_interval(gt)
@@ -425,6 +438,77 @@ using ForwardDiff
         @test_throws ArgumentError incidence_moments(o, gt, 4; n_initial = [1], substeps = 0)
     end
 
+    function check_whole_step_law(gt, delay, R, n, ρ)
+        function binned(rng)
+            counts = zeros(n)
+            report!(t) =
+            if rand(rng) < ρ
+                tr = t + rand(rng, delay)
+                1 <= tr < n + 1 && (counts[floor(Int, tr)] += 1)
+            end
+            stack = [0.0]
+            report!(0.0)
+            while !isempty(stack)
+                t = pop!(stack)
+                for _ in 1:rand(rng, Poisson(R))
+                    tc = t + rand(rng, gt)
+                    tc < n + 1 || continue
+                    push!(stack, tc)
+                    report!(tc)
+                end
+            end
+            return counts
+        end
+        nsim = 20000
+        sims = reduce(hcat, (binned(StableRNG(i)) for i in 1:nsim))'
+        emp_mean = vec(sum(sims, dims = 1)) ./ nsim
+        emp_cov = [
+            sum((sims[:, t] .- emp_mean[t]) .* (sims[:, t′] .- emp_mean[t′])) / (nsim - 1)
+                for t in 1:n, t′ in 1:n
+        ]
+        for substeps in (1, 3)
+            m = incidence_moments(
+                Poisson(R), gt, n; reporting_probability = ρ, reporting_delay = delay, substeps
+            )
+            @test maximum(abs.(emp_mean .- m.mean)) < 0.03
+            @test maximum(abs.(emp_cov .- m.cov)) < 0.15
+        end
+    end
+
+    @testset "A heavy-tailed discrete law is cut at max_lag with a warning" begin
+        d = NegativeBinomial(1, 1.0e-4)
+        for f in (
+                () -> EpiBranch._discretize_generation_interval(d; max_lag = 50),
+                () -> EpiBranch._discretize_report_delay(d; max_lag = 50),
+                () -> EpiBranch._discretize_from_start(d, "delay"; max_lag = 50),
+                () -> EpiBranch._discretize_seeded(d, "delay", 0.5; max_lag = 50),
+            )
+            w = @test_logs (:warn, r"truncated") match_mode = :any f()
+            @test length(w) <= 51
+            @test sum(w) ≈ 1
+        end
+    end
+
+    @testset "A generation time and reporting delay on whole steps match simulate" begin
+        R, n, ρ = 1.2, 5, 0.8
+        gt0 = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
+        delay0 = DiscreteNonParametric([0.0, 1.0], [0.4, 0.6])
+        @test EpiBranch._discretize_generation_interval(gt0) ≈ [0.0, 0.3, 0.5, 0.2]
+        @test EpiBranch._discretize_report_delay(delay0) ≈ [0.4, 0.6]
+        @test EpiBranch._discretize_from_start(gt0, "x") ≈ [0.0, 0.3, 0.5, 0.2]
+        # A whole-day law that is not a `DiscreteNonParametric`.
+        pois = Poisson(1.5) + 1
+        @test EpiBranch._discretize_from_start(pois, "x")[1:3] ≈ [0.0, pdf(Poisson(1.5), 0), pdf(Poisson(1.5), 1)]
+        # A discrete law with support starting between whole steps.
+        half = Poisson(1.5) + 0.5
+        w = EpiBranch._discretize_from_start(half, "x"; substeps = 2)
+        @test w[1:6] ≈ [0.0, pdf(Poisson(1.5), 0), 0.0, pdf(Poisson(1.5), 1), 0.0, pdf(Poisson(1.5), 2)] atol = 1.0e-6
+        @test sum(EpiBranch._discretize_generation_interval(half; substeps = 2)) ≈ 1
+        for (gt, delay) in ((gt0, delay0), (Poisson(1.5) + 1, DiscreteUniform(0, 2)))
+            check_whole_step_law(gt, delay, R, n, ρ)
+        end
+    end
+
     @testset "Index cases seeded at the start of step 0 match simulate" begin
         # `simulate` infects the index cases at time 0; its incidence summed
         # into the steps [k, k + 1) is the reference, the seeds sitting at the
@@ -515,6 +599,19 @@ using ForwardDiff
         @test_throws ArgumentError incidence_moments(Poisson(1.0), gt, 4; seed_time = 1.0)
         @test_throws ArgumentError incidence_moments(
             Poisson(1.0), gt, 4; seed_time = Uniform(0, 2)
+        )
+    end
+
+    @testset "A discrete delay with all its mass beyond max_lag is an error" begin
+        for gt in (Dirac(20), DiscreteNonParametric([20, 30], [0.5, 0.5]), Poisson(30.0) + 20)
+            @test_throws ArgumentError incidence_moments(Poisson(1.0), gt, 4; max_lag = 10)
+        end
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.0), Dirac(1), 4; reporting_delay = Dirac(20), max_lag = 10
+        )
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.0), Dirac(1), 4; seed_time = 0.5,
+            reporting_delay = Dirac(20), max_lag = 10
         )
     end
 

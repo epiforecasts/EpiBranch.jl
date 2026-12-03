@@ -61,19 +61,60 @@
 # fallback keep this differentiable in the parameters of the delay.
 # Lags are counted in sub-steps of width `1 / substeps`. The primary window and
 # the interval have that width, and the cdf is evaluated at `(l + 1) / substeps`.
-function _step_lag_cdf(delay::Distribution, substeps::Integer = 1)
+function _step_lag_cdf(delay::Distribution, substeps::Integer = 1; kwargs...)
     dic = double_interval_censored(
         delay; primary_event = Uniform(0, 1 / substeps), interval = 1 / substeps
     )
     return l -> cdf(dic, (l + 1) / substeps)
 end
 
-# A fixed delay is a point mass whose cdf jumps at the step boundaries where
-# the censored cdf is evaluated. The lag cdf is therefore written out directly:
-# a delay of `c` sub-steps from a uniform start ends in sub-step `floor(c)` or
-# the next, with probability equal to the fractional part of `c` for the next.
-function _step_lag_cdf(delay::Dirac, substeps::Integer = 1)
-    return l -> clamp(l + 1 - substeps * delay.value, 0.0, 1.0)
+# A discrete law is a mixture of point masses, and the cdf of each jumps at the step
+# boundaries where the censored cdf is evaluated. The lag cdf is therefore written
+# out per atom. An atom of `c` sub-steps from a uniform start ends in sub-step
+# `floor(c)` or the next, the next with probability equal to the fractional part of `c`.
+function _step_lag_cdf(
+        delay::DiscreteUnivariateDistribution, substeps::Integer = 1;
+        tol::Real = 1.0e-8, max_lag::Int = 10_000
+    )
+    x, p = _atoms(delay; tol, max_x = max_lag / substeps)
+    return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
+end
+
+# The atoms of a discrete law and their probabilities. An unbounded support is
+# cut where less than `tol` of the mass remains, and every support is cut at
+# `max_x` steps, as the continuous path is cut at `max_lag`.
+function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, kwargs...)
+    keep = findall(<=(max_x), support(delay))
+    _check_atoms_kept(keep)
+    x = support(delay)[keep]
+    return x, [pdf(delay, xi) for xi in x]
+end
+function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
+    # Accumulate the pmf to find the cut. A `quantile` bound would be
+    # discontinuous in the parameters of the delay, which breaks differentiation.
+    lo = minimum(delay)
+    hi = min(maximum(delay), floor(max_x))
+    _check_atoms_kept(lo <= hi ? [lo] : Int[])
+    # Atoms one unit apart from `lo`, which may be a non-integer. Counting with
+    # scalars and then building the arrays in one go avoids in-place mutation.
+    n = 1
+    cum = pdf(delay, lo)
+    while lo + n <= hi && 1 - cum >= tol
+        cum += pdf(delay, lo + n)
+        n += 1
+    end
+    x = [lo + k for k in 0:(n - 1)]
+    return x, [pdf(delay, xi) for xi in x]
+end
+
+function _check_atoms_kept(kept)
+    isempty(kept) && throw(
+        ArgumentError(
+            "all of the mass of the discrete distribution lies beyond max_lag, " *
+                "so there is nothing to bin; increase max_lag"
+        )
+    )
+    return nothing
 end
 
 # Separate from `_bin_cdf`: the logging macro's try/catch stops Mooncake.
@@ -121,7 +162,7 @@ function _discretize_generation_interval(
         generation_time::Distribution; tol::Real = 1.0e-8, max_lag::Int = 10_000,
         substeps::Integer = 1
     )
-    H = _step_lag_cdf(generation_time, substeps)
+    H = _step_lag_cdf(generation_time, substeps; tol, max_lag)
     return _bin_cdf(H, 0, tol, max_lag, "generation-time distribution")
 end
 
@@ -138,7 +179,7 @@ function _discretize_report_delay(
         substeps::Integer = 1
     )
     minimum(delay) >= 0 || throw(ArgumentError("reporting_delay must be non-negative"))
-    return _bin_cdf(_step_lag_cdf(delay, substeps), 0, tol, max_lag, "reporting delay")
+    return _bin_cdf(_step_lag_cdf(delay, substeps; tol, max_lag), 0, tol, max_lag, "reporting delay")
 end
 
 # Pmf over sub-step lags of an event occurring `delay` after the start of a
@@ -152,11 +193,31 @@ function _discretize_from_start(
     H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
     return _bin_cdf(H, 0, tol, max_lag, what)
 end
-function _discretize_from_start(delay::Dirac, what::AbstractString; substeps::Integer = 1, kwargs...)
-    delay.value >= 0 || throw(ArgumentError("$what must be non-negative"))
-    p = zeros(floor(Int, substeps * delay.value) + 1)
-    p[end] = 1.0
-    return p
+function _discretize_from_start(
+        delay::DiscreteUnivariateDistribution, what::AbstractString; tol::Real = 1.0e-8,
+        max_lag::Int = 10_000, substeps::Integer = 1
+    )
+    minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    return _bin_discrete(delay, 0, what, tol, max_lag, substeps)
+end
+# Bin the atoms of a discrete law. Atoms beyond `max_lag` sub-steps are cut, with
+# a warning if that drops `tol` of the mass or more, and the rest is renormalised
+# as in `_bin_cdf`.
+function _bin_discrete(d, shift, what, tol, max_lag, substeps)
+    x, p = _atoms(d; tol, max_x = max_lag / substeps - shift)
+    if 1 - sum(p) >= tol
+        _warn_truncated(what, tol, max_lag)
+        p = p ./ sum(p)
+    end
+    return _bin_atoms(x .+ shift, p, substeps)
+end
+# An atom exactly on a sub-step boundary belongs to the sub-step it starts.
+function _bin_atoms(x, p, substeps::Integer)
+    q = [floor(Int, substeps * xi) for xi in x]
+    return [
+        sum(p[i] for i in eachindex(q) if q[i] == l; init = zero(first(p)))
+            for l in 0:maximum(q)
+    ]
 end
 _discretize_from_start(delay::Real, what; kwargs...) =
     _discretize_from_start(Dirac(delay), what; kwargs...)
@@ -171,7 +232,16 @@ function _discretize_seeded(
     )
     delay === nothing && return [1.0]
     d = delay isa Real ? Dirac(delay) : delay
-    shifted = d isa Dirac ? Dirac(d.value + seed_time) : (iszero(seed_time) ? d : d + seed_time)
+    return _discretize_seeded(d, what, seed_time, tol, max_lag, substeps)
+end
+function _discretize_seeded(
+        d::DiscreteUnivariateDistribution, what, seed_time, tol, max_lag, substeps
+    )
+    minimum(d) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    return _bin_discrete(d, seed_time, what, tol, max_lag, substeps)
+end
+function _discretize_seeded(d, what, seed_time, tol, max_lag, substeps)
+    shifted = iszero(seed_time) ? d : d + seed_time
     return _discretize_from_start(shifted, what; tol, max_lag, substeps)
 end
 function _check_seed_time(seed_time::Real)
@@ -282,6 +352,11 @@ the index cases are seeded on that grid. The counts of the
 sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
+
+A generation time or reporting delay that is a discrete law (a number, `Dirac`,
+`DiscreteNonParametric`, `Poisson`, ...) is binned as [`simulate`](@ref) bins it: an event exactly on
+a step boundary falls in the step it starts. At `substeps = 1` the result is exact for
+delays on whole steps.
 
 The generation time and reporting delay are discretised until less than `tol`
 of their mass remains, up to `max_lag` steps. A distribution with more than
