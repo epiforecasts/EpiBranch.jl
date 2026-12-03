@@ -80,7 +80,7 @@ using ForwardDiff
                 (1 - R * w[1])
         end
 
-        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial, seed_time = SeedUniform())
+        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial, seed_time = Uniform(0, 1))
         @test m.mean ≈ μ_renewal
     end
 
@@ -103,7 +103,7 @@ using ForwardDiff
         ]
         m = incidence_moments(
             Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay,
-            seed_time = SeedUniform(),
+            seed_time = Uniform(0, 1),
         )
         @test m.mean ≈ reported
     end
@@ -117,7 +117,7 @@ using ForwardDiff
         # generation time into calendar steps.
         R, gt, n, n_initial = 1.4, LogNormal(1.0, 0.4), 6, 3
         w = EpiBranch._discretize_generation_interval(gt)
-        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial, seed_time = SeedUniform())
+        m = incidence_moments(Poisson(R), gt, n; n_initial = n_initial, seed_time = Uniform(0, 1))
 
         function simulate_discrete(rng, R, w, n, n_initial)
             cohort = Dict(0 => n_initial)
@@ -171,7 +171,7 @@ using ForwardDiff
         series = [simulate_outbreak(rng) for _ in 1:nrep]
         grid = 0.9:0.02:1.3
         function ll(R)
-            m = incidence_moments(Poisson(R), gt, n; n_initial, seed_time = SeedUniform())
+            m = incidence_moments(Poisson(R), gt, n; n_initial, seed_time = Uniform(0, 1))
             dist = MvNormal(m.mean, Matrix(m.cov))
             return sum(logpdf(dist, y) for y in series)
         end
@@ -220,9 +220,9 @@ using ForwardDiff
 
     @testset "Reported means thin and shift the infection means" begin
         R, gt, n, n_initial, ρ = 1.4, LogNormal(1.0, 0.4), 8, 3, 0.6
-        inf = incidence_moments(Poisson(R), gt, n; n_initial, seed_time = SeedUniform())
+        inf = incidence_moments(Poisson(R), gt, n; n_initial, seed_time = Uniform(0, 1))
         thinned = incidence_moments(
-            Poisson(R), gt, n; n_initial, reporting_probability = ρ, seed_time = SeedUniform()
+            Poisson(R), gt, n; n_initial, reporting_probability = ρ, seed_time = Uniform(0, 1)
         )
         @test thinned.mean ≈ ρ .* inf.mean
         # Binomial thinning: Var = ρ²·Var + ρ(1 - ρ)·mean, and covariances
@@ -237,7 +237,7 @@ using ForwardDiff
         d = EpiBranch._discretize_report_delay(delay)
         delayed = incidence_moments(
             Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay,
-            seed_time = SeedUniform(),
+            seed_time = Uniform(0, 1),
         )
         w0 = EpiBranch._discretize_generation_interval(gt)[1]
         infected(t) = t == 0 ? n_initial / (1 - R * w0) : (t < 0 ? 0.0 : inf.mean[t])
@@ -254,7 +254,7 @@ using ForwardDiff
         d = EpiBranch._discretize_report_delay(delay)
         m = incidence_moments(
             Poisson(R), gt, n; n_initial, reporting_probability = ρ, reporting_delay = delay,
-            seed_time = SeedUniform(),
+            seed_time = Uniform(0, 1),
         )
 
         function simulate_reported(rng, R, w, d, ρ, n, n_initial)
@@ -312,7 +312,7 @@ using ForwardDiff
         M = [1.2 0.4; 0.3 0.9]
         o = EpiBranch.MultiTypeOffspring(M, R -> NegBin(R, 0.5))
         n, n_initial = 7, [1, 2]
-        m = incidence_moments(o, gt, n; n_initial, seed_time = SeedUniform())
+        m = incidence_moments(o, gt, n; n_initial, seed_time = Uniform(0, 1))
         μ = zeros(n, 2)
         past(t) = t == 0 ? inv(one(M) - w[1] * M) * Float64.(n_initial) : (t < 0 ? zeros(2) : μ[t, :])
         for t in 1:n
@@ -332,7 +332,7 @@ using ForwardDiff
         o = EpiBranch.MultiTypeOffspring(M, R -> Poisson(R))
         gt, n, n_initial, ρ = LogNormal(1.0, 0.4), 5, [2, 1], 0.7
         w = EpiBranch._discretize_generation_interval(gt)
-        m = incidence_moments(o, gt, n; n_initial, reporting_probability = ρ, seed_time = SeedUniform())
+        m = incidence_moments(o, gt, n; n_initial, reporting_probability = ρ, seed_time = Uniform(0, 1))
 
         function simulate_types(rng)
             cohort = zeros(Int, n + 1, 2)
@@ -401,7 +401,7 @@ using ForwardDiff
 
         kw = (
             n_initial = n_initial, reporting_probability = ρ, reporting_delay = delay,
-            seed_time = SeedUniform(),
+            seed_time = Uniform(0, 1),
         )
         coarse = incidence_moments(Poisson(R), gt, n; kw...)
         fine = incidence_moments(Poisson(R), gt, n; substeps = 24, kw...)
@@ -432,14 +432,14 @@ using ForwardDiff
         R, gt, n, n_initial = 1.2, Gamma(2.0, 2.0), 6, 2
         m = incidence_moments(NegBin(R, 0.5), gt, n; n_initial)
         @test m.mean == incidence_moments(
-            NegBin(R, 0.5), gt, n; n_initial, seed_time = SeedAtStart()
+            NegBin(R, 0.5), gt, n; n_initial, seed_time = 0
         ).mean
-        uniform = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = SeedUniform())
+        uniform = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = Uniform(0, 1))
         @test m.mean[1] > uniform.mean[1]
 
-        function binned(rng)
+        function binned(rng, shift = 0.0)
             counts = zeros(n)
-            stack = zeros(n_initial)
+            stack = fill(shift, n_initial)
             while !isempty(stack)
                 t = pop!(stack)
                 for _ in 1:rand(rng, NegBin(R, 0.5))
@@ -458,10 +458,20 @@ using ForwardDiff
         # Seeds spread uniformly over step 0 differ visibly at step 1.
         @test abs(emp_mean[1] - uniform.mean[1]) > 0.05
 
+        # A seed time of 0.6 matches simulation with the index cases shifted by it.
+        late = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = 0.6)
+        late_sims = reduce(hcat, (binned(StableRNG(i), 0.6) for i in 1:nsim))'
+        late_mean = vec(sum(late_sims, dims = 1)) ./ nsim
+        @test maximum(abs.(late_mean .- late.mean)) < 0.02
+        @test abs(late.mean[1] - m.mean[1]) > 0.05
+
         # A seed reported after a fixed delay of c steps lands in step floor(c).
         r = incidence_moments(Poisson(0.0 + 1.0e-12), gt, 4; reporting_delay = 2.5)
         @test r.mean ≈ [0.0, 1.0, 0.0, 0.0] atol = 1.0e-6
-        @test_throws TypeError incidence_moments(Poisson(1.0), gt, 4; seed_time = :start)
+        @test_throws ArgumentError incidence_moments(Poisson(1.0), gt, 4; seed_time = 1.0)
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.0), gt, 4; seed_time = Uniform(0, 2)
+        )
     end
 
     @testset "A count that can only be zero has mean and variance 0" begin

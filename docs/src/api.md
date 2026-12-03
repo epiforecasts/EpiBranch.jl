@@ -557,9 +557,6 @@ rather than simulated.
 
 ```@docs
 incidence_moments
-SeedTime
-SeedAtStart
-SeedUniform
 ```
 
 ### Observation models

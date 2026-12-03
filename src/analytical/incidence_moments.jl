@@ -162,41 +162,57 @@ _discretize_from_start(delay::Real, what; kwargs...) =
     _discretize_from_start(Dirac(delay), what; kwargs...)
 _discretize_from_start(::Nothing, what; kwargs...) = [1.0]
 
-"""
-    SeedTime
+# Sub-step pmf of the sub-step an event falls in, `delay` after an index case
+# infected at `seed_time` within step 0: the cdf of `floor(substeps * (S + X))`.
+# A `Real` seed time shifts the delay. A `Distribution` seed time is the primary
+# event of a double-interval-censored delay, which keeps the cdf differentiable
+# in the delay's parameters.
+function _discretize_seeded(
+        delay, what::AbstractString, seed_time::Real; tol::Real = 1.0e-8,
+        max_lag::Int = 10_000, substeps::Integer = 1
+    )
+    delay === nothing && return [1.0]
+    d = delay isa Real ? Dirac(delay) : delay
+    shifted = d isa Dirac ? Dirac(d.value + seed_time) : (iszero(seed_time) ? d : d + seed_time)
+    return _discretize_from_start(shifted, what; tol, max_lag, substeps)
+end
+function _discretize_seeded(
+        delay, what::AbstractString, seed_time::Distribution; tol::Real = 1.0e-8,
+        max_lag::Int = 10_000, substeps::Integer = 1
+    )
+    delay === nothing && return [1.0]
+    d = delay isa Real ? Dirac(delay) : delay
+    minimum(d) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    H = if d isa Dirac
+        l -> cdf(seed_time, (l + 1) / substeps - d.value)
+    else
+        dic = double_interval_censored(
+            d; primary_event = seed_time, interval = 1 / substeps
+        )
+        l -> cdf(dic, (l + 1) / substeps)
+    end
+    return _bin_cdf(H, 0, tol, max_lag, what)
+end
 
-Where `incidence_moments` places the index cases within step 0: [`SeedAtStart`](@ref)
-or [`SeedUniform`](@ref). To add a scheme, define a subtype with a method of
-`EpiBranch._seed_pmfs(seed_time, generation_time, reporting_delay; kwargs...)`
-returning the index cases' generation-time and reporting-delay pmfs on the
-sub-step grid, or `(nothing, nothing)` to spread them uniformly over step 0.
-"""
-abstract type SeedTime end
+function _check_seed_time(seed_time::Real)
+    0 <= seed_time < 1 || throw(ArgumentError("seed_time must be in [0, 1)"))
+    return nothing
+end
+function _check_seed_time(seed_time::Distribution)
+    (minimum(seed_time) >= 0 && maximum(seed_time) <= 1) ||
+        throw(ArgumentError("seed_time must have support within [0, 1]"))
+    return nothing
+end
 
-"""
-    SeedAtStart()
-
-Index cases infected at the start of step 0, as [`simulate`](@ref) seeds them at
-time 0. The default `seed_time` of [`incidence_moments`](@ref).
-"""
-struct SeedAtStart <: SeedTime end
-
-"""
-    SeedUniform()
-
-Index cases spread uniformly over step 0. To match that in simulation, shift each
-simulated index case by a draw from `Uniform(0, 1)`. An option for the
-`seed_time` of [`incidence_moments`](@ref).
-"""
-struct SeedUniform <: SeedTime end
-
-# The index cases' generation-time and report-delay pmfs; `nothing` leaves them
-# spread uniformly over step 0.
-_seed_pmfs(::SeedUniform, generation_time, reporting_delay; kwargs...) = (nothing, nothing)
-function _seed_pmfs(::SeedAtStart, generation_time, reporting_delay; kwargs...)
+# The index cases' generation-time and report-delay pmfs on the sub-step grid.
+# Each is binned from the seed time separately, so a distribution of seed times
+# is treated like the within-step position of any other case: independently for
+# the offspring and for the report.
+function _seed_pmfs(seed_time, generation_time, reporting_delay; kwargs...)
+    _check_seed_time(seed_time)
     return (
-        _discretize_from_start(generation_time, "generation-time distribution"; kwargs...),
-        _discretize_from_start(reporting_delay, "reporting delay"; kwargs...),
+        _discretize_seeded(generation_time, "generation-time distribution", seed_time; kwargs...),
+        _discretize_seeded(reporting_delay, "reporting delay", seed_time; kwargs...),
     )
 end
 
@@ -229,7 +245,7 @@ end
 """
     incidence_moments(offspring, generation_time::Distribution, n::Integer; n_initial = 1,
         reporting_probability = 1, reporting_delay = nothing, substeps = 1,
-        seed_time = SeedAtStart(), tol = 1e-8, max_lag = 10_000)
+        seed_time = 0, tol = 1e-8, max_lag = 10_000)
 
 Mean vector and covariance matrix of the incidence counts a branching process
 produces at steps `1:n`, started by `n_initial` index cases at step 0, with
@@ -250,10 +266,12 @@ case counted in the step it is infected. The result is exact for
 independent reporting, and `reporting_probability` can be differentiated
 like the offspring parameters.
 
-With `seed_time = SeedAtStart()` the index cases are infected at the start of step 0,
-as [`simulate`](@ref) seeds them at time 0. With `seed_time = SeedUniform()` they are
-spread uniformly over step 0; to match that in simulation, shift each simulated
-index case by a draw from `Uniform(0, 1)`. See [`SeedTime`](@ref).
+The index cases are infected at `seed_time` within step 0: a number in `[0, 1)`,
+or a `Distribution` on `[0, 1]` for a spread of times. The default 0 is the start of
+step 0, where [`simulate`](@ref) seeds them. `seed_time = Uniform(0, 1)` spreads
+them uniformly over step 0; to match that in simulation, shift each simulated index
+case by a draw from `Uniform(0, 1)`. A distribution of seed times is treated
+independently for the seeds' offspring and for their reports.
 
 Offspring infected in the same step as their infector are kept, as are those
 of the index cases. A generation time so short against the step, or an offspring
@@ -296,7 +314,7 @@ function incidence_moments(
         offspring::Union{DiscreteUnivariateDistribution, GeneratingFunctionOffspring},
         generation_time::Distribution, n::Integer;
         n_initial::Real = 1, reporting_probability::Real = 1, reporting_delay = nothing,
-        substeps::Integer = 1, seed_time::SeedTime = SeedAtStart(), tol::Real = 1.0e-8,
+        substeps::Integer = 1, seed_time::Union{Real, Distribution} = 0, tol::Real = 1.0e-8,
         max_lag::Int = 10_000
     )
     n >= 1 || throw(ArgumentError("n must be ≥ 1"))
@@ -514,7 +532,7 @@ end
 """
     incidence_moments(offspring::MultiTypeOffspring, generation_time::Distribution,
         n::Integer; n_initial, reporting_probability = 1, reporting_delay = nothing,
-        substeps = 1, seed_time = SeedAtStart(), tol = 1e-8, max_lag = 10_000)
+        substeps = 1, seed_time = 0, tol = 1e-8, max_lag = 10_000)
 
 Mean and covariance of the incidence counts of each type of a multi-type
 branching process at steps `1:n`, started by `n_initial[j]` index cases of type
@@ -538,7 +556,7 @@ m.mean[end, :]  # expected count of each type on the last step
 function incidence_moments(
         offspring::MultiTypeOffspring, generation_time::Distribution, n::Integer;
         n_initial::AbstractVector{<:Real}, reporting_probability::Real = 1,
-        reporting_delay = nothing, substeps::Integer = 1, seed_time::SeedTime = SeedAtStart(),
+        reporting_delay = nothing, substeps::Integer = 1, seed_time::Union{Real, Distribution} = 0,
         tol::Real = 1.0e-8, max_lag::Int = 10_000
     )
     m = _n_types(offspring)
