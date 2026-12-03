@@ -30,7 +30,7 @@ satellite and tags them as `EpiNetwork-vX.Y.Z` and
 
 Exported names follow semantic versioning. Public but unexported engine helpers may change in a 0.x minor release. Each satellite pins `EpiBranch = "~0.2.0"` and raises the pin when re-released against a newer core.
 
-A core patch release needs the satellites re-released with their compat raised.
+After a core patch release, re-release the satellites with their compat raised.
 
 ## Release notes
 

@@ -449,7 +449,7 @@ rare intervention that has one.
 
 ## Stability of the package's names
 
-Exported names follow semantic versioning. Public but unexported engine helpers (`sellke_race!`, `seed_candidates!`, `lazily_populate!` and similar) may change in any 0.x minor release. Code of your own that calls them with the `EpiBranch.` prefix should pin `EpiBranch` to one minor version, as in `EpiBranch = "~0.2.0"`.
+Exported names follow semantic versioning. Public but unexported engine helpers (`sellke_race!`, `seed_candidates!`, `lazily_populate!` and similar) may change in any 0.x minor release. If your own code calls them with the `EpiBranch.` prefix, pin `EpiBranch` to one minor version, as in `EpiBranch = "~0.2.0"`.
 
 ## Next steps
 
