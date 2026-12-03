@@ -268,7 +268,8 @@ Fields:
 - `capped`: whether any cases have reached `max_generation`.
 - `day`: the last day simulated.
 - `cumulative_cases`: the total number of cases.
-- `extinct`: whether transmission had died out.
+- `extinct`: whether transmission had died out. At a `max_time` cut, whether no
+  infection from the cases so far is still due.
 """
 mutable struct CountSimulationState{M, L, R <: CountRules} <: AbstractSimulationState
     model::M
@@ -393,6 +394,50 @@ function _count_exhausted(s::CountSimulationState)
 end
 
 _count_extinct(s::CountSimulationState) = !s.capped && _count_exhausted(s)
+
+# The infections the cases so far still have due after the last day. A cohort
+# infected on day `d` has them on lags beyond `s.day - d`. For a Poisson or
+# gamma-mixed rule this is a Poisson mean from the cohort's infectiousness and the
+# rate on each of those days; for a rule with a given offspring law, it is the
+# number of offspring not yet placed.
+function _infections_due(s::CountSimulationState, ::CountRule)
+    due = 0.0
+    for d in max(s.first_day, s.day - _max_lag(s.rule) + 1):(s.day)
+        cohort = s.cohort_infectiousness[d - s.first_day + 1]
+        for idx in CartesianIndices(cohort)
+            w, j, k = Tuple(idx)
+            _infects(s.max_generation, k) || continue
+            rule = s.rule.channels[w, j]
+            due += cohort[idx] * sum(
+                _count_R_at(rule, t) * rule.g[t - d]
+                    for t in (s.day + 1):(d + length(rule.g)); init = 0.0
+            )
+        end
+    end
+    return due
+end
+
+function _infections_due(s::CountSimulationState, ::OffspringCountRule)
+    due = 0
+    for d in max(s.first_day, s.day - _max_lag(s.rule) + 1):(s.day)
+        cohort = s.cohort_infectiousness[d - s.first_day + 1]
+        for idx in CartesianIndices(cohort)
+            _infects(s.max_generation, idx[3]) && (due += round(Int, cohort[idx]))
+        end
+    end
+    return due
+end
+
+# At a time cut a run is extinct if no infection from the cases so far is still
+# due, as for individuals. A due infection counts whether or not a susceptible
+# is left to take it, as for individuals. The draw uses a copy of the stream that
+# builds the people, so the state's own stream, and with it a continuation, is
+# unchanged.
+function _none_due(s::CountSimulationState)
+    due = _infections_due(s, first(s.rule.channels))
+    return due isa Integer ? due == 0 :
+        !(due > 0 && rand(copy(s.individual_stream), Poisson(due)) > 0)
+end
 
 # Drop the cohorts that are beyond the support of the generation time.
 function _trim!(s::CountSimulationState)
@@ -632,6 +677,9 @@ function _count_advance!(s::CountSimulationState, max_time, max_cases = nothing)
             (max_cases === nothing || s.cumulative_cases < max_cases)
         _count_step!(s)
     end
+    cut = max_time !== nothing && s.day >= last_day && !s.extinct && !s.capped &&
+        (max_cases === nothing || s.cumulative_cases < max_cases)
+    cut && (s.extinct = _none_due(s))
     s.built = nothing
     return s
 end
