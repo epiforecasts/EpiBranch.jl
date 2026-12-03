@@ -82,8 +82,11 @@ end
 # five-argument call goes through it and `not_before` is dropped; one without
 # passes `not_before` on to the wrapped intervention.
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts, not_before)
-    own = which(trace_contacts!, Tuple{typeof(w), Any, Any, Any}) !==
-        which(trace_contacts!, Tuple{InterventionWrapper, Any, Any, Any})
+    # Looked up with the argument types of the call, so a method with typed
+    # arguments counts.
+    argtypes = Tuple{typeof(state), typeof(infector), typeof(contacts)}
+    own = which(trace_contacts!, Tuple{typeof(w), argtypes.parameters...}) !==
+        which(trace_contacts!, Tuple{InterventionWrapper, argtypes.parameters...})
     own && return trace_contacts!(w, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts, not_before)
 end

@@ -3789,4 +3789,16 @@ end
     EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts) = nothing
     @test traced(_TraceGated(ct())) == 0
     @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing, nothing) === nothing
+
+    # So does one whose four-argument method has typed arguments.
+    struct _TraceGatedTyped{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    function EpiBranch.trace_contacts!(
+            ::_TraceGatedTyped, state::SimulationState, infector::Individual,
+            contacts::AbstractVector{<:Individual}
+        )
+        return nothing
+    end
+    @test traced(_TraceGatedTyped(ct())) == 0
 end
