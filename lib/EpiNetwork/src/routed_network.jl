@@ -230,8 +230,8 @@ end
 EpiBranch.supplies_contacts(::RoutedNetwork) = true
 
 # Contacts for tracing come from `EpiBranch.route_contacts`. A route that
-# proposes its own contacts has nothing in `w.reach[i]`, so its neighbours are
-# the ones `propose_along` actually proposed (see `_TracedProposals`).
+# proposes its own contacts has nothing in `w.reach[i]`. Its neighbours are
+# those `propose_along` proposed (see `_TracedProposals`).
 function _route_contacts(
         routes, interventions, ind::Individual, i::Integer,
         rng::AbstractRNG

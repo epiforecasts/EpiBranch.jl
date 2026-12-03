@@ -201,7 +201,7 @@ end
 """
     route_contacts(neighbours, routes, interventions, individual, i, rng)
 
-The `(id, time)` contacts of case `i` that tracing can reach, for the `contacts`
+Return the `(id, time)` contacts of case `i` that tracing can reach, for the `contacts`
 function of [`sellke_race!`](@ref EpiBranch.sellke_race!). It applies each
 [`RouteWindow`](@ref)'s `traceable` and `contacts_from` over `routes`, the
 `(window, targets)` pairs given to `sellke_race!`. `neighbours(window, targets, i)`

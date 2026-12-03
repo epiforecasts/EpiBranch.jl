@@ -1,1 +1,1 @@
-`EpiBranch.route_contacts` applies each route's `traceable` and `contacts_from` when building a case's contacts for tracing, so a structure with several routes written outside the package gets the same traceability as `RoutedNetwork`, which now uses it.
+`EpiBranch.route_contacts` applies each route's `traceable` and `contacts_from` when building the contacts of a case for tracing. A structure with several routes written outside the package gets the same traceability as `RoutedNetwork`, which now uses it.
