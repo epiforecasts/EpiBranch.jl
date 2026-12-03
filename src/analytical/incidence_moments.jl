@@ -166,7 +166,7 @@ _discretize_from_start(::Nothing, what; kwargs...) = [1.0]
 # infected at `seed_time` within step 0: the cdf of `floor(substeps * (S + X))`.
 # A `Real` seed time shifts the delay. A `Distribution` seed time is the primary
 # event of a double-interval-censored delay, which keeps the cdf differentiable
-# in the delay's parameters.
+# in the parameters of the delay.
 function _discretize_seeded(
         delay, what::AbstractString, seed_time::Real; tol::Real = 1.0e-8,
         max_lag::Int = 10_000, substeps::Integer = 1
@@ -270,8 +270,8 @@ The index cases are infected at `seed_time` within step 0: a number in `[0, 1)`,
 or a `Distribution` on `[0, 1]` for a spread of times. The default 0 is the start of
 step 0, where [`simulate`](@ref) seeds them. `seed_time = Uniform(0, 1)` spreads
 them uniformly over step 0; to match that in simulation, shift each simulated index
-case by a draw from `Uniform(0, 1)`. A distribution of seed times is treated
-independently for the seeds' offspring and for their reports.
+case by a draw from `Uniform(0, 1)`. A distribution of seed times applies
+independently to the offspring of the index cases and to their reports.
 
 Offspring infected in the same step as their infector are kept, as are those
 of the index cases. A generation time so short against the step, or an offspring
