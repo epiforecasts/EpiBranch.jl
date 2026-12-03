@@ -3781,22 +3781,30 @@ end
     @test n > 0
     @test traced(_TracePassThrough(ct())) == n
 
-    # A wrapper that restricts only the four-argument form still restricts
-    # tracing when the race calls the five-argument one.
+    # A wrapper that restricts tracing defines both forms; the race calls the
+    # five-argument one.
     struct _TraceGated{I} <: EpiBranch.InterventionWrapper
         intervention::I
     end
     EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts) = nothing
+    EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts, not_before) = nothing
     @test traced(_TraceGated(ct())) == 0
+    @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing) === nothing
     @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing, nothing) === nothing
 
-    # So does one whose four-argument method has typed arguments.
+    # So does one whose methods have typed arguments.
     struct _TraceGatedTyped{I} <: EpiBranch.InterventionWrapper
         intervention::I
     end
     function EpiBranch.trace_contacts!(
             ::_TraceGatedTyped, state::SimulationState, infector::Individual,
             contacts::AbstractVector{<:Individual}
+        )
+        return nothing
+    end
+    function EpiBranch.trace_contacts!(
+            ::_TraceGatedTyped, state::SimulationState, infector::Individual,
+            contacts::AbstractVector{<:Individual}, not_before
         )
         return nothing
     end

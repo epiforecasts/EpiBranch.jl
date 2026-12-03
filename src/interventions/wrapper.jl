@@ -8,7 +8,9 @@ subtype gives its wrapped intervention through
 `intervention` field, and
 inherits plain delegation of every hook and overrides only the hooks it
 restricts. `trace_contacts!` and `keep_active` forward to the wrapped
-intervention unless the wrapper restricts them. A wrapper that restricts the
+intervention unless the wrapper restricts them. A wrapper that restricts tracing
+defines both the four- and the five-argument `trace_contacts!`, since the
+continuous-time race calls the five-argument form. A wrapper that restricts the
 actions admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
 
 A wrapper written outside the package declares through
@@ -78,16 +80,7 @@ end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end
-# A wrapper with its own four-argument method restricts tracing there, so the
-# five-argument call goes through that method and drops `not_before`. A wrapper
-# without one passes `not_before` on to the wrapped intervention.
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts, not_before)
-    # Looked up with the argument types of the call, so a method with typed
-    # arguments counts.
-    argtypes = Tuple{typeof(state), typeof(infector), typeof(contacts)}
-    own = which(trace_contacts!, Tuple{typeof(w), argtypes.parameters...}) !==
-        which(trace_contacts!, Tuple{InterventionWrapper, argtypes.parameters...})
-    own && return trace_contacts!(w, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts, not_before)
 end
 function keep_active(w::InterventionWrapper, state, targets, is_new)
