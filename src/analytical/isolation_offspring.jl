@@ -158,9 +158,7 @@ function _isolation_gen_time_cdf(kernel, a)
     return t -> _cdf_left(gt, t)
 end
 
-# P(G < t), the simulator's convention: isolation blocks [T, T + D), so a
-# transmission due exactly at T is blocked and one due exactly at T + D is not.
-# It differs from `cdf` only where the law has a point mass at `t`.
+# P(G < t): differs from `cdf` only at point masses.
 _cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
 _cdf_left(d::Dirac, t) = float(d.value < t)
 _cdf_left(d::DiscreteNonParametric, t) = sum(p for (x, p) in zip(support(d), probs(d)) if x < t; init = 0.0)
