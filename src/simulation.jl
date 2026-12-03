@@ -582,15 +582,16 @@ function _trace_source!(
     _each(interventions) do intervention
         if traces_source(intervention)
             trace_contacts!(intervention, state, case, contacts)
-            # A built-in tracer can skip the infector, so its removal is
-            # read from the state; any other answers through the trait.
+            # A built-in tracer can skip the infector, so for it the removal
+            # is read from the state. Any other intervention answers through
+            # the trait.
             removed |= removes_source(intervention) &&
                 (!_is_builtin_tracer(intervention) || is_isolated(infector))
         end
         return nothing
     end
-    # An infector removed here was settled, and its forward tracing decided,
-    # before it was removed. The caller traces forward from it again.
+    # The infector was settled, and its forward tracing decided, before this
+    # removal. The caller traces forward from it again.
     return !was_isolated && removed ? infector : nothing
 end
 

@@ -150,8 +150,8 @@ traces_source(::AbstractIntervention) = false
 
 For an intervention declaring [`traces_source`](@ref EpiBranch.traces_source):
 whether its backward [`trace_contacts!`](@ref EpiBranch.trace_contacts!) can
-remove the infector it is offered. If so, the simulation then traces forward
-from an infector that was not already isolated. The default is `true`; a type
+remove the infector it is offered. If it can, the simulation then traces
+forward from an infector that was not already isolated. The default is `true`; a type
 that never removes the infector declares `removes_source(::T) = false`.
 """
 removes_source(::AbstractIntervention) = true
