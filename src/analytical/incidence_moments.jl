@@ -177,8 +177,9 @@ function _discretize_from_start(
     minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
     return _bin_discrete(delay, 0, what, tol, max_lag, substeps)
 end
-# Bin the atoms of a discrete law, cut at `max_lag` sub-steps with a warning
-# when that drops `tol` of the mass or more, then renormalised as `_bin_cdf` does.
+# Bin the atoms of a discrete law. Atoms beyond `max_lag` sub-steps are cut, with
+# a warning if that drops `tol` of the mass or more, and the rest is renormalised
+# as in `_bin_cdf`.
 function _bin_discrete(d, shift, what, tol, max_lag, substeps)
     x, p = _atoms(d; tol, max_x = max_lag / substeps - shift)
     if 1 - sum(p) >= tol
