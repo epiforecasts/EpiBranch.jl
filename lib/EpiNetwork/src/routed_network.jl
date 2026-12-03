@@ -229,71 +229,19 @@ end
 
 EpiBranch.supplies_contacts(::RoutedNetwork) = true
 
-# Contacts for tracing are the union of the neighbours on every route, each
-# paired with the earliest time it can be traced. Someone met on two routes is
-# one contact. A route over standing relationships (`contacts_from =
-# :infection`) behaves as in `NetworkProcess`; a route whose contacts come about
-# through an event, such as a funeral, contributes nothing if the event never
-# happened or the route was cut before it, and is traced no earlier than the
-# event.
-#
-# Only contacts the case can name reach tracing. One uniform draw per neighbour
-# decides naming on all its routes at once: it is nameable on each route whose
-# `traceable` exceeds the draw. It is named with the highest route probability
-# and traced from the earliest time among the routes it was named on. Routes at
-# exactly 0 or 1 decide without a draw, and a fully traceable model therefore
-# uses no random numbers here.
-#
-# `routes` are the `(window, route_targets)` pairs built for the race, not just
-# the windows: a route that proposes its own contacts has nothing in
-# `w.reach[i]`, and its neighbours come from the ones `propose_along` actually
-# proposed (see `_TracedProposals`).
+# Contacts for tracing come from `EpiBranch.route_contacts`. A route that
+# proposes its own contacts has nothing in `w.reach[i]`. Its neighbours are
+# those `propose_along` proposed (see `_TracedProposals`).
 function _route_contacts(
         routes, interventions, ind::Individual, i::Integer,
         rng::AbstractRNG
     )
-    T = typeof(ind.infection_time)
-    ids = Int[]
-    certain = T[]                      # earliest time on a route at traceable 1
-    uncertain = Tuple{Int, T, Float64}[]  # (contact slot, time, traceable) in (0, 1)
-    for (w, route_targets) in routes
-        w.traceable > 0 || continue
-        if w.contacts_from === :infection
-            t = T(-Inf)
-        else
-            t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
-            (isfinite(t) && window_close(ind, w, interventions) > t) || continue
-        end
-        neighbours = EpiBranch.proposes_own_contacts(route_targets) ?
+    return EpiBranch.route_contacts(
+        routes, interventions, ind, i, rng
+    ) do w, route_targets, i
+        return EpiBranch.proposes_own_contacts(route_targets) ?
             get(route_targets.proposed, i, Int[]) : w.reach[i]
-        for nb in neighbours
-            k = findfirst(==(nb), ids)
-            if k === nothing
-                push!(ids, nb)
-                push!(certain, T(Inf))
-                k = length(ids)
-            end
-            if w.traceable == 1
-                certain[k] = min(certain[k], t)
-            else
-                push!(uncertain, (k, t, w.traceable))
-            end
-        end
     end
-    named = Tuple{Int, T}[]
-    for k in eachindex(ids)
-        t = certain[k]
-        # A draw is needed only if some uncertain route could name the neighbour
-        # earlier than the certain ones already do.
-        if any(e -> e[1] == k && e[2] < t, uncertain)
-            u = rand(rng)
-            for (slot, t_route, p) in uncertain
-                slot == k && u < p && (t = min(t, t_route))
-            end
-        end
-        t < Inf && push!(named, (ids[k], t))
-    end
-    return named
 end
 
 function Base.show(io::IO, m::RoutedNetwork)

@@ -197,3 +197,62 @@ simulation.
 function window_close(ind::Individual, w::RouteWindow, interventions = ())
     return _route_close(ind, w, interventions)
 end
+
+"""
+    route_contacts(neighbours, routes, interventions, individual, i, rng)
+
+Return the `(id, time)` contacts of case `i` that tracing can reach, for the `contacts`
+function of [`sellke_race!`](@ref EpiBranch.sellke_race!). It applies each
+[`RouteWindow`](@ref)'s `traceable` and `contacts_from` over `routes`, the
+`(window, targets)` pairs given to `sellke_race!`. `neighbours(window, targets, i)`
+returns the ids case `i` meets on a route.
+
+A contact met on several routes is one contact, decided by a single draw
+against the highest `traceable` and traced from the earliest time among the
+routes that named it. Routes at exactly `0` or `1` use no random numbers.
+"""
+function route_contacts(
+        neighbours, routes, interventions, ind::Individual, i::Integer,
+        rng::AbstractRNG
+    )
+    T = typeof(ind.infection_time)
+    ids = Int[]
+    certain = T[]                      # earliest time on a route at traceable 1
+    uncertain = Tuple{Int, T, Float64}[]  # (contact slot, time, traceable) in (0, 1)
+    for (w, route_targets) in routes
+        w.traceable > 0 || continue
+        if w.contacts_from === :infection
+            t = T(-Inf)
+        else
+            t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
+            (isfinite(t) && window_close(ind, w, interventions) > t) || continue
+        end
+        for nb in neighbours(w, route_targets, i)
+            k = findfirst(==(nb), ids)
+            if k === nothing
+                push!(ids, nb)
+                push!(certain, T(Inf))
+                k = length(ids)
+            end
+            if w.traceable == 1
+                certain[k] = min(certain[k], t)
+            else
+                push!(uncertain, (k, t, w.traceable))
+            end
+        end
+    end
+    named = Tuple{Int, T}[]
+    for k in eachindex(ids)
+        t = certain[k]
+        # A draw is needed only if some uncertain route could name the neighbour
+        # earlier than the certain ones already do.
+        if any(e -> e[1] == k && e[2] < t, uncertain)
+            u = rand(rng)
+            for (slot, t_route, p) in uncertain
+                slot == k && u < p && (t = min(t, t_route))
+            end
+        end
+        t < Inf && push!(named, (ids[k], t))
+    end
+    return named
+end

@@ -187,7 +187,7 @@ public removed_by_interventions
 # wrapper around its construction: it resolves `max_time` from the run's
 # `SimOpts` and reconciles the aggregate bookkeeping, so a single-race model
 # never touches `_max_time` or `_reconcile_sellke_bookkeeping!` directly.
-public simulate_once, sellke_race!
+public simulate_once, sellke_race!, route_contacts
 
 # The state a case's infectious window opens at, derived from the composed
 # progression.
