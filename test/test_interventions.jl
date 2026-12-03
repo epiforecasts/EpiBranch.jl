@@ -3780,4 +3780,13 @@ end
     n = traced(ct())
     @test n > 0
     @test traced(_TracePassThrough(ct())) == n
+
+    # A wrapper that gates only the four-argument form stays gated when the
+    # race calls the five-argument one.
+    struct _TraceGated{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts) = nothing
+    @test traced(_TraceGated(ct())) == 0
+    @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing, nothing) === nothing
 end

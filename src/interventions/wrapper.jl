@@ -78,7 +78,13 @@ end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end
+# A wrapper with its own four-argument method gates tracing there, so the
+# five-argument call goes through it and `not_before` is dropped; one without
+# passes `not_before` on to the wrapped intervention.
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts, not_before)
+    own = which(trace_contacts!, Tuple{typeof(w), Any, Any, Any}) !==
+        which(trace_contacts!, Tuple{InterventionWrapper, Any, Any, Any})
+    own && return trace_contacts!(w, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts, not_before)
 end
 function keep_active(w::InterventionWrapper, state, targets, is_new)
