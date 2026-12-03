@@ -1052,9 +1052,9 @@ works for simulation has no closed form.
 
 The rule is one of:
 
-- [`CountRule`](@ref)`(R, ν, g)`: a cohort infected on one day infects `Poisson(Λ R(t) g[lag])` people on day `t`, where `Λ` is the total infectiousness of the cohort, the sum of its members' infectiousnesses drawn from `ν` (a distribution of mean one, or a gamma shape `k`), `R` is a function of the day and `g` is the generation time on the daily lags;
-- [`OffspringCountRule`](@ref)`(law, g)`: each member draws its number of offspring from a discrete `law` that is not a Poisson mixture, and each offspring falls on lag `l` with probability `g[l]`;
-- [`CountRules`](@ref)`(channels, allocation)`: a matrix of the two rules above, one for each window and type, with the share of each channel's infections that fall on each type.
+- [`CountRule`](@ref EpiBranch.CountRule)`(R, ν, g)`: a cohort infected on one day infects `Poisson(Λ R(t) g[lag])` people on day `t`, where `Λ` is the total infectiousness of the cohort, the sum of its members' infectiousnesses drawn from `ν` (a distribution of mean one, or a gamma shape `k`), `R` is a function of the day and `g` is the generation time on the daily lags;
+- [`OffspringCountRule`](@ref EpiBranch.OffspringCountRule)`(law, g)`: each member draws its number of offspring from a discrete `law` that is not a Poisson mixture, and each offspring falls on lag `l` with probability `g[l]`;
+- [`CountRules`](@ref EpiBranch.CountRules)`(channels, allocation)`: a matrix of the two rules above, one for each window and type, with the share of each channel's infections that fall on each type.
 
 ```julia
 struct SeasonalProcess <: TransmissionModel
