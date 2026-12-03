@@ -1804,13 +1804,13 @@ itself as `proposer` so that the redraw does not bypass it. A route that
 overrides this must also declare it with
 [`resumable_route`](@ref EpiBranch.resumable_route).
 
-For a wrapper around a route, as a structure outside the package might write
-to see the contacts the race considers: define both methods to hand the call to
-the route it wraps, passing `race` and the other arguments on unread, and
-`proposer = wrapper` so the redraw goes through the wrapper. A route of your
-own supports a resumed run only by wrapping a built-in route that does, such as
-[`MassAction`](@ref EpiBranch.MassAction); `race` is internal, so do not read
-its fields.
+A wrapper around a route, such as a structure outside the package might write
+to see the contacts the race considers, defines both methods to hand the call
+to the route it wraps. It passes `race` and the other arguments on unread, and
+`proposer = wrapper` so that the redraw goes through the wrapper. A route of
+your own supports a resumed run only by wrapping a built-in route that does,
+such as [`MassAction`](@ref EpiBranch.MassAction). `race` is internal, so do not
+read its fields.
 """
 resume_route!(route, race, ri, old_max_time, traits, proposer = route) = nothing
 
