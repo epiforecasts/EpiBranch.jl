@@ -688,7 +688,7 @@ end
     st = simulate(spec; max_cases = 300, rng = StableRNG(2))
     @test isfinite(progression_loglik(spec, st))
 
-    # Simulated state keeps the losing candidates. The likelihood is maximised near the true p and scale.
+    # Simulated state keeps the losing candidates. The likelihood peaks near the true p and scale.
     cfr_spec(p, scale) = ModelSpec(
         BranchingProcess(Poisson(1.5), Exponential(5.0));
         progression = [
@@ -701,7 +701,7 @@ end
         simulate(cfr_spec(0.2, 3.0); max_cases = 300, rng = StableRNG(100 + i))
             for i in 1:100
     ]
-    # Maximise over p and the death delay scale by damped Newton steps on
+    # Maximise over p and the death delay scale with damped Newton steps on
     # central finite differences. The standard errors come from the observed
     # information at the maximum.
     nll(θ) = -sum(progression_loglik(cfr_spec(θ[1], θ[2]), s) for s in sims)
