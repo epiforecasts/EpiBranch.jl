@@ -1040,4 +1040,29 @@ end
         many = sizes(simulate(model, n; kw..., rng = Xoshiro(1)))
         @test abs(mean(singles) - mean(many)) < 3.0
     end
+
+    @testset "extinction at a max_time cut agrees with individuals" begin
+        cut_gt = DiscreteNonParametric(1:6, [0.1, 0.2, 0.3, 0.2, 0.1, 0.1])
+        runs = 4000
+        count_run(model; n_initial, max_time, rng) = simulate(
+            model; n_initial, max_time, max_cases = nothing, max_generations = nothing, rng
+        )
+        individual_run(model; n_initial, max_time, rng) = simulate(
+            model; n_initial, stopping_rules = [MaxTime(Float64(max_time))], rng
+        )
+        for law in (Poisson(1.5), NegBin(1.5, 0.5), Binomial(3, 0.5))
+            model = BranchingProcess(law, cut_gt; population = Population(200))
+            counts = [
+                count_run(model; n_initial = 1, max_time = 40, rng = Xoshiro(i)).extinct
+                    for i in 1:runs
+            ]
+            individuals_ = [
+                individual_run(model; n_initial = 1, max_time = 40, rng = Xoshiro(10^6 + i)).extinct
+                    for i in 1:runs
+            ]
+            p_counts, p_individuals = mean(counts), mean(individuals_)
+            se = sqrt(p_counts * (1 - p_counts) / runs + p_individuals * (1 - p_individuals) / runs)
+            @test abs(p_counts - p_individuals) < 4 * se
+        end
+    end
 end
