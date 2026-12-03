@@ -738,7 +738,7 @@ end
     @test reproduction_number(mk(g2, rel)) ≈ 2.5 * 0.5
     sim2 = simulate(mk(g2, rel), 4000; max_cases = 300, rng = StableRNG(3))
     @test containment_probability(sim2).proportion ≈ extinction_probability(mk(g2, rel)) atol = 0.03
-    # A mixture with an atom at the isolation time takes each component's left limit.
+    # A mixture with an atom at the isolation time takes the left limit of each component.
     mix = MixtureModel([Dirac(3.0), Poisson(2.0)], [0.4, 0.6])
     left = 0.4 * 0.0 + 0.6 * cdf(Poisson(2.0), 2)
     @test reproduction_number(mk(mix, iso)) ≈ 2.5 * left

@@ -166,8 +166,8 @@ _cdf_left(d::DiscreteUnivariateDistribution, t) = cdf(d, ceil(t) - 1)
 function _cdf_left(d::AbstractMixtureModel, t)
     return sum(w * _cdf_left(c, t) for (w, c) in zip(probs(d), components(d)))
 end
-# A law whose left limit is unknown could carry an atom at `t`, where `cdf`
-# would be wrong without any sign, so it is an error.
+# A law with an unknown left limit could have an atom at `t`, where `cdf`
+# would be silently wrong. It raises an error instead.
 function _cdf_left(d, t)
     throw(
         ArgumentError(
