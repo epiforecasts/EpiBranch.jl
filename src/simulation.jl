@@ -574,14 +574,17 @@ function _trace_source!(
     infector = individuals(state)[case.parent_id]
     contacts = (infector,)
     was_isolated = is_isolated(infector)
+    removed = false
     _each(interventions) do intervention
-        traces_source(intervention) &&
+        if traces_source(intervention)
             trace_contacts!(intervention, state, case, contacts)
+            removed |= removes_source(intervention)
+        end
         return nothing
     end
-    # An infector isolated here was settled, and its forward tracing decided,
-    # before it was isolated. The caller traces forward from it again.
-    return !was_isolated && is_isolated(infector) ? infector : nothing
+    # An infector removed here was settled, and its forward tracing decided,
+    # before it was removed. The caller traces forward from it again.
+    return !was_isolated && removed ? infector : nothing
 end
 
 """

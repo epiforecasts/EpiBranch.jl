@@ -219,6 +219,8 @@ watches = (EpiBranch.watched_records(model.edge_kernel),)
 projections = (EpiBranch.kernel_projection(model.edge_kernel),)
 ```
 
+A kernel type of your own must define `EpiBranch.watched_records`, returning `()` if it reads no host record: a kernel that is not a distribution, a function of two person numbers or a `PairKernel` is refused until it does. `kernel_projection` is optional and only lets the simulation check the declaration.
+
 Without `watches`, every route's rates are treated as fixed for the whole run.
 A kernel that reads per-person records then keeps contacts drawn before a
 record changed, without any warning if `projections` is left out too; with

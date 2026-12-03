@@ -1194,6 +1194,7 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
+removes_source(st::SourceTracing) = !(st.action isa FlagOnly)
 
 # Both write `intervention_time` for the isolation they set. They ask for a
 # capacity key but write no `resolve_individual!` of their own.

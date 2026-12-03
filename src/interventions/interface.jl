@@ -146,6 +146,19 @@ intervention defines, since both directions are written through the same
 traces_source(::AbstractIntervention) = false
 
 """
+    removes_source(intervention) -> Bool
+
+For an intervention declaring [`traces_source`](@ref EpiBranch.traces_source):
+whether its backward [`trace_contacts!`](@ref EpiBranch.trace_contacts!) can
+remove the infector it is offered. After the backward call the simulation traces
+forward from an infector that was not already isolated, so that a rule such as
+[`OnIsolation`](@ref) sees the removal. The default is `true`, since nothing can
+say how a type written outside the package acts on the infector; one that never
+removes it, such as one that only flags it, declares `removes_source(::T) = false`.
+"""
+removes_source(::AbstractIntervention) = true
+
+"""
     keep_active(intervention, state, targets, is_new) -> iterable of Int
 
 The ids of the `targets` a case reached that a ring of contact tracing grows

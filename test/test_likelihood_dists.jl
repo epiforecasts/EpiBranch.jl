@@ -1,3 +1,6 @@
+struct _OnsetRewriter <: AbstractClinicalTransition end
+EpiBranch.produced_states(::_OnsetRewriter) = (:onset,)
+
 using ForwardDiff
 using Distributions
 using StableRNGs
@@ -339,6 +342,10 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         @test_throws ArgumentError EpiBranch._effective_reporting_probability(
             [Transition(:onset; delay = 1.0), Reporting(delay = 0.0)],
             clinical(0.5)
+        )
+        # A step of another type that declares it produces the onset is refused too.
+        @test_throws ArgumentError EpiBranch._effective_reporting_probability(
+            [_OnsetRewriter(), Reporting(delay = 0.0)], clinical(0.5)
         )
         # An onset the closed form cannot read is refused rather than misread.
         cp = clinical(0.5)

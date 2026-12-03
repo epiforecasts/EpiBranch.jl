@@ -308,7 +308,8 @@ function _effective_reporting_probability(progression, attrs)
     # the onset the share is read from. The share then misdescribes who is
     # reported.
     from isa Symbol && from !== :infection && any(
-        t -> t isa Transition && t.time_key === _resolved_key(from), progression
+        t -> any(s -> _resolved_key(s) === _resolved_key(from), produced_states(t)),
+        progression
     ) && throw(
         ArgumentError(
             "a progression step also writes the time `Reporting` reports from " *
