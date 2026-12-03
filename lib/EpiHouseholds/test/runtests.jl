@@ -12,7 +12,7 @@ using ADTypes: AutoMooncake
 # ModelSpec. A recovery removal (SIR) unless a latent step is prepended (SEIR).
 _sir(ip) = [Transition(:recovered; from = :infection, delay = ip, terminal = true)]
 
-# The keys isolation and quarantine record their stretches under.
+# Removal-stretch keys for isolation and quarantine.
 const _ISOLATION_KEY = only(
     EpiBranch.removal_gap_host_times(Isolation(delay = Dirac(1.0), duration = Dirac(7.0)))
 )

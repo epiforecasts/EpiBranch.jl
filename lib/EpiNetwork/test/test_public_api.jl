@@ -12,7 +12,7 @@ using EpiNetwork
     end
 end
 
-# Own internals are ignored; non-public EpiBranch names are not.
+# Names defined in the package itself are ignored; any non-public EpiBranch name is flagged.
 module PublicApiTestScope
 using EpiBranch, EpiNetwork, Distributions, StableRNGs, Graphs
 end

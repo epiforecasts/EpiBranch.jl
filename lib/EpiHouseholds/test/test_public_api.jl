@@ -9,7 +9,7 @@ using EpiHouseholds
     @test check_all_qualified_accesses_are_public(EpiHouseholds; ignore = allowed) === nothing
 end
 
-# Own internals are ignored; non-public EpiBranch names are not.
+# Names defined in the package itself are ignored; any non-public EpiBranch name is flagged.
 module PublicApiTestScope
 using EpiBranch, EpiHouseholds, Distributions, StableRNGs
 end
