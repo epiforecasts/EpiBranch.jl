@@ -624,6 +624,14 @@ using ForwardDiff
         mix2 = MixtureModel([Poisson(2.0), Dirac(0.5)], [0.6, 0.4])
         @test incidence_moments(Poisson(1.2), mix2, 4).mean ≈
             incidence_moments(Poisson(1.2), mix2, 4; max_lag = 100).mean
+        # A component wholly beyond max_lag is dropped; the others are kept
+        far = MixtureModel([Poisson(2.0), Dirac(50.0)], [0.99, 0.01])
+        @test incidence_moments(Poisson(1.2), far, 4; max_lag = 20).mean ≈
+            incidence_moments(Poisson(1.2), Poisson(2.0), 4; max_lag = 20).mean
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.2), MixtureModel([Dirac(50.0), Dirac(60.0)], [0.5, 0.5]), 4;
+            max_lag = 20
+        )
         sup = truncated(Poisson(2.0), 1, 5)
         @test all(isfinite, incidence_moments(Poisson(1.2), sup, 4).mean)
         struct OffLattice <: DiscreteUnivariateDistribution end
