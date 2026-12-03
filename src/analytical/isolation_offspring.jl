@@ -160,8 +160,8 @@ end
 
 # P(G < t): differs from `cdf` only at point masses.
 _cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
-# A censored law has atoms at its bounds, so take the left limit of the
-# uncensored law inside the bounds.
+# A censored law has atoms at its bounds. Inside the bounds, use the left
+# limit of the uncensored law.
 function _cdf_left(d::Distributions.Censored, t)
     lo = something(d.lower, -Inf)
     hi = something(d.upper, Inf)
