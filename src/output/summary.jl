@@ -16,10 +16,9 @@ going when the simulation stopped (at `max_cases`, `max_time` or
 `max_generations`) counts as not contained.
 
 At a `max_time` cut, a run of counts (see [`simulate`](@ref) for models that qualify) is
-extinct only if nobody was infected in the last `max_lag` days, the longest
-support of the generation time, whereas a run of individuals is extinct once
-no case has an infection still due. Counts therefore give a lower containment
-probability than individuals at an early cut, and the two agree once `max_time`
+extinct only if nobody was infected in the last `max_lag` days, whereas a run
+of individuals is extinct once no infection is due. Counts therefore give a
+lower containment probability at an early cut; the two agree once `max_time`
 lies beyond the end of every run.
 
 With `max_cases`, an outbreak that reached that many cases also counts as not
