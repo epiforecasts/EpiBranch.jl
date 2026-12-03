@@ -76,6 +76,14 @@ function _step_lag_cdf(delay::Dirac, substeps::Integer = 1)
     return l -> clamp(l + 1 - substeps * delay.value, 0.0, 1.0)
 end
 
+# A discrete law is a mixture of such point masses, so the same closed form
+# applies to each atom. The censored cdf of a point mass is inexact at the step
+# boundaries an atom on a whole number of steps sits on.
+function _step_lag_cdf(delay::DiscreteNonParametric, substeps::Integer = 1)
+    x, p = support(delay), probs(delay)
+    return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
+end
+
 # Separate from `_bin_cdf`: the logging macro's try/catch stops Mooncake.
 function _warn_truncated(what, tol, max_lag)
     @warn "The $what has more than $tol of its mass above a lag of " *
@@ -158,6 +166,19 @@ function _discretize_from_start(delay::Dirac, what::AbstractString; substeps::In
     p[end] = 1.0
     return p
 end
+function _discretize_from_start(
+        delay::DiscreteNonParametric, what::AbstractString; substeps::Integer = 1, kwargs...
+    )
+    minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    x, p = support(delay), probs(delay)
+    # An atom exactly on a sub-step boundary belongs to the sub-step it starts.
+    q = [floor(Int, substeps * xi) for xi in x]
+    out = zeros(float(eltype(p)), maximum(q) + 1)
+    for i in eachindex(x)
+        out[q[i] + 1] += p[i]
+    end
+    return out
+end
 _discretize_from_start(delay::Real, what; kwargs...) =
     _discretize_from_start(Dirac(delay), what; kwargs...)
 _discretize_from_start(::Nothing, what; kwargs...) = [1.0]
@@ -171,7 +192,13 @@ function _discretize_seeded(
     )
     delay === nothing && return [1.0]
     d = delay isa Real ? Dirac(delay) : delay
-    shifted = d isa Dirac ? Dirac(d.value + seed_time) : (iszero(seed_time) ? d : d + seed_time)
+    shifted = if d isa Dirac
+        Dirac(d.value + seed_time)
+    elseif d isa DiscreteNonParametric
+        DiscreteNonParametric(support(d) .+ seed_time, probs(d))
+    else
+        iszero(seed_time) ? d : d + seed_time
+    end
     return _discretize_from_start(shifted, what; tol, max_lag, substeps)
 end
 function _check_seed_time(seed_time::Real)
@@ -282,6 +309,11 @@ the index cases are seeded on that grid. The counts of the
 sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
+
+A generation time or reporting delay that is a point mass (a number, `Dirac`, or
+`DiscreteNonParametric`) is binned as [`simulate`](@ref) bins it: an event exactly on
+a step boundary falls in the step it starts. On whole steps the result is exact at
+`substeps = 1`.
 
 The generation time and reporting delay are discretised until less than `tol`
 of their mass remains, up to `max_lag` steps. A distribution with more than

@@ -425,6 +425,51 @@ using ForwardDiff
         @test_throws ArgumentError incidence_moments(o, gt, 4; n_initial = [1], substeps = 0)
     end
 
+    @testset "A generation time and reporting delay on whole steps match simulate" begin
+        # An atom landing exactly on a step boundary is binned as `simulate`
+        # bins it: infections at t = 1 fall in [1, 2).
+        gt = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
+        delay = DiscreteNonParametric([0.0, 1.0], [0.4, 0.6])
+        R, n, ρ = 1.2, 5, 0.8
+        @test EpiBranch._discretize_generation_interval(gt) ≈ [0.0, 0.3, 0.5, 0.2]
+        @test EpiBranch._discretize_report_delay(delay) ≈ [0.4, 0.6]
+        @test EpiBranch._discretize_from_start(gt, "x") ≈ [0.0, 0.3, 0.5, 0.2]
+        function binned(rng)
+            counts = zeros(n)
+            report!(t) =
+            if rand(rng) < ρ
+                tr = t + rand(rng, delay)
+                1 <= tr < n + 1 && (counts[floor(Int, tr)] += 1)
+            end
+            stack = [0.0]
+            report!(0.0)
+            while !isempty(stack)
+                t = pop!(stack)
+                for _ in 1:rand(rng, Poisson(R))
+                    tc = t + rand(rng, gt)
+                    tc < n + 1 || continue
+                    push!(stack, tc)
+                    report!(tc)
+                end
+            end
+            return counts
+        end
+        nsim = 20000
+        sims = reduce(hcat, (binned(StableRNG(i)) for i in 1:nsim))'
+        emp_mean = vec(sum(sims, dims = 1)) ./ nsim
+        emp_cov = [
+            sum((sims[:, t] .- emp_mean[t]) .* (sims[:, t′] .- emp_mean[t′])) / (nsim - 1)
+                for t in 1:n, t′ in 1:n
+        ]
+        for substeps in (1, 3)
+            m = incidence_moments(
+                Poisson(R), gt, n; reporting_probability = ρ, reporting_delay = delay, substeps
+            )
+            @test maximum(abs.(emp_mean .- m.mean)) < 0.03
+            @test maximum(abs.(emp_cov .- m.cov)) < 0.15
+        end
+    end
+
     @testset "Index cases seeded at the start of step 0 match simulate" begin
         # `simulate` infects the index cases at time 0; its incidence summed
         # into the steps [k, k + 1) is the reference, the seeds sitting at the
