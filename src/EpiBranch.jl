@@ -283,7 +283,7 @@ export probability_contain
 # Exports — unified inference interface
 export OffspringCounts, ChainSizes, ChainSizeClasses, ChainLengths
 export SignalSeries, SignalData
-export incidence_moments
+export incidence_moments, SeedTime, SeedAtStart, SeedUniform
 # Entry points returning a Distribution that wraps a model; use with
 # Turing's `~`. `chain_size_distribution` is already exported above.
 export chain_length_distribution, offspring_distribution
