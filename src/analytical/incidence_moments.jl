@@ -68,17 +68,24 @@ function _step_lag_cdf(delay::Distribution, substeps::Integer = 1)
     return l -> cdf(dic, (l + 1) / substeps)
 end
 
-# A fixed delay is a point mass whose cdf jumps at the step boundaries where
-# the censored cdf is evaluated. The lag cdf is therefore written out directly:
-# a delay of `c` sub-steps from a uniform start ends in sub-step `floor(c)` or
-# the next, with probability equal to the fractional part of `c` for the next.
-function _step_lag_cdf(delay::Dirac, substeps::Integer = 1)
-    return l -> clamp(l + 1 - substeps * delay.value, 0.0, 1.0)
+# A discrete law is a mixture of point masses, each of which has a cdf that jumps
+# at the step boundaries where the censored cdf is evaluated. The lag cdf is
+# therefore written out per atom: an atom of `c` sub-steps from a uniform start ends
+# in sub-step `floor(c)` or the next, with probability equal to the fractional part
+# of `c` for the next.
+function _step_lag_cdf(delay::DiscreteUnivariateDistribution, substeps::Integer = 1)
+    x, p = _atoms(delay)
+    return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
 end
 
-function _step_lag_cdf(delay::DiscreteNonParametric, substeps::Integer = 1)
-    x, p = support(delay), probs(delay)
-    return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
+# The atoms of a discrete law and their probabilities. An unbounded support is
+# cut where less than `tol` of the mass remains.
+_atoms(delay::Union{Dirac, DiscreteNonParametric}; kwargs...) = (support(delay), probs(delay))
+function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8)
+    lo = minimum(delay)
+    hi = min(maximum(delay), quantile(delay, 1 - tol))
+    x = lo:hi
+    return x, pdf.(delay, x)
 end
 
 # Separate from `_bin_cdf`: the logging macro's try/catch stops Mooncake.
@@ -157,17 +164,15 @@ function _discretize_from_start(
     H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
     return _bin_cdf(H, 0, tol, max_lag, what)
 end
-function _discretize_from_start(delay::Dirac, what::AbstractString; substeps::Integer = 1, kwargs...)
-    delay.value >= 0 || throw(ArgumentError("$what must be non-negative"))
-    p = zeros(floor(Int, substeps * delay.value) + 1)
-    p[end] = 1.0
-    return p
-end
 function _discretize_from_start(
-        delay::DiscreteNonParametric, what::AbstractString; substeps::Integer = 1, kwargs...
+        delay::DiscreteUnivariateDistribution, what::AbstractString; tol::Real = 1.0e-8,
+        substeps::Integer = 1, kwargs...
     )
     minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
-    x, p = support(delay), probs(delay)
+    return _bin_atoms(_atoms(delay; tol)..., substeps)
+end
+# An atom exactly on a sub-step boundary belongs to the sub-step it starts.
+function _bin_atoms(x, p, substeps::Integer)
     q = [floor(Int, substeps * xi) for xi in x]
     out = zeros(float(eltype(p)), maximum(q) + 1)
     for i in eachindex(x)
@@ -188,13 +193,17 @@ function _discretize_seeded(
     )
     delay === nothing && return [1.0]
     d = delay isa Real ? Dirac(delay) : delay
-    shifted = if d isa Dirac
-        Dirac(d.value + seed_time)
-    elseif d isa DiscreteNonParametric
-        DiscreteNonParametric(support(d) .+ seed_time, probs(d))
-    else
-        iszero(seed_time) ? d : d + seed_time
-    end
+    return _discretize_seeded(d, what, seed_time, tol, max_lag, substeps)
+end
+function _discretize_seeded(
+        d::DiscreteUnivariateDistribution, what, seed_time, tol, max_lag, substeps
+    )
+    minimum(d) >= 0 || throw(ArgumentError("$what must be non-negative"))
+    x, p = _atoms(d; tol)
+    return _bin_atoms(x .+ seed_time, p, substeps)
+end
+function _discretize_seeded(d, what, seed_time, tol, max_lag, substeps)
+    shifted = iszero(seed_time) ? d : d + seed_time
     return _discretize_from_start(shifted, what; tol, max_lag, substeps)
 end
 function _check_seed_time(seed_time::Real)
@@ -306,8 +315,8 @@ sub-steps of a step are added up, so the shape of the result is unchanged. The
 cost of each evaluation grows with `substeps`. Infector and infectee in the same
 sub-step are kept, so the approximation improves as `substeps` increases.
 
-A generation time or reporting delay that is a point mass (a number, `Dirac`, or
-`DiscreteNonParametric`) is binned as [`simulate`](@ref) bins it: an event exactly on
+A generation time or reporting delay that is a discrete law (a number, `Dirac`,
+`DiscreteNonParametric`, `Poisson`, ...) is binned as [`simulate`](@ref) bins it: an event exactly on
 a step boundary falls in the step it starts. At `substeps = 1` the result is exact for
 delays on whole steps.
 

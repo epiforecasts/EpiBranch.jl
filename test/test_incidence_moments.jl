@@ -425,13 +425,7 @@ using ForwardDiff
         @test_throws ArgumentError incidence_moments(o, gt, 4; n_initial = [1], substeps = 0)
     end
 
-    @testset "A generation time and reporting delay on whole steps match simulate" begin
-        gt = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
-        delay = DiscreteNonParametric([0.0, 1.0], [0.4, 0.6])
-        R, n, ρ = 1.2, 5, 0.8
-        @test EpiBranch._discretize_generation_interval(gt) ≈ [0.0, 0.3, 0.5, 0.2]
-        @test EpiBranch._discretize_report_delay(delay) ≈ [0.4, 0.6]
-        @test EpiBranch._discretize_from_start(gt, "x") ≈ [0.0, 0.3, 0.5, 0.2]
+    function check_whole_step_law(gt, delay, R, n, ρ)
         function binned(rng)
             counts = zeros(n)
             report!(t) =
@@ -465,6 +459,21 @@ using ForwardDiff
             )
             @test maximum(abs.(emp_mean .- m.mean)) < 0.03
             @test maximum(abs.(emp_cov .- m.cov)) < 0.15
+        end
+    end
+
+    @testset "A generation time and reporting delay on whole steps match simulate" begin
+        R, n, ρ = 1.2, 5, 0.8
+        gt0 = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
+        delay0 = DiscreteNonParametric([0.0, 1.0], [0.4, 0.6])
+        @test EpiBranch._discretize_generation_interval(gt0) ≈ [0.0, 0.3, 0.5, 0.2]
+        @test EpiBranch._discretize_report_delay(delay0) ≈ [0.4, 0.6]
+        @test EpiBranch._discretize_from_start(gt0, "x") ≈ [0.0, 0.3, 0.5, 0.2]
+        # A whole-day law that is not a `DiscreteNonParametric`.
+        pois = Poisson(1.5) + 1
+        @test EpiBranch._discretize_from_start(pois, "x")[1:3] ≈ [0.0, pdf(Poisson(1.5), 0), pdf(Poisson(1.5), 1)]
+        for (gt, delay) in ((gt0, delay0), (Poisson(1.5) + 1, DiscreteUniform(0, 2)))
+            check_whole_step_law(gt, delay, R, n, ρ)
         end
     end
 
