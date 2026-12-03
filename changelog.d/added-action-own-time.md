@@ -1,5 +1,5 @@
 An admitted `InterventionAction`'s `effect!` now runs at `action.time`,
-against the state as it then stands, rather than the moment `_admit_actions!`
+against the state as it then stands, rather than the moment `admit_actions!`
 accepts it: on a continuous-time race, that means the race's own event queue,
 interleaved with the cases still settling. It may return a vector of further
 `InterventionAction`s in place of `nothing`, admitted through the same

@@ -1,0 +1,1 @@
+`InterventionWrapper` now forwards `trace_contacts!` to the intervention it wraps, so a wrapper written outside the package around `ContactTracing` or `SourceTracing` no longer switches tracing off; a wrapper that gates tracing defines it itself. The hook that rations admitted actions is now the public `EpiBranch.admit_actions!`, replacing the private `_admit_actions!`.

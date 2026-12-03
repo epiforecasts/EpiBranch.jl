@@ -107,11 +107,11 @@ intervention itself leaves out actions already performed.
 function apply_actions!(iv, state, candidates)
     actions = intervention_actions(iv, state, candidates)
     actions === nothing && throw(ArgumentError("$(typeof(iv)) does not declare actions"))
-    _admit_actions!(iv, state, actions)
+    admit_actions!(iv, state, actions)
     return nothing
 end
 
-function _admit_actions!(iv::AbstractIntervention, state, actions, admitter = iv)
+function admit_actions!(iv::AbstractIntervention, state, actions, admitter = iv)
     for action in actions
         isfinite(action.time) || continue
         action.claim! === nothing || action.claim!(action.individual, action.time, state)
@@ -124,13 +124,13 @@ end
 # continuous-time race, is handed to the race's own event queue to run at
 # `action.time` instead. Only `_sellke_race!` installs a sink, for the span
 # of its own per-case offer and of running a queued action (see
-# `_with_action_sink`); every other caller of `_admit_actions!` keeps
+# `_with_action_sink`); every other caller of `admit_actions!` keeps
 # running the effect the moment it is admitted. `admitter` is threaded down
 # unchanged from the intervention `actions` was first offered to, past any
 # `Scheduled` or `CapacityConstrained` wrapping it; a further action an
 # effect returns is therefore gated by the same schedule and budget the
 # first one was, rather than by whichever layer happened to call
-# `_admit_actions!` last.
+# `admit_actions!` last.
 const _ACTION_SINK_KEY = :_action_sink
 # `state` is usually a `SimulationState`, but `apply_actions!` is public and
 # documented to work against the minimal state a custom effect itself reads
@@ -150,12 +150,12 @@ end
 # A queued action's own effect runs once its time comes, never through
 # `_run_action!`, which would only hand it straight back to the sink that
 # just dequeued it. A further action the effect returns is a fresh proposal,
-# admitted through `_admit_actions!`; it reaches the sink installed for the
+# admitted through `admit_actions!`; it reaches the sink installed for the
 # span of running this one (see `_with_action_sink`) if it is itself to be
 # deferred.
 function _fire_action!(admitter, state, action)
     further = action.effect!(action.individual, action.time, state)
-    _is_further_actions(further) && _admit_actions!(admitter, state, further, admitter)
+    _is_further_actions(further) && admit_actions!(admitter, state, further, admitter)
     return nothing
 end
 
@@ -204,9 +204,9 @@ end
 function _action_in_schedule(s::Scheduled, action, state)
     return action.time >= s.start_time && _active_at(s, action.time, state, action)
 end
-function _admit_actions!(s::Scheduled, state, actions, admitter = s)
+function admit_actions!(s::Scheduled, state, actions, admitter = s)
     selected = filter(a -> isfinite(a.time) && _action_in_schedule(s, a, state), actions)
-    return _admit_actions!(s.intervention, state, selected, admitter)
+    return admit_actions!(s.intervention, state, selected, admitter)
 end
 
 # Each candidate action already names the day its dose would fall on, so it
@@ -216,13 +216,13 @@ end
 # own day's budget untouched. A period exhausted by an earlier candidate
 # therefore skips to the next-ranked one (`continue`, not `break`), which may
 # fall in a different, still-open period.
-function _admit_actions!(cc::CapacityConstrained, state, actions, admitter = cc)
+function admit_actions!(cc::CapacityConstrained, state, actions, admitter = cc)
     isempty(actions) && return nothing
     key = capacity_key(cc.intervention)
     already_used = filter(a -> _capacity_used(get(a.individual.state, key, nothing)), actions)
     candidates = filter(a -> !_capacity_used(get(a.individual.state, key, nothing)), actions)
     _repeat_use_passes(cc.intervention) &&
-        _admit_actions!(cc.intervention, state, already_used, admitter)
+        admit_actions!(cc.intervention, state, already_used, admitter)
     cache = _capacity_cache(cc, state)
     for a in already_used
         _record_capacity_use!(cache, a.individual, state)
@@ -241,7 +241,7 @@ function _admit_actions!(cc::CapacityConstrained, state, actions, admitter = cc)
                 action = refused_action(cc.on_refusal, own, times, action)
                 action === nothing && continue
             end
-            _admit_actions!(cc.intervention, state, [_filing_use(cc, action)], admitter)
+            admit_actions!(cc.intervention, state, [_filing_use(cc, action)], admitter)
             _capacity_used(get(action.individual.state, key, nothing)) || continue
             _record_capacity_use!(cache, action.individual, state, times)
         end
@@ -648,7 +648,7 @@ function _apply_case_actions!(
             a -> a.individual.id in allowed &&
                 a.time >= state.max_infection_time, actions
         )
-        _admit_actions!(iv, state, selected)
+        admit_actions!(iv, state, selected)
     end
     # `current`'s own round of discovery is done: mark it settled only now,
     # after the loop above, so a policy consulting `is_settled` during this
@@ -676,7 +676,7 @@ function _apply_population_actions!(
         actions = intervention_actions(iv, state, candidates)
         actions === nothing && continue
         if sink === nothing || !offers_when_due(iv)
-            _admit_actions!(iv, state, actions)
+            admit_actions!(iv, state, actions)
             continue
         end
         # A budgeted campaign is offered per dose date, to those still susceptible then.
@@ -722,7 +722,7 @@ function _apply_creation_actions!(state, interventions, contact)
     for iv in interventions
         actions = intervention_actions(iv, state, [contact])
         actions === nothing && continue
-        _admit_actions!(iv, state, filter(a -> a.individual.id == contact.id, actions))
+        admit_actions!(iv, state, filter(a -> a.individual.id == contact.id, actions))
     end
     return nothing
 end

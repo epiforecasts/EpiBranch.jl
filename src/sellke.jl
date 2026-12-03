@@ -1479,7 +1479,7 @@ function _sellke_race_typed!(
             end
             traced
         end
-        # A model with nothing in `acting` never calls `_admit_actions!`
+        # A model with nothing in `acting` never calls `admit_actions!`
         # inside `_apply_case_actions!`. Installing the sink anyway, a
         # `Dict{Any, Any}` write and delete per settled case, would cost
         # every case for a feature it never uses.

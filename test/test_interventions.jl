@@ -1789,7 +1789,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
             EpiBranch.initialise_individual!(rv, ind, state)
             action = only(EpiBranch.intervention_actions(rv, state, [ind]))
-            EpiBranch._admit_actions!(rv, state, [action])
+            EpiBranch.admit_actions!(rv, state, [action])
             @test is_vaccinated(ind)
             @test ind.state[:vaccination_time] == 5.0
 
@@ -1811,7 +1811,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
             EpiBranch.initialise_individual!(rv, ind, state)
             action = only(EpiBranch.intervention_actions(rv, state, [ind]))
-            EpiBranch._admit_actions!(rv, state, [action])
+            EpiBranch.admit_actions!(rv, state, [action])
 
             ind.infection_time = 4.0
             EpiBranch.on_infection_settled!(rv, ind, state, StableRNG(2))
@@ -3758,4 +3758,26 @@ end
         )
         @test count(i -> get(i.state, :vaccinated, false), individuals(st)) == 0
     end
+end
+
+@testset "A wrapper passes tracing to the intervention it wraps" begin
+    struct _TracePassThrough{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    bp = BranchingProcess(Poisson(2.0), Exponential(3.0))
+    attrs = clinical_presentation(incubation_period = LogNormal(1.0, 0.5))
+    iso = Isolation(delay = Exponential(2.0), duration = Inf)
+    ct() = ContactTracing(TraceEveryone(), 1.0, Exponential(0.5), Quarantine(duration = Inf))
+    traced(iv) = count(
+        i -> get(i.state, :traced, false),
+        individuals(
+            simulate(
+                ModelSpec(bp; attributes = attrs, interventions = [iso, iv]);
+                max_cases = 200, n_initial = 5, rng = StableRNG(1)
+            )
+        )
+    )
+    n = traced(ct())
+    @test n > 0
+    @test traced(_TracePassThrough(ct())) == n
 end
