@@ -3781,8 +3781,8 @@ end
     @test n > 0
     @test traced(_TracePassThrough(ct())) == n
 
-    # A wrapper that gates only the four-argument form stays gated when the
-    # race calls the five-argument one.
+    # A wrapper that restricts only the four-argument form still restricts
+    # tracing when the race calls the five-argument one.
     struct _TraceGated{I} <: EpiBranch.InterventionWrapper
         intervention::I
     end

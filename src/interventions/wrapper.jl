@@ -8,8 +8,8 @@ subtype gives its wrapped intervention through
 `intervention` field, and
 inherits plain delegation of every hook and overrides only the hooks it
 restricts. `trace_contacts!` and `keep_active` forward to the wrapped
-intervention unless the wrapper restricts them. A wrapper that limits which
-actions are admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
+intervention unless the wrapper restricts them. A wrapper that restricts the
+actions admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
 
 A wrapper written outside the package declares through
 [`may_lapse`](@ref EpiBranch.may_lapse) whether its block can later be lifted.
@@ -78,9 +78,9 @@ end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end
-# A wrapper with its own four-argument method gates tracing there, so the
-# five-argument call goes through it and `not_before` is dropped; one without
-# passes `not_before` on to the wrapped intervention.
+# A wrapper with its own four-argument method restricts tracing there, so the
+# five-argument call goes through that method and drops `not_before`. A wrapper
+# without one passes `not_before` on to the wrapped intervention.
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts, not_before)
     # Looked up with the argument types of the call, so a method with typed
     # arguments counts.
@@ -99,8 +99,8 @@ end
 
 Admit the `actions` that `intervention` proposed. `admitter` is the
 intervention they were first offered to. An `InterventionWrapper` passes every
-action through to the intervention it wraps; a wrapper that limits which are
-admitted defines a method and passes on the ones it accepts.
+action through to the intervention it wraps. A wrapper that restricts the
+admitted actions defines a method and passes on those it accepts.
 """
 function admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
     return admit_actions!(wrapped_intervention(w), state, actions, admitter)
