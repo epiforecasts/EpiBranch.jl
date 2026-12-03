@@ -145,7 +145,7 @@ the community are traced. Set each probability for what it describes. A limit
 on naming belongs in `traceable` alone; counting it again in the tracing
 probability would reduce tracing twice.
 
-Nothing applies `traceable` unless the model's `contacts` function does: a `contacts` function passed to [`sellke_race!`](@ref EpiBranch.sellke_race!) that lists every neighbour traces them all, whatever the routes say. A structure with several routes builds that function with [`route_contacts`](@ref EpiBranch.route_contacts), which takes the `(window, targets)` pairs given to `sellke_race!` and a function returning the people a case meets on each route. It makes one draw per pair of case and contact, names the contact with the highest of its routes' probabilities, and traces it no earlier than the routes it was named on allow. The draws use the simulation's random number generator, and runs are reproducible.
+`traceable` is applied only by the `contacts` function the model passes to [`sellke_race!`](@ref EpiBranch.sellke_race!). [`route_contacts`](@ref EpiBranch.route_contacts) builds it from the `(window, targets)` pairs and a function returning the people a case meets on each route. A contact met on several routes is drawn once, named with the highest `traceable`, and traced from the earliest time among the routes that named it.
 
 ```julia
 routes = ((household, household_targets), (community, community_targets))

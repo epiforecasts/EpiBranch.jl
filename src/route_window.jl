@@ -201,24 +201,15 @@ end
 """
     route_contacts(neighbours, routes, interventions, individual, i, rng)
 
-The contacts of case `i` that contact tracing can reach on a model with several
-routes, as `(id, time)` pairs ready to return from the `contacts` function of
-[`sellke_race!`](@ref EpiBranch.sellke_race!). It applies each
-[`RouteWindow`](@ref)'s `traceable` and `contacts_from`: a route with
-`traceable = 0` contributes nothing, and one whose `contacts_from` state the
-case never reached, or which an intervention closed before then, contributes
-nothing either.
+The `(id, time)` contacts of case `i` that tracing can reach, for the `contacts`
+function of [`sellke_race!`](@ref EpiBranch.sellke_race!). It applies each
+[`RouteWindow`](@ref)'s `traceable` and `contacts_from` over `routes`, the
+`(window, targets)` pairs given to `sellke_race!`. `neighbours(window, targets, i)`
+returns the ids case `i` meets on a route.
 
-`routes` is the collection of `(window, targets)` pairs given to `sellke_race!`.
-`neighbours(window, targets, i)` returns the ids of everyone case `i` meets on
-that route, whether or not transmission followed.
-
-A contact met on several routes is one contact. One uniform draw per contact
-decides on all its routes at once: it is named on each route whose `traceable`
-exceeds the draw, with the highest of those probabilities, and traced from the
-earliest `contacts_from` time among the routes that named it. Routes at exactly
-`0` or `1` decide without a draw, so a model that is fully traceable uses no
-random numbers here.
+A contact met on several routes is one contact, decided by a single draw
+against the highest `traceable` and traced from the earliest time among the
+routes that named it. Routes at exactly `0` or `1` use no random numbers.
 """
 function route_contacts(
         neighbours, routes, interventions, ind::Individual, i::Integer,
