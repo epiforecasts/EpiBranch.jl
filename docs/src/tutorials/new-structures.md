@@ -219,6 +219,8 @@ watches = (EpiBranch.watched_records(model.edge_kernel),)
 projections = (EpiBranch.kernel_projection(model.edge_kernel),)
 ```
 
+A kernel type of your own must define `EpiBranch.watched_records`, returning `()` if it reads no host record. Any other kernel type, meaning one that is not a distribution, a function of two person numbers or a `PairKernel`, is refused until it does. `kernel_projection` is optional and only lets the simulation check the declaration.
+
 The other keywords, including `introduction` and `seeded` (needed when a model
 seeds chosen initial cases alongside community introductions), are described in
 the [`EpiBranch.sellke_race!`](@ref) docstring.

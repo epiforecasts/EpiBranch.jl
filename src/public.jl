@@ -15,7 +15,7 @@ public sample_value, resolve
 # Intervention interface: a package subtyping `AbstractIntervention`
 # overrides these.
 public initialise_individual!, initialise_episode!, resolve_individual!,
-    on_infection_settled!, trace_contacts!, traces_contacts, traces_source,
+    on_infection_settled!, trace_contacts!, traces_contacts, traces_source, removes_source,
     has_effect, time_aware, resolves_under_capacity, discovers_actions,
     proposes_actions, has_competing_risk, supplies_contacts, competing_risk, persistent_competing_risks,
     reset!, required_fields, infectious_removal_time, risk_applies,

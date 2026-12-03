@@ -408,3 +408,77 @@ end
         @test traced / total < 0.5
     end
 end
+
+struct _OwnWayBackwardRemoval <: AbstractIntervention end
+EpiBranch.traces_source(::_OwnWayBackwardRemoval) = true
+function EpiBranch.trace_contacts!(::_OwnWayBackwardRemoval, state, case, contacts)
+    only(contacts).state[:removed_my_way] = true
+    return nothing
+end
+
+@testset "Forward tracing from a backward-traced infector is asked of the intervention" begin
+    function _source_state()
+        infector = Individual(id = 1)
+        infector.infection_time = 0.0
+        infector.state[:asymptomatic] = false
+        case = Individual(id = 2)
+        case.infection_time = 3.0
+        case.parent_id = 1
+        state = SimulationState(
+            [infector, case], Int[], 0, StableRNG(1), 0, false, nothing, Inf,
+            nothing, AbstractClinicalTransition[]
+        )
+        return state, infector, case
+    end
+
+    @test EpiBranch.removes_source(_OwnWayBackwardRemoval())
+    state, infector, case = _source_state()
+    found = EpiBranch._trace_source!(state, case, (_OwnWayBackwardRemoval(),))
+    @test found === infector
+    @test infector.state[:removed_my_way]
+
+    flag = SourceTracing(
+        probability = 1.0, delay = Dirac(0.0), action = FlagOnly()
+    )
+    @test !EpiBranch.removes_source(flag)
+    @test !EpiBranch.removes_source(OnRoutes(flag, (:transmission,)))
+    state, infector, case = _source_state()
+    @test EpiBranch._trace_source!(state, case, (flag,)) === nothing
+
+    failed = SourceTracing(
+        probability = 0.0, delay = Dirac(0.0), action = Quarantine(duration = Inf)
+    )
+    @test EpiBranch.removes_source(failed)
+    state, infector, case = _source_state()
+    @test EpiBranch._trace_source!(state, case, (failed,)) === nothing
+end
+
+@testset "A wrapped built-in backward tracer is read from the state" begin
+    function _wrapped_state()
+        infector = Individual(id = 1)
+        infector.infection_time = 0.0
+        infector.state[:asymptomatic] = false
+        case = Individual(id = 2)
+        case.infection_time = 3.0
+        case.parent_id = 1
+        set_isolated!(case, 3.0; release_time = Inf)
+        state = SimulationState(
+            [infector, case], Int[], 0, StableRNG(1), 0, false, nothing, Inf,
+            nothing, AbstractClinicalTransition[]
+        )
+        return state, infector, case
+    end
+    quarantine = Quarantine(duration = Inf)
+    for probability in (1.0, 0.0)
+        tracer = Scheduled(
+            SourceTracing(
+                eligibility = TraceEveryone(), probability = probability,
+                delay = Dirac(0.0), action = quarantine
+            );
+            start_time = 0.0
+        )
+        state, infector, case = _wrapped_state()
+        found = EpiBranch._trace_source!(state, case, (tracer,))
+        @test (found === infector) == (probability == 1.0)
+    end
+end

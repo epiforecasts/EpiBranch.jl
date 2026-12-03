@@ -393,8 +393,10 @@ _pair_state(records::AbstractVector, individual) = records[individual.id]
     watched_records(kernel)
 
 The keys of `individual.state` that `kernel`'s transmission rate depends on,
-as a tuple of `Symbol`s. The default, `()`, is a kernel whose rates are fixed
-for the whole outbreak.
+as a tuple of `Symbol`s. `()` is a kernel whose rates are fixed for the whole
+outbreak. A distribution, a function of two person numbers and `nothing` answer
+`()`; any other kernel type throws an `ArgumentError` until it defines its own
+method.
 
 When one of these values changes for a person during a simulation (a
 vaccination date being set, say), the contacts already drawn from a kernel that
@@ -407,7 +409,16 @@ from a field of the individual, which this cannot name. A [`PairKernel`](@ref)
 reports its `watches`, and `()` once its records are extracted; any other
 kernel type declares its own method.
 """
-watched_records(kernel) = ()
+function watched_records(kernel)
+    throw(
+        ArgumentError(
+            "a kernel of type `$(typeof(kernel))` must declare the host records it " *
+                "reads: define `EpiBranch.watched_records(::$(typeof(kernel)))`, returning " *
+                "`()` if it reads none"
+        )
+    )
+end
+watched_records(::Union{UnivariateDistribution, Function, Nothing}) = ()
 watched_records(k::PairKernel) = k.watches
 # A vector of records cannot move while a likelihood reads it, and a race given
 # one has nothing to watch.

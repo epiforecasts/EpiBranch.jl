@@ -74,6 +74,7 @@ function proposes_actions(w::InterventionWrapper)
     return discovers_actions(w) || proposes_actions(wrapped_intervention(w))
 end
 traces_source(w::InterventionWrapper) = traces_source(wrapped_intervention(w))
+removes_source(w::InterventionWrapper) = removes_source(wrapped_intervention(w))
 function on_infection_settled!(w::InterventionWrapper, ind, state, rng)
     return on_infection_settled!(wrapped_intervention(w), ind, state, rng)
 end
@@ -157,10 +158,15 @@ clock or case count of the population, as [`Scheduled`](@ref) does through its
 start condition, [`CapacityConstrained`](@ref) through its budget per
 period and [`HeldCapacity`](@ref) through its cap on places held at once. A
 model with no such clock, such as the branching process over households,
-refuses an intervention that declares it. The default is `false`.
+refuses an intervention that answers `true`. The default is `true`; a type
+that uses neither declares `gates_on_population_clock(::T) = false`, as
+[`Isolation`](@ref), the tracing interventions and the vaccinations do.
 A wrapper written outside the package should forward the answer for the wrapped
 intervention, as every `InterventionWrapper` here does. The answer is then
 found through any nesting.
 """
-gates_on_population_clock(::AbstractIntervention) = false
+gates_on_population_clock(::AbstractIntervention) = true
+gates_on_population_clock(::Isolation) = false
+gates_on_population_clock(::_Tracing) = false
+gates_on_population_clock(::AbstractVaccination) = false
 gates_on_population_clock(w::InterventionWrapper) = gates_on_population_clock(wrapped_intervention(w))

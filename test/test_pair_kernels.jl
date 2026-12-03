@@ -1017,3 +1017,16 @@ end
     @test isequal(columns.onset_time, [2.0, NaN, missing])
     @test all(ismissing, columns.policy_time)
 end
+
+struct _UndeclaredKernel end
+struct _DeclaredKernel end
+EpiBranch.watched_records(::_DeclaredKernel) = ()
+
+@testset "A kernel type that declares nothing is refused" begin
+    @test_throws ArgumentError EpiBranch.watched_records(_UndeclaredKernel())
+    @test EpiBranch.watched_records(_DeclaredKernel()) == ()
+    @test EpiBranch.watched_records(Exponential(1.0)) == ()
+    @test EpiBranch.watched_records((i, j) -> Exponential(1.0)) == ()
+    @test EpiBranch.watched_records(nothing) == ()
+    @test_throws ArgumentError EpiBranch.watched_records([_UndeclaredKernel()])
+end
