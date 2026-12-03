@@ -9,7 +9,7 @@ subtype gives its wrapped intervention through
 inherits plain delegation of every hook and overrides only the hooks it
 restricts. `trace_contacts!` and `keep_active` forward to the wrapped
 intervention unless the wrapper restricts them. A wrapper that restricts tracing
-defines both the four- and the five-argument `trace_contacts!`, since the
+defines both the four- and the five-argument `trace_contacts!`, because the
 continuous-time race calls the five-argument form. A wrapper that restricts the
 actions admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
 
