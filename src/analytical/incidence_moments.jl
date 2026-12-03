@@ -376,14 +376,14 @@ function _incidence_log_pgf(
         u::AbstractVector{T}, w::AbstractVector{<:Real}, pgfs::AbstractVector,
         alloc::AbstractMatrix{<:Real}, n::Integer, n_initial::AbstractVector{<:Real},
         ρ::Real, d::AbstractVector{<:Real}, ::Type{Tpar}, substeps::Integer = 1;
-        seed_w = nothing, seed_d = nothing, max_iter::Int = 100_000
+        seed_w::AbstractVector{<:Real}, seed_d::AbstractVector{<:Real}, max_iter::Int = 100_000
     ) where {T <: Real, Tpar <: Real}
     m = length(pgfs)
     s = substeps
     N = n * s
     S = promote_type(
         T, eltype(w), eltype(d), eltype(alloc), Tpar, typeof(ρ),
-        eltype(something(seed_w, w)), eltype(something(seed_d, d))
+        eltype(seed_w), eltype(seed_d)
     )
     # Sub-step q belongs to observed step cld(q, s); every sub-step of a step
     # shares that step's variable, and sub-steps outside 1:n are not observed.
@@ -481,15 +481,6 @@ function _incidence_log_pgf(
         Ψ[q + s, :] = solve_substep(q)
     end
     K = zero(S)
-    if seed_w === nothing
-        for j in 1:m
-            iszero(n_initial[j]) && continue
-            for q in (1 - s):0
-                K += (n_initial[j] / s) * log(Ψ[q + s, j])
-            end
-        end
-        return K
-    end
     q0 = 1 - s
     seed_wtail = _tail_sums(seed_w)
     seed_dtail = _tail_sums(seed_d)
@@ -512,7 +503,7 @@ end
 function _incidence_log_pgf(
         u::AbstractVector, w::AbstractVector{<:Real}, o::MultiTypeOffspring,
         n::Integer, n_initial::AbstractVector{<:Real}, ρ::Real, d::AbstractVector{<:Real},
-        substeps::Integer = 1; seed_w = nothing, seed_d = nothing
+        substeps::Integer = 1; seed_w::AbstractVector{<:Real}, seed_d::AbstractVector{<:Real}
     )
     laws = _total_count_laws(o)
     Tpar = promote_type(
