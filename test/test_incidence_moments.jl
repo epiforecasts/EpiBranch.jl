@@ -439,7 +439,7 @@ using ForwardDiff
 
         function binned(rng, shift = 0.0)
             counts = zeros(n)
-            stack = fill(shift, n_initial)
+            stack = [shift isa Real ? shift : rand(rng, shift) for _ in 1:n_initial]
             while !isempty(stack)
                 t = pop!(stack)
                 for _ in 1:rand(rng, NegBin(R, 0.5))
@@ -464,6 +464,16 @@ using ForwardDiff
         late_mean = vec(sum(late_sims, dims = 1)) ./ nsim
         @test maximum(abs.(late_mean .- late.mean)) < 0.02
         @test abs(late.mean[1] - m.mean[1]) > 0.05
+
+        # A distribution of seed times mixes over the sub-step the seed falls in,
+        # so the covariances, not only the means, match simulation with the seeds
+        # drawn from it. `Uniform(0.5, 1)` lies in one sub-step of width 1/2.
+        for (st, substeps) in ((Uniform(0, 1), 1), (Uniform(0.5, 1), 2))
+            mix = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = st, substeps)
+            draws = reduce(hcat, (binned(StableRNG(i), st) for i in 1:nsim))'
+            @test maximum(abs.(vec(mean(draws, dims = 1)) .- mix.mean)) < 0.03
+            @test maximum(abs.(cov(draws) .- mix.cov)) < 0.12
+        end
 
         # A seed reported after a fixed delay of c steps lands in step floor(c).
         r = incidence_moments(Poisson(0.0 + 1.0e-12), gt, 4; reporting_delay = 2.5)
