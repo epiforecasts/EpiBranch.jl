@@ -11,7 +11,7 @@ end
 
 # Names defined in the package itself are ignored; any non-public EpiBranch name is flagged.
 module PublicApiTestScope
-using EpiBranch, EpiHouseholds, Distributions, StableRNGs
+    using EpiBranch, EpiHouseholds, Distributions, StableRNGs
 end
 
 @testset "EpiHouseholds tests use only public EpiBranch names" begin
