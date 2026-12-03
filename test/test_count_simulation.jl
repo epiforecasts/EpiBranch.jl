@@ -139,6 +139,15 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test c[1, 2] > 0.1
     end
 
+    @testset "a generation time off whole days runs as individuals" begin
+        for g in (Dirac(4.5), DiscreteNonParametric([1.5, 2.5], [0.5, 0.5]))
+            model = BranchingProcess(Poisson(1.2), g)
+            @test EpiBranch.count_rule(model) === nothing
+            s = simulate(model; max_time = 10.0, max_generations = nothing, rng = StableRNG(1))
+            @test s isa SimulationState
+        end
+    end
+
     @testset "the members of a cohort keep their own offspring counts" begin
         model = BranchingProcess(Binomial(5, 0.3), gt)
         @test EpiBranch.count_rule(model) isa EpiBranch.OffspringCountRule
