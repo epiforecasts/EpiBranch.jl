@@ -141,10 +141,8 @@ function _discretize_report_delay(
     return _bin_cdf(_step_lag_cdf(delay, substeps), 0, tol, max_lag, "reporting delay")
 end
 
-# Pmf over sub-step lags 0, 1, ... of the event `delay` after a point-time
-# start at the beginning of a step: `p[l + 1]` is the probability it falls `l`
-# sub-steps later. Used for index cases seeded at the start of step 0, as
-# `simulate` seeds them.
+# Pmf over sub-step lags of an event `delay` after a start at the beginning of
+# a step: `p[l + 1]` is the probability it falls `l` sub-steps later.
 function _discretize_from_start(
         delay::Distribution, what::AbstractString; tol::Real = 1.0e-8,
         max_lag::Int = 10_000, substeps::Integer = 1
@@ -154,8 +152,6 @@ function _discretize_from_start(
     H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
     return _bin_cdf(H, 0, tol, max_lag, what)
 end
-# A fixed delay lands in the sub-step `floor(c)`, which the cdf cannot say at
-# a step boundary.
 function _discretize_from_start(delay::Dirac, what::AbstractString; substeps::Integer = 1, kwargs...)
     delay.value >= 0 || throw(ArgumentError("$what must be non-negative"))
     p = zeros(floor(Int, substeps * delay.value) + 1)
@@ -166,8 +162,7 @@ _discretize_from_start(delay::Real, what; kwargs...) =
     _discretize_from_start(Dirac(delay), what; kwargs...)
 _discretize_from_start(::Nothing, what; kwargs...) = [1.0]
 
-# The index cases' own generation-time and report-delay pmfs for the chosen
-# seeding time; `nothing` keeps them spread uniformly over step 0.
+# The index cases' generation-time and report-delay pmfs; `nothing` for `:uniform`.
 function _seed_pmfs(seed_time::Symbol, generation_time, reporting_delay; kwargs...)
     seed_time in (:start, :uniform) ||
         throw(ArgumentError("seed_time must be :start or :uniform, got :$seed_time"))
@@ -228,11 +223,10 @@ case counted in the step it is infected. The result is exact for
 independent reporting, and `reporting_probability` can be differentiated
 like the offspring parameters.
 
-The index cases are infected at the start of step 0 (`seed_time = :start`), as
-[`simulate`](@ref) seeds them at time 0, so simulated incidence summed into the
-steps `[k, k + 1)` matches the moments. With `seed_time = :uniform` they are
-instead spread uniformly over step 0, as are all later cases; to match that in
-simulation, shift each simulated index case by a draw from `Uniform(0, 1)`.
+With `seed_time = :start` the index cases are infected at the start of step 0,
+as [`simulate`](@ref) seeds them at time 0. With `seed_time = :uniform` they are
+spread uniformly over step 0; to match that in simulation, shift each simulated
+index case by a draw from `Uniform(0, 1)`.
 
 Offspring infected in the same step as their infector are kept, as are those
 of the index cases. A generation time so short against the step, or an offspring
@@ -444,15 +438,12 @@ function _incidence_log_pgf(
     if seed_w === nothing
         for j in 1:m
             iszero(n_initial[j]) && continue
-            # Seeds are spread uniformly over the sub-steps of step 0.
             for q in (1 - s):0
                 K += (n_initial[j] / s) * log(Ψ[q + s, j])
             end
         end
         return K
     end
-    # Seeds are infected at the start of step 0, sub-step `q0`, so their lags
-    # follow `seed_w` and `seed_d` rather than the uniform-start pmfs.
     q0 = 1 - s
     seed_wtail = _tail_sums(seed_w)
     seed_dtail = _tail_sums(seed_d)
