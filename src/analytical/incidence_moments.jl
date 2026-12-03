@@ -166,7 +166,7 @@ _discretize_from_start(::Nothing, what; kwargs...) = [1.0]
     SeedTime
 
 Where `incidence_moments` places the index cases within step 0: [`SeedAtStart`](@ref)
-or [`SeedUniform`](@ref). A further scheme is a subtype with a method of
+or [`SeedUniform`](@ref). To add a scheme, define a subtype with a method of
 `EpiBranch._seed_pmfs(seed_time, generation_time, reporting_delay; kwargs...)`
 returning the index cases' generation-time and reporting-delay pmfs on the
 sub-step grid, or `(nothing, nothing)` to spread them uniformly over step 0.
@@ -185,8 +185,8 @@ struct SeedAtStart <: SeedTime end
     SeedUniform()
 
 Index cases spread uniformly over step 0. To match that in simulation, shift each
-simulated index case by a draw from `Uniform(0, 1)`. A `seed_time` of
-[`incidence_moments`](@ref).
+simulated index case by a draw from `Uniform(0, 1)`. An option for the
+`seed_time` of [`incidence_moments`](@ref).
 """
 struct SeedUniform <: SeedTime end
 
