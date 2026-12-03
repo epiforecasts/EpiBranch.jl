@@ -462,6 +462,20 @@ using ForwardDiff
         end
     end
 
+    @testset "A heavy-tailed discrete law is cut at max_lag with a warning" begin
+        d = NegativeBinomial(1, 1.0e-4)
+        for f in (
+                () -> EpiBranch._discretize_generation_interval(d; max_lag = 50),
+                () -> EpiBranch._discretize_report_delay(d; max_lag = 50),
+                () -> EpiBranch._discretize_from_start(d, "delay"; max_lag = 50),
+                () -> EpiBranch._discretize_seeded(d, "delay", 0.5; max_lag = 50),
+            )
+            w = @test_logs (:warn, r"truncated") match_mode = :any f()
+            @test length(w) <= 51
+            @test sum(w) ≈ 1
+        end
+    end
+
     @testset "A generation time and reporting delay on whole steps match simulate" begin
         R, n, ρ = 1.2, 5, 0.8
         gt0 = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
