@@ -12,8 +12,7 @@ using EpiNetwork
     end
 end
 
-# The test files reach into EpiNetwork's own internals, so those are ignored;
-# a name of EpiBranch's that is not public is not.
+# Own internals are ignored; non-public EpiBranch names are not.
 module PublicApiTestScope
 using EpiBranch, EpiNetwork, Distributions, StableRNGs, Graphs
 end
