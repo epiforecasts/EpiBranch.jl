@@ -14,7 +14,6 @@ EpiBranch 0.1.0 lacks the interfaces they use. Release publication is pending.
 
 ### Added
 
-- The design page has a section on the satellite packages: what they are and the rule for placing a structure in EpiBranch or in `lib/`.
 - `pairwise_surv_loglik_by_component` splits the pairwise survival
   log-likelihood by connected component of the contact structure (households,
   under a household partition), reusing one compiled `ContactPairsLayout` so

@@ -269,7 +269,7 @@ period as its end.
 
 ## Satellite packages
 
-The repository holds EpiBranch at the root and one satellite package per contact structure under `lib/`: `EpiNetwork` (`NetworkProcess`) and `EpiHouseholds` (`HouseholdProcess`). Each has its own `Project.toml` and tests, and is loaded with `using EpiNetwork` or `using EpiHouseholds` alongside `using EpiBranch`. The three packages are released together with the same version until 1.0.
+The repository holds EpiBranch at the root and one satellite package per contact structure under `lib/`: `EpiNetwork` (`NetworkProcess`) and `EpiHouseholds` (`HouseholdProcess`). Each has its own `Project.toml` and tests, and is loaded with `using EpiNetwork` or `using EpiHouseholds` alongside `using EpiBranch`. The satellites are released alongside EpiBranch.
 
 A satellite uses only the public names of EpiBranch, and its `test_public_api.jl` checks this with ExplicitImports.
 
