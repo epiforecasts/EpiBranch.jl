@@ -1,0 +1,1 @@
+`probability_contain(R, k)` threw a `DomainError` for `k = Inf` and lost precision at very large `k`, because it built the offspring law as a `NegativeBinomial` from `k / (k + R)`. It now builds the generating function from `R` and `k` directly, as `extinction_probability` does, and `k = Inf` gives the Poisson limit.

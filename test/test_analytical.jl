@@ -2077,6 +2077,17 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test p ≈ q atol = 1.0e-8
         end
 
+        @testset "Matches extinction_probability across k, including Inf" begin
+            for R in (1.5, 2.0, 5.0), k in (0.1, 1.0, 100.0, 1.0e8, 1.0e12, Inf)
+                @test probability_contain(R, k) ≈ extinction_probability(R, k) atol = 1.0e-9
+                @test probability_contain(R, k; n_initial = 3) ≈
+                    extinction_probability(R, k; n_initial = 3) atol = 1.0e-9
+            end
+            @test probability_contain(2.0, Inf) ≈ probability_contain(Poisson(2.0)) atol = 1.0e-9
+            @test probability_contain(2.0, Inf; ind_control = 0.3, pop_control = 0.2) ≈
+                probability_contain(Poisson(2.0); ind_control = 0.3, pop_control = 0.2)
+        end
+
         @testset "Multiple introductions reduce containment" begin
             p1 = probability_contain(2.0, 0.5; n_initial = 1)
             p5 = probability_contain(2.0, 0.5; n_initial = 5)

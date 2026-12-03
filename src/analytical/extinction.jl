@@ -208,7 +208,7 @@ end
         tol=1e-10, max_iter=1000)
 
 Closed-form probability that an outbreak is contained (dies out), with
-`NegBin(R, k)` offspring, under two simple kinds of control and with several
+`NegBin(R, k)` offspring (Poisson for `k = Inf`), under two simple kinds of control and with several
 introductions. It is the closed-form counterpart of the simulation estimate
 [`containment_probability`](@ref), and reduces to
 [`extinction_probability`](@ref) with no control and one introduction.
@@ -256,10 +256,14 @@ function probability_contain(
 
     R_eff = (1.0 - pop_control) * R
     R_eff <= 1.0 && return 1.0
+    isinf(k) && return probability_contain(
+        Poisson(Float64(R)); n_initial, ind_control, pop_control, tol, max_iter
+    )
 
-    offspring = NegativeBinomial(k, k / (k + R_eff))
+    # Built from `R_eff` and `k` directly, as in `extinction_probability`.
+    pgf(s) = exp(-k * log1p(R_eff * (1 - s) / k))
 
-    q, converged = _contain_fixed_point(offspring; ind_control, tol, max_iter)
+    q, converged = _contain_fixed_point(pgf; ind_control, tol, max_iter)
     # This iteration's rate at the fixed point is `(1 - ind_control)` times the
     # effective reproduction number, which includes `pop_control`. Convergence
     # slows when this product approaches 1.
