@@ -186,9 +186,9 @@ end
 
 # How the index cases enter the recursion. A number gives the generation-time and
 # report-delay pmfs binned from that time. A distribution gives the pmf over the
-# sub-steps of step 0 in which the seed falls: an index case in sub-step σ is then
-# any other case infected in that sub-step, with its position within the
-# sub-step uniform, and the seed's offspring and report share that sub-step.
+# sub-steps of step 0 in which the seed falls. An index case in sub-step σ is
+# treated as any other case infected in that sub-step, placed uniformly within
+# it. Its offspring and its report share that sub-step.
 function _seed_pmfs(seed_time::Real, generation_time, reporting_delay; kwargs...)
     _check_seed_time(seed_time)
     return (
