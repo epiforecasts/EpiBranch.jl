@@ -197,3 +197,71 @@ simulation.
 function window_close(ind::Individual, w::RouteWindow, interventions = ())
     return _route_close(ind, w, interventions)
 end
+
+"""
+    route_contacts(neighbours, routes, interventions, individual, i, rng)
+
+The contacts of case `i` that contact tracing can reach on a model with several
+routes, as `(id, time)` pairs ready to return from the `contacts` function of
+[`sellke_race!`](@ref EpiBranch.sellke_race!). It applies each
+[`RouteWindow`](@ref)'s `traceable` and `contacts_from`: a route with
+`traceable = 0` contributes nothing, and one whose `contacts_from` state the
+case never reached, or which an intervention closed before then, contributes
+nothing either.
+
+`routes` is the collection of `(window, targets)` pairs given to `sellke_race!`.
+`neighbours(window, targets, i)` returns the ids of everyone case `i` meets on
+that route, whether or not transmission followed.
+
+A contact met on several routes is one contact. One uniform draw per contact
+decides on all its routes at once: it is named on each route whose `traceable`
+exceeds the draw, with the highest of those probabilities, and traced from the
+earliest `contacts_from` time among the routes that named it. Routes at exactly
+`0` or `1` decide without a draw, so a model that is fully traceable uses no
+random numbers here.
+"""
+function route_contacts(
+        neighbours, routes, interventions, ind::Individual, i::Integer,
+        rng::AbstractRNG
+    )
+    T = typeof(ind.infection_time)
+    ids = Int[]
+    certain = T[]                      # earliest time on a route at traceable 1
+    uncertain = Tuple{Int, T, Float64}[]  # (contact slot, time, traceable) in (0, 1)
+    for (w, route_targets) in routes
+        w.traceable > 0 || continue
+        if w.contacts_from === :infection
+            t = T(-Inf)
+        else
+            t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
+            (isfinite(t) && window_close(ind, w, interventions) > t) || continue
+        end
+        for nb in neighbours(w, route_targets, i)
+            k = findfirst(==(nb), ids)
+            if k === nothing
+                push!(ids, nb)
+                push!(certain, T(Inf))
+                k = length(ids)
+            end
+            if w.traceable == 1
+                certain[k] = min(certain[k], t)
+            else
+                push!(uncertain, (k, t, w.traceable))
+            end
+        end
+    end
+    named = Tuple{Int, T}[]
+    for k in eachindex(ids)
+        t = certain[k]
+        # A draw is needed only if some uncertain route could name the neighbour
+        # earlier than the certain ones already do.
+        if any(e -> e[1] == k && e[2] < t, uncertain)
+            u = rand(rng)
+            for (slot, t_route, p) in uncertain
+                slot == k && u < p && (t = min(t, t_route))
+            end
+        end
+        t < Inf && push!(named, (ids[k], t))
+    end
+    return named
+end

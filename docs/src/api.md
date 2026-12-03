@@ -232,6 +232,7 @@ RouteWindow
 window_open
 window_close
 EpiBranch.removed_by_interventions
+EpiBranch.route_contacts
 OnRoutes
 ```
 

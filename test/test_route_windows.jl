@@ -1274,3 +1274,37 @@ end
     watched = seeded_race([1]; watches = ((:tag,),))
     @test is_infected(watched) && watched.state[:seeded]
 end
+
+@testset "route_contacts applies traceable and contacts_from" begin
+    ind = Individual(id = 1)
+    ind.infection_time = 0.0
+    nb(w, adj, i) = adj[i]
+    household = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2, 3]])
+    community = RouteWindow(
+        :community; kernel = Exponential(1.0), reach = [[3, 4]], traceable = 0.3
+    )
+    routes = ((household, [[2, 3]]), (community, [[3, 4]]))
+    contacts(rng) = EpiBranch.route_contacts(
+        (w, adj, i) -> adj[i], routes, (), ind, 1, rng
+    )
+    # Household members are always named; a community-only contact is named
+    # with probability `traceable`, and one met on both routes is always named.
+    n = 4000
+    rng = StableRNG(1)
+    hits = [first.(contacts(rng)) for _ in 1:n]
+    @test all(h -> 2 in h && 3 in h, hits)
+    @test isapprox(count(h -> 4 in h, hits) / n, 0.3; atol = 0.03)
+
+    # A route that is not traceable names nobody, and one whose event never
+    # happened has no contacts.
+    none = RouteWindow(:none; kernel = Exponential(1.0), traceable = 0)
+    funeral = RouteWindow(
+        :funeral; from = :died, until = (:buried,), kernel = Exponential(1.0),
+        contacts_from = :died
+    )
+    rt = ((none, [[2]]), (funeral, [[3]]))
+    @test isempty(EpiBranch.route_contacts((w, a, i) -> a[i], rt, (), ind, 1, StableRNG(1)))
+    ind.state[:died_time] = 5.0
+    @test EpiBranch.route_contacts((w, a, i) -> a[i], rt, (), ind, 1, StableRNG(1)) ==
+        [(3, 5.0)]
+end
