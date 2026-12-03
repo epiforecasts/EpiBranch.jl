@@ -28,7 +28,7 @@ satellite and tags them as `EpiNetwork-vX.Y.Z` and
 
 ## What may change in a release
 
-Exported names follow semantic versioning. Public but unexported engine helpers may change in a 0.x minor release. Each satellite declares `EpiBranch = "0.2"`, which admits every 0.2.x release, and raises the bound when re-released against a new minor version of the core.
+Exported names follow semantic versioning. Public but unexported engine helpers may change in a 0.x minor release. Each satellite declares `EpiBranch = "0.2"`, which admits every 0.2.x release. It raises the bound when re-released against a new minor version of the core.
 
 ## Release notes
 
