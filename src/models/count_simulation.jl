@@ -703,8 +703,8 @@ The people built from it so far are dropped and built again when next asked
 for. `model` must still run on the count-level path.
 """
 function simulate(
-        model::TransmissionModel, state::CountSimulationState; max_time::Real,
-        rng::AbstractRNG = state.rng
+        model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState;
+        max_time::Real, rng::AbstractRNG = state.rng
     )
     count_rule(model) === nothing && throw(
         ArgumentError(
