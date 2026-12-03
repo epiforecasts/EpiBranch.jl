@@ -1,1 +1,1 @@
-The `EpiNetwork` and `EpiHouseholds` tests use only public `EpiBranch` names, and each satellite's public-API test now checks every test file for private core names.
+The `EpiNetwork` and `EpiHouseholds` tests use only public `EpiBranch` names. The public-API test of each package now checks every test file for private core names.
