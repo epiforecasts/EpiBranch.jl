@@ -68,11 +68,10 @@ function _step_lag_cdf(delay::Distribution, substeps::Integer = 1)
     return l -> cdf(dic, (l + 1) / substeps)
 end
 
-# A discrete law is a mixture of point masses, each of which has a cdf that jumps
-# at the step boundaries where the censored cdf is evaluated. The lag cdf is
-# therefore written out per atom: an atom of `c` sub-steps from a uniform start ends
-# in sub-step `floor(c)` or the next, with probability equal to the fractional part
-# of `c` for the next.
+# A discrete law is a mixture of point masses, and the cdf of each jumps at the step
+# boundaries where the censored cdf is evaluated. The lag cdf is therefore written
+# out per atom. An atom of `c` sub-steps from a uniform start ends in sub-step
+# `floor(c)` or the next, the next with probability equal to the fractional part of `c`.
 function _step_lag_cdf(delay::DiscreteUnivariateDistribution, substeps::Integer = 1)
     x, p = _atoms(delay)
     return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
