@@ -426,8 +426,6 @@ using ForwardDiff
     end
 
     @testset "A generation time and reporting delay on whole steps match simulate" begin
-        # An atom landing exactly on a step boundary is binned as `simulate`
-        # bins it: infections at t = 1 fall in [1, 2).
         gt = DiscreteNonParametric([1.0, 2.0, 3.0], [0.3, 0.5, 0.2])
         delay = DiscreteNonParametric([0.0, 1.0], [0.4, 0.6])
         R, n, ρ = 1.2, 5, 0.8

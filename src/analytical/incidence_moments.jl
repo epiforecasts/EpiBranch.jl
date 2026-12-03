@@ -76,9 +76,6 @@ function _step_lag_cdf(delay::Dirac, substeps::Integer = 1)
     return l -> clamp(l + 1 - substeps * delay.value, 0.0, 1.0)
 end
 
-# A discrete law is a mixture of such point masses, so the same closed form
-# applies to each atom. The censored cdf of a point mass is inexact at the step
-# boundaries an atom on a whole number of steps sits on.
 function _step_lag_cdf(delay::DiscreteNonParametric, substeps::Integer = 1)
     x, p = support(delay), probs(delay)
     return l -> sum(p[i] * clamp(l + 1 - substeps * x[i], 0.0, 1.0) for i in eachindex(x))
@@ -171,7 +168,6 @@ function _discretize_from_start(
     )
     minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
     x, p = support(delay), probs(delay)
-    # An atom exactly on a sub-step boundary belongs to the sub-step it starts.
     q = [floor(Int, substeps * xi) for xi in x]
     out = zeros(float(eltype(p)), maximum(q) + 1)
     for i in eachindex(x)
