@@ -59,6 +59,10 @@ public watched_records, kernel_projection
 # `pending_beyond` only when it needs to.
 public proposes_own_contacts, propose_along, route_pair_kernel, pending_beyond
 
+# Resuming a cut run: a wrapper around a route hands both calls to the route
+# it wraps.
+public resume_route!, resumable_route
+
 # Mass action, the reference route that proposes its own contacts: a
 # `MassAction` reach for a closed population (what `HomogeneousProcess` and
 # `MixingProcess` build), and the hazard schedule a pairwise likelihood reads

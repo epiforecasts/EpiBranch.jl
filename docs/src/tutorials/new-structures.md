@@ -268,8 +268,7 @@ route's `reach` holds, and give it:
   a route that always proposes everything it draws.
 
 If `pending_beyond` for a route can return `true`, `simulate(model, state;
-max_time)` cannot yet continue it. Redrawing the remaining contacts beyond
-the window cap is supported only for the built-in mass-action route; such a run stops with an error.
+max_time)` cannot continue it unless the route supports a resumed run. Redrawing the remaining contacts beyond the window cap is supported only for the built-in mass-action route (`EpiBranch.MassAction`); any other such run stops with an error. A route of your own supports a resumed run only by wrapping a built-in route that does. The wrapper hands [`EpiBranch.resumable_route`](@ref)`(route)` and [`EpiBranch.resume_route!`](@ref)`(route, race, ri, old_max_time, traits, proposer)` to the route it wraps, passing `race` on unread and itself as `proposer` so that the redrawn contacts still go through it.
 
 
 On `RoutedNetwork` (in `EpiNetwork`), a route built this way has
