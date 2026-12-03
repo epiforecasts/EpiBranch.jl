@@ -1,0 +1,1 @@
+`containment_probability` and the count-simulation tutorial now state that at a `max_time` cut a count run is extinct only if nobody was infected in the last `max_lag` days, while an individual run is extinct once no infection is due, so counts give a lower containment probability at an early cut.

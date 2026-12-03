@@ -15,6 +15,13 @@ To compare two scenarios, use [`containment_difference`](@ref). An outbreak stil
 going when the simulation stopped (at `max_cases`, `max_time` or
 `max_generations`) counts as not contained.
 
+At a `max_time` cut, a run of counts (see [`simulate`](@ref) for models that qualify) is
+extinct only if nobody was infected in the last `max_lag` days, the longest
+support of the generation time, whereas a run of individuals is extinct once
+no case has an infection still due. Counts therefore give a lower containment
+probability than individuals at an early cut, and the two agree once `max_time`
+lies beyond the end of every run.
+
 With `max_cases`, an outbreak that reached that many cases also counts as not
 contained, even if it then died out. Pass the cap used in `simulate`, so that
 outbreaks large enough to reach it count as uncontrolled.
