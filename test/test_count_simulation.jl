@@ -230,6 +230,24 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test names(ll) == names(linelist(individual_run(spec; max_time = 12, rng = StableRNG(3))))
     end
 
+    @testset "continuation of a ModelSpec run" begin
+        spec = ModelSpec(
+            BranchingProcess(NegBin(1.4, 0.7), gt);
+            attributes = clinical_presentation(incubation_period = Gamma(4.0, 1.0))
+        )
+        straight = count_run(spec; max_time = 20, rng = StableRNG(11))
+        state = count_run(spec; max_time = 8, rng = StableRNG(11))
+        @test simulate(spec, state; max_time = 20) === state
+        @test state.counts == straight.counts
+        @test isequal(linelist(state), linelist(straight))
+        @test_throws ArgumentError simulate(spec, state; max_time = 5)
+        refused = ModelSpec(
+            BranchingProcess(NegBin(1.4, 0.7), gt);
+            interventions = [Isolation(delay = 2.0, duration = Inf)]
+        )
+        @test_throws ArgumentError simulate(refused, state; max_time = 25)
+    end
+
     @testset "continuation" begin
         model = BranchingProcess(NegBin(1.4, 0.7), gt)
         straight = count_run(model; max_time = 20, rng = StableRNG(11))
