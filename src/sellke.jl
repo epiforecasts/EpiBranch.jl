@@ -1993,8 +1993,8 @@ introduction rather than an index case, so the risks that act on the person are 
 vaccinated person is protected from the community as from a neighbour — and a
 blocked introduction is followed by the next one from the same hazard. The risks
 of isolation and quarantine are not: they
-stand in for removing an infector, and an introduction's source is outside the
-population. Omit `introduction` for a model whose seeds are index cases, which
+stand in for removing an infector, and the source of an introduction is outside
+the population. Omit `introduction` for a model whose seeds are index cases, which
 are put to no risk at all. `seeded`, the ids of chosen initial cases, are
 seeded as index cases even when `introduction` is given: infected at the seed
 whatever the risks, and recorded with `:seeded` set rather than as
@@ -2014,8 +2014,8 @@ progression that never sets `susceptible_again_time` costs nothing extra: no
 settled member is ever offered again.
 
 `max_time` ends the race at that time: individuals whose infection would fall
-later are left uninfected, and the state is exactly the full run's state
-restricted to infections up to `max_time`. The exception is a mass-action route
+later are left uninfected, and the state is exactly the state of the full
+run restricted to infections up to `max_time`. The exception is a mass-action route
 (`MassAction`) whose infectious window never closes, which samples its contacts
 only up to `max_time`: there the cut run is a draw of the same process rather
 than the same draw. Returns `true` when the race ran
@@ -2045,7 +2045,7 @@ preceding the infector's own window-open (`dt ≥ 0`). A kernel with support on
 the negatives would break the shortest-path race with no error.
 
 `max_time`, `max_generation` and `stopping_rules` are resolved from `sim_opts`
-rather than passed. Once the race ends, `state`'s aggregate bookkeeping
+rather than passed. Once the race ends, the aggregate bookkeeping of `state`
 (`cumulative_cases`, `max_infection_time`, `extinct`) is reconciled from the
 per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
