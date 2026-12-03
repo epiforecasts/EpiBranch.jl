@@ -394,10 +394,9 @@ _pair_state(records::AbstractVector, individual) = records[individual.id]
 
 The keys of `individual.state` that `kernel`'s transmission rate depends on,
 as a tuple of `Symbol`s. `()` is a kernel whose rates are fixed for the whole
-outbreak. A distribution, a function of two person numbers and `nothing` (a
-route with no kernel) answer `()`; any other kernel type throws an
-`ArgumentError` until it defines its own method, since nothing can say whether
-it reads host records.
+outbreak. A distribution, a function of two person numbers and `nothing` answer
+`()`; any other kernel type throws an `ArgumentError` until it defines its own
+method.
 
 When one of these values changes for a person during a simulation (a
 vaccination date being set, say), the contacts already drawn from a kernel that

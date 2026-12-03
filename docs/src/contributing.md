@@ -95,12 +95,9 @@ This holds on every axis:
   [`infection_likelihood_compatible`](@ref EpiBranch.infection_likelihood_compatible)
   is asked of a composed component and
   [`gates_on_population_clock`](@ref EpiBranch.gates_on_population_clock) of
-  an intervention, which defaults to the refusing answer. Where a loop would
-  otherwise guess, the declaration is required instead, as
-  [`watched_records`](@ref EpiBranch.watched_records) is of a pair kernel: it
-  says which host records its hazards depend on in place of the race guessing
-  that only an intervention can move one, and a kernel type that does not
-  define it is refused. A method on a concrete type is then
+  an intervention, which defaults to the refusing answer, and
+  [`watched_records`](@ref EpiBranch.watched_records) is required of a pair
+  kernel type, which is refused until it defines it. A method on a concrete type is then
   that type's author declaring something about it, available to anyone who
   writes a type, where a method the engine keeps on its own built-ins is
   reachable only from inside the package.

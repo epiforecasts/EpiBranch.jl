@@ -142,11 +142,9 @@ clock or case count of the population, as [`Scheduled`](@ref) does through its
 start condition, [`CapacityConstrained`](@ref) through its budget per
 period and [`HeldCapacity`](@ref) through its cap on places held at once. A
 model with no such clock, such as the branching process over households,
-refuses an intervention that answers `true`. The default is `true`, because
-nothing can say what a type written outside the package reads: it declares
-`gates_on_population_clock(::T) = false` once it uses neither. [`Isolation`](@ref),
-[`ContactTracing`](@ref), [`SourceTracing`](@ref), [`RingVaccination`](@ref),
-[`GroupVaccination`](@ref) and [`MassVaccination`](@ref) do.
+refuses an intervention that answers `true`. The default is `true`; a type
+that uses neither declares `gates_on_population_clock(::T) = false`, as
+[`Isolation`](@ref), the tracing interventions and the vaccinations do.
 A wrapper written outside the package should forward the answer for the wrapped
 intervention, as every `InterventionWrapper` here does. The answer is then
 found through any nesting.
