@@ -1,0 +1,1 @@
+`simulate(model, state::CountSimulationState; max_time)` now accepts a `ModelSpec` as well as a model, and continues the count-path run, where it used to be a `MethodError`. A spec that does not run on the count-level path is refused with an `ArgumentError`.
