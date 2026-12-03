@@ -452,3 +452,33 @@ end
     state, infector, case = _source_state()
     @test EpiBranch._trace_source!(state, case, (failed,)) === nothing
 end
+
+@testset "A wrapped built-in backward tracer is read from the state" begin
+    function _wrapped_state()
+        infector = Individual(id = 1)
+        infector.infection_time = 0.0
+        infector.state[:asymptomatic] = false
+        case = Individual(id = 2)
+        case.infection_time = 3.0
+        case.parent_id = 1
+        set_isolated!(case, 3.0; release_time = Inf)
+        state = SimulationState(
+            [infector, case], Int[], 0, StableRNG(1), 0, false, nothing, Inf,
+            nothing, AbstractClinicalTransition[]
+        )
+        return state, infector, case
+    end
+    quarantine = Quarantine(duration = Inf)
+    for probability in (1.0, 0.0)
+        tracer = Scheduled(
+            SourceTracing(
+                eligibility = TraceEveryone(), probability = probability,
+                delay = Dirac(0.0), action = quarantine
+            );
+            start_time = 0.0
+        )
+        state, infector, case = _wrapped_state()
+        found = EpiBranch._trace_source!(state, case, (tracer,))
+        @test (found === infector) == (probability == 1.0)
+    end
+end
