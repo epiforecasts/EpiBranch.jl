@@ -213,7 +213,7 @@ _count_rule(o, kernel) = nothing
 function _daily_lags(kernel)
     kernel isa DiscreteUnivariateDistribution || return nothing
     lo, hi = minimum(kernel), maximum(kernel)
-    lo >= 1 && isfinite(hi) && hi <= 10_000 || return nothing
+    lo >= 1 && isfinite(hi) && hi <= 10_000 && isinteger(hi) || return nothing
     g = Float64[pdf(kernel, lag) for lag in 1:Int(hi)]
     return isapprox(sum(g), 1; atol = 1.0e-9) ? g : nothing
 end
