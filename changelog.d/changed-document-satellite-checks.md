@@ -1,0 +1,1 @@
+The "Seeding, community hazard and layer helpers" section of the new-structures tutorial now documents `EpiBranch.warn_uncovered_terminal_states` and `EpiBranch.validate_removal_gap_keys`, which `EpiNetwork` and `EpiHouseholds` call and which a routed structure or an offspring likelihood outside `layer_host_times` needs.
