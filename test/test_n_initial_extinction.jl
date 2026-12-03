@@ -1,4 +1,4 @@
-using Distributions: DiscreteNonParametric, Poisson
+using Distributions: DiscreteNonParametric, Poisson, Dirac
 
 @testset "extinction_probability n_initial" begin
     q = extinction_probability(2.0, 0.3)
@@ -47,4 +47,13 @@ end
     @test extinction_probability(0.0, Inf) == 1.0
     @test_throws ArgumentError extinction_probability(-0.5, 1.0)
     @test_throws ArgumentError extinction_probability(2.0, NaN)
+end
+
+@testset "extinction_probability with exactly one offspring" begin
+    @test extinction_probability(Dirac(1)) == 0.0
+    @test extinction_probability(DiscreteNonParametric([1], [1.0])) == 0.0
+    @test extinction_probability(Dirac(1); n_initial = 3) == 0.0
+    @test epidemic_probability(Dirac(1)) == 1.0
+    @test extinction_probability(DiscreteNonParametric([0, 1], [0.5, 0.5])) == 1.0
+    @test extinction_probability(Dirac(0)) == 1.0
 end
