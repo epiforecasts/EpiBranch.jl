@@ -1066,7 +1066,7 @@ EpiBranch.count_rule(m::SeasonalProcess) =
     EpiBranch.CountRule(t -> m.R * (1 + 0.2 * sin(2π * t / 365)), Inf, probs(m.generation_time))
 ```
 
-The rule is used only on a run that meets the count-path conditions. A run outside them simulates individuals, which needs `generate_offspring` or `contacts_of` for the model. With `gt` a discrete generation time and the default `max_generations`, `simulate(SeasonalProcess(1.5, gt); max_time = 30)` simulates individuals and throws because `SeasonalProcess` defines neither. Setting `max_generations = nothing` takes the count path:
+The rule applies only to a run that meets the count-path conditions. Any other run simulates individuals, which requires `generate_offspring` or `contacts_of` for the model. With `gt` a discrete generation time and the default `max_generations`, `simulate(SeasonalProcess(1.5, gt); max_time = 30)` simulates individuals and throws because `SeasonalProcess` defines neither. Setting `max_generations = nothing` takes the count path:
 
 ```julia
 state = simulate(SeasonalProcess(1.5, gt); max_time = 30, max_generations = nothing)
