@@ -94,17 +94,16 @@ function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x
     lo = minimum(delay)
     hi = min(maximum(delay), floor(max_x))
     _check_atoms_kept(lo <= hi ? [lo] : Int[])
-    x = Int[]
-    p = [pdf(delay, lo)]
-    push!(x, lo)
-    cum = p[1]
-    while lo + length(x) <= hi && 1 - cum >= tol
-        xi = lo + length(x)
-        push!(x, xi)
-        push!(p, pdf(delay, xi))
-        cum += p[end]
+    # Unit-spaced atoms from `lo`, which need not be an integer. Counting with
+    # scalars and building the arrays at once avoids in-place mutation.
+    n = 1
+    cum = pdf(delay, lo)
+    while lo + n <= hi && 1 - cum >= tol
+        cum += pdf(delay, lo + n)
+        n += 1
     end
-    return x, p
+    x = [lo + k for k in 0:(n - 1)]
+    return x, [pdf(delay, xi) for xi in x]
 end
 
 function _check_atoms_kept(kept)
@@ -214,11 +213,10 @@ end
 # An atom exactly on a sub-step boundary belongs to the sub-step it starts.
 function _bin_atoms(x, p, substeps::Integer)
     q = [floor(Int, substeps * xi) for xi in x]
-    out = zeros(float(eltype(p)), maximum(q) + 1)
-    for i in eachindex(x)
-        out[q[i] + 1] += p[i]
-    end
-    return out
+    return [
+        sum(p[i] for i in eachindex(q) if q[i] == l; init = zero(first(p)))
+            for l in 0:maximum(q)
+    ]
 end
 _discretize_from_start(delay::Real, what; kwargs...) =
     _discretize_from_start(Dirac(delay), what; kwargs...)

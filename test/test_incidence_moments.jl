@@ -499,6 +499,11 @@ using ForwardDiff
         # A whole-day law that is not a `DiscreteNonParametric`.
         pois = Poisson(1.5) + 1
         @test EpiBranch._discretize_from_start(pois, "x")[1:3] ≈ [0.0, pdf(Poisson(1.5), 0), pdf(Poisson(1.5), 1)]
+        # A discrete law whose support starts between whole steps.
+        half = Poisson(1.5) + 0.5
+        w = EpiBranch._discretize_from_start(half, "x"; substeps = 2)
+        @test w[1:6] ≈ [0.0, pdf(Poisson(1.5), 0), 0.0, pdf(Poisson(1.5), 1), 0.0, pdf(Poisson(1.5), 2)] atol = 1.0e-6
+        @test sum(EpiBranch._discretize_generation_interval(half; substeps = 2)) ≈ 1
         for (gt, delay) in ((gt0, delay0), (Poisson(1.5) + 1, DiscreteUniform(0, 2)))
             check_whole_step_law(gt, delay, R, n, ρ)
         end
