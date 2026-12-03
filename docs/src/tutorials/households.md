@@ -327,10 +327,9 @@ other contact. Tracing does not reach a whole household at once.
       not yet exposed as though the window were open, since their infection
       time is not yet known, and withdraws the dose once their infection
       settles if the window turns out not to cover it.
-    - Tracing is forward only. It can reach the housemates who had not been
-      infected by the time the case was. Housemates infected before the case,
-      including the case's own infector, are not reached: backward
-      (source) tracing is not supported.
+    - Forward tracing can reach the housemates who had not been infected by the
+      time the case was. Housemates infected before the case, including the
+      case's own infector, are reached only by [`SourceTracing`](@ref).
     - `household_offspring` does not accept an intervention wrapped in
       `Scheduled`. To see what switching a policy on does, compute R\* once
       without the intervention and once with it in place from the start.

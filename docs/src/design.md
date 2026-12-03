@@ -29,9 +29,11 @@ mechanism as Kenah's pairwise survival analysis and dynamic survival analysis.
 
 ## Three steps for every potential transmission
 
-Every potential transmission goes through the same three steps. Only the first
-depends on the transmission model; the other two work the same way for every
-model.
+When [`simulate`](@ref) runs a model person by person, every potential
+transmission goes through the same three steps. Only the first depends on the
+transmission model; the other two work the same way for every model. A model
+that qualifies can instead be run as daily counts. That run has no individual
+transmissions to pass through the steps (see [Simulating daily counts](@ref)).
 
 As an illustration, an index case gets three potential secondary cases, at days
 3, 6 and 9 after infection. It is isolated on day 5. The first infection goes
@@ -110,6 +112,12 @@ intervention, and one minus it is the survival function. The same quantities
 therefore appear in simulation and in Kenah's pairwise likelihood, and the
 effectiveness of an intervention can be estimated from observed generation
 times using the quantities used to simulate.
+
+### Simulating daily counts
+
+For a branching process in which nothing about a person feeds back on transmission, `simulate` can run the cohort of people infected on each day instead of each person. The cohort infects a Poisson number of people on each later day, with a mean given by the cohort's total infectiousness, the reproduction number on that day and the generation time. The cost grows with the number of days rather than the number of cases. `simulate` returns a [`CountSimulationState`](@ref) that builds the people, and so the line list, only when they are asked for.
+
+The three steps above do not apply to this engine. It uses the cohort's total infectiousness, the generation time on whole days, and, for a finite population, depletion of the susceptibles and the doses of any vaccination campaign. A model qualifies only when its interventions and attributes leave this unchanged; otherwise, and for any run the counts cannot answer, `simulate` runs the individual path. A transmission model opts in through `EpiBranch.count_rule` ([A model that runs on counts](@ref)). The conditions are in [Simulating daily counts without individuals](tutorials/count-simulation.md).
 
 ## The five parts of a model
 
@@ -274,6 +282,10 @@ observed chain sizes is only correct because the same model applies isolation
 too. To compare scenarios, build one model per scenario, each the same
 transmission model under a different response; a counterfactual is a new model
 with the part you want changed.
+
+### Fitting to counts
+
+Counts of new cases per day or week have no exact likelihood under a branching process. A signal ([`Signal`](@ref)) reads a population quantity off a simulated outbreak over a time interval, such as the new cases of a transition or the number currently in a state. A [`SignalSeries`](@ref) pairs a signal with a measurement density and an observed series, and a [`SignalData`](@ref) groups several series observed over one outbreak. `loglikelihood(data, model)` simulates the model once and adds the log-density of each observation given the value its signal read off that single path. The result is a one-sample Monte Carlo estimate, for use with gradient-free samplers and particle methods (see [Choosing a sampler](@ref)). A count-level run is scored on the people built from its counts. The [Inference](tutorials/inference.md) tutorial gives an example.
 
 ### Exact results and simulation
 
