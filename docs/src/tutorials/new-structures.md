@@ -269,7 +269,7 @@ route's `reach` holds, and give it:
 
 If `pending_beyond` for a route can return `true`, `simulate(model, state;
 max_time)` cannot yet continue it. Redrawing the remaining contacts beyond
-the window cap is supported only for the built-in mass-action route. Such a run stops with an error to avoid losing those contacts.
+the window cap is supported only for the built-in mass-action route; such a run stops with an error.
 
 
 On `RoutedNetwork` (in `EpiNetwork`), a route built this way has

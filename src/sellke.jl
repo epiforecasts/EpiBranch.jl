@@ -1796,9 +1796,6 @@ Resume a cut race (`simulate`'s continuation method): redraw, from
 argument of [`propose_along`](@ref EpiBranch.propose_along); see
 [`pending_beyond`](@ref EpiBranch.pending_beyond)).
 
-Not public: it reads the race's own fields, so only routes inside the package
-implement it.
-
 The default is a no-op, which suits a route that lists its targets and never
 caps a window. Redrawn contacts are submitted through `proposer`
 (`propose_along(proposer, ...)`). A wrapper around `route` that needs to see

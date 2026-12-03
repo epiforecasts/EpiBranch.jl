@@ -850,10 +850,8 @@ end
 
 The person `id`, created first if `state` is a lazily populated model's
 (`NetworkProcess`, `RoutedNetwork`) and the outbreak has not reached them.
-Read a person's `susceptibility` or `infectiousness` through this rather than
-from `individuals(state)`, which holds a placeholder with both at 1 for anyone
-not yet created. For a model with a population built upfront it returns
-`individuals(state)[id]`.
+`individuals(state)[id]` holds a placeholder with `susceptibility` and
+`infectiousness` of 1 for anyone not yet created.
 """
 realise!(state::SimulationState, id::Int) = _realised!(state, id)
 
