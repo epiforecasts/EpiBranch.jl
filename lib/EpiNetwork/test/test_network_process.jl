@@ -487,7 +487,7 @@ end
             ]
         )
         state = simulate(m; rng = StableRNG(4))
-        @test EpiBranch._timetype(state) === Float64
+        @test state isa SimulationState{Float64}
         df = linelist(state)
         @test size(df, 1) == n_infected(state)          # one row per infected case
         @test :date_infectious in propertynames(df)     # the latent-period transition

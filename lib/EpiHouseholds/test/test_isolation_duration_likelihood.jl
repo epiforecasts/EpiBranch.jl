@@ -21,7 +21,7 @@
     @test haskey(data.host_times, :_removal_stretches)
     recorded = data.host_times._removal_stretches
     @test recorded == EpiBranch.removal_stretches.(
-        individuals(state), EpiBranch.ISOLATION_STRETCHES_KEY
+        individuals(state), _ISOLATION_KEY
     )
     @test any(!isempty, recorded)
 
@@ -187,7 +187,7 @@ end
 
 @testset "A wrapper forwards its stretches only when it cannot withdraw them" begin
     iso = Isolation(delay = Dirac(1.0), duration = Dirac(7.0))
-    key = EpiBranch.ISOLATION_STRETCHES_KEY
+    key = _ISOLATION_KEY
 
     # A schedule with no end, and a capacity budget, both leave the block
     # standing for the stretch they recorded, so both are read back.
@@ -220,7 +220,7 @@ end
     state = simulate(m; rng = StableRNG(21))
     data = household_infections(state, m)
     @test data.host_times._removal_stretches == EpiBranch.removal_stretches.(
-        individuals(state), EpiBranch.ISOLATION_STRETCHES_KEY
+        individuals(state), _ISOLATION_KEY
     )
     @test isfinite(loglikelihood(data, m))
 
@@ -240,7 +240,7 @@ end
     EpiBranch.set_isolated!(contact, 2.0; release_time = 6.0)
     ct = ContactTracing(OnIsolation(), 1.0, Exponential(0.5), q)
     @test EpiBranch.competing_risk(ct, contact, Individual(id = 2), nothing) === nothing
-    @test EpiBranch.removal_gap_host_times(ct) == (EpiBranch.QUARANTINE_STRETCHES_KEY,)
+    @test EpiBranch.removal_gap_host_times(ct) == (_QUARANTINE_KEY,)
 
     # Isolation from onset normally layers over a standing quarantine. Here
     # the onset-to-isolation delay turns infinite once a contact is
@@ -254,7 +254,7 @@ end
     ]
     process = HouseholdProcess(fill(5, 60), Exponential(6.0))
     iso = Isolation(
-        delay = (rng, ind) -> EpiBranch._isolation_in_force(ind) ? Inf : 1.0,
+        delay = (rng, ind) -> isfinite(isolation_time(ind)) ? Inf : 1.0,
         duration = Inf
     )
     m = ModelSpec(process; progression, attributes = clinical, interventions = [iso, ct])
@@ -265,7 +265,7 @@ end
     # contact traced twice has its two seven-day quarantines merged, so a
     # stretch runs for seven days or longer and never for less.
     recorded = EpiBranch.removal_stretches.(
-        individuals(state), EpiBranch.QUARANTINE_STRETCHES_KEY
+        individuals(state), _QUARANTINE_KEY
     )
     @test data.host_times._removal_stretches == recorded
     quarantined = findall(!isempty, recorded)

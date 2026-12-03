@@ -470,12 +470,12 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         # four days out twice; merging the keys that share a fraction takes
         # it out once.
         ind = Individual(id = 1)
-        for key in (EpiBranch.REMOVAL_STRETCHES_KEY, EpiBranch.QUARANTINE_STRETCHES_KEY)
+        for key in (EpiBranch.REMOVAL_STRETCHES_KEY, _QUARANTINE_KEY)
             EpiBranch.record_removal!(ind, 2.0, 6.0; key)
         end
         gap_fractions = [
             EpiBranch.REMOVAL_STRETCHES_KEY => 1.0,
-            EpiBranch.QUARANTINE_STRETCHES_KEY => 1.0,
+            _QUARANTINE_KEY => 1.0,
         ]
         @test EpiHouseholds._removal_gap_duration(ind, gap_fractions, 0.0, 10.0) == 4.0
     end
@@ -487,10 +487,10 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         # own half on top of it.
         ind = Individual(id = 1)
         EpiBranch.record_removal!(ind, 3.0, 10.0; key = EpiBranch.REMOVAL_STRETCHES_KEY)
-        EpiBranch.record_removal!(ind, 6.0, 14.0; key = EpiBranch.QUARANTINE_STRETCHES_KEY)
+        EpiBranch.record_removal!(ind, 6.0, 14.0; key = _QUARANTINE_KEY)
         gap_fractions = [
             EpiBranch.REMOVAL_STRETCHES_KEY => 0.5,
-            EpiBranch.QUARANTINE_STRETCHES_KEY => 1.0,
+            _QUARANTINE_KEY => 1.0,
         ]
         @test EpiHouseholds._removal_gap_duration(ind, gap_fractions, 0.0, 20.0) == 9.5
     end
