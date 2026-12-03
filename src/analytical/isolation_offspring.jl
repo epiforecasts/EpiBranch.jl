@@ -163,7 +163,19 @@ _cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
 _cdf_left(d::Dirac, t) = float(d.value < t)
 _cdf_left(d::DiscreteNonParametric, t) = sum(p for (x, p) in zip(support(d), probs(d)) if x < t; init = 0.0)
 _cdf_left(d::DiscreteUnivariateDistribution, t) = cdf(d, ceil(t) - 1)
-_cdf_left(d, t) = cdf(d, t)
+function _cdf_left(d::AbstractMixtureModel, t)
+    return sum(w * _cdf_left(c, t) for (w, c) in zip(probs(d), components(d)))
+end
+# A law whose left limit is unknown could carry an atom at `t`, where `cdf`
+# would be wrong without any sign, so it is an error.
+function _cdf_left(d, t)
+    throw(
+        ArgumentError(
+            "Isolation's analytic effect cannot take the left limit of the " *
+                "cdf for a generation time of type $(typeof(d))."
+        )
+    )
+end
 
 # The probability that a secondary case otherwise due at time `T` after
 # infection still happens, given the generation-time CDF `Fg` (for this
