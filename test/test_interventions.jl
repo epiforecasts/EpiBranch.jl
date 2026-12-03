@@ -3810,9 +3810,10 @@ end
     end
     @test traced(_TraceGatedTyped(ct())) == 0
 
-    # The race calls the five-argument form when contacts carry the time their
-    # route opens. A pass-through wrapper traces the same cases at the same
-    # times as the bare intervention there, and a gating one still traces none.
+    # The race calls the five-argument form when each contact comes with the
+    # time its route opens. There a pass-through wrapper traces the same cases
+    # at the same times as the bare intervention, and a blocking wrapper traces
+    # none.
     function timed_trace(wrap)
         iv = wrap(
             ContactTracing(
