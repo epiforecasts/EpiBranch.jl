@@ -114,7 +114,7 @@ As for [`NetworkProcess`](@ref), each node is created only once a route
 proposes a contact with it or an intervention reaches it. Run time scales
 with the number of people reached. A route for which `reach` proposes its own contacts reads a target's
 susceptibility directly, rather than through the race, so it should realise
-the target first with `EpiBranch._realised!(state, target_id)` where it does.
+the target first with [`EpiBranch.realise!`](@ref)`(state, target_id)` where it does.
 """
 struct RoutedNetwork{W <: AbstractVector, E} <: TransmissionModel
     windows::W                       # RouteWindows; each `reach` is an adjacency list

@@ -156,11 +156,11 @@ struct _UndeclaredTransition <: EpiBranch.AbstractClinicalTransition end
 
         # The first read of a slot creates a real, distinct person there;
         # reading it again leaves that person alone rather than redrawing.
-        first_read = EpiBranch._realised!(state, 3)
+        first_read = realise!(state, 3)
         @test first_read !== placeholder
         @test first_read.id == 3
         @test individuals(state)[3] === first_read
-        @test EpiBranch._realised!(state, 3) === first_read
+        @test realise!(state, 3) === first_read
 
         # `realise!` creates everyone left, and is a no-op on a model that
         # was never set up lazily in the first place.
@@ -176,6 +176,7 @@ struct _UndeclaredTransition <: EpiBranch.AbstractClinicalTransition end
         before = copy(individuals(eager_state))
         realise!(eager_state)
         @test individuals(eager_state) == before
+        @test realise!(eager_state, 2) === individuals(eager_state)[2]
     end
 
     @testset "Individual with state" begin

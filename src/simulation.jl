@@ -846,6 +846,16 @@ function _realise!(state::SimulationState, lazy::_LazyPopulation, id::Int)
 end
 
 """
+    realise!(state::SimulationState, id::Int) -> Individual
+
+The person `id`, created first if `state` belongs to a lazily populated model
+(`NetworkProcess`, `RoutedNetwork`) and the outbreak has not yet reached them.
+`individuals(state)[id]` holds a placeholder with `susceptibility` and
+`infectiousness` of 1 for anyone not yet created.
+"""
+realise!(state::SimulationState, id::Int) = _realised!(state, id)
+
+"""
     realise!(state::SimulationState) -> state
 
 Create every person a lazily populated model (`NetworkProcess`,
