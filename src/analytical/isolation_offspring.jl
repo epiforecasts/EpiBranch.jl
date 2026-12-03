@@ -155,8 +155,17 @@ function _isolation_gen_time_cdf(kernel, a)
                 "this model has none."
         )
     )
-    return t -> cdf(gt, t)
+    return t -> _cdf_left(gt, t)
 end
+
+# P(G < t), the simulator's convention: isolation blocks [T, T + D), so a
+# transmission due exactly at T is blocked and one due exactly at T + D is not.
+# It differs from `cdf` only where the law has a point mass at `t`.
+_cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
+_cdf_left(d::Dirac, t) = float(d.value < t)
+_cdf_left(d::DiscreteNonParametric, t) = sum(p for (x, p) in zip(support(d), probs(d)) if x < t; init = 0.0)
+_cdf_left(d::DiscreteUnivariateDistribution, t) = cdf(d, ceil(t) - 1)
+_cdf_left(d, t) = cdf(d, t)
 
 # The probability that a secondary case otherwise due at time `T` after
 # infection still happens, given the generation-time CDF `Fg` (for this
