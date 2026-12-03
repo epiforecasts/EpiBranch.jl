@@ -686,12 +686,48 @@ end
         attributes = CLINICAL
     )
     st = simulate(spec; max_cases = 300, rng = StableRNG(2))
-    for c in filter(is_infected, individuals(st))
-        o = get(c.state, :outcome, nothing)
-        o == :died && (c.state[:recovery_candidate_time] = Inf)
-        o == :recovered && (c.state[:death_candidate_time] = Inf)
-    end
     @test isfinite(progression_loglik(spec, st))
+
+    # Simulated state keeps the losing candidates. The likelihood peaks near the true p and scale.
+    cfr_spec(p, scale) = ModelSpec(
+        BranchingProcess(Poisson(1.5), Exponential(5.0));
+        progression = [
+            Death(delay = Gamma(3.0, scale), probability = p),
+            Recovery(delay = Gamma(4.0, 2.0)),
+        ],
+        attributes = CLINICAL
+    )
+    sims = [
+        simulate(cfr_spec(0.2, 3.0); max_cases = 300, rng = StableRNG(100 + i))
+            for i in 1:100
+    ]
+    # Maximise over p and the death delay scale with damped Newton steps on
+    # central finite differences. The standard errors come from the observed
+    # information at the maximum.
+    nll(θ) = -sum(progression_loglik(cfr_spec(θ[1], θ[2]), s) for s in sims)
+    h = 1.0e-3
+    function derivatives(θ)
+        e = (h .* [1.0, 0.0], h .* [0.0, 1.0])
+        g = [(nll(θ + e[i]) - nll(θ - e[i])) / (2h) for i in 1:2]
+        H = [
+            (
+                nll(θ + e[i] + e[j]) - nll(θ + e[i] - e[j]) -
+                    nll(θ - e[i] + e[j]) + nll(θ - e[i] - e[j])
+            ) / (4h^2) for i in 1:2, j in 1:2
+        ]
+        return g, H
+    end
+    θ = [0.25, 2.5]
+    for _ in 1:40
+        g, H = derivatives(θ)
+        step = inv(H) * g
+        step .*= min(1.0, 0.05 / maximum(abs, step))
+        θ = clamp.(θ - step, [0.02, 0.5], [0.98, 10.0])
+    end
+    cov = inv(derivatives(θ)[2])
+    se = sqrt.([cov[1, 1], cov[2, 2]])
+    @test abs(θ[1] - 0.2) <= 3 * se[1]
+    @test abs(θ[2] - 3.0) <= 3 * se[2]
 
     # One case, scored by hand: a death at t after onset, no recovery time.
     d = Death(delay = LogNormal(2.0, 0.4), probability = 0.4)

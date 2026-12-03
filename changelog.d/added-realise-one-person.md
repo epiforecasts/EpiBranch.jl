@@ -1,0 +1,1 @@
+`realise!(state, id)` creates and returns one person of a lazily populated model (`NetworkProcess`, `RoutedNetwork`). A route can then read their `susceptibility` and `infectiousness`. The public `sellke_race!` docstring now holds the full keyword contract.

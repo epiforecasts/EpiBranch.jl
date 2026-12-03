@@ -59,13 +59,15 @@ public watched_records, kernel_projection
 # `pending_beyond` only when it needs to.
 public proposes_own_contacts, propose_along, route_pair_kernel, pending_beyond
 
+# Resuming a cut run: a wrapper around a route hands both calls to the route
+# it wraps.
+public resume_route!, resumable_route
+
 # Mass action, the reference route that proposes its own contacts: a
 # `MassAction` reach for a closed population (what `HomogeneousProcess` and
 # `MixingProcess` build), and the hazard schedule a pairwise likelihood reads
-# for it. `resume_route!` and `resumable_route` are the hooks a route
-# declaring `proposes_own_contacts` uses to redraw a window capped at the time
-# limit of the run when a later `simulate(model, state; max_time)` resumes the race.
-public MassAction, mass_action_schedule, resume_route!, resumable_route
+# for it.
+public MassAction, mass_action_schedule
 
 # Transmission-model interface. A new process subtypes `TransmissionModel`
 # and extends these seam methods:
