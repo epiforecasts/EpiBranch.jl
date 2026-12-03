@@ -94,8 +94,8 @@ function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x
     lo = minimum(delay)
     hi = min(maximum(delay), floor(max_x))
     _check_atoms_kept(lo <= hi ? [lo] : Int[])
-    # Unit-spaced atoms from `lo`, which need not be an integer. Counting with
-    # scalars and building the arrays at once avoids in-place mutation.
+    # Atoms one unit apart from `lo`, which may be a non-integer. Counting with
+    # scalars and then building the arrays in one go avoids in-place mutation.
     n = 1
     cum = pdf(delay, lo)
     while lo + n <= hi && 1 - cum >= tol
