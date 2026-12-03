@@ -444,4 +444,11 @@ end
     @test !EpiBranch.removes_source(OnRoutes(flag, (:transmission,)))
     state, infector, case = _source_state()
     @test EpiBranch._trace_source!(state, case, (flag,)) === nothing
+
+    failed = SourceTracing(
+        probability = 0.0, delay = Dirac(0.0), action = Quarantine(duration = Inf)
+    )
+    @test EpiBranch.removes_source(failed)
+    state, infector, case = _source_state()
+    @test EpiBranch._trace_source!(state, case, (failed,)) === nothing
 end

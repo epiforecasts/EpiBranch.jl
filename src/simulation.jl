@@ -560,6 +560,10 @@ end
 _tag_window!(contact, until::Tuple{}) = nothing
 _tag_window!(contact, until) = (contact.state[:censor_until] = until; nothing)
 
+_is_builtin_tracer(iv::_Tracing) = true
+_is_builtin_tracer(iv::InterventionWrapper) = _is_builtin_tracer(wrapped_intervention(iv))
+_is_builtin_tracer(iv) = false
+
 # Offer `case`'s own infector to interventions tracing backward, as the sole
 # contact in `trace_contacts!`'s usual four-argument form. An index case or a
 # community introduction has no infector to offer. The race calls it once a
@@ -578,7 +582,10 @@ function _trace_source!(
     _each(interventions) do intervention
         if traces_source(intervention)
             trace_contacts!(intervention, state, case, contacts)
-            removed |= removes_source(intervention)
+            # A built-in tracer can skip the infector, so its removal is
+            # read from the state; any other answers through the trait.
+            removed |= removes_source(intervention) &&
+                (!_is_builtin_tracer(intervention) || is_isolated(infector))
         end
         return nothing
     end
