@@ -1,0 +1,1 @@
+`probability_contain(R, k)` now builds the offspring generating function from `R` and `k` directly, as `extinction_probability` does. `k = Inf` gives the Poisson limit instead of throwing a `DomainError`, and very large `k` no longer loses precision.
