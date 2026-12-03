@@ -302,14 +302,22 @@ function _simulate_each(
         stopping_rules, nothing, rng
     )
     rule === nothing || return _simulate_n_counts(
-        each, T, model, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel
+        each, T, model, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel,
+        max_generations, sim_opts.index_types
     )
     return _simulate_n(each, T, model, n, sim_opts; _layers(model)..., rng, parallel)
 end
 
 # The count-level path of `_simulate_each`, for a model or a spec.
-function _simulate_n_counts(each, ::Type{T}, model, rule, n, n_initial, max_time, max_cases, rng, parallel) where {T}
-    run(rng) = each(_simulate_counts(model, rule, n_initial, max_time, max_cases, rng))
+function _simulate_n_counts(
+        each, ::Type{T}, model, rule, n, n_initial, max_time, max_cases, rng, parallel,
+        max_generations, index_types
+    ) where {T}
+    run(rng) = each(
+        _simulate_counts(
+            model, rule, n_initial, max_time, max_cases, rng, max_generations, index_types
+        )
+    )
     R = T === SimulationState ? CountSimulationState : T
     parallel && Threads.nthreads() > 1 && return _simulate_n_threaded(run, R, n, rng)
     return [run(rng) for _ in 1:n]
