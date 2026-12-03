@@ -768,8 +768,8 @@ Two checks for an incomplete model:
 
 | Name | What it does |
 |---|---|
-| [`warn_uncovered_terminal_states`](@ref EpiBranch.warn_uncovered_terminal_states)`(until, progression; route, from)` | Warns when `until` omits a terminal state the progression can reach. A model with routes calls it for each route's window, passing `route` to label the warning and `from` for the window's opening state. |
-| [`validate_removal_gap_keys`](@ref EpiBranch.validate_removal_gap_keys)`(state, model)` | Throws an `ArgumentError` when the simulation recorded a lapsing removal under a key that no component of `model` names. [`layer_host_times`](@ref EpiBranch.layer_host_times) calls it; an offspring likelihood that does not go through `layer_host_times` calls it itself before scoring. |
+| [`warn_uncovered_terminal_states`](@ref EpiBranch.warn_uncovered_terminal_states)`(until, progression; route, from)` | Warns when `until` omits a terminal state the progression can reach. A model with routes calls it for the window of each route, passing `route` to label the warning and `from` for the opening state of the window. |
+| [`validate_removal_gap_keys`](@ref EpiBranch.validate_removal_gap_keys)`(state, model)` | Throws an `ArgumentError` when the simulation recorded a lapsing removal under a key that no component of `model` names. [`layer_host_times`](@ref EpiBranch.layer_host_times) calls it. An offspring likelihood that bypasses `layer_host_times` must call it before scoring. |
 
 ### Observation on a new model
 
