@@ -3809,4 +3809,30 @@ end
         return nothing
     end
     @test traced(_TraceGatedTyped(ct())) == 0
+
+    # The race calls the five-argument form when contacts carry the time their
+    # route opens. A pass-through wrapper traces the same cases at the same
+    # times as the bare intervention there, and a gating one still traces none.
+    function timed_trace(wrap)
+        iv = wrap(
+            ContactTracing(
+                TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf); depth = 3
+            )
+        )
+        state = empty_state(; rng = StableRNG(1))
+        EpiBranch.add_individuals!(state, 4, [iv])
+        case = individuals(state)[1]
+        case.state[:infected] = true
+        case.infection_time = 0.0
+        set_isolated!(case, 2.0; release_time = Inf)
+        neighbours = [filter(j -> 1 <= j <= 4, [i - 1, i + 1]) for i in 1:4]
+        contacts = (i, st) -> ((j, j == 3 ? 50.0 : -Inf) for j in neighbours[i])
+        EpiBranch._trace_from!(state, case, [iv], contacts, Dict(i => i for i in 1:4))
+        return [is_traced(i) ? isolation_time(i) : nothing for i in individuals(state)[2:4]]
+    end
+    m = timed_trace(identity)
+    @test count(!isnothing, m) == 3
+    @test m[2] == 50.0
+    @test timed_trace(_TracePassThrough) == m
+    @test all(isnothing, timed_trace(_TraceGated))
 end
