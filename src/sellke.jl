@@ -809,120 +809,12 @@ function _allows_reinfection(state)
 end
 
 """
-    _sellke_race!(state, members, rng; seed!, targets, from, until, routes, risks)
+    _sellke_race!(state, members, rng; kwargs...)
 
-Run the Sellke/Dijkstra continuous-time competing-risks race over the individuals
-`members` (global ids). `seed!(best, members, rng)` fills the candidate infection
-times `best` (indexed `1:length(members)`) with exogenous introductions or a seed.
-`targets(infective_id, state)` yields `(target_id, kernel)` for the contacts an
-infective can reach, each with its pairwise contact-interval kernel. Members are
-processed in increasing infection time (each pop is final); on processing, the
-case's natural history is stamped and it exposes still-susceptible targets with a
-`from`-timed contact interval accepted inside its infectious window. Each case's
-`interventions` are resolved after its natural history, and any that remove it
-from transmission (isolation, quarantine on being traced) shorten that window.
-
-Each proposed infection is then put to the composed competing risks — the
-model's own `risks` (what [`transmission_risks`](@ref) reports) and the
-interventions — and declined if any of them blocks it. The pair goes on meeting:
-a declined contact is followed by a further draw on the same edge, so blocking a
-fraction of a pair's contacts thins that pair's hazard by the same fraction.
-Per-individual susceptibility and infectiousness reach the same thinning through
-the contact-interval draw, which turns a pair's survival `S(t)` into `S(t)^m`,
-so they are not resolved here. A block that is certain and does not fade —
-a constant `block_probability` of 1 past its `event_time`, neither given as
-a `Distribution` or function that could read differently later — answers every
-later proposal on the pair the same way, so the race stops proposing for it
-instead of redrawing towards a foregone block, unless `recorder` ([`records_contacts`](@ref
-EpiBranch.records_contacts)) says the pair's draws still matter; the pair
-remains in each other's contacts for tracing and ring construction either
-way, which read that relationship rather than the proposals.
-
-A model with several transmission routes passes `routes`, a collection of
-`(RouteWindow, targets)` pairs, in place of `from`/`until`/`targets`. Each route
-opens and closes on its own window, and only a route with
-`removed_by_interventions` can be cut by the interventions'
-removals and blocked by removal risks such as isolation; among those routes,
-[`risk_applies`](@ref) decides which interventions reach each one by
-its `name`, so a measure can close one route and leave another open. A case
-infected along one of these routes has the route's `name` in its
-`:infection_route`, which `linelist` reports. The single-window shorthand has
-no named route and writes nothing.
-
-`watches` names the host records each route's kernel reads, one tuple of
-`individual.state` keys per route in route order, as
-[`watched_records`](@ref EpiBranch.watched_records) reports them. A route that
-watches nothing draws from hazards fixed for the run and its contacts are never
-redrawn; `nothing`, the default, is a model with no such kernel at all.
-
-`projections` names each route's projection in the same order, as
-[`kernel_projection`](@ref EpiBranch.kernel_projection) reports it, or
-`nothing` for a route with no live kernel. A route with a projection is
-tracked even when it watches nothing: after a case's interventions resolve,
-the race re-projects every host a pending or future draw still reads and
-compares the result against what it read last, throwing when it has changed
-without any of the route's declared `watches` moving — the declaration is
-checked rather than trusted. `nothing`, the default, is a model with no such
-kernel at all.
-
-`introduction`, when given, is the `(kernel, until)` of the community hazard the
-model seeded its members from: the contact-interval distribution of an
-introduction from outside the population, and the time the introduction window
-closes. The kernel can also differ between people, as a vector indexed by
-host id or a function of the host id, each giving a rate or a distribution,
-as `external_hazard` takes them. It says that a seeded time is a community
-introduction rather than an index case, so the risks that act on the person are resolved against it — a
-vaccinated person is protected from the community as from a neighbour — and a
-blocked introduction is followed by the next one from the same hazard. The risks
-of isolation and quarantine are not: they
-stand in for removing an infector, and an introduction's source is outside the
-population. Omit `introduction` for a model whose seeds are index cases, which
-are put to no risk at all. `seeded`, the ids of chosen initial cases, are
-seeded as index cases even when `introduction` is given: infected at the seed
-whatever the risks, and recorded with `:seeded` set rather than as
-introductions. An introduced case's `:infection_route` is
-`:external`, including on a model that also names routes.
-
-A `progression` whose transitions can reach `:susceptible_again` (see
-[`susceptible_again_time`](@ref)) lets a settled member become a target once
-more: every proposal still pending for them, from a household-mate still
-infectious or a repeated community introduction, is held back by
-[`HostImmunity`](@ref EpiBranch.HostImmunity) exactly as a blocked contact is,
-and goes through once their immunity has waned. The earlier infection is kept
-on [`Individual.episodes`](@ref Individual) via [`close_episode!`](@ref). A
-progression that never sets `susceptible_again_time` costs nothing extra: no
-settled member is ever offered again.
-
-`max_time` ends the race at that time: individuals whose infection would fall
-later are left uninfected, and the state is exactly the full run's state
-restricted to infections up to `max_time`. The exception is a mass-action route
-(`MassAction`) whose infectious window never closes, which samples its contacts
-only up to `max_time`: there the cut run is a draw of the same process rather
-than the same draw. Returns `true` when the race ran
-until no candidate infection remained (the population reached extinction) and
-`false` when it was cut off at `max_time` with candidates still pending.
-
-`max_generation` drops a settled case's own proposals once its generation
-reaches it, leaving every case beyond that depth undrawn; everything at or
-within the bound still runs to its own extinction or `max_time`.
-`stopping_rules` is polled with [`should_stop`](@ref) once a case settles, for
-whatever a caller's `max_time`/`max_generation` do not already cover (see
-[`honoured_without_should_stop`](@ref EpiBranch.honoured_without_should_stop));
-the race ends there too, also returning `false`.
-
-`contacts(infective_id, state)` yields the ids of everyone that case was in
-contact with, whether or not transmission followed, which is what contact
-tracing acts on; it is therefore usually wider than `targets`, which yields only
-those still susceptible. Omit it when the model has no interventions that trace.
-A model whose contacts can come about later than the case's infection, such as
-at a funeral, yields `(id, time)` pairs instead, where `time` is when that
-person became a contact (`-Inf` for a standing relationship); it reaches the
-interventions as `trace_contacts!`'s `not_before`.
-
-The contact-interval `kernel` must be a **non-negative** distribution: the
-"each pop is final" invariant relies on a candidate time `open_t + dt` never
-preceding the infector's own window-open (`dt ≥ 0`). A kernel with support on
-the negatives would break the shortest-path race with no error.
+The race behind [`sellke_race!`](@ref EpiBranch.sellke_race!), which documents
+its keywords. It does not resolve `max_time`, `max_generation` or
+`stopping_rules` from the simulation options, nor reconcile the state's
+aggregate bookkeeping.
 """
 function _sellke_race!(
         state::SimulationState, members::AbstractVector{Int},
@@ -1904,20 +1796,23 @@ Resume a cut race (`simulate`'s continuation method): redraw, from
 argument of [`propose_along`](@ref EpiBranch.propose_along); see
 [`pending_beyond`](@ref EpiBranch.pending_beyond)).
 
+Not public: it reads the race's own fields, so only routes inside the package
+implement it.
+
 The default is a no-op, which suits a route that lists its targets and never
 caps a window. Redrawn contacts are submitted through `proposer`
 (`propose_along(proposer, ...)`). A wrapper around `route` that needs to see
 them, such as a tracing wrapper recording what the race considers, passes
 itself as `proposer` so that the redraw does not bypass it. A route that
 overrides this must also declare it with
-[`resumable_route`](@ref EpiBranch.resumable_route).
+`resumable_route`.
 """
 resume_route!(route, race, ri, old_max_time, traits, proposer = route) = nothing
 
 """
     resumable_route(route) -> Bool
 
-Whether `route` has a [`resume_route!`](@ref EpiBranch.resume_route!) method of
+Whether `route` has a `resume_route!` method of
 its own. If it does, a race the route leaves with a pending window
 ([`pending_beyond`](@ref EpiBranch.pending_beyond)) is redrawn on resume
 instead of being silently dropped by the no-op default. Defaults to `false`; a
@@ -2037,16 +1932,128 @@ end
 """
     sellke_race!(state, members, rng, sim_opts; kwargs...) -> state
 
-Public wrapper around `_sellke_race!`: resolves the race's
-`max_time`, `max_generation` and `stopping_rules` from `sim_opts`'s stopping
-rules, then reconciles `state`'s aggregate bookkeeping (`cumulative_cases`,
-`max_infection_time`, `extinct`) from the per-individual state the race wrote
-directly, before returning `state`. A model with its own simulation loop
-calls this rather than `_sellke_race!` itself, so it never has to resolve
-these or reconcile the bookkeeping by hand. `kwargs` are `_sellke_race!`'s own
-(`seed!`, `targets` or `routes`, `from`, `until`, `interventions`, `contacts`,
-`risks`, `introduction`, `watches`, `recorder`), everything but the three this
-wrapper sets.
+Run the Sellke/Dijkstra continuous-time competing-risks race over the individuals
+`members` (global ids) and return `state`. `seed!(best, members, rng)` fills the candidate infection
+times `best` (indexed `1:length(members)`) with exogenous introductions or a seed.
+`targets(infective_id, state)` yields `(target_id, kernel)` for the contacts an
+infective can reach, each with its pairwise contact-interval kernel. Members are
+processed in increasing infection time (each pop is final); on processing, the
+case's natural history is stamped and it exposes still-susceptible targets with a
+`from`-timed contact interval accepted inside its infectious window. Each case's
+`interventions` are resolved after its natural history, and any that remove it
+from transmission (isolation, quarantine on being traced) shorten that window.
+
+Each proposed infection is then put to the composed competing risks — the
+model's own `risks` (what [`transmission_risks`](@ref) reports) and the
+interventions — and declined if any of them blocks it. The pair goes on meeting:
+a declined contact is followed by a further draw on the same edge, so blocking a
+fraction of a pair's contacts thins that pair's hazard by the same fraction.
+Per-individual susceptibility and infectiousness reach the same thinning through
+the contact-interval draw, which turns a pair's survival `S(t)` into `S(t)^m`,
+so they are not resolved here. A block that is certain and does not fade —
+a constant `block_probability` of 1 past its `event_time`, neither given as
+a `Distribution` or function that could read differently later — answers every
+later proposal on the pair the same way, so the race stops proposing for it
+instead of redrawing towards a foregone block, unless `recorder` ([`records_contacts`](@ref
+EpiBranch.records_contacts)) says the pair's draws still matter; the pair
+remains in each other's contacts for tracing and ring construction either
+way, which read that relationship rather than the proposals.
+
+A model with several transmission routes passes `routes`, a collection of
+`(RouteWindow, targets)` pairs, in place of `from`/`until`/`targets`. Each route
+opens and closes on its own window, and only a route with
+`removed_by_interventions` can be cut by the interventions'
+removals and blocked by removal risks such as isolation; among those routes,
+[`risk_applies`](@ref) decides which interventions reach each one by
+its `name`, so a measure can close one route and leave another open. A case
+infected along one of these routes has the route's `name` in its
+`:infection_route`, which `linelist` reports. The single-window shorthand has
+no named route and writes nothing.
+
+`watches` names the host records each route's kernel reads, one tuple of
+`individual.state` keys per route in route order, as
+[`watched_records`](@ref EpiBranch.watched_records) reports them. A route that
+watches nothing draws from hazards fixed for the run and its contacts are never
+redrawn; `nothing`, the default, is a model with no such kernel at all.
+
+`projections` names each route's projection in the same order, as
+[`kernel_projection`](@ref EpiBranch.kernel_projection) reports it, or
+`nothing` for a route with no live kernel. A route with a projection is
+tracked even when it watches nothing: after a case's interventions resolve,
+the race re-projects every host a pending or future draw still reads and
+compares the result against what it read last, throwing when it has changed
+without any of the route's declared `watches` moving — the declaration is
+checked rather than trusted. `nothing`, the default, is a model with no such
+kernel at all.
+
+`introduction`, when given, is the `(kernel, until)` of the community hazard the
+model seeded its members from: the contact-interval distribution of an
+introduction from outside the population, and the time the introduction window
+closes. The kernel can also differ between people, as a vector indexed by
+host id or a function of the host id, each giving a rate or a distribution,
+as `external_hazard` takes them. It says that a seeded time is a community
+introduction rather than an index case, so the risks that act on the person are resolved against it — a
+vaccinated person is protected from the community as from a neighbour — and a
+blocked introduction is followed by the next one from the same hazard. The risks
+of isolation and quarantine are not: they
+stand in for removing an infector, and an introduction's source is outside the
+population. Omit `introduction` for a model whose seeds are index cases, which
+are put to no risk at all. `seeded`, the ids of chosen initial cases, are
+seeded as index cases even when `introduction` is given: infected at the seed
+whatever the risks, and recorded with `:seeded` set rather than as
+introductions. A model that gives `introduction` and also seeds chosen initial
+cases must pass them as `seeded`: left out, they are recorded as community
+introductions and put to the risks. An introduced case's `:infection_route` is
+`:external`, including on a model that also names routes.
+
+A `progression` whose transitions can reach `:susceptible_again` (see
+[`susceptible_again_time`](@ref)) lets a settled member become a target once
+more: every proposal still pending for them, from a household-mate still
+infectious or a repeated community introduction, is held back by
+[`HostImmunity`](@ref EpiBranch.HostImmunity) exactly as a blocked contact is,
+and goes through once their immunity has waned. The earlier infection is kept
+on [`Individual.episodes`](@ref Individual) via [`close_episode!`](@ref). A
+progression that never sets `susceptible_again_time` costs nothing extra: no
+settled member is ever offered again.
+
+`max_time` ends the race at that time: individuals whose infection would fall
+later are left uninfected, and the state is exactly the full run's state
+restricted to infections up to `max_time`. The exception is a mass-action route
+(`MassAction`) whose infectious window never closes, which samples its contacts
+only up to `max_time`: there the cut run is a draw of the same process rather
+than the same draw. Returns `true` when the race ran
+until no candidate infection remained (the population reached extinction) and
+`false` when it was cut off at `max_time` with candidates still pending.
+
+`max_generation` drops a settled case's own proposals once its generation
+reaches it, leaving every case beyond that depth undrawn; everything at or
+within the bound still runs to its own extinction or `max_time`.
+`stopping_rules` is polled with [`should_stop`](@ref) once a case settles, for
+whatever a caller's `max_time`/`max_generation` do not already cover (see
+[`honoured_without_should_stop`](@ref EpiBranch.honoured_without_should_stop));
+the race ends there too, also returning `false`.
+
+`contacts(infective_id, state)` yields the ids of everyone that case was in
+contact with, whether or not transmission followed, which is what contact
+tracing acts on; it is therefore usually wider than `targets`, which yields only
+those still susceptible. Omit it when the model has no interventions that trace.
+A model whose contacts can come about later than the case's infection, such as
+at a funeral, yields `(id, time)` pairs instead, where `time` is when that
+person became a contact (`-Inf` for a standing relationship); it reaches the
+interventions as `trace_contacts!`'s `not_before`.
+
+The contact-interval `kernel` must be a **non-negative** distribution: the
+"each pop is final" invariant relies on a candidate time `open_t + dt` never
+preceding the infector's own window-open (`dt ≥ 0`). A kernel with support on
+the negatives would break the shortest-path race with no error.
+
+`max_time`, `max_generation` and `stopping_rules` are resolved from `sim_opts`
+rather than passed. Once the race ends, `state`'s aggregate bookkeeping
+(`cumulative_cases`, `max_infection_time`, `extinct`) is reconciled from the
+per-individual state the race wrote directly, so a model with its own
+simulation loop need not do so. The remaining keywords are `seed!`, `targets`
+or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
+`introduction`, `seeded`, `watches`, `projections`, `recorder`.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},

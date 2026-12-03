@@ -219,6 +219,10 @@ watches = (EpiBranch.watched_records(model.edge_kernel),)
 projections = (EpiBranch.kernel_projection(model.edge_kernel),)
 ```
 
+The other keywords, including `introduction` and `seeded` (needed when a model
+seeds chosen initial cases alongside community introductions), are described in
+the [`EpiBranch.sellke_race!`](@ref) docstring.
+
 Without `watches`, every route's rates are treated as fixed for the whole run.
 A kernel that reads per-person records then keeps contacts drawn before a
 record changed, without any warning if `projections` is left out too; with
@@ -248,9 +252,11 @@ route's `reach` holds, and give it:
   run's time limit instead: propose only up to it, and remember enough, on
   `route` itself, for `pending_beyond` to answer afterwards. The race submits
   each pair itself, dropping a target already settled or the infector itself,
-  so `route` need not check either. It scales nothing further: read
-  `individuals(state)[...].susceptibility` and `.infectiousness` directly if
-  `route`'s own contacts should depend on them.
+  so `route` need not check either. It scales nothing further: if `route`'s
+  own contacts should depend on `susceptibility` or `infectiousness`, read them
+  from [`EpiBranch.realise!`](@ref)`(state, id)` rather than
+  `individuals(state)[id]`, which holds a placeholder value of 1 for anyone a
+  lazily populated model (`NetworkProcess`, `RoutedNetwork`) has not yet reached.
 - [`EpiBranch.route_pair_kernel`](@ref)`(route, infector_id, target_id, state)`,
   the unscaled contact-interval kernel between one pair, asked only when a
   proposed contact is blocked by a competing risk and the race needs to draw
@@ -263,8 +269,7 @@ route's `reach` holds, and give it:
 
 If `pending_beyond` for a route can return `true`, `simulate(model, state;
 max_time)` cannot yet continue it. Redrawing the remaining contacts beyond
-the window cap requires a private interface currently implemented only by
-mass action. Such a run stops with an error to avoid losing those contacts.
+the window cap is supported only for the built-in mass-action route. Such a run stops with an error to avoid losing those contacts.
 
 
 On `RoutedNetwork` (in `EpiNetwork`), a route built this way has
