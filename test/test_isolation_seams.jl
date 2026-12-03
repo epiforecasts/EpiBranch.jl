@@ -716,3 +716,37 @@ end
         interventions = [Scheduled(iso; start_time = 5.0)]
     )
 end
+
+@testset "Isolation's closed form blocks [T, T + D) at point masses" begin
+    off = NegBin(2.5, 0.5)
+    cp = clinical_presentation(incubation_period = 2.0)
+    mk(g, iso) = ModelSpec(BranchingProcess(off, g); attributes = cp, interventions = [iso])
+    # Isolation at T = 3: a transmission due exactly then is blocked.
+    iso = Isolation(delay = 1.0, duration = Inf)
+    @test reproduction_number(mk(Dirac(3.0), iso)) ≈ 0.0 atol = 1.0e-12
+    @test reproduction_number(mk(Dirac(2.0), iso)) ≈ 2.5
+    g = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
+    @test reproduction_number(mk(g, iso)) ≈ 2.5 * 0.5
+    @test extinction_probability(mk(g, iso)) ≈ extinction_probability(NegBin(1.25, 0.5))
+    sim = simulate(mk(g, iso), 4000; max_cases = 300, rng = StableRNG(2))
+    @test containment_probability(sim).proportion ≈ extinction_probability(mk(g, iso)) atol = 0.03
+    # Release at T + D = 5: a transmission due exactly then happens.
+    rel = Isolation(delay = 1.0, duration = 2.0)
+    @test reproduction_number(mk(Dirac(5.0), rel)) ≈ 2.5
+    @test reproduction_number(mk(Dirac(4.0), rel)) ≈ 0.0 atol = 1.0e-12
+    g2 = DiscreteNonParametric(3:6, [0.1, 0.4, 0.3, 0.2])
+    @test reproduction_number(mk(g2, rel)) ≈ 2.5 * 0.5
+    sim2 = simulate(mk(g2, rel), 4000; max_cases = 300, rng = StableRNG(3))
+    @test containment_probability(sim2).proportion ≈ extinction_probability(mk(g2, rel)) atol = 0.03
+    # A mixture with an atom at the isolation time takes the left limit of each component.
+    mix = MixtureModel([Dirac(3.0), Poisson(2.0)], [0.4, 0.6])
+    left = 0.4 * 0.0 + 0.6 * cdf(Poisson(2.0), 2)
+    @test reproduction_number(mk(mix, iso)) ≈ 2.5 * left
+    # A censored generation time has an atom at its upper bound.
+    cens = censored(Gamma(2.0, 1.0), upper = 3.0)
+    @test EpiBranch._cdf_left(cens, 3.0) ≈ cdf(Gamma(2.0, 1.0), 3.0)
+    @test EpiBranch._cdf_left(cens, 3.0) < cdf(cens, 3.0)
+    @test EpiBranch._cdf_left(cens, 3.5) ≈ 1.0
+    @test reproduction_number(mk(cens, iso)) ≈ 2.5 * cdf(Gamma(2.0, 1.0), 3.0)
+    @test_throws ArgumentError EpiBranch._cdf_left("not a distribution", 3.0)
+end

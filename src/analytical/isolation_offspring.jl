@@ -155,7 +155,35 @@ function _isolation_gen_time_cdf(kernel, a)
                 "this model has none."
         )
     )
-    return t -> cdf(gt, t)
+    return t -> _cdf_left(gt, t)
+end
+
+# P(G < t): differs from `cdf` only at point masses.
+_cdf_left(d::ContinuousUnivariateDistribution, t) = cdf(d, t)
+# A censored law has atoms at its bounds. Inside the bounds, use the left
+# limit of the uncensored law.
+function _cdf_left(d::Distributions.Censored, t)
+    lo = something(d.lower, -Inf)
+    hi = something(d.upper, Inf)
+    t <= lo && return 0.0
+    t > hi && return 1.0
+    return _cdf_left(d.uncensored, t)
+end
+_cdf_left(d::Dirac, t) = float(d.value < t)
+_cdf_left(d::DiscreteNonParametric, t) = sum(p for (x, p) in zip(support(d), probs(d)) if x < t; init = 0.0)
+_cdf_left(d::DiscreteUnivariateDistribution, t) = cdf(d, ceil(t) - 1)
+function _cdf_left(d::AbstractMixtureModel, t)
+    return sum(w * _cdf_left(c, t) for (w, c) in zip(probs(d), components(d)))
+end
+# A law with an unknown left limit could have an atom at `t`, where `cdf`
+# would be silently wrong. It raises an error instead.
+function _cdf_left(d, t)
+    throw(
+        ArgumentError(
+            "Isolation's analytic effect cannot take the left limit of the " *
+                "cdf for a generation time of type $(typeof(d))."
+        )
+    )
 end
 
 # The probability that a secondary case otherwise due at time `T` after
