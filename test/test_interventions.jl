@@ -1789,7 +1789,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
             EpiBranch.initialise_individual!(rv, ind, state)
             action = only(EpiBranch.intervention_actions(rv, state, [ind]))
-            EpiBranch._admit_actions!(rv, state, [action])
+            EpiBranch.admit_actions!(rv, state, [action])
             @test is_vaccinated(ind)
             @test ind.state[:vaccination_time] == 5.0
 
@@ -1811,7 +1811,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
             EpiBranch.initialise_individual!(rv, ind, state)
             action = only(EpiBranch.intervention_actions(rv, state, [ind]))
-            EpiBranch._admit_actions!(rv, state, [action])
+            EpiBranch.admit_actions!(rv, state, [action])
 
             ind.infection_time = 4.0
             EpiBranch.on_infection_settled!(rv, ind, state, StableRNG(2))
@@ -3758,4 +3758,82 @@ end
         )
         @test count(i -> get(i.state, :vaccinated, false), individuals(st)) == 0
     end
+end
+
+@testset "A wrapper passes tracing to the intervention it wraps" begin
+    struct _TracePassThrough{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    bp = BranchingProcess(Poisson(2.0), Exponential(3.0))
+    attrs = clinical_presentation(incubation_period = LogNormal(1.0, 0.5))
+    iso = Isolation(delay = Exponential(2.0), duration = Inf)
+    ct() = ContactTracing(TraceEveryone(), 1.0, Exponential(0.5), Quarantine(duration = Inf))
+    traced(iv) = count(
+        i -> get(i.state, :traced, false),
+        individuals(
+            simulate(
+                ModelSpec(bp; attributes = attrs, interventions = [iso, iv]);
+                max_cases = 200, n_initial = 5, rng = StableRNG(1)
+            )
+        )
+    )
+    n = traced(ct())
+    @test n > 0
+    @test traced(_TracePassThrough(ct())) == n
+
+    # A wrapper that restricts tracing defines both forms; the race calls the
+    # five-argument one.
+    struct _TraceGated{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts) = nothing
+    EpiBranch.trace_contacts!(::_TraceGated, state, infector, contacts, not_before) = nothing
+    @test traced(_TraceGated(ct())) == 0
+    @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing) === nothing
+    @test EpiBranch.trace_contacts!(_TraceGated(ct()), nothing, nothing, nothing, nothing) === nothing
+
+    # So does one whose methods have typed arguments.
+    struct _TraceGatedTyped{I} <: EpiBranch.InterventionWrapper
+        intervention::I
+    end
+    function EpiBranch.trace_contacts!(
+            ::_TraceGatedTyped, state::SimulationState, infector::Individual,
+            contacts::AbstractVector{<:Individual}
+        )
+        return nothing
+    end
+    function EpiBranch.trace_contacts!(
+            ::_TraceGatedTyped, state::SimulationState, infector::Individual,
+            contacts::AbstractVector{<:Individual}, not_before
+        )
+        return nothing
+    end
+    @test traced(_TraceGatedTyped(ct())) == 0
+
+    # The race calls the five-argument form when each contact comes with the
+    # time its route opens. There a pass-through wrapper traces the same cases
+    # at the same times as the bare intervention, and a blocking wrapper traces
+    # none.
+    function timed_trace(wrap)
+        iv = wrap(
+            ContactTracing(
+                TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf); depth = 3
+            )
+        )
+        state = empty_state(; rng = StableRNG(1))
+        EpiBranch.add_individuals!(state, 4, [iv])
+        case = individuals(state)[1]
+        case.state[:infected] = true
+        case.infection_time = 0.0
+        set_isolated!(case, 2.0; release_time = Inf)
+        neighbours = [filter(j -> 1 <= j <= 4, [i - 1, i + 1]) for i in 1:4]
+        contacts = (i, st) -> ((j, j == 3 ? 50.0 : -Inf) for j in neighbours[i])
+        EpiBranch._trace_from!(state, case, [iv], contacts, Dict(i => i for i in 1:4))
+        return [is_traced(i) ? isolation_time(i) : nothing for i in individuals(state)[2:4]]
+    end
+    m = timed_trace(identity)
+    @test count(!isnothing, m) == 3
+    @test m[2] == 50.0
+    @test timed_trace(_TracePassThrough) == m
+    @test all(isnothing, timed_trace(_TraceGated))
 end

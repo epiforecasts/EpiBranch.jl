@@ -909,7 +909,7 @@ function _trace_attempt!(
     else
         # A trace with no arrival time (`Inf`) follows nobody up, so it is
         # applied directly rather than queued: `InterventionAction` admission
-        # always skips a non-finite time (see `_admit_actions!`), and this
+        # always skips a non-finite time (see `admit_actions!`), and this
         # contact is traced, not scheduled or rationed, as `Quarantine`'s own
         # docstring says.
         _apply_trace!(ct.action, ind, state, trace_time, rng, :contact)
@@ -986,7 +986,7 @@ to.
 function admit_trace_actions!(tracer::AbstractIntervention, state, actions)
     isempty(actions) && return nothing
     admitter = get(state.scratch, (:trace_admitter, tracer), tracer)
-    _admit_actions!(admitter, state, actions)
+    admit_actions!(admitter, state, actions)
     return nothing
 end
 

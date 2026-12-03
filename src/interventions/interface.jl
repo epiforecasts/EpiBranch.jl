@@ -69,7 +69,10 @@ resolve_individual!(::AbstractIntervention, individual, state) = nothing
     trace_contacts!(intervention, state, infector, contacts[, not_before])
 
 Act on the `contacts` that `infector` reached and that it can still affect.
-Default: no-op.
+Default: no-op, except that an [`InterventionWrapper`](@ref
+EpiBranch.InterventionWrapper) passes either form to the intervention it wraps.
+A wrapper that restricts tracing defines both the four- and the five-argument
+method.
 
 The simulation calls it once per case, as the case is settled and before any
 of these contacts is decided infected or not, and before any intervention's

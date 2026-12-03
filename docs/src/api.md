@@ -816,6 +816,7 @@ EpiBranch.initialise_episode!
 EpiBranch.resolve_individual!
 EpiBranch.on_infection_settled!
 EpiBranch.trace_contacts!
+EpiBranch.admit_actions!
 EpiBranch.admit_trace_actions!
 EpiBranch.is_ring_hop
 EpiBranch.traces_contacts

@@ -7,9 +7,11 @@ subtype gives its wrapped intervention through
 [`wrapped_intervention`](@ref EpiBranch.wrapped_intervention), whose default reads an
 `intervention` field, and
 inherits plain delegation of every hook and overrides only the hooks it
-restricts. `trace_contacts!` has no default, so each wrapper defines it.
-`keep_active` forwards to the wrapped intervention unless the wrapper
-restricts it.
+restricts. `trace_contacts!` and `keep_active` forward to the wrapped
+intervention unless the wrapper restricts them. A wrapper that restricts tracing
+defines both the four- and the five-argument `trace_contacts!`, because the
+continuous-time race calls the five-argument form. A wrapper that restricts the
+actions admitted defines [`admit_actions!`](@ref EpiBranch.admit_actions!).
 
 A wrapper written outside the package declares through
 [`may_lapse`](@ref EpiBranch.may_lapse) whether its block can later be lifted.
@@ -75,12 +77,26 @@ traces_source(w::InterventionWrapper) = traces_source(wrapped_intervention(w))
 function on_infection_settled!(w::InterventionWrapper, ind, state, rng)
     return on_infection_settled!(wrapped_intervention(w), ind, state, rng)
 end
+function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
+    return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
+end
+function trace_contacts!(w::InterventionWrapper, state, infector, contacts, not_before)
+    return trace_contacts!(wrapped_intervention(w), state, infector, contacts, not_before)
+end
 function keep_active(w::InterventionWrapper, state, targets, is_new)
     return keep_active(wrapped_intervention(w), state, targets, is_new)
 end
 
-function _admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
-    return _admit_actions!(wrapped_intervention(w), state, actions, admitter)
+"""
+    admit_actions!(intervention, state, actions, admitter = intervention)
+
+Admit the `actions` that `intervention` proposed. `admitter` is the
+intervention they were first offered to. An `InterventionWrapper` passes every
+action through to the intervention it wraps. A wrapper that restricts the
+admitted actions defines a method and passes on those it accepts.
+"""
+function admit_actions!(w::InterventionWrapper, state, actions, admitter = w)
+    return admit_actions!(wrapped_intervention(w), state, actions, admitter)
 end
 
 binding_release(w::InterventionWrapper) = binding_release(wrapped_intervention(w))

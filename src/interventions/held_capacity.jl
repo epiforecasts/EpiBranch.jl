@@ -245,7 +245,7 @@ function _hold_duration(hc::HeldCapacity, ind, state)
     return _removal_duration(hc.hold, rng, ind, "`HeldCapacity`'s `hold`")
 end
 
-function _admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
+function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
     isempty(actions) && return nothing
     key = capacity_key(hc.intervention)
     stays = _held_stays(state, key)
@@ -255,7 +255,7 @@ function _admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
             !haskey(stays, a.individual.id), actions
     )
     _repeat_use_passes(hc.intervention) &&
-        _admit_actions!(hc.intervention, state, already_used, admitter)
+        admit_actions!(hc.intervention, state, already_used, admitter)
     isempty(candidates) && return nothing
     group_idxs, group_keys = _resource_groups(hc, state, [a.individual for a in candidates])
     for (idxs, resource) in zip(group_idxs, group_keys)
@@ -273,7 +273,7 @@ function _admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
                 action === nothing && continue
             end
             stays[action.individual.id] = (resource, action.time, action.time + duration)
-            _admit_actions!(hc.intervention, state, [action], admitter)
+            admit_actions!(hc.intervention, state, [action], admitter)
         end
     end
     return nothing

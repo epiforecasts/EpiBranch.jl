@@ -478,7 +478,7 @@ function _dose_times(cc::CapacityConstrained, state, key = nothing)
     return get(_dose_times_by_key(cc, state), key, Float64[])
 end
 
-# `_admit_actions!`'s record of who has already drawn on each capacity key's
+# `admit_actions!`'s record of who has already drawn on each capacity key's
 # resources, kept in `state.scratch`. It is keyed on
 # `capacity_key(cc.intervention)` rather than on `cc`, which lets wrappers
 # sharing a dose label see the admissions of each other. Seeded by one
