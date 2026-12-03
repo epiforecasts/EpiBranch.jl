@@ -260,7 +260,6 @@ function probability_contain(
         Poisson(Float64(R)); n_initial, ind_control, pop_control, tol, max_iter
     )
 
-    # Built from `R_eff` and `k` directly, as in `extinction_probability`.
     pgf(s) = exp(-k * log1p(R_eff * (1 - s) / k))
 
     q, converged = _contain_fixed_point(pgf; ind_control, tol, max_iter)
