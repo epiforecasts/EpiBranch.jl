@@ -597,6 +597,19 @@ using ForwardDiff
         )
     end
 
+    @testset "A discrete delay with all its mass beyond max_lag is an error" begin
+        for gt in (Dirac(20), DiscreteNonParametric([20, 30], [0.5, 0.5]), Poisson(30.0) + 20)
+            @test_throws ArgumentError incidence_moments(Poisson(1.0), gt, 4; max_lag = 10)
+        end
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.0), Dirac(1), 4; reporting_delay = Dirac(20), max_lag = 10
+        )
+        @test_throws ArgumentError incidence_moments(
+            Poisson(1.0), Dirac(1), 4; seed_time = 0.5,
+            reporting_delay = Dirac(20), max_lag = 10
+        )
+    end
+
     @testset "A count that can only be zero has mean and variance 0" begin
         # With every report delayed by two steps, no type has a report in the
         # first step: mean and variance 0 there.

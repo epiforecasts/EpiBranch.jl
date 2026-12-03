@@ -85,6 +85,7 @@ end
 # `max_x` steps, as the continuous path is cut at `max_lag`.
 function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, kwargs...)
     keep = findall(<=(max_x), support(delay))
+    _check_atoms_kept(keep)
     return support(delay)[keep], probs(delay)[keep]
 end
 function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
@@ -92,6 +93,7 @@ function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x
     # discontinuous in the parameters of the delay, which breaks differentiation.
     lo = minimum(delay)
     hi = min(maximum(delay), floor(max_x))
+    _check_atoms_kept(lo <= hi ? [lo] : Int[])
     x = Int[]
     p = [pdf(delay, lo)]
     push!(x, lo)
@@ -103,6 +105,16 @@ function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x
         cum += p[end]
     end
     return x, p
+end
+
+function _check_atoms_kept(kept)
+    isempty(kept) && throw(
+        ArgumentError(
+            "all of the mass of the discrete distribution lies beyond max_lag, " *
+                "so there is nothing to bin; increase max_lag"
+        )
+    )
+    return nothing
 end
 
 # Separate from `_bin_cdf`: the logging macro's try/catch stops Mooncake.
