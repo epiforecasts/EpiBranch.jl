@@ -89,14 +89,36 @@ function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, k
     x = support(delay)[keep]
     return x, [pdf(delay, xi) for xi in x]
 end
+# A mixture lists the atoms of each component, weighted by the component probability.
+function _atoms(delay::UnivariateMixture{Discrete}; kwargs...)
+    parts = [_atoms(c; kwargs...) for c in components(delay)]
+    w = probs(delay)
+    x = reduce(vcat, [collect(first(q)) for q in parts])
+    p = reduce(vcat, [w[i] .* last(parts[i]) for i in eachindex(parts)])
+    return x, p
+end
+# A location shift of an integer-valued law keeps its atoms one unit apart.
+_unit_lattice(d::LocationScale) = d.σ == 1 && eltype(d.ρ) <: Integer
+_unit_lattice(::DiscreteUnivariateDistribution) = false
+# An integer-valued law has its atoms on the integers. Otherwise they are read from
+# a finite `support`, and a law with neither is rejected.
 function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
+    if !(eltype(delay) <: Integer) && !_unit_lattice(delay)
+        isfinite(maximum(delay)) || throw(
+            ArgumentError(
+                "cannot list the atoms of $delay: it is neither integer-valued nor " *
+                    "of finite support"
+            )
+        )
+        xs = collect(support(delay))
+        return _atoms(DiscreteNonParametric(xs, [pdf(delay, xi) for xi in xs]); max_x)
+    end
     # Accumulate the pmf to find the cut. A `quantile` bound would be
     # discontinuous in the parameters of the delay, which breaks differentiation.
     lo = minimum(delay)
     hi = min(maximum(delay), floor(max_x))
     _check_atoms_kept(lo <= hi ? [lo] : Int[])
-    # Atoms one unit apart from `lo`, which may be a non-integer. Counting with
-    # scalars and then building the arrays in one go avoids in-place mutation.
+    # Counting with scalars and then building the arrays in one go avoids in-place mutation.
     n = 1
     cum = pdf(delay, lo)
     while lo + n <= hi && 1 - cum >= tol

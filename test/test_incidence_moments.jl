@@ -615,6 +615,24 @@ using ForwardDiff
         )
     end
 
+    @testset "Atoms off the unit lattice are kept" begin
+        mix = MixtureModel([Dirac(1.0), Dirac(1.5)], [0.5, 0.5])
+        dnp = DiscreteNonParametric([1.0, 1.5], [0.5, 0.5])
+        @test incidence_moments(Poisson(1.2), mix, 4).mean ≈
+            incidence_moments(Poisson(1.2), dnp, 4).mean
+        # A mixture of integer-valued laws and a finite non-integer support
+        mix2 = MixtureModel([Poisson(2.0), Dirac(0.5)], [0.6, 0.4])
+        @test incidence_moments(Poisson(1.2), mix2, 4).mean ≈
+            incidence_moments(Poisson(1.2), mix2, 4; max_lag = 100).mean
+        sup = truncated(Poisson(2.0), 1, 5)
+        @test all(isfinite, incidence_moments(Poisson(1.2), sup, 4).mean)
+        struct OffLattice <: DiscreteUnivariateDistribution end
+        Distributions.minimum(::OffLattice) = 0.5
+        Distributions.maximum(::OffLattice) = Inf
+        Base.eltype(::Type{OffLattice}) = Float64
+        @test_throws ArgumentError incidence_moments(Poisson(1.2), OffLattice(), 4)
+    end
+
     @testset "A count that can only be zero has mean and variance 0" begin
         # With every report delayed by two steps, no type has a report in the
         # first step: mean and variance 0 there.

@@ -1,0 +1,1 @@
+`incidence_moments` reads the atoms of a discrete delay from its own mixture components or finite `support`, so a law whose atoms are not one unit apart, such as a mixture of `Dirac(1.0)` and `Dirac(1.5)`, keeps all of them. A discrete law that is neither integer-valued nor of finite support raises an error naming the law.
