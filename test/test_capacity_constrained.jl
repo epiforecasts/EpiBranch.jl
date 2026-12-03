@@ -1122,3 +1122,15 @@ end
     @test EpiBranch.gates_on_population_clock(hc)
     @test EpiBranch.gates_on_population_clock(OnRoutes(hc, routes))
 end
+
+@testset "gates_on_population_clock defaults to true and is false for built-ins that use no clock" begin
+    struct _UndeclaredClock <: AbstractIntervention end
+    @test EpiBranch.gates_on_population_clock(_UndeclaredClock())
+    @test !EpiBranch.gates_on_population_clock(
+        MassVaccination(efficacy = 0.9, eligibility_time = 1.0)
+    )
+    @test !EpiBranch.gates_on_population_clock(RingVaccination(efficacy = 0.9))
+    @test !EpiBranch.gates_on_population_clock(
+        SourceTracing(probability = 1.0, delay = Exponential(1.0), action = FlagOnly())
+    )
+end
