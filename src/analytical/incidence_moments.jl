@@ -269,9 +269,10 @@ like the offspring parameters.
 The index cases are infected at `seed_time` within step 0: a number in `[0, 1)`,
 or a `Distribution` on `[0, 1]` for a spread of times. The default 0 is the start of
 step 0, where [`simulate`](@ref) seeds them. `seed_time = Uniform(0, 1)` spreads
-them uniformly over step 0; to match that in simulation, shift each simulated index
-case by a draw from `Uniform(0, 1)`. A distribution of seed times applies
-independently to the offspring of the index cases and to their reports.
+them uniformly over step 0. A distribution of seed times is an approximation: it is
+applied independently to the offspring of each index case and to its report, whereas
+in simulation they share one seed time. Means agree with simulation, but covariances
+(and their dependence on `substeps`) do not.
 
 Offspring infected in the same step as their infector are kept, as are those
 of the index cases. A generation time so short against the step, or an offspring
