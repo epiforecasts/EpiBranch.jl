@@ -297,6 +297,19 @@ using ForwardDiff
         @test ForwardDiff.derivative(f, 1.5) ≈ fd rtol = 1.0e-4
     end
 
+    @testset "ForwardDiff through a parametric discrete delay" begin
+        f(r) = sum(incidence_moments(Poisson(1.2), Poisson(r) + 1, 4).mean)
+        fd = (f(2.0 + 1.0e-6) - f(2.0 - 1.0e-6)) / 2.0e-6
+        @test ForwardDiff.derivative(f, 2.0) ≈ fd rtol = 1.0e-4
+        g(r) = sum(
+            incidence_moments(
+                Poisson(1.2), LogNormal(1.0, 0.4), 4; reporting_delay = Poisson(r)
+            ).mean
+        )
+        fdg = (g(1.5 + 1.0e-6) - g(1.5 - 1.0e-6)) / 2.0e-6
+        @test ForwardDiff.derivative(g, 1.5) ≈ fdg rtol = 1.0e-4
+    end
+
     @testset "Multi-type incidence moments" begin
         gt = LogNormal(1.0, 0.4)
         w = EpiBranch._discretize_generation_interval(gt)

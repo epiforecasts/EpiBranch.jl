@@ -88,10 +88,21 @@ function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, k
     return support(delay)[keep], probs(delay)[keep]
 end
 function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
+    # The cut is found by accumulating the pmf rather than from `quantile`, so no
+    # step differentiates through a discontinuous bound in the delay's parameters.
     lo = minimum(delay)
-    hi = min(maximum(delay), quantile(delay, 1 - tol), floor(max_x))
-    x = lo:hi
-    return x, pdf.(delay, x)
+    hi = min(maximum(delay), floor(max_x))
+    x = Int[]
+    p = [pdf(delay, lo)]
+    push!(x, lo)
+    cum = p[1]
+    while lo + length(x) <= hi && 1 - cum >= tol
+        xi = lo + length(x)
+        push!(x, xi)
+        push!(p, pdf(delay, xi))
+        cum += p[end]
+    end
+    return x, p
 end
 
 # Separate from `_bin_cdf`: the logging macro's try/catch stops Mooncake.
