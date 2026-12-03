@@ -48,7 +48,8 @@ end
 Probability that transmission from `n_initial` independent introduced cases
 dies out without a major outbreak (one by default), when each case infects a negative binomial number of others
 with mean `R` and dispersion `k` (`NegBin(R, k)`; smaller `k` means more
-superspreading). It is 1 when `R ≤ 1`. Interventions are not included; for
+superspreading). `k = Inf` gives the Poisson limit. It is 1 when `R ≤ 1`.
+Interventions are not included; for
 those, see [`probability_contain`](@ref) or simulate and use
 [`containment_probability`](@ref).
 
@@ -70,10 +71,11 @@ function extinction_probability(
         max_iter::Int = 1000
     )
     _check_n_initial(n_initial)
-    R > 0 || throw(ArgumentError("R must be positive, got $R"))
+    R >= 0 || throw(ArgumentError("R must be non-negative, got $R"))
     k > 0 || throw(ArgumentError("k must be positive, got $k"))
 
     R <= 1.0 && return 1.0
+    isinf(k) && return extinction_probability(Poisson(Float64(R)); n_initial, tol, max_iter)
 
     # Built from `R` and `k` directly, because `p = k / (k + R)` stored in a
     # `NegativeBinomial` rounds `R` away once `k` is far larger than `R`.
