@@ -141,8 +141,8 @@ function _discretize_report_delay(
     return _bin_cdf(_step_lag_cdf(delay, substeps), 0, tol, max_lag, "reporting delay")
 end
 
-# Pmf over sub-step lags of an event `delay` after a start at the beginning of
-# a step: `p[l + 1]` is the probability it falls `l` sub-steps later.
+# Pmf over sub-step lags of an event occurring `delay` after the start of a
+# step: `p[l + 1]` is the probability that it falls `l` sub-steps later.
 function _discretize_from_start(
         delay::Distribution, what::AbstractString; tol::Real = 1.0e-8,
         max_lag::Int = 10_000, substeps::Integer = 1
