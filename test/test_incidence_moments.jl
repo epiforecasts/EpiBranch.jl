@@ -468,7 +468,7 @@ using ForwardDiff
         # A seed reported after a fixed delay of c steps lands in step floor(c).
         r = incidence_moments(Poisson(0.0 + 1.0e-12), gt, 4; reporting_delay = 2.5)
         @test r.mean ≈ [0.0, 1.0, 0.0, 0.0] atol = 1.0e-6
-        # A fixed delay under a distribution of seed times spreads over two steps.
+        # A fixed delay with a distribution of seed times spreads over two steps.
         r = incidence_moments(
             Poisson(1.0e-12), gt, 4; reporting_delay = Dirac(1.5), seed_time = Uniform(0, 1)
         )
@@ -482,8 +482,8 @@ using ForwardDiff
             Poisson(1.0e-12), gt, 4; reporting_delay = Dirac(1.5), seed_time = 0.6, substeps = 2
         )
         @test r.mean ≈ [0.0, 1.0, 0.0, 0.0] atol = 1.0e-6
-        # A reporting delay distribution gives the same mean under a real and a
-        # degenerate seed time, and a generation time shifted by the seed time.
+        # With a reporting delay distribution, a real seed time changes the mean
+        # relative to a seed time of zero, and the covariance stays finite.
         rd = Gamma(2.0, 1.0)
         a = incidence_moments(NegBin(1.2, 0.5), gt, 5; reporting_delay = rd, seed_time = 0.3)
         b = incidence_moments(NegBin(1.2, 0.5), gt, 5; reporting_delay = rd, seed_time = 0.0)
