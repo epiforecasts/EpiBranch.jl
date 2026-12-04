@@ -83,20 +83,48 @@ end
 # The atoms of a discrete law and their probabilities. An unbounded support is
 # cut where less than `tol` of the mass remains, and every support is cut at
 # `max_x` steps, as the continuous path is cut at `max_lag`.
-function _atoms(delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, kwargs...)
+function _atoms(
+        delay::Union{Dirac, DiscreteNonParametric}; max_x::Real = Inf, check::Bool = true,
+        kwargs...
+    )
     keep = findall(<=(max_x), support(delay))
-    _check_atoms_kept(keep)
+    check && _check_atoms_kept(keep)
     x = support(delay)[keep]
     return x, [pdf(delay, xi) for xi in x]
 end
-function _atoms(delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf)
+# A component lying wholly beyond `max_x` is dropped like any other mass beyond it;
+# only a mixture with nothing left is an error.
+function _atoms(delay::UnivariateMixture{Discrete}; check::Bool = true, kwargs...)
+    parts = [_atoms(c; check = false, kwargs...) for c in components(delay)]
+    w = probs(delay)
+    x = reduce(vcat, [collect(first(q)) for q in parts])
+    p = reduce(vcat, [w[i] .* last(parts[i]) for i in eachindex(parts)])
+    check && _check_atoms_kept(x)
+    return x, p
+end
+function _atoms(
+        delay::DiscreteUnivariateDistribution; tol::Real = 1.0e-8, max_x::Real = Inf,
+        check::Bool = true
+    )
+    unit_lattice = eltype(delay) <: Integer ||
+        (delay isa LocationScale && delay.σ == 1 && eltype(delay.ρ) <: Integer)
+    if !unit_lattice
+        isfinite(maximum(delay)) || throw(
+            ArgumentError(
+                "cannot list the atoms of $delay: it is neither integer-valued nor " *
+                    "of finite support"
+            )
+        )
+        xs = collect(support(delay))
+        return _atoms(DiscreteNonParametric(xs, [pdf(delay, xi) for xi in xs]); max_x, check)
+    end
     # Accumulate the pmf to find the cut. A `quantile` bound would be
     # discontinuous in the parameters of the delay, which breaks differentiation.
     lo = minimum(delay)
     hi = min(maximum(delay), floor(max_x))
-    _check_atoms_kept(lo <= hi ? [lo] : Int[])
-    # Atoms one unit apart from `lo`, which may be a non-integer. Counting with
-    # scalars and then building the arrays in one go avoids in-place mutation.
+    lo <= hi || (check && _check_atoms_kept(Int[]))
+    lo <= hi || return Int[], Float64[]
+    # Counting with scalars and then building the arrays in one go avoids in-place mutation.
     n = 1
     cum = pdf(delay, lo)
     while lo + n <= hi && 1 - cum >= tol
