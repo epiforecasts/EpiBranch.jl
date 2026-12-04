@@ -418,7 +418,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - The chain size probabilities of `ClusterMixed` with a non-closed-form offspring law now average over the whole mixing distribution. A discrete mixing law no longer gives probability 0 for every chain size. A continuous one no longer loses its outer 0.2% of mass.
 
-- `logccdf` of the chain-size laws, and the `prob_concluded` mixture likelihood no longer return `-Inf` for a large chain under a subcritical model whose tail probability is below about `1e-16`. Once the tail falls below about `1e-4`, these now sum it upwards in log space. For a supercritical `Borel` or `GammaBorel` they also add the infinite-chain mass.
+- `logccdf` of the chain-size laws and the `prob_concluded` mixture likelihood no longer return `-Inf` for a large chain under a subcritical model whose tail probability is below about `1e-16`. Once the tail falls below about `1e-4`, these now sum it upwards in log space. For a supercritical `Borel` or `GammaBorel` they also add the infinite-chain mass.
 
 - `Reporting`, `Hospitalisation`, `Death` and `Recovery` now resolve `from` the same way `Transition` does: `:infection` reads the case's infection time, and any other state name resolves to its `:*_time` key, so `from = :onset` reads `:onset_time` and `from = :infection` reads the infection time instead of a state-dict key that is never set. Previously both read `from` as a raw state-dict key: neither ever resolved, and the step silently never happened for any case. The existing key form (`from = :onset_time`) still works as before.
 
