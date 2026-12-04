@@ -61,7 +61,7 @@ end
 
 # The probability that person `j` escapes the community hazard over `obs_end`,
 # with their own susceptibility as the rate multiplier (as `_ext_draw` applies
-# it to a community introduction, with no infectiousness term since there is
+# it to a community introduction, with no infectiousness term because there is
 # no infector): 1 when they face no hazard at all. This uses `logccdf` because
 # every prepared hazard defines it, including calendar-scaled kernels.
 function _community_escape(external_hazard, j::Int, obs_end::Real, susceptibility::Real)
@@ -248,7 +248,7 @@ these multipliers for a simulation, but this likelihood ignores
 through these keywords instead.
 
 `model` needs a community `external_hazard` with a finite `obs_end`: without
-one, nothing seeds a household's outbreak at all, since every household here
+one, nothing seeds a household's outbreak at all, because every household here
 starts from scratch rather than from a fixed set of index cases.
 
 # Calculation

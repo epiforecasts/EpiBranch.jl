@@ -1,11 +1,11 @@
 # ── NetworkProcess ───────────────────────────────────────────────
 #
 # A network whose transmission is driven by contact *rates* rather than a
-# coin flip per edge. Each graph edge carries a contact-interval kernel
+# coin flip per edge. Each graph edge has a contact-interval kernel
 # (Kenah 2011): the time from an infector becoming infectious to its
 # infectious contact with a graph neighbour is drawn from that kernel, and
 # transmission happens only while the infector is inside its infectious
-# window — the window `progression` opens at `from` and closes at the
+# window, which `progression` opens at `from` and closes at the
 # earliest of the `until` states. This is `HouseholdProcess` with the graph
 # neighbours playing the role of the household clique: the same
 # continuous-time (Sellke) race, run once over every node with each node's
@@ -13,9 +13,9 @@
 #
 # Because transmission is a hazard racing removal, closing a node's
 # infectious window early (recovery, isolation) genuinely curtails onward
-# transmission — the thing a coin-flip-per-edge model cannot express.
+# transmission, which a coin flip per edge cannot represent.
 
-# Kept as-is when it is already a `Vector{Vector{Int}}`, since copying every
+# Kept as-is when it is already a `Vector{Vector{Int}}`: copying every
 # neighbour vector of a large network is the dominant cost of building a
 # `NetworkProcess` (see the constructor's docstring).
 _as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
@@ -159,8 +159,8 @@ end
 # ── Kernel handling ──────────────────────────────────────────────────
 #
 # The contact-interval kernel is stored in whatever form the constructor was
-# given — a shared distribution, a callable `(infector, susceptible) ->
-# Distribution`, or a per-edge vector parallel to the adjacency list — and
+# given (a shared distribution, a callable `(infector, susceptible) ->
+# Distribution`, or a per-edge vector parallel to the adjacency list) and
 # resolved per contact by `_edge_kernel(model, infector, position, state, from)`, where
 # `position` is the index of the neighbour within `adjacency[infector]`.
 # These take the adjacency list, so a `RoutedNetwork` route can pass its own

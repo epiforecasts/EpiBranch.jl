@@ -7,9 +7,8 @@
 # they live with, and often infects them more.
 #
 # `RoutedNetwork` separates the edges into routes. Each route is a
-# `RouteWindow` carrying its own contact-interval kernel, its own adjacency, and
-# its own set of states that end it — so isolation can cut one route and leave
-# another running.
+# `RouteWindow` with its own contact-interval kernel, adjacency and set of
+# ending states, so isolation can cut one route and leave another running.
 
 """
     RoutedNetwork(windows; from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing)
@@ -59,7 +58,7 @@ secondary cases falls according to which routes isolation cuts.
   area, can instead have a `reach` that proposes its own: a value with
   [`EpiBranch.proposes_own_contacts`](@ref) true, and methods for
   [`EpiBranch.propose_along`](@ref) and [`EpiBranch.route_pair_kernel`](@ref).
-  Its `kernel` is then unused (pass `kernel = nothing`), since such a `reach`
+  Its `kernel` is then unused (pass `kernel = nothing`), because such a `reach`
   times its own contacts;
 - `kernel`: the contact interval along those contacts, in days, in any of the
   forms [`NetworkProcess`](@ref) accepts (one distribution, a function
@@ -323,7 +322,7 @@ end
 # back exactly the contacts transmission considered, at no extra cost beyond
 # that one call: a fresh walk of the reach, which such a `reach` exists to
 # avoid, would reintroduce the per-case cost it is meant to spare. Recording
-# is skipped unless some intervention traces, since nothing else reads it.
+# is skipped unless some intervention traces, because nothing else reads it.
 struct _TracedProposals{R}
     reach::R
     proposed::Dict{Int, Vector{Int}}

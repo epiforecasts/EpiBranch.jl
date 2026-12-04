@@ -122,7 +122,7 @@ Log-likelihood of household outbreak data under `model`'s contact interval and
 community hazard, conditioning on index cases as `condition_on` says (see
 [`compile_household_pairs`](@ref)). It is
 `pairwise_surv_loglik(model.kernel, data, layout; external_hazard = model.external_hazard, susceptibility)`.
-For a `ModelSpec`, `susceptibility` is the model's interventions, so a
+For a `ModelSpec`, `susceptibility` is the interventions of the model, so a
 vaccination in the model is evaluated from the immunity times
 [`household_infections`](@ref) recorded.
 

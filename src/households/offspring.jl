@@ -214,8 +214,8 @@ function _household_offspring(
 
     # The exact Markov recursion and `_mean_person_time` both treat every
     # member as equally susceptible and infectious; an attribute that can set
-    # either away from 1 forfeits both, since `_size_offspring`'s exact
-    # dispatch and its mean override key off `window`'s type.
+    # either away from 1 forfeits both, because the exact dispatch of `_size_offspring` and its
+    # mean override key off the type of `window`.
     window = offspring_law_unchanged(spec.attributes) ? _window_length_law(spec) : nothing
     laws = _OffspringLaw[]
     means = Float64[]
@@ -751,8 +751,8 @@ function _final_size_recursion(
     return p
 end
 
-# The probability that a specified set of susceptibles, whose combined
-# infectiousness and susceptibility is `m`, all escape one case: its contacts
+# The probability that a specified set of susceptibles, with combined
+# infectiousness and susceptibility `m`, all escape one case: its contacts
 # with them are independent given its infectious window, so each escapes with
 # the kernel's survival at the window length and the set escapes with the
 # `m`-th power, averaged over the window. `m` is a plain count (an integer)

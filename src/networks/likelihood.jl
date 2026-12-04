@@ -111,7 +111,7 @@ Log-likelihood of network outbreak data under `model`'s contact interval and
 community hazard:
 `pairwise_surv_loglik(model.edge_kernel, data; external_hazard = model.external_hazard, susceptibility)`.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
-`susceptibility` is the model's interventions, so a vaccination in the model
+`susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.
 """
 function Distributions.loglikelihood(

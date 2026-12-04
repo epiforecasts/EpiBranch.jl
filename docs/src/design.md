@@ -271,7 +271,7 @@ period as its end.
 
 EpiBranch is one package. A transmission structure goes in core, under `src/`, when it needs only what the package already depends on: `HomogeneousProcess` and `MixingProcess` take their contacts from mass action over a population or its groups, `NetworkProcess` and `RoutedNetwork` from an adjacency list, and `HouseholdProcess` from a list of household sizes. A contact structure that needs only plain Julia data goes in core, whichever model type it is.
 
-A feature that needs a package the core does not depend on goes in a package extension under `ext/`, loaded when that package is. Reading a Graphs.jl graph as the contact network of a `NetworkProcess` is one, and so are the plotting, file-reading and automatic-differentiation integrations. The extension holds only the code that touches the other package, and what it extends stays defined in core.
+A feature that needs a package the core does not depend on goes in a package extension under `ext/`, loaded when that package is. Reading a Graphs.jl graph as the contact network of a `NetworkProcess` is one, and so are the plotting, file-reading and automatic-differentiation integrations. The extension holds only the code that touches the other package. What it extends stays defined in core.
 
 A structure that does not belong in EpiBranch at all can be written outside it, using only the public names. `test/testutils/outside_structure.jl` is a small structure that does this, and a test checks with ExplicitImports that it reaches EpiBranch only through public names, so the seams stay reachable. [New transmission structures](tutorials/new-structures.md) shows how to write one.
 

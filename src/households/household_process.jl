@@ -3,7 +3,7 @@
 # A household-structured transmission model: the population is partitioned into
 # households and, within a household, every infectious member can infect every
 # susceptible household-mate. The time from a member's infectiousness onset to
-# infectious contact with a household-mate — the contact interval (Kenah 2011) —
+# infectious contact with a household-mate (the contact interval, Kenah 2011)
 # is drawn from `kernel`, the one required input; transmission happens only
 # while the infector is infectious, the window the `progression` opens at `from`
 # and closes at the earliest of the `until` states.
