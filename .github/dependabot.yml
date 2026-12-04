@@ -35,11 +35,9 @@ updates:
   # Julia dependencies, replacing CompatHelper. Grouped so a run produces one PR
   # per environment rather than one per package.
   #
-  # Only the three environments with `[compat]` entries are listed: `test/` and
-  # `docs/` have none and their manifests are gitignored, so they would cost a
-  # resolve per run for nothing. Grouping applies within a directory, so this is
-  # up to three PRs per run — still far quieter than CompatHelper's one per
-  # dependency.
+  # Only the root environment is listed: `test/` and `docs/` have no `[compat]`
+  # entries and their manifests are gitignored, so they would cost a resolve per
+  # run for nothing.
   #
   # These deliberately do NOT auto-merge: dependabot-auto-merge.yml gates on the
   # github-actions ecosystem, and it must stay that way. Under Julia's 0.x
@@ -48,8 +46,6 @@ updates:
   - package-ecosystem: "julia"
     directories:
       - "/"
-      - "/lib/EpiNetwork"
-      - "/lib/EpiHouseholds"
     schedule:
       interval: "weekly"
     cooldown:
