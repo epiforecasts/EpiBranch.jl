@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: 'Published companion revision to test against General'
+        description: 'Published revision to test against General'
         required: true
         default: 'v0.2.0'
 permissions:

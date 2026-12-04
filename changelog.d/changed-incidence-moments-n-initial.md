@@ -1,1 +1,0 @@
-**Breaking.** `incidence_moments` takes the number of index cases as `n_initial` rather than `seeds`, as `simulate` and the analytical functions do. This covers the per-type vector of the multi-type method as well. The per-cluster `seeds` of `ChainSizes` and `chain_size_distribution` is unchanged.

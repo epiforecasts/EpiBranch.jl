@@ -1,1 +1,0 @@
-`ForwardDiff` is now a weak dependency. `incidence_moments` needs it, so load it with `using ForwardDiff` before calling it; without it, it throws an `ArgumentError` saying so. Users who only simulate no longer install it.

@@ -1,1 +1,0 @@
-The count-level path now gives the doses of a budgeted `MassVaccination` as its `dosing` rule does, so it agrees with the individual-based simulation. It had given every dose to a different susceptible whatever the rule, which protected more people than the default `RandomDosing`.

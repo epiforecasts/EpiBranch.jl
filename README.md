@@ -15,8 +15,7 @@ It started as a unification of five R packages ([ringbp](https://github.com/epif
 
 ## Installation
 
-See the [installation guide](docs/src/installation.md) for registry installation
-and the development version.
+Install it from the General registry with `Pkg.add("EpiBranch")`. See the [installation guide](docs/src/installation.md) for more.
 
 ## Quick start
 

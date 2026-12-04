@@ -1,6 +1,6 @@
 # Release process
 
-EpiBranch is released from `main` through the General registry.
+EpiBranch is released from `main` through the General registry. It is the only package in the repository.
 
 ## Releasing EpiBranch
 

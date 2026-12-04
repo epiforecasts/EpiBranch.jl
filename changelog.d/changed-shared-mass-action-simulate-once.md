@@ -1,1 +1,0 @@
-`simulate_once` for `HomogeneousProcess` and `MixingProcess` now shares one mass-action implementation. The two models differ only in the mixing grouping, the rate and the calendar. Results are unchanged.
