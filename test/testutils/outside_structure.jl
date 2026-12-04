@@ -1,8 +1,5 @@
-# A structure written as a user would write it, from outside the package: a
-# ring of people, each able to infect the two neighbours after a delay drawn
-# from `kernel`. It is evaluated in a scope that has only `using EpiBranch`, and
-# test_outside_structure.jl checks with ExplicitImports that every other
-# EpiBranch name it reaches is public, so the extension seams stay reachable.
+# A ring of people, each able to infect the two neighbours after a delay drawn
+# from `kernel`, written with only `using EpiBranch` and public names.
 
 import EpiBranch: FixedPopulationProcess, population_size, new_state,
     apply_observation!, simulate_once, SimOpts, infectious_from,
@@ -15,7 +12,6 @@ struct RingProcess{K <: ContinuousUnivariateDistribution} <: FixedPopulationProc
 end
 
 population_size(::RingProcess) = NoPopulation()
-# The infectious window opens where the progression says and closes on removal.
 process_window(::RingProcess) = (nothing, (:recovered, :died, :isolated))
 supplies_contacts(::RingProcess) = true
 supports_initial_cases(::RingProcess) = true

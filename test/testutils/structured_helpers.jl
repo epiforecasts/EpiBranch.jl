@@ -2,19 +2,14 @@
 
 import ForwardDiff
 
-# The natural history of a network or household, composed onto the process with
-# a ModelSpec: a recovery removal (SIR) unless a latent step is prepended (SEIR).
 _sir(ip) = [Transition(:recovered; from = :infection, delay = ip, terminal = true)]
 
-# A ring graph on `n` nodes: each node linked to its `k` nearest neighbours on
-# either side.
+# Ring graph on `n` nodes, each linked to its `k` nearest neighbours either side.
 function ring_adjacency(n, k = 1)
     return [vcat([mod1(i - d, n) for d in 1:k], [mod1(i + d, n) for d in 1:k]) for i in 1:n]
 end
 
-# A route that proposes its own contacts instead of listing them: every one of
-# `n` nodes at a constant rate, as mass action would, but with no groups and
-# no bound sampling, just a direct draw per candidate.
+# A route that proposes its own contacts: every one of `n` nodes at a constant rate.
 struct _EveryoneElse
     rate::Float64
     n::Int
@@ -47,8 +42,7 @@ const _QUARANTINE_KEY = only(
     )
 )
 
-# Newton's method on a scalar log-likelihood, returning the maximiser and its
-# standard error from the observed information.
+# Newton maximiser of a scalar log-likelihood and its standard error.
 function _newton_mle(f, x0; steps = 20)
     x = x0
     d2(z) = ForwardDiff.derivative(y -> ForwardDiff.derivative(f, y), z)
@@ -58,8 +52,7 @@ function _newton_mle(f, x0; steps = 20)
     return x, 1 / sqrt(-d2(x))
 end
 
-# Newton's method on a log-likelihood of a parameter vector, returning the
-# maximiser and each parameter's standard error from the observed information.
+# Newton maximiser of a vector log-likelihood and its standard errors.
 function _newton_mle_joint(f, x0; steps = 20)
     x = copy(x0)
     for _ in 1:steps
