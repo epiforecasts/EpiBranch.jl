@@ -1,8 +1,0 @@
-`MassActionHazard` is a density-dependent `external_hazard` for
-`pairwise_surv_loglik`: the mass-action force of infection, read exactly off
-the infectious and removal times in an infection layer. It can be fitted
-on its own or added to a household or network contact structure. As in a model
-without an external hazard, it conditions on index cases rather than
-explaining them: nothing is infectious before the first one.
-`RoutedMassActionHazard` confines it to one named route of a
-routed network.

@@ -1,1 +1,0 @@
-A discrete generation time whose support is not on whole days, such as `Dirac(4.5)`, no longer crashes the count path. `EpiBranch.count_rule` returns `nothing` for it, and the model then runs as individuals.

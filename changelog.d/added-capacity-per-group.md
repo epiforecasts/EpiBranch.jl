@@ -1,1 +1,0 @@
-`CapacityConstrained` can now split the budget of an intervention by the groups of the `Population`: pass `PerGroup` as `budget_per_period`. `capacity_usage(cc, state, key)` reads the usage of one group, with `key` the name of the group.

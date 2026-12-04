@@ -1,1 +1,0 @@
-A count-level run cut at `max_time` is now called extinct when no infection from the cases so far is still due, as an individual run is, instead of when nobody was infected in the last `max_lag` days. Counts no longer give a lower containment probability than individuals at an early cut.

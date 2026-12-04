@@ -47,12 +47,11 @@ fragments. The marker is the only thing it looks for, so where a line sits
 relative to it decides that line's fate:
 
 - **Below the marker**, and so inside the new release: the fragments, and any
-  entry written by hand under `## [Unreleased]`. That is how the entries
-  already in `CHANGELOG.md` will ship with 0.2.0.
-- **Above the marker**, and so left under `## [Unreleased]`: the prose
+  entry written by hand below the marker.
+- **Above the marker**, and so left under `## [Unreleased]`: any prose
   describing the unreleased state. An entry written up there stays behind after
   the release, which is rarely meant, so the script warns about one.
 
 Run this on the release branch and read the result before committing. A release
-that carries hand-written entries gets two `### Added` headings, one from the
-fragments and one from those entries; merge them yourself.
+that carries hand-written entries gets a second set of `### Added`, `### Changed`
+and `### Fixed` headings; merge them yourself.

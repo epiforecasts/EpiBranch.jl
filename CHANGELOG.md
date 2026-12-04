@@ -7,436 +7,558 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-Development versions target 0.2.0. Both companion packages require EpiBranch 0.2;
-EpiBranch 0.1.0 lacks the interfaces they use. Release publication is pending.
-
 <!-- releases go below this line -->
+
+## [0.2.0] - 2026-12-04
 
 ### Added
 
-- `pairwise_surv_loglik_by_component` splits the pairwise survival
-  log-likelihood by connected component of the contact structure (households,
-  under a household partition), reusing one compiled `ContactPairsLayout` so
-  a sampler updating the latent infection layer component by component can
-  accept or reject each move on its own share of the likelihood.
-- `Isolation`'s `onset_to_isolation_delay` accepts a `Real`, a `Distribution`,
-  or a function `(rng, ind) -> Real`, matching `test_sensitivity`. The function
-  form can read state that another intervention recorded on the individual,
-  such as a group's own event time, so detection can speed up once a
-  household's first case is found.
-- The households tutorial casts the classical households model as a branching
-  process over households: the households-of-one limit, the offspring matrix as
-  a multi-type `BranchingProcess`, and the scope of the approximation.
-- `max_time` now ends homogeneous, household and network simulations at that
-  time: people whose infection would fall later stay uninfected, matching the
-  full run restricted to infections up to `max_time`.
-- Callable objects can supply branching-process offspring rules, generation-time
-  distributions and multi-type offspring families.
-- `EpiBranch.transition_time` shares clinical event sampling with external
-  transitions, preserving the named transitions' state keys and random draws.
-- `event_time_metadata` lets external event producers retain dates for uninfected
-  people in line lists. Labelled vaccination and immunity dates use the same rules.
-- Structured infection likelihoods check composed components through
-  `infection_likelihood_compatible`, rejecting effects omitted by the supplied
-  infection layer and bare kernel.
-- Network and household simulations accept `initial_cases` to choose population
-  IDs infected at time zero, including repeated and parallel runs.
-- Candidate intervention actions separate discovery from scheduling and resource
-  admission. Capacity constraints now ration actual group-vaccination members.
-- Network and household races support ring and group actions with cached discovery
-  draws.
+- `EpiBranch.abort_infection!(ind, time)` lets any intervention end an infection before symptom onset, as `RingVaccination`'s `post_exposure_efficacy` does, and `EpiBranch.infection_aborted_time(ind)` reads the time it ended. The simulation applies the same consequences on every transmission model whichever intervention records the abort: no onward transmission from that time, no onset, and no clinical transition from that time on.
 
-- Callable objects can supply observation probabilities, delays and anchors,
-  attribute-builder parameters, isolation test sensitivity and scheduling
-  predicates, using the same signatures as ordinary functions.
-- `group_attribute(key; value, group_key = :group)` exposes the existing
-  per-group numeric attribute builder for uses such as shared reporting
-  probabilities. `vaccine_acceptance` delegates to the same operation.
-- A worked recipe for repeat group vaccination visits using existing coverage,
-  dose-delay distributions and individual attributes to distinguish temporary
-  absence from permanent refusal.
-- `vaccine_acceptance(; propensity, group_key = :group)`, an attributes
-  function that draws a vaccine-acceptance propensity once per group and
-  shares it with every member of that group, so refusal clusters the way it
-  does in practice. `GroupVaccination`'s and `RingVaccination`'s `coverage`
-  and `MassVaccination`'s `eligibility_time` already accept a function of the
-  individual; read the propensity back from `ind.state[:vaccine_acceptance]`
-  to draw that correlation in. Groups come from `groups`, or from any
-  attributes function that labels individuals under `group_key`.
-- `CapacityConstrained`, wrapping an intervention to ration a scarce,
-  population-level resource across the individuals competing for it in the
-  same period — `budget_per_period` candidates may be admitted for the
-  resource every `period` days, measured on the simulation's own continuous
-  clock, though the dose one of them is admitted for is dated later and may
-  land on another day. Demand in excess of what remains is ordered by a
-  `priority` function (first-come-first-served by trace time, by default)
-  and only the front of that order is admitted; `carry_over` decides
-  whether an unused allowance rolls into the next period. Rations
-  `RingVaccination`, `MassVaccination` and `GroupVaccination` out of the box,
-  and `Isolation` and `ContactTracing` with a `Quarantine` action, counting
-  admissions per period rather than beds held at once; a resource
-  other than these needs its own `capacity_key` method, not yet defined for
-  anything else in this package. `capacity_usage` reads back doses used
-  against doses available.
-- `household_offspring` (in `EpiHouseholds`) returns the household-level
-  offspring law of a household-structured model: how many *households* one
-  infected household infects, one law per household type (its size, or, under
-  a covariate kernel, its own members). It takes the community contact rate as
-  `global_rate` and reads everything else (household sizes, contact-interval
-  kernel, infectious window, interventions) off the model, so isolation lowers
-  R* through the window it shortens. `reproduction_number`
-  gives R*; `extinction_probability` gives the chance a chain of household-to-household
-  transmission started by one infected household of each type dies out; and
-  `household_offspring_law` gives the law itself as a `Distributions.jl`
-  distribution. Households of each size are simulated where the within-household
-  epidemic has no closed form, and solved exactly where it has one (an
-  exponential contact interval racing an exponential infectious window).
-  A `Scheduled` intervention is rejected, with a pointer to deriving the law
-  with and without the intervention for R* before and after it starts.
-- `household_final_size` (in `EpiHouseholds`) gives the exact final-size
-  distribution of the epidemic within one household (how many of its members are
-  ultimately infected) for any contact-interval kernel and infectious window,
-  from Ball's (1986) triangular recursion.
-- `linelist(state; infected_only = false)` returns the whole population, one
-  row per individual, for analyses such as a test-negative design, an attack
-  rate by covariate, or an exposed/unexposed comparison. It adds an
-  `infected` column and keeps the same attribute and `state` columns as the
-  default. In rows that are not infected, `date_infection` and every date
-  derived from the infection, such as `date_onset`, are `missing`; only
-  `date_trace`, `date_vaccination`, `date_immunity` and a quarantine's
-  `date_isolation` are kept.
-- `HomogeneousProcess`, a closed, homogeneously-mixing population of fixed size
-  simulated by the Sellke threshold construction. Every infectious individual
-  exerts the same force of infection on every susceptible, giving the exact
-  stochastic SIR final-size law (`R0 = β·E[infectious period]`) and an infection
-  time for every case.
-- `NetworkProcess` (in `EpiNetwork`) can be fitted as well as simulated.
-  `network_infections` reads the infection layer out of a simulation, and
-  `loglikelihood(data, model)` evaluates it with the pairwise survival
-  likelihood, whose generative model is the network's continuous-time race. Each
-  node's possible infectors are its in-neighbours. Shared, covariate and
-  per-edge kernels and a community hazard are supported. Each case's infectious
-  window ends where the simulation ends it, including removal by the model's
-  interventions such as isolation.
-- The pairwise survival likelihood now lives in EpiBranch and works over any
-  contact structure. `compile_contact_pairs` enumerates the (susceptible,
-  possible infector) rows from a membership vector or an adjacency list into a
-  `ContactPairsLayout`, and `pairwise_surv_loglik` evaluates it on any
-  `InfectionLayer` subtype. `EpiHouseholds` now uses it through every form and
-  keeps its API: `HouseholdPairsLayout` is another name for
-  `ContactPairsLayout`. Evaluation is faster, most markedly with a community
-  hazard.
-- An infection layer can record the end of follow-up, `followup_end` (default
-  `Inf`), on `HouseholdInfections`, `NetworkInfections` and a custom
-  `InfectionLayer` alike, and `household_infections` and `network_infections`
-  take it as a keyword. The pairwise survival likelihood ignores infections and
-  exposure after it. An outbreak still going when the data end is then evaluated
-  as observed so far, with a finite value and gradient, and a case still
-  infectious at the end of follow-up can keep a removal time of `Inf`.
-- Analytical results for multi-type branching processes built from an offspring
-  matrix. `reproduction_number(model)` returns R*, the dominant eigenvalue of the
-  next-generation matrix (the offspring mean for a single-type model), and
-  `extinction_probability(model)` returns the extinction probability for each
-  type of index case. The extinction probability is the fixed point of the vector
-  PGF of the simulator's draw (a total count from the distribution family, split
-  multinomially across types) and equals the single-type result when there is
-  one type. Iteration that has not converged by `max_iter` now warns, in the
-  multi-type and the single-type functions alike; that happens near R = 1.
-- `reproduction_number`, `extinction_probability` and `epidemic_probability` for
-  `ClusterMixed` offspring and models built from it. The reproduction number is
-  the offspring mean averaged over the mixing distribution, and the extinction
-  probability is the single-type extinction probability averaged over it, since
-  every case in a chain shares its index case's parameter.
-- `trigger_time(eligibility, infector, contact, state)` gives the trace's
-  trigger time for the contact being traced, and `ContactTracing` calls it. A
-  custom policy can define it to time the trace from the contact, and combinators
-  check wrapped policies that read the contact against it. The
-  three-argument form times the policies inside a combinator with their
-  three-argument methods and checks them without a contact, so it cannot
-  evaluate a combinator wrapping a policy whose `is_eligible` reads the contact.
-- `RouteWindow` takes a `traceable` probability (default `1.0`): the chance that
-  a case can name a contact made on that route, such as `1.0` for a household
-  and something lower for casual community contact. On `RoutedNetwork` a contact
-  is traced only if the case names it and the tracing intervention then traces
-  it. A contact reachable on several routes is named with the highest of those
-  routes' probabilities. Routes left at the default give the same outbreaks as
-  before for the same seed.
-- `RingVaccination`, `MassVaccination` and `GroupVaccination` gain
-  `severity_efficacy`, the probability that a vaccinated individual's own
-  disease course is milder once their immunity has developed — e.g. a lower
-  chance of death — rather than blocked transmission. It does not gate transmission and so is not one
-  of the risks `competing_risk` returns; a clinical transition's
-  `probability` reads it, together with the new `immunity_time` accessor, so
-  a dose whose immunity has not yet developed by the outcome it would affect
-  confers no protection. Recorded per dose as `:severity_efficacy` and
-  `:immunity_time`, alongside the existing `:vaccine_efficacy`.
-- `RingVaccination` gains `post_exposure_efficacy`, the probability that a dose
-  given to an already-exposed contact aborts that infection, which it can do
-  whenever immunity arrives before the contact's symptom onset. An aborted
-  infection keeps the transmissions made before immunity arrives, makes none
-  after it, and has no symptom onset. Its clinical course ends at the abort, so
-  no transition (hospitalisation, death or any other outcome) takes effect at or
-  after that time, whatever it is timed from. The abort is recorded as
-  `:infection_aborted_time`, and the infection still counts as a case. Unlike
-  `efficacy`, `post_exposure_efficacy` acts under default tracing without
-  quarantine. There a contact is traced once its infector has been isolated,
-  which already blocks any later exposure, so `efficacy`, which needs immunity
-  before the exposure, acts only with leaky isolation, tracing triggered by
-  symptom onset, or rings deeper than one contact. `onward_efficacy` differs in
-  reducing each later transmission of a vaccinated contact without ending its
-  infection or disease; the two compose.
-- `RingVaccination` can schedule a second dose. `dose_delay` sets the number of
-  days from the trace to the dose, and `requires_dose` restricts the dose to
-  contacts who have received the named earlier dose by then, so its `coverage`
-  is the retention between doses. A dose listed before the dose it requires is
-  rejected when the `ModelSpec` is built.
-- `delay_to_immunity` (on `RingVaccination`, `MassVaccination`, and
-  `GroupVaccination`), `dose_delay` (on `RingVaccination` and
-  `GroupVaccination`), and `post_exposure_efficacy` and `onward_efficacy` (on
-  `RingVaccination`) now accept a `Real`, a `Distribution`, or a function
-  `(rng, ind) -> Real`, matching `efficacy` and `coverage`. A prime-boost
-  schedule can now give its booster four to six weeks after the trace
-  (`dose_delay = Uniform(28.0, 42.0)`), or say that a vaccine's immunity takes
-  one to three weeks to develop (`delay_to_immunity = Uniform(7.0, 21.0)`).
-  `delay_to_immunity`, `post_exposure_efficacy` and `onward_efficacy` are
-  sampled once per individual, at vaccination time, and stored, so a given
-  individual's draw stays fixed across the exposures it faces; `dose_delay` is
-  drawn once, when the dose is scheduled. A scalar parameter behaves exactly as
-  before and writes no new state key. Between two ring doses, a distributional
-  `dose_delay` is judged on its support when the `ModelSpec` is built: a boost
-  whose every draw falls before the dose it requires is rejected, and
-  overlapping supports are warned about, since contacts whose draws come out in
-  the wrong order go without the boost. A function, or a distribution that
-  reports no support, is left to the per-contact check at run time.
-- `groups`, an attributes function that labels each individual with a group
-  (a community, a health area, a household) under `:group` or an arbitrary key,
-  and `GroupVaccination`, which vaccinates every member of a group once any
-  case in it meets a [`TraceEligibility`](@ref) policy such as
-  `OnLabConfirmation()` — the fallback an outbreak response reaches for when
-  no ring can be built. Members are vaccinated at the triggering case's
-  eligibility time plus `dose_delay`, whether created before or after the
-  trigger, so doses scale with group size where `RingVaccination` doses scale
-  with ring size. Listing a `RingVaccination` before a `GroupVaccination` with
-  the same `dose_label` makes the group dose a pure fallback: a member the
-  ring already reached is skipped.
-- `RingVaccination`, `GroupVaccination`, and `MassVaccination` gain `waning`,
-  an optional function `dt -> Real` giving the fraction of `efficacy` (and, on
-  `RingVaccination`, `onward_efficacy` and `post_exposure_efficacy`) still in
-  force `dt` time units after immunity develops, evaluated at each exposure.
-  It scales the value that individual was given, so it composes with
-  efficacies drawn per individual from a distribution or a function. A
-  post-exposure abort happens as immunity arrives and therefore uses
-  `waning(0)`. A dose with its own `dose_label` decays from its own immunity
-  time, and a multi-dose schedule's doses still compose as independent
-  competing risks.
-  `severity_efficacy` does not wane. Defaults to `nothing`, which keeps the
-  existing constant-protection behaviour.
-- `exclusive_probabilities` builds matched `probability` callables for sibling
-  terminal transitions that should partition a population exactly (for
-  example, an exact case-fatality ratio split between `Death` and a competing
-  `recovered` `Transition`): the siblings share one uniform draw per case
-  instead of each drawing its own, so each case lands in exactly one of the
-  given proportions.
+- `EpiBranch.action_candidates(iv, state, current, traced, is_pending, members, contacts)` chooses who an intervention's `intervention_actions` is offered to once a case settles. The default is the case and the contacts it can still reach; `GroupVaccination` writes its own method, offering the members of the case's group instead. An intervention written outside the package can narrow or widen its own candidates the same way, without the simulation having to walk everyone in the run.
+
+- `is_triggered!` takes the `InterventionAction` `Scheduled` is deciding on as an optional third argument, so a `start_after` trigger can gate an action by whom it is for, such as a group's own case count, rather than only by the population as a whole. `After(trigger, delay)` opens a fixed delay after `trigger` itself opened, as returned by the new `opened_at`, which `Infections` and `ReportedCases` both implement.
+
+- An admitted `InterventionAction`'s `effect!` now runs at `action.time`, against the state as it then stands, rather than the moment `admit_actions!` accepts it: on a continuous-time race, that means the race's own event queue, interleaved with the cases still settling. It may return a vector of further `InterventionAction`s in place of `nothing`, admitted through the same funnel, so an effect can schedule what follows from it instead of needing a second action proposed and accepted up front. `InterventionAction` takes an optional `claim!(individual, time, state)`, run once, synchronously, at admission, for the rarer case where a later proposal needs to read something back straight away rather than wait for a deferred `effect!`; the built-in vaccinations use it to keep recording a dose immediately, exactly as before.
+
+- `age_bands` builds an age distribution for `demographics` from band edges and population proportions, or from a table with lower, upper and proportion columns. It returns a `MixtureModel` of `Uniform` distributions.
+
+- A tutorial, "Asymptomatic cases and how symptoms link to infectiousness", states each link between symptoms, infectiousness and a within-host trajectory as a short model built from the existing seams: a proportion asymptomatic with nothing linked, lower infectiousness, more contacts, a shorter infectious period, an onset-linked generation time with its own timing for asymptomatic cases, a trajectory (`within_host`) that drives onset, infectiousness or both, and who is tested and classified (`Testing`, `case_definition`). The `clinical_presentation` docstring says which keys a replacement builder sets.
+
+- `BranchingProcess(contacts, q, D, dist_fn, gt; kwargs...)` builds a multi-type process directly from a contact matrix, a transmission probability `q` (a single number, or a vector giving per-infectee-type susceptibility), and an infectious period `D`, transposing and scaling the contact matrix into a next-generation matrix itself.
+
+- The `importations` keyword of `BranchingProcess` also takes a rate of imports per day: a number, a calendar schedule (`Steps`, `Seasonal`, or any type with a `calendar_multiplier` method), or a function of the day returning the rate. Arrivals are drawn as a Poisson process over `max_time`, which a rate requires. Each arrival is an unseeded index case with `:infection_route = :external`. Capacity limits, `max_cases`, `max_time` and depletion of susceptibles apply as they do for a vector of times.
+
+- `BranchingProcess` takes an `importations` keyword: a vector of times at which further index cases arrive, in addition to the `n_initial` cases at time 0. Each import is an individual with its own infection time and `:infection_route = :external`. Capacity limits (`max_cases`), other stopping rules (`max_time`) and population depletion apply to imports as to any other case. In a multi-type model the type of each import is drawn uniformly from the types. Only `BranchingProcess` reads `importations`.
+
+- Composing a `BranchingProcess` with a progression now warns when an infectiousness window's `until` does not list a terminal state the progression can reach, such as `Death` or `Recovery`, as the structure-driven models already do. Without the warning, a case keeps transmitting after its recorded outcome.
+
+- A calendar schedule now scales transmission on every route, extending the support previously limited to `PairKernel`. `HomogeneousProcess` and `MixingProcess` take a `Steps`, a `Seasonal`, or a function of time as `transmission_rate` or `calendar`, and `Infectiousness` takes one as `calendar` for branching-process offspring windows; each route samples its contacts against it exactly, as `PairKernel` already did. `end_of_outbreak_probability` and the analytic effect of `Isolation` (and everything that applies it, such as `extinction_probability` and the superspreading and multi-type analytics) now throw an `ArgumentError` for a window with a `calendar`, instead of silently reading its bare kernel.
+
+- The `budget_per_period` of `CapacityConstrained` accepts a fixed number or a calendar schedule (`Steps`, `Seasonal`, or a callable `t -> budget(t)`), using the same interface as the `calendar` of a `PairKernel`. A campaign with daily doses known in advance no longer needs one `Scheduled` window per period. A schedule requires a finite `period` to determine the period start at which to read the budget.
+
+- `Isolation` and the `Quarantine` action of `ContactTracing` can both be wrapped in `CapacityConstrained`: isolation as a number of admissions per period, and quarantine as a number of contacts followed up per period. Once the budget runs out, a contact is still found and still grows a ring; `CapacityConstrained` no longer disables tracing outright.
+
+- `ModelSpec` takes a `case_definition`: a rule, either a function `history -> label` or a subtype of `AbstractCaseDefinition` with an `EpiBranch.classify_case` method, that classifies each case from the events recorded on them. It is evaluated at every time an event was recorded, with the events up to that time visible through `event_time` and `has_happened`. The classification changes over time as events happen. Events recorded late, such as tracing, reach it. `case_classification_changes(state)` lists each change with its time and `linelist` shows the final classification as `case_classification`. `ClinicalCaseDefinition` (confirmed, probable or suspected from a test result, symptoms and a known contact) is provided. An intervention can ask a definition what a case is at any time through `classify_case(definition, CaseHistory(individual, t))`. `ClinicalCaseDefinition` reads the `:test_time` and `:test_result` that `Testing` records. A model with no `Testing` step has no confirmed cases under it.
+
+- A new observation model, `ChainDetection`, records a whole chain with a probability that depends on its size, as when a cluster is found through investigation rather than case by case. The common case is built from a single number: each case independently brings its chain to attention with probability `q`. Any other size-dependent detection rule can be passed as a function instead. `observe` turns it into a `DetectedChainSize`, usable in a closed-form likelihood like the other observation models.
+
+- `pdf` and `logpdf` of the `chain_length_distribution` law now accept a single chain length or a vector of lengths, like the analytical chain-size laws (`Borel`, `HittingTimeChainSize`).
+
+- `ChainSizeClasses` holds chain sizes recorded only in size classes, such as the number of isolated cases, of chains with 2 to 9 cases, and of chains with 10 or more. `loglikelihood` sums `counts[i] * log P(lower[i] ≤ X ≤ upper[i])` over the classes, under any offspring distribution or chain-size law, instead of making up exact sizes to stand in for them.
+
+- `rand` works on `TruncatedChainSize`, `DetectedChainSize` and `ChainSizeMixture`, with draws that match `pdf`.
+
+- `IndexChainSize` gives a chain-size law where the index case has its own offspring distribution, for chains started by an introduced case whose opportunity to transmit differs from that of a locally infected case.
+
+- `MinimumSize(k)` is an observation model for chain sizes recorded only once a cluster reaches `k` cases. `observe` turns a chain-size law into the conditional `P(N = n | N >= k)` through `TruncatedChainSize`, and the simulation path drops simulated clusters below `k`, so both evaluate against the same distribution.
+
+- `clinical_presentation` accepts `incubation_period` as a `(rng, ind) -> value` function as well as a distribution. Asymptomatic cases, or cases with any other trait, can then have their own incubation period. `:asymptomatic` is set before the draw. The closed forms that read the incubation period directly refuse a function with an error that says so.
+
+- `end_of_outbreak_probability` now has a method that takes every case's time since onset and, optionally, the number of secondary cases each has already caused, and combines them into the probability that the whole cluster is over. The existing single-`τ` method is documented as a per-case value, exact for a whole cluster only when its other cases can no longer transmit; passing only the most recent case's `τ` for a larger cluster overstated the probability that the cluster was over.
+
+- `CommonRandomNumbers(seed)` is a new `rng` to pass to `simulate` that keeps two scenarios on the same draws until one of them changes what actually happens, instead of every draw after the first difference moving to a new value. Progression delays, infectiousness and susceptibility, acceptance of an offer, and a pair's contact times now go through `EpiBranch.stream(rng, id, purpose)`, a new dispatched seam a model or intervention can also draw from for its own per-person or per-pair values. The default method, for any ordinary RNG, returns it unchanged, so nothing about an existing run changes unless `CommonRandomNumbers` is the one passed in.
+
+- A delay or probability can now also be a `Conditional(dist)`, wrapping a function that returns a `Distribution` for the case rather than a value. `EpiBranch.resolve(x, args...)` turns any of a number, a distribution or a `Conditional` into the `Distribution` it stands for, without drawing from it; `sample_value` now draws from that result. A plain `(rng, args...)` function still works, through an adapter that only supports drawing, not reading the density back.
+
+- `flatten_contacts` flattens a contact array stratified by several variables (age by age by stratum by stratum) into the matrix and labels of composite types, `mixing_rate` builds a `MixingProcess` rate from a contact matrix and the group sizes, and `read_contacts` reads a contact matrix from a long-format CSV file or a NetCDF file, through the new `CSV` and `NCDatasets` package extensions. `contacts_from_table` builds the stratified contacts from a long-format `DataFrame`.
+
+- A continuous-time (Sellke) race stops proposing a pair's contacts once a certain, non-fading block has settled it for good (`EpiBranch.standing_block`), which leaves the pair's standing relationship untouched but drops the later contact events between it and its infector. A `ContactRecorder` attached to a `ModelSpec`'s `recorder` is asked, every time such a block would end a pair's draws, whether they still matter (`EpiBranch.records_contacts`); the default `NoContactRecorder` answers no to every pair, so a run with none attached is unaffected. Resuming the draws puts the pair back under the rejection-continuation guard, so attaching a recorder narrows which models can run, exactly as a model whose block was never declared standing would have been refused there too.
+
+- `containment_probability(model, n; kwargs...)` simulates `n` outbreaks with the keywords of `simulate(model, n)` and returns the share contained. It holds one outbreak in memory at a time, where `containment_probability(simulate(model, n))` holds all `n`. `scenario_sweep` now uses it.
+
+- `simulate` runs a branching process as daily counts, returning a `CountSimulationState`, when it has a discrete generation time on whole days and nothing about individuals feeds back on transmission. The people, and so the line list, are built when first asked for, from a random number stream the state holds. `simulate(model, state; max_time)` continues the run, `copy` gives an independent copy and `EpiBranch.compact(state)` keeps only the counts and cohorts still needed. The path covers `Poisson`, negative binomial, `PoissonLognormal`, `PoissonWeibull`, `Binomial`, `Geometric` and other discrete offspring laws, `RenewalOffspring` with a vector generation time, several `Infectiousness` windows that start at infection, multi-type processes built from an offspring matrix (with `index_types`), finite populations and populations with prior immunity, and runs bounded by `max_time`, `max_cases` or `max_generations`. `GroupVaccination` and `MassVaccination` under `CapacityConstrained` or `Scheduled` also run on it, with doses that approximate the individual simulation. `simulate(model, n)` and `containment_probability(model, n)` use the path for a model that qualifies, and another model opts in by adding a method to `EpiBranch.count_rule`. For the `Binomial`, `Geometric`, `PoissonLognormal` and `PoissonWeibull` laws, time and memory grow with the number of cases.
+
+- `OffspringCounts` and `ChainSizes` can be built from a line list `DataFrame` or a simulated `SimulationState` (`ChainSizes` also from a vector of states), `weekly_incidence` accepts a `DataFrame` of case dates. `end_of_outbreak_inputs` returns the days since onset and the secondary-case counts that `end_of_outbreak_probability` takes.
+
+- `emergence_probability(R_wild, R_adapted, mutation_probability)` gives the probability that a case of a pathogen with a reproduction number of at most 1 starts a major outbreak by evolving into a type with a reproduction number above 1, from a two-type branching process solved with `extinction_probability`.
+
+- A continuous-time model's race asks its `ContactRecorder` about every blocked proposal now, not only ones certain to recur, so a recorder can log an exposure that an intervention or the end of the infector's window stopped from infecting. A new built-in `ExposedContactRecorder`, attached as a `ModelSpec`'s `recorder`, logs these pairs for `contacts()` to list with `infected = false` — the row a household member or network neighbour who escaped infection previously had no way to get, unlike on `BranchingProcess`.
+
+- `extinction_probability` and `epidemic_probability` take an `n_initial` keyword for several independent introductions, raising the single-introduction extinction probability to that power as `probability_contain` does.
+
+- A structure written outside the package can now take `initial_cases` and get a checked infection likelihood through public seams. `EpiBranch.FixedPopulationProcess` is a supertype with the defaults the built-in fixed-population processes shared: `honours_termination_controls` is `false`, `validate_process_windows` checks the window's `until` states, and `process_window` reads the window from the fields `from` and `until` or from a method of its own, which `infection_layer_columns` uses too. `EpiBranch.supports_initial_cases` is a trait, `false` unless a model says otherwise, that `validate_initial_cases` consults; `validate_initial_case_ids` and `seed_initial_cases!` check and apply the IDs. `infection_layer_columns`, `layer_host_times`, `validate_infection_likelihood`, `validate_removal_gap_keys` and `warn_uncovered_terminal_states` are public under the names the underscored internals had, as are `REMOVAL_STRETCHES_KEY` and `LEAKY_REMOVAL_STRETCHES_KEY`, the keys under which the removal-stretch columns are read. `HomogeneousProcess`, `MixingProcess`, `NetworkProcess` and `HouseholdProcess` subtype `FixedPopulationProcess`.
+
+- `chain_size_distribution` now works for any discrete offspring law, not just Poisson, negative binomial and `ClusterMixed(Poisson, ::Gamma)`: for anything else, such as a `DiscreteNonParametric` law or a `GeneratingFunctionOffspring` built from a probability mass function, it gives the exact chain-size distribution from the hitting-time theorem, at a cost that grows with the cube of the largest chain size needed. `IndexChainSize` and `extinction_probability` pick this up for the same offspring laws.
+
+- `HazardKernel(hazard; upper = Inf, onset = 0.0)` builds a contact-interval distribution directly from an instantaneous hazard rather than a named family, for use as an `Infectiousness` `kernel` that follows something computed per case, such as a within-host trajectory drawn once at infection and read through a link turning it into a transmission rate.
+
+- The `capacity` of `HeldCapacity` accepts a piecewise-constant calendar schedule such as `Steps`, as the `budget_per_period` of `CapacityConstrained` does. Places can open or close over an outbreak. Each stay is checked against the capacity from its start to its end. When the capacity falls below the places held, no stay is ended and new admissions are refused until occupancy is below the new level. `DeferRefused` waits for the first moment a release or a rise in capacity leaves a place free.
+
+- `HouseholdFinalStatuses`, dispatched through `loglikelihood(data, model; window, susceptibility, infectiousness)`, scores a household study's final statuses (who was ever infected, with `missing` for anyone not followed up, and no infection times at all) under the community hazard and within-household kernel of a `HouseholdProcess`. A `ModelSpec` reads the infectious window from its progression instead of taking it as an argument.
+
+- The household likelihood can condition each household on its earliest infection instead of its recruited index: `condition_on = EarliestInfected()` on `loglikelihood(data, model)` and `compile_household_pairs(data)`, against the default `RecruitedIndex()`. A recruited index need not be the first household member infected, and augmenting an earlier infection onto a household-mate otherwise makes the draw impossible. The conditioned host is resolved on every call, so recompile the layout each evaluation. A rule of your own subtypes `ConditionOn` and supplies one `condition_mask` method.
+
+- `loglikelihood(data, model)` for households takes a `layout` keyword. A fitting loop can build the pair layout once with `compile_household_pairs` and reuse it instead of rebuilding it at every evaluation.
+
+- `HouseholdProcess` gains `household_members`, `external_hazard` and `obs_end` accessors, like the existing `household_sizes`. Code that works with a process from outside the package no longer needs to reach into its fields.
+
+- `incidence(state; interval, by, range, cumulative, by_generation)` gives case counts in bins of any number of days (for example a day or a week), with zero-filled bins over a common range, an optional cumulative count and an optional split by generation. It also takes a vector of outbreaks and returns one table with a `sim_id` column. `weekly_incidence` is unchanged.
+
+- `incidence_moments` takes a `substeps` keyword, for the single- and multi-type methods. It runs the recursion on a grid of that many sub-steps per step and adds up the sub-step counts within each observed step, so the shape of the result is unchanged. An infectee in the same step as its infector is later in that step. The grid accounts for this, which matters when the generation time is short compared with a step. The default of 1 keeps the current results.
+
+- `incidence_moments` gives the mean and covariance of the incidence counts a branching process produces in each time step, from its offspring and generation-time distributions, without simulating. It takes a `reporting_probability` and a `reporting_delay` for counts of reported cases by report date, and a multi-type offspring law for counts by type. Use it to forecast incidence or to compare a model against an observed series.
+
+- `simulate` takes a new `index_types` keyword for a multi-type `BranchingProcess`: a vector fixes each index case's type directly (and sets how many there are), or a `Distribution` draws each one independently, in place of the previous uniform random choice among the model's types.
+
+- `individuals(state)` returns the people of a simulated outbreak. The package reads them through it, and `SimulationState` is a subtype of the new `AbstractSimulationState`. Code that reads `state.individuals` still works on a `SimulationState`.
+
+- `Infectiousness` takes a `name`, so a `BranchingProcess` built from several windows (community and household contact, say) reaches `risk_applies` as distinctly named routes instead of all showing up as `:transmission`. Wrapping an intervention in the new `OnRoutes` then scopes it to the named routes it should act on: isolation can take a case out of community contact while it goes on infecting the people it lives with.
+
+- `Isolation` now has a closed-form `analytic_offspring_effect`, so `extinction_probability`, `probability_contain` and `reproduction_number` work on a `ModelSpec` that holds it, without falling back to simulation. It covers a fixed or distributed `delay`, leaky (`post_isolation_transmission`) and finite-`duration` isolation, and a generation time linked to the incubation period, such as `incubation_linked_generation_time`; a custom eligibility rule, or a `duration` or `test_sensitivity` that depends on the individual, still has none.
+
+  `GeneratingFunctionOffspring` gives any other intervention a way to declare such a closed-form effect from its own generating function or probability mass function, for `extinction_probability` and `probability_contain` to use.
+
+- `Isolation` takes a `trigger`, which sets the event the isolation delay is counted from. `AfterSymptomOnset()` is the default and keeps the current behaviour. `AfterPositiveTest(name = :test)` isolates a case whose `:<name>_result` is positive. With several `Testing` steps in a model, `name` picks the one that starts isolation. The isolation time is the `:<name>_time` that `Testing` records plus the delay, and the delay then stands for the turnaround. Paired with `eligibility = AllCases()`, it also isolates cases without symptoms. To add a trigger, subtype `IsolationTrigger` and define a method of `isolation_reference_time`.
+
+- `loglikelihood(data, model)` refused any model with leaky isolation (`post_isolation_transmission > 0`), because the pairwise likelihood could only exclude a removal's stretches from the exposure entirely, which rules the infector out rather than reducing the hazard over the leak. A new trait, `removal_block_probability`, gives the fraction of hazard a removal blocks over its stretches (`1`, the default, for a complete removal); below `1`, the likelihood scales the hazard over those stretches by the surviving fraction instead of excluding it. `Isolation` declares its own fraction from `post_isolation_transmission` and is now always compatible with the likelihood.
+
+  `RingVaccination`'s `onward_efficacy` stays refused, since its per-contact block on the vaccinated parent's own transmission, which can also wane over time, needs a different treatment from this one.
+
+- `linelist` takes `as_of` and `reported_only`. With `as_of` it gives the line list as known on that date: it keeps the cases reported by then and blanks later dates. With `reported_only` it keeps only reported cases. `censor_linelist` coarsens the date columns to weeks, months or any interval.
+
+- `epicurve` plots the weekly cases of simulated outbreaks, a median with 50% and 95% bands over many runs or bars for one. `chain_size_plot` plots simulated chain sizes against their exact law, `containment_plot(sweep, x; group)` plots the containment probability from `scenario_sweep` against a swept parameter with one line per value of `group`, and `end_of_outbreak_plot` plots the probability that a simulated outbreak is over at each time. All return a Makie `Figure` and live in the new `EpiBranchMakieExt` extension, loaded with `using Makie` or a backend such as `using CairoMakie`. Makie is a weak dependency.
+
+- `MassActionHazard` is a density-dependent `external_hazard` for `pairwise_surv_loglik`: the mass-action force of infection, read exactly off the infectious and removal times in an infection layer. It can be fitted on its own or added to a household or network contact structure. As in a model without an external hazard, it conditions on index cases rather than explaining them: nothing is infectious before the first one. `RoutedMassActionHazard` confines it to one named route of a routed network.
+
+- A `MassVaccination` under `CapacityConstrained` gives its doses to the population on a `BranchingProcess` with a `Population`, in the individual-based simulation and on the count path. People protected by the doses leave the susceptibles. A `PerGroup` budget doses one type. The new `dosing` field, an `AbstractDosing` defaulting to `RandomDosing()`, sets the allocation of a batch of doses. A new rule defines `EpiBranch.protected_by_doses`.
+
+- `MassVaccination` now has a closed-form `analytic_offspring_effect`, which lets `extinction_probability`, `probability_contain`, `reproduction_number` and the other analytical functions work on a `ModelSpec` holding one instead of stopping with an error. For a campaign already complete before the simulation starts (`eligibility_time` a number with `eligibility_time + delay_to_immunity <= 0`), a `NegBin(R, k)` or `Poisson(R)` offspring distribution is thinned to `R * (1 - coverage * efficacy)`, each secondary case prevented independently. `MassVaccination` also takes a new `coverage` keyword (default 1, as for `RingVaccination` and `GroupVaccination`): a rollout reaching less than the whole eligible population no longer needs a hand-written `eligibility_time` function to express it.
+
+- `EpiBranch.may_lapse(intervention)` is a public trait saying whether a block an intervention composes could later be lifted, which a continuous-time race consults before it stops proposing contacts for a pair. `InterventionWrapper` is now public and forwards it, so a wrapper written outside the package, such as a seasonal closure, can declare `may_lapse` true instead of inheriting `standing_block` from what it wraps.
+
+- `FrequencyDependent(contacts)` and `DensityDependent(rates)` give how groups mix without their sizes, and `BranchingProcess(mixing, q, D, dist_fn, gt; population)` and `MixingProcess(; mixing, q, population, mixing_by)` take one in the same way. Each derives what it needs from the mixing value and the population: the offspring means `c[j,i] * q * D` or `r[j,i] * N_i * q * D` for a branching process, and the rate per pair `c[j,i] * q / N_i` or `r[j,i] * q` for a finite population. The group sizes enter only where the model uses them. A density-dependent branching process needs the sizes even without depletion. `mixing_rate(contacts, n)` and a `rate(from, to)` callable remain for an arbitrary per-pair rate.
+
+- `ModelSpec` gains public `progression` and `process` accessors, alongside the existing `interventions`, `attributes`, `observation` and `recorder`, so the full set of layers in a spec can be read or extended from outside the package. `ModelSpec(spec::ModelSpec; kwargs...)` rebuilds a spec with some layers replaced, keeping the values already in `spec` for any keyword left out.
+
+- `MultiTypeOffspring` and `BranchingProcess` built from an offspring matrix now also accept one offspring law per type, as a vector of distributions, instead of a function of the column sum. This lets offspring laws differ between types in more than their mean, for example one heavy-tailed and one not, while `reproduction_number` and `extinction_probability` still read it exactly.
+
+- `OffspringCounts(infector, infectee; unlinked = 0)` builds offspring counts from a table of infector-infectee pairs, and `ChainSizes(; membership, singletons = 0)` builds chain sizes from a vector of cluster memberships. Both are the analytical-data counterparts of `linelist` and `contacts`, for real-world contact-tracing records.
+
+- `loglikelihood(::OffspringCounts, ::AbstractVector{<:Distribution})` evaluates each secondary case count against its own offspring distribution, for case-level covariates such as `NegBin.(exp.(X * β), k)`. Composes with `Distributions.truncated` for zero-truncated data and with `Distributions.product_distribution` for direct use on the right-hand side of Turing's `~`.
+
+- An offspring function can return an `OffspringTimes` instead of a count, giving each contact's time from the window's `from` state directly and skipping the kernel. This suits an offspring function that already knows when each contact falls, such as one built day by day. `OffspringTimes` has no per-type label, so it only works with a single-type model; a multi-type model raises an error instead of assigning every contact to type 1.
+
+- `PairKernel` shares fixed covariates, the infector's infection time, sampled attributes and dated intervention histories between structured simulation and likelihoods, and multiplies the contact-interval hazard by a schedule on the calendar. `Steps` gives a piecewise-constant schedule, and any type with a `calendar_multiplier` method can be one too, including a smooth schedule such as a seasonal contact rate. `record_kernel` extracts typed host records for inference. An infection layer can hold per-host times such as onsets (`host_times`), which a live `PairKernel` reads in the likelihood, so one kernel timed from symptom onset serves both simulation and inference.
+
+- The pairwise likelihoods account for vaccination. `pairwise_surv_loglik`, `pairwise_surv_loglik_by_component` and the routed-network form take a `susceptibility` effect, such as a candidate `VaccineEffect`, and the household, network and routed-network `loglikelihood(data, spec)` methods read it from the composed interventions. From a host's immunity time on, a `LeakyMode` dose multiplies every hazard the host faces by `1 - efficacy` (scaled by `waning` where given), and an `AllOrNothingMode` dose makes the host's contribution a mixture over responder status, smooth and so differentiable in `efficacy`; on a routed network a susceptible the effect modifies is scored as the weighted mixture of their escape and infection, summed over every route and the external hazard. `household_infections` and `network_infections` record each host's immunity time in `host_times` when the model composes a vaccination. A custom effect declares itself through `EpiBranch.susceptibility_components`, returning weighted `EpiBranch.HazardScaling` components, and `EpiBranch.susceptibility_host_times`. Previously the pairwise likelihoods evaluated a vaccinated population as if nobody had been dosed.
+
+- A tutorial, "Parameter sweeps across processes", shows how to run a grid of scenarios with `Distributed` and `pmap`. Each grid point has its own seed, which makes the results independent of the number of workers. The tutorial also says when processes beat threads and how the same code runs under SlurmClusterManager.jl.
+
+- `PerGroup(:under5 => 10.0, :over5 => Steps(...))` gives each group of the model `Population` its own budget, as a number or a schedule. `CapacityConstrained` takes it as `budget_per_period` and `HeldCapacity` as `capacity`, so any intervention with a budget, including one written outside the package, gets it without further code. A group of the population missing from the mapping, or a name that matches no group, is an error. Every model reads it the same way: the individual-based simulation and the count path. `capacity_usage` and `held_usage` take the name of a group as `key`.
+
+- `external_hazard` on `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`, and in `pairwise_surv_loglik`, accepts a vector with one rate or distribution per person, or a function of the person's number returning one, letting the community hazard differ between people, households or trial arms. Both the simulation and the likelihood read it, so `simulate → loglikelihood` stays an exact round trip.
+
+- `PoissonLognormal` and `PoissonWeibull` are new offspring distributions, mixtures of a Poisson count with a lognormal or Weibull rate, as alternatives to the negative binomial. They have `pdf`, `cdf`, `rand` and a generating function. Chain sizes and extinction probabilities therefore work for them as for any discrete offspring law.
+
+- `Population` gives a model its people in one place that every model reads: `Population(5000)` is one group, `Population([1500, 3500]; groups = [...])` is one group per size, and `NoPopulation()` is none. `BranchingProcess`, `HomogeneousProcess` and `MixingProcess` take it as `population`, with `population_size = n` kept as shorthand for `Population(n)`.
+
+  `simulate` now supports a finite multi-type `BranchingProcess`: each type is depleted against its own size, so a small type is used up while a large one carries on, and `SimulationState` holds the cases of each group in `group_cases`. A multi-type process given only a `population_size` is refused because it has no size for each type. The closed forms refuse a finite multi-type population, as they do for a single type, because it reshapes the offspring law.
+
+  `MixingProcess` given `Population(sizes; groups)` writes the `mixing_by` attributes itself, giving the groups exactly those sizes. An attribute builder that also writes one is an error. With `Population(n)` the attributes draw the groups, whose sizes may vary between runs.
+
+- `EpiBranch.prevent_symptoms!(ind, from)` lets any intervention keep a case from developing symptoms from day `from`, as a vaccine dose with a `symptom_efficacy` does, and `EpiBranch.symptoms_prevented_time(ind)` reads the earliest such day. The protection is kept apart from the vaccine doses, so withdrawing a dose does not remove it.
+
+- A new trait, `prevents_contact`, lets an intervention say whether an infection it blocks was ever a contact. A measure that stops the infection while people still meet, such as a mask or a partly effective vaccine, keeps the blocked contact in `contacts()` and within reach of tracing, as before. One that stops the meeting itself, such as isolation in hospital or a closed school, now drops it. The branching process and models written against `contacts_of` remove it from the infector's contacts, tracing does not reach it, and a recorder on a fixed-population model is not offered it. The default is `false`. `Isolation` and `Quarantine` default to `true` and take `prevents_contact` as a keyword, so `Isolation(...; prevents_contact = false)` is isolation at home, where contacts continue and the blocked ones are still recorded.
+
+- `produced_states(transition)` returns the states a progression step produces, `()` by default and `(state,)` for a `Transition`. The simulation reads it to open infectiousness windows, validate their `from` and detect `:susceptible_again`. A custom step declares its produced states by defining a method and needs no `state` field. Reinfection is no longer detected by probing custom steps, so a step that sets `susceptible_again_time` must declare `:susceptible_again`.
+
+- `progression_loglik`, the natural-history counterpart to `pairwise_surv_loglik`, gives the log-density of a case's clinical timeline under a `ModelSpec`'s `progression`. It works out of the box for the built-in transitions, including a `Testing` step; a custom `AbstractClinicalTransition` needs its own `EpiBranch.transition_loglik` method, which can call `EpiBranch.transition_term` for the gate term. A transition an abort undid is censored at the abort, and a shared-draw group built by `exclusive_probabilities` keeps the width of the bucket its draw selected, so an exact case-fatality ratio reaches the likelihood. The `followup_end` keyword scores a step that has not happened by then as censored, and `truncated = true` divides each observed delay by the probability that it is at most `followup_end` minus its start time, for line lists whose cases were selected because a step happened by then. For a test that was taken, the likelihood includes the probability of the recorded result and the density of the recorded reading, using `measure_loglik(assay, value, reading, positive)`, the reverse of `measure`. A numeric `detect` on `Assay` is an exact limit, `DetectionProbability(p)` gives a probabilistic result that can be scored, a plain `detect` function throws because it has no probability to evaluate, and the new `noise` distribution on `Assay` (default `nothing`) gives the reading a density.
+
+- `proportion_cases_individual` and `proportion_cases_offspring` give the proportion of cases responsible for a given share of transmission, the inverse of `proportion_transmission`. The two use different rankings — continuous individual reproduction numbers versus realised, integer offspring counts — and can differ substantially for the same offspring distribution, so they are provided as two separate functions.
+
+- Added public hooks for the channels through which built-in interventions coordinate, so an intervention written outside the package can take part. `EpiBranch.admit_trace_actions!(tracer, state, actions)` admits a tracer's follow-up actions through whatever `CapacityConstrained` or `HeldCapacity` wraps it. `EpiBranch.is_ring_hop(infector)` tells a tracer it is called for a member a ring is passing through. `EpiBranch.flag_for_isolation!(individual, time)` and `EpiBranch.traced_isolation_time(individual)` write and read the "traced, isolate at onset" hand-over that `FlagOnly`, `Isolation` and `RingVaccination` share. `EpiBranch.reported_value(::Val{key}, individual)` sets what `linelist` shows for a key, next to `event_time_metadata`; the isolation columns now use it, and `event_time_metadata` reports `requires_infection = false` for the two isolation times, as the line list already treated them.
+
+- A model with its own simulation loop (the continuous-time household and network processes) now reaches the package through public names instead of underscored internals. `EpiBranch.simulate_once` is the run seam `simulate` dispatches to, with the `condition`/`max_attempts` retry handled once in `simulate` rather than repeated in every model. `EpiBranch.sellke_race!` resolves a run's `max_time` and reconciles its aggregate bookkeeping, so a model driving the construction no longer touches `_max_time` or `_reconcile_sellke_bookkeeping!` directly. `EpiBranch.infectious_from` derives the infectious window of a progression. A new `MixingProcess` model runs structured mixing (age bands, spatial patches, …) as mass action on the same race as `HomogeneousProcess`, reachable entirely through these public names.
+
+- A new docs page, "Coming from simulist, epichains, ringbp and superspreading", maps the functions and arguments of each of those packages to the EpiBranch call, with one section per package headed by the release it was checked against. It adds recipes for ringbp's asymptomatic offspring (a different mean, or their own offspring distribution), epichains' `percent_immune` and simulist's `contact_distribution` with `prob_infection`, and notes that line lists can be written with CSV.jl. `docs/check_r_mapping.jl` compares the mapping with the latest release of each package.
+
+- `realise!(state, id)` creates and returns one person of a lazily populated model (`NetworkProcess`, `RoutedNetwork`). A route can then read their `susceptibility` and `infectiousness`. The public `sellke_race!` docstring now holds the full keyword contract.
+
+- `realised_serial_intervals(state)` returns the onset-to-onset intervals of every infector-infectee pair in a simulation or a vector of simulations. It skips pairs where either case has no onset and is the counterpart of `realised_generation_intervals`. `realised_serial_interval(ind, state)` gives the interval for one case.
+
+- `CapacityConstrained` takes an `on_refusal` policy for an action its budget turns away: `DropRefused()` (the default, as before) discards it, and `DeferRefused()` books it into the first later period with room. A new `HeldCapacity` wrapper caps how many people hold a place at once, such as quarantine or isolation beds: a place is taken when an action is admitted and given back when its stay ends or `release_capacity!` is called, and `held_usage` reports the places held. New policies are written as a `RefusalPolicy` subtype with a `refused_action` method.
+
+- `RenewalOffspring(R, generation_time; k)` is an offspring function for a time-varying instantaneous reproduction number `R(t)`, as in the renewal equation. A case draws an individual infectiousness from a `Gamma(k, 1/k)` and infects people at a rate proportional to `R(t)` times the generation-time density, so that with a constant `R` the offspring distribution is `NegBin(R, k)`. The generation time is a continuous distribution (infection times are continuous, drawn by thinning against `R_max`) or a vector of weights over daily lags. It returns an `OffspringTimes`, which `Infectiousness`'s `calendar` cannot do, since that scales the contact kernel's hazard and so changes when contacts happen, not how many there are.
+
+- `Scheduled`'s `start_after_cases` counts every infection, including one never reported or reported only after the date it opens on, which is not what a policy triggered by surveillance needs. `Scheduled(iv; start_after = ReportedCases(n))` opens once `n` cases are reported as of the simulation clock instead. `start_after` takes any `AbstractTrigger`; `Infections(n)` is the existing count, now also available as a trigger, and a trigger written outside the package works without editing `Scheduled`. A trigger names the transition types it needs through `required_transitions`, and `ModelSpec` warns when a model does not hold one, since without it the schedule would never open.
+
+- The closed forms now recognise a reporting step and an onset builder by trait instead of by type. Defining `EpiBranch.reporting_probability` and `EpiBranch.reporting_from` makes a progression transition of your own a reporting step for the chain-size law and `end_of_outbreak_probability`. Defining `EpiBranch.onset_law` lets an attribute of your own supply the incubation period and asymptomatic share that the analytic effect of `Isolation` and reporting timed from onset read. `Reporting` and `clinical_presentation` define them, so existing models behave as before.
+
+- With Enzyme or Mooncake loaded, reverse-mode gradients work through the model constructors and likelihood wrappers (`loglikelihood` with a model, `chain_size_distribution`, `chain_length_distribution`, `offspring_distribution`), through the closed-form `loglikelihood(ChainSizes(...), ModelSpec(...))`, with or without a `Reporting` step, and through a `ModelSpec` built inside the differentiated function, such as in a Turing model. Support loads through the `EpiBranchMooncakeExt` extension and, for Enzyme, `EnzymeCore`. A likelihood estimated by simulation, such as a `ModelSpec` with an intervention, stops with a clear `ArgumentError` instead of failing inside the simulator. Fit it with a sampler that needs only likelihood values, such as `MH()`.
+
+- `EpiBranch.route_contacts` applies each route's `traceable` and `contacts_from` when building the contacts of a case for tracing. A structure with several routes written outside the package gets the same traceability as `RoutedNetwork`, which now uses it.
+
+- `RoutedNetwork` has a likelihood. `routed_network_infections` reads a simulated routed-network outbreak into a `RoutedNetworkInfections`, with one infectious window per route, and `pairwise_surv_loglik(windows, data)` (and `loglikelihood(data, model)`) scores it: survival sums every route's hazard and an infected person's event term is a log-sum-exp over every route and possible infector, so a model with household and community contact and self-isolation at home can now be fitted as well as simulated. A lapsing removal, such as an `Isolation` with a finite `duration`, is taken out of a route's exposure only where that route is built with `removed_by_interventions = true`, matching the simulation.
+
+  A route kernel that is a `PairKernel` is not yet represented in this likelihood and raises a clear error rather than a silently wrong answer.
+
+- `EpiBranch.sample_value` is now `public`: an extension can use it to read a parameter given as a number, a distribution or a function, the same way every built-in delay, probability and attribute does.
+
+- `scenario_sweep(build, rows; summary, n_sim, rng, ...)` runs a scenario once per row of parameters, such as posterior or literature draws. `build` turns a row into any `ModelSpec` or process. The progression, the process type and parameters inside delay distributions can all vary. `summary` reduces each row's simulated states to any outcome, containment probability by default. Passing a function as `rng` gives each row a fresh generator, for example `() -> CommonRandomNumbers(1)`, which compares the rows on the same random numbers.
+
+- A `Scheduled` trigger can declare the population characteristics it reads with `EpiBranch.required_fields`, alongside the transitions it already declares with `required_transitions`. A model missing a declared field now stops with an error naming it, rather than leaving the schedule's gate shut with no message.
+
+- `Seasonal(; amplitude, peak_day, period = 365.2425)` is a built-in smooth calendar for a `PairKernel`, rising and falling once a period around `peak_day`. A plain callable `t -> multiplier` is also accepted as a calendar, read as a smooth schedule, for forcing of any other shape.
+
+- A `RoutedNetwork` route's `reach` can now propose its own contacts instead of listing them, for a route that is cheaper to sample than to list, such as a spatial kernel over a large population or contact with everyone in an area. Declare `EpiBranch.proposes_own_contacts(route) = true` and implement `EpiBranch.propose_along` and `EpiBranch.route_pair_kernel` (and `EpiBranch.pending_beyond` for a route sampled only up to the run's time limit); `RoutedNetwork` then needs `n`, the node count, once no route has an adjacency list to read it from. Contact tracing on such a route reads back exactly the contacts its proposals used, rather than a fresh, costly walk of its full reach. Mass action is rewritten on this seam.
+
+- `serial_interval(model, infector, infectee)` gives the distribution of the serial interval between a linked pair, as the generation time plus the infectee's incubation period minus the infector's, for fitting timing data such as serial intervals from contact-traced pairs. Pass it to CensoredDistributions.jl's `double_interval_censored` for the likelihood under daily reporting and right truncation. It is available once CensoredDistributions.jl and ConvolvedDistributions.jl are loaded, through a package extension. It also works for a model whose onset and infectiousness share a within-host trajectory, returning a mixture over draws of the attributes (`n_trajectories` and `rng` set the draws) that agrees with `realised_serial_intervals` from a large simulation.
+
+- `TransitionCount` and `Prevalence` read a population quantity (new cases, or cases currently in a state) off a simulated `SimulationState` over a reporting step. `SignalData` pairs several of these `Signal`s, each with a measurement density of your own, as several observed series; `loglikelihood` simulates the model once and scores every series against that one path, rather than letting separate `~` statements each simulate their own outbreak.
+
+- `simulate(model, state; max_time)` continues a `SimulationState` returned by `simulate` up to a later `max_time`, picking the race up from wherever it stopped rather than redrawing anything already decided. A continued run agrees bit for bit with one run straight through to the same `max_time` from the same seed, on every built-in model; the one exception, mass action with an infectious window that never closes, agrees in distribution. No observation model runs on a continuation, because a caller such as a particle filter scores each step itself. `state` is returned unchanged once it has reached extinction, or stopped for some other reason than `max_time`.
+
+- `copy(state)` on a `SimulationState` gives an independent copy. Each person is shared with the original until accessed through either state, when that state takes a private copy of the person. For a particle filter that copies each particle state at resampling, the cost of copying people depends on the number accessed during continuation. In a homogeneous population of 50,000, a `copy` takes a few milliseconds compared with about 0.2 s for a `deepcopy`. The random number generator and pending events of an unfinished race are copied in full. A run continued from a copy agrees with one continued from a `deepcopy` of the same state.
+
+- `SourceTracing` traces a case back to its own infector rather than forward to the people it infects, through the same eligibility, rate, delay and action protocol as `ContactTracing`. The race offers a case's own infector to any intervention declaring the new `EpiBranch.traces_source` trait, through a second call to `trace_contacts!`; `ContactTracing` itself is unaffected. The infector's own pending proposals are still checked against the usual competing risks, so quarantining it blocks its remaining transmission without undoing anything already settled.
+
+- `state_from_cases(model, cases)` builds a `SimulationState` from a table of observed cases (infection times, and optionally infectors, onsets and isolation times) on a single-window `BranchingProcess` or a `ModelSpec` of one. `simulate(model, state; max_time)` then projects the outbreak forward from it, drawing the later contacts of each observed case from the offspring law, conditioned on the contacts already listed.
+
+- `outbreak_state_space(model, observe; dt, n_initial, ...)` treats an outbreak as an SSMProblems.jl state-space model. A package extension defines it, and it loads with SSMProblems. The prior starts the outbreak, and each step continues a copy of the previous state with `simulate(model, state; max_time)`. A particle filter such as the bootstrap filter in GeneralisedFilters.jl therefore runs on any model that supports continuation. The inference page has an example that filters an outbreak and compares log marginal likelihoods across transmission rates.
+
+- `pairwise_surv_loglik` accepts a `SumHazard` as its `external_hazard`, built with `+` from a `MassActionHazard` and any other source, such as a constant or calendar importation hazard. The sum explains index cases when any active source can. Mass action plus an importation rate scores them as importations instead of conditioning on them.
+
+- `weekly_incidence(states)` gives the weekly case counts of a vector of simulated outbreaks as one table with a `sim_id` column, counting a week with no cases as 0. `summarise(df; value, by, probs)` then returns quantiles of a column across outbreaks for each value of `by`, such as the median with 50% and 95% bands of weekly incidence, or the quantiles of outbreak size from `chain_statistics(states)`.
+
+- Two new `AbstractDosing` rules. `SusceptibleDosing` gives every dose to a susceptible. `FavourVaccinated(weight)` makes a protected person `weight` times as likely as anyone else to receive each dose. `EpiBranch.protected_by_doses` takes the number of people already protected as a new argument before `size`.
+
+- `Isolation`'s `test_sensitivity` accepts a function `(rng, ind, t) -> probability` and is drawn once the test time `t` is known. Test positivity can then follow the within-host load of the case at that time. The asymptomatic cases tutorial now shows onset as a hazard on the load, and how to calibrate a trajectory model to an incubation period and a serial interval, and names the parameters that those two distributions leave unidentified.
+
+- `Testing` takes a test from a case's own within-host trajectory (`within_host`), mapping its value at the sampling time to a reading and a result through a user-supplied `Assay`. The trajectory can be any quantity measured over time since infection, such as load, titre or culture-measured infectiousness. A case can have several tests, each with its own `name` (`:test` by default) that sets its keys and line-list columns.
+
+- `ContactTracing` forwards `intervention_actions` and `on_infection_settled!` to its `TraceAction`. A trace action can propose a follow-up, such as a test some days after the trace, subject to the usual schedule and capacity constraints. It can then read the result once the infection status of the contact is known. A removal `apply_trace!` recorded can then be shortened with `revise_removal!` from `on_infection_settled!`, before the contact has made any transmissions of its own, which is how a negative test can release a quarantine earlier than its recorded duration. The Writing an intervention guide works through this as a `TestAndRelease` action.
+
+- A case infected through a named `RouteWindow`, as on `RoutedNetwork`, records the route's name in `:infection_route`. A community introduction records `:external`. Both appear in `linelist`, so a run's cases break down by setting with no need to reconstruct one from the population structure and the timing.
+
+- `transmission_timing(contact_interval; offspring, contacts, latent_period, infectious_period)` builds the `Transition`s and the `Infectiousness` window a case's natural history needs, from a plain generation time or from a latent and an infectious period with a contact interval. `contacts` and `offspring` both set how many people a case reaches, but only `offspring` keeps its mean and dispersion exact once there is a `:recovered` to cut transmission short; `contacts` is thinned by it instead, and `implied_R` gives the reproduction number that thinning leaves.
+
+- Loading RecipesBase (as Plots.jl does) lets `plot(state)` draw the transmission tree of a `SimulationState`: infection time against one row per case, with a line from each case to their infector.
+
+- A custom `AbstractVaccination` can now record a dose, and compose the shared per-dose draws its own effects need, without any name a package extender was not meant to call:
+
+  - `EpiBranch.dose_action(v, ind, time)` is the `InterventionAction` the built-ins use to give a dose; a custom vaccination's own `intervention_actions` method returns one per candidate, so `Scheduled` and `CapacityConstrained` admit it exactly as they admit a `MassVaccination` dose.
+  - `EpiBranch.record_dose!(v, ind, time, state)` records a dose directly, outside the action protocol, drawing from `state.rng`, skipping an already-vaccinated individual and reconsidering a post-exposure abort against the dose just given — what `RingVaccination` and `GroupVaccination` already got through their own actions. Outside a run, `state` can be anything with an `rng` field, such as `(; rng = StableRNG(1))`.
+  - `EpiBranch.record_effect_draws!` is now the public hook, with its no-op default, for drawing a per-dose effect only some vaccinations have (such as `RingVaccination`'s `post_exposure_efficacy`); `EpiBranch.store_draw!` and `EpiBranch.dose_value` are the helpers a method of it calls to store and read such a draw.
+  - `EpiBranch.vaccine_effect` is now declared public.
+  - `vaccine_efficacy(ind; dose_label = :default)` is a new exported accessor, next to `severity_efficacy`, reading the efficacy stored on an individual for a given dose label.
+
+- Vaccine doses take a `symptom_efficacy`: the probability that an infected vaccinated person who would have developed symptoms stays asymptomatic instead, provided onset would fall after they become immune. `is_asymptomatic` and the onset time reflect it, so onset-triggered isolation and contact tracing see fewer symptomatic cases among the vaccinated. `symptom_efficacy(ind)` reads the value drawn for a person.
+
+- `pairwise_surv_loglik_by_component` splits the pairwise survival log-likelihood by connected component of the contact structure (households, under a household partition), reusing one compiled `ContactPairsLayout` so a sampler updating the latent infection layer component by component can accept or reject each move on its own share of the likelihood.
+
+- `max_time` now ends homogeneous, household and network simulations at that time: people whose infection would fall later stay uninfected, matching the full run restricted to infections up to `max_time`.
+
+- Callable objects can supply branching-process offspring rules, generation-time distributions and multi-type offspring families, and observation probabilities, delays and anchors, attribute-builder parameters, isolation test sensitivity and scheduling predicates, using the same signatures as ordinary functions.
+
+- `EpiBranch.transition_time` shares clinical event sampling with external transitions, preserving the named transitions' state keys and random draws.
+
+- `event_time_metadata` lets external event producers retain dates for uninfected people in line lists. Labelled vaccination and immunity dates use the same rules.
+
+- Structured infection likelihoods check composed components through `infection_likelihood_compatible`, rejecting effects omitted by the supplied infection layer and bare kernel.
+
+- Network and household simulations accept `initial_cases` to choose population IDs infected at time zero, including repeated and parallel runs.
+
+- Candidate intervention actions separate discovery from scheduling and resource admission.
+
+- Network and household races support ring and group actions with cached discovery draws.
+
+- `group_attribute(key; value, group_key = :group)` exposes the existing per-group numeric attribute builder for uses such as shared reporting probabilities. `vaccine_acceptance` delegates to the same operation.
+
+- `vaccine_acceptance(; propensity, group_key = :group)`, an attributes function that draws a vaccine-acceptance propensity once per group and shares it with every member of that group, so refusal clusters the way it does in practice. `GroupVaccination`'s and `RingVaccination`'s `coverage` and `MassVaccination`'s `eligibility_time` already accept a function of the individual; read the propensity back from `ind.state[:vaccine_acceptance]` to draw that correlation in. Groups come from `groups`, or from any attributes function that labels individuals under `group_key`.
+
+- `CapacityConstrained`, wrapping an intervention to ration a scarce, population-level resource across the individuals competing for it in the same period: `budget_per_period` candidates may be admitted for the resource every `period` days, measured on the simulation's own continuous clock, though the dose one of them is admitted for is dated later and may land on another day. Demand in excess of what remains is ordered by a `priority` function (first-come-first-served by trace time, by default) and only the front of that order is admitted. `unused_budget` decides whether an unused allowance rolls into the next period (`CarryOver()`, the default) or lapses (`ExpireUnused()`). It rations `RingVaccination`, `MassVaccination` and `GroupVaccination` out of the box, and `Isolation` and `ContactTracing` with a `Quarantine` action, counting admissions per period rather than beds held at once; a resource other than these needs its own `capacity_key` method, not yet defined for anything else in this package. `capacity_usage` reads back doses used against doses available.
+
+- `household_offspring` returns the household-level offspring law of a household-structured model: how many *households* one infected household infects, one law per household type (its size, or, under a covariate kernel, its own members). It takes the community contact rate as `global_rate` and reads everything else (household sizes, contact-interval kernel, infectious window, interventions) off the model, so isolation lowers R* through the window it shortens. `reproduction_number` gives R*; `extinction_probability` gives the chance a chain of household-to-household transmission started by one infected household of each type dies out; and `household_offspring_law` gives the law itself as a `Distributions.jl` distribution. Households of each size are simulated where the within-household epidemic has no closed form, and solved exactly where it has one (an exponential contact interval racing an exponential infectious window). A `Scheduled` intervention is rejected, with a pointer to deriving the law with and without the intervention for R* before and after it starts.
+
+- `household_final_size` gives the exact final-size distribution of the epidemic within one household (how many of its members are ultimately infected) for any contact-interval kernel and infectious window, from Ball's (1986) triangular recursion.
+
+- `linelist(state; infected_only = false)` returns the whole population, one row per individual, for analyses such as a test-negative design, an attack rate by covariate, or an exposed/unexposed comparison. It adds an `infected` column and keeps the same attribute and `state` columns as the default. In rows that are not infected, `date_infection` and every date derived from the infection, such as `date_onset`, are `missing`; only `date_trace`, `date_vaccination`, `date_immunity` and a quarantine's `date_isolation` are kept.
+
+- `NetworkProcess` can be fitted as well as simulated. `network_infections` reads the infection layer out of a simulation, and `loglikelihood(data, model)` evaluates it with the pairwise survival likelihood, whose generative model is the network's continuous-time race. Each node's possible infectors are its in-neighbours. Shared, covariate and per-edge kernels and a community hazard are supported. Each case's infectious window ends where the simulation ends it, including removal by the model's interventions such as isolation.
+
+- The pairwise survival likelihood works over any contact structure. `compile_contact_pairs` enumerates the (susceptible, possible infector) rows from a membership vector or an adjacency list into a `ContactPairsLayout`, and `pairwise_surv_loglik` evaluates it on any `InfectionLayer` subtype. The household likelihood uses it through every form, and `HouseholdPairsLayout` is another name for `ContactPairsLayout`. Evaluation is faster, most markedly with a community hazard.
+
+- An infection layer can record the end of follow-up, `followup_end` (default `Inf`), on `HouseholdInfections`, `NetworkInfections` and a custom `InfectionLayer` alike, and `household_infections` and `network_infections` take it as a keyword. The pairwise survival likelihood ignores infections and exposure after it. An outbreak still going when the data end is then evaluated as observed so far, with a finite value and gradient, and a case still infectious at the end of follow-up can keep a removal time of `Inf`.
+
+- Analytical results for multi-type branching processes built from an offspring matrix. `reproduction_number(model)` returns R*, the dominant eigenvalue of the next-generation matrix (the offspring mean for a single-type model), and `extinction_probability(model)` returns the extinction probability for each type of index case. The extinction probability is the fixed point of the vector PGF of the simulator's draw (a total count from the distribution family, split multinomially across types) and equals the single-type result when there is one type. Iteration that has not converged by `max_iter` now warns, in the multi-type and the single-type functions alike; that happens near R = 1.
+
+- `reproduction_number`, `extinction_probability` and `epidemic_probability` for `ClusterMixed` offspring and models built from it. The reproduction number is the offspring mean averaged over the mixing distribution, and the extinction probability is the single-type extinction probability averaged over it, since every case in a chain shares its index case's parameter.
+
+- `trigger_time(eligibility, infector, contact, state)` gives the trace's trigger time for the contact being traced, and `ContactTracing` calls it. A custom policy can define it to time the trace from the contact, and combinators check wrapped policies that read the contact against it. The three-argument form times the policies inside a combinator with their three-argument methods and checks them without a contact, so it cannot evaluate a combinator wrapping a policy whose `is_eligible` reads the contact.
+
+- `RouteWindow` takes a `traceable` probability (default `1.0`): the chance that a case can name a contact made on that route, such as `1.0` for a household and something lower for casual community contact. On `RoutedNetwork` a contact is traced only if the case names it and the tracing intervention then traces it. A contact reachable on several routes is named with the highest of those routes' probabilities. Routes left at the default give the same outbreaks as before for the same seed.
+
+- `RingVaccination`, `MassVaccination` and `GroupVaccination` gain `severity_efficacy`, the probability that a vaccinated individual's own disease course is milder once their immunity has developed — e.g. a lower chance of death — rather than blocked transmission. It does not gate transmission and so is not one of the risks `competing_risk` returns; a clinical transition's `probability` reads it, together with the new `immunity_time` accessor, so a dose whose immunity has not yet developed by the outcome it would affect confers no protection. Recorded per dose as `:severity_efficacy` and `:immunity_time`, alongside the existing `:vaccine_efficacy`.
+
+- `RingVaccination` gains `post_exposure_efficacy`, the probability that a dose given to an already-exposed contact aborts that infection, which it can do whenever immunity arrives before the contact's symptom onset. An aborted infection keeps the transmissions made before immunity arrives, makes none after it, and has no symptom onset. Its clinical course ends at the abort, so no transition (hospitalisation, death or any other outcome) takes effect at or after that time, whatever it is timed from. The abort is recorded as `:infection_aborted_time`, and the infection still counts as a case. Unlike `efficacy`, `post_exposure_efficacy` acts under default tracing without quarantine. There a contact is traced once its infector has been isolated, which already blocks any later exposure, so `efficacy`, which needs immunity before the exposure, acts only with leaky isolation, tracing triggered by symptom onset, or rings deeper than one contact. `onward_efficacy` differs in reducing each later transmission of a vaccinated contact without ending its infection or disease; the two compose.
+
+- `RingVaccination` can schedule a second dose. `dose_delay` sets the number of days from the trace to the dose, and `requires_dose` restricts the dose to contacts who have received the named earlier dose by then, so its `coverage` is the retention between doses. A dose listed before the dose it requires is rejected when the `ModelSpec` is built.
+
+- `delay_to_immunity` (on `RingVaccination`, `MassVaccination`, and `GroupVaccination`), `dose_delay` (on `RingVaccination` and `GroupVaccination`), and `post_exposure_efficacy` and `onward_efficacy` (on `RingVaccination`) now accept a `Real`, a `Distribution`, or a function `(rng, ind) -> Real`, matching `efficacy` and `coverage`. A prime-boost schedule can now give its booster four to six weeks after the trace (`dose_delay = Uniform(28.0, 42.0)`), or say that a vaccine's immunity takes one to three weeks to develop (`delay_to_immunity = Uniform(7.0, 21.0)`). `delay_to_immunity`, `post_exposure_efficacy` and `onward_efficacy` are sampled once per individual, at vaccination time, and stored, so a given individual's draw stays fixed across the exposures it faces; `dose_delay` is drawn once, when the dose is scheduled. A scalar parameter behaves exactly as before and writes no new state key. Between two ring doses, a distributional `dose_delay` is judged on its support when the `ModelSpec` is built: a boost whose every draw falls before the dose it requires is rejected, and overlapping supports are warned about, since contacts whose draws come out in the wrong order go without the boost. A function, or a distribution that reports no support, is left to the per-contact check at run time.
+
+- `groups`, an attributes function that labels each individual with a group (a community, a health area, a household) under `:group` or an arbitrary key, and `GroupVaccination`, which vaccinates every member of a group once any case in it meets a [`TraceEligibility`](@ref) policy such as `OnLabConfirmation()` — the fallback an outbreak response reaches for when no ring can be built. Members are vaccinated at the triggering case's eligibility time plus `dose_delay`, whether created before or after the trigger, so doses scale with group size where `RingVaccination` doses scale with ring size. Listing a `RingVaccination` before a `GroupVaccination` with the same `dose_label` makes the group dose a pure fallback: a member the ring already reached is skipped.
+
+- `RingVaccination`, `GroupVaccination`, and `MassVaccination` gain `waning`, an optional function `dt -> Real` giving the fraction of `efficacy` (and, on `RingVaccination`, `onward_efficacy` and `post_exposure_efficacy`) still in force `dt` time units after immunity develops, evaluated at each exposure. It scales the value that individual was given, so it composes with efficacies drawn per individual from a distribution or a function. A post-exposure abort happens as immunity arrives and therefore uses `waning(0)`. A dose with its own `dose_label` decays from its own immunity time, and a multi-dose schedule's doses still compose as independent competing risks. `severity_efficacy` does not wane. Defaults to `nothing`, which keeps the existing constant-protection behaviour.
+
+- `exclusive_probabilities` builds matched `probability` callables for sibling terminal transitions that should partition a population exactly (for example, an exact case-fatality ratio split between `Death` and a competing `recovered` `Transition`): the siblings share one uniform draw per case instead of each drawing its own, so each case lands in exactly one of the given proportions.
 
 ### Changed
 
-- The continuous-time models (`HomogeneousProcess`, and `NetworkProcess`,
-  `RoutedNetwork` and `HouseholdProcess` in the companion packages) now resolve
-  per-contact competing risks, so an intervention whose effect is a per-contact
-  block — a leaky `Isolation`, a vaccine's efficacy, or a risk a user writes
-  themselves — takes effect there. Each contact is put to the composed risks at
-  the moment it happens, as on the generation-based engine, and a blocked
-  contact does not transmit; the contact process then carries on, so blocking a
-  fraction `p` of the contacts thins the force of infection to `(1 - p)` of it.
-  That is the per-exposure reading of a leaky vaccine, and it makes the race and
-  the pool the same process: a two-person clique meeting at rate 1 over a
-  two-day infectious period, at efficacy 0.5, infects `1 - exp(-1)` of the time
-  on both. It is not the generation engine's reading, where a parent's contacts
-  are a fixed set of draws and a blocked one is simply lost.
-- Per-individual susceptibility and infectiousness apply on the continuous-time
-  models, as multipliers on the transmission hazard: they scale the rate at
-  which a pair meets, the pressure a susceptible in the pool absorbs, the weight
-  an infective adds to the pool's force, and the hazard a community
-  introduction arrives at. A multiplier of 0 never transmits.
-- Community introductions under an `external_hazard` are put to the risks that
-  act on the person being introduced — their susceptibility, a vaccine's
-  protection, a risk of the model's or the user's own — so a vaccine protects
-  against them too; before, they bypassed every risk. Isolation and quarantine risks are
-  not applied there: they stand in for removing an infector, and an
-  introduction's source is outside the population.
-- A model with per-contact risks is no longer the exact generative model of the
-  pairwise likelihood unless the risk is in force throughout and the kernel
-  family is closed under proportional hazards. A model with no risks in play
-  draws nothing extra and reproduces earlier runs exactly for the same seed.
-  Repeated contacts after a block require finite remaining integrated hazard
-  on a race, or finite removal times for active pool sources; unsupported
-  continuations raise `ArgumentError`. Static protection can instead be
-  composed into the kernel or host traits.
-- On a model with several routes, the routes an intervention's risks reach are
-  selected by `EpiBranch.risk_applies(intervention, route)`: `Isolation` and
-  `ContactTracing`
-  reach only the routes that list `EpiBranch.INTERVENTION_REMOVAL` in their
-  `until`, while vaccinations, and by default any other intervention, reach
-  every route.
-- The continuous-time models' warning about interventions they cannot honour
-  now names `RingVaccination` and `ContactTracing`, which need named
-  contacts unavailable in a randomly mixing mass-action pool
-  (`HomogeneousProcess`, `MixingProcess`). `MassVaccination` and
-  `GroupVaccination` reach the whole population without named contacts
-  and are no longer included in the warning. An intervention defined
-  outside the package is named too when it traces contacts, or needs them
-  for its own actions, with nothing for its author to declare.
-- Individuals created up front by a structure-driven model and never infected
-  now have `infection_time = NaN` in state, which is also the default of
-  `add_individuals!`. They previously had `0.0`, which looked the same as a case
-  infected at the start of the simulation.
-- The mixing structure of `MixingProcess` is keyed on individual
-  attributes: a model names which attributes define mixing via `mixing_by`
-  (a tuple of attribute keys, e.g. `(:age_band, :ses)`), and susceptibles are
-  bucketed by the actual values of those attributes. The between-group
-  contact rate is a model-supplied `rate(infector_group, target_group)`, the
-  rate at which one infective in the first group contacts one member of the
-  second. Structured mixing (age bands, sex, income strata, spatial patches)
-  is then written on the extension surface without touching the race itself.
-  The homogeneous case names no attributes (`mixing_by = ()`, one group).
-- `NetworkProcess` (in `EpiNetwork`) is now a continuous-time contact-rate
-  model. Transmission along each edge is a contact hazard racing the
-  infector's recovery or isolation, drawn from a contact-interval kernel,
-  replacing the earlier coin-flip-per-edge version. Shortening a case's
-  infectious window — through recovery or isolation — now genuinely curtails
-  onward spread.
-- With a community hazard, the pairwise survival likelihood treats `obs_end` as
-  the time community introductions stop, as the household and network
-  simulations do. A host accrues community hazard until the earlier of its
-  infection and `obs_end`, a host infected after `obs_end` adds no community
-  hazard at its infection time, and a host that is never infected is exposed
-  over each possible infector's whole infectious window. Household likelihood
-  values with a community hazard change as a result. Where `obs_end` stood in
-  for the end of follow-up, set `followup_end` instead.
-- The continuous-time race behind `NetworkProcess`, `RoutedNetwork` and
-  `HouseholdProcess` picks the next case to settle from a binary heap, so a race
-  over `n` members with `E` contacts costs O(E log n) where it previously cost
-  O(n²). A 100,000-node sparse network now simulates in about a second, down
-  from about half a minute. Results for a given seed are unchanged.
-- The parameters describing what a vaccine dose does (`efficacy`,
-  `severity_efficacy`, `delay_to_immunity`, `mode`, `dose_label`) live in a new
-  exported `VaccineEffect`, which `RingVaccination`, `MassVaccination` and
-  `GroupVaccination` each hold. Their keyword constructors, and reading these
-  parameters as properties (`rv.efficacy`), work as before, and results for a
-  given seed are unchanged. A vaccination type of your own inherits the shared
-  dose recording, competing risk and dose-schedule checks by subtyping
-  `AbstractVaccination`, storing a `VaccineEffect` and returning it from
-  `EpiBranch.vaccine_effect`. An effect only some vaccinations have, such as
-  `RingVaccination`'s `post_exposure_efficacy`, stays on the type that has it
-  and records its per-dose draw through the `record_effect_draws!` hook. The
-  positional constructors now take the `VaccineEffect` followed by the type's
-  own fields, and vaccinations print as their keyword constructor calls. A
-  misspelt keyword now names the vaccination and the keywords it takes, unless
-  it comes alongside a missing required keyword, which Julia reports first.
+- **Breaking.** `BranchingProcess`, multi-type included, now runs on the same continuous-time race as the models of a fixed population. Each case creates its contacts when it is settled. The race then decides every contact in order of infection time, across generations. This changes a run in these ways:
+
+  - `max_cases` stops at exactly that many cases, and `max_time` leaves out every infection after it. Before, the generation that crossed either limit was completed first. The last cases of such a run have not yet made all their contacts, so per-case quantities such as offspring counts and realised generation intervals are right-truncated; bound a run by `max_generations` to measure them.
+  - A contact whose infection was still to be decided when a run stopped is left out of the output. One that tracing or an intervention's actions had already reached stays a contact of its case, with no infection time, and is not listed by `contacts`. Before, generation-based simulation created every contact of the last generation.
+  - Intervention hooks run case by case in order of infection time, with the state as it stands at each case, rather than once per generation. An action that `intervention_actions` dates before the infection of the case whose settlement proposed it is dropped; before, any action with a finite time was admitted.
+  - A ring of depth 2 or more reaches the contacts of a ring member when the ring reaches it, including a member infected later, whose contacts are then the ones it goes on to expose. An offspring or generation time given as a function, such as `incubation_linked_generation_time`, may read what settling the member writes. With such a function, or with a window that opens on a later state, all of a member's contacts are drawn only once it settles as a case, and the ring stops at a member who is never infected. Once an infected member settles, its contacts are traced from when the ring reached it. An offspring specification of your own that reads nothing settling writes says so with `EpiBranch.reads_settled_state`.
+  - `keep_active` is asked only by tracing, to choose which traced contacts a ring grows from.
+  - A contact drawn for a time before its infector was infected, which a window timed from onset can give, is dropped: no exposure happens then. Before, it was infected before its infector.
+  - `risk_applies` is asked about each `Infectiousness` window of a branching process, as a route named `:transmission` with `removed_by_interventions = true`. An intervention answering `false` for it no longer blocks contacts there; before, a branching process applied every risk.
+  - The line list of a branching process has the `index` column the other models already had.
+
+  On every model the race now offers the `intervention_actions` of each intervention once a case settles, to the case and the contacts the model names. A network or household model now stops with an error when `CapacityConstrained` wraps an intervention with nothing to ration, such as `Isolation` or `ContactTracing`, as a branching process already did. Before, it warned or ran the wrapped intervention without a budget.
+
+- `loglikelihood(::ChainSizes, ::Poisson)` and `loglikelihood(::ChainSizes, ::NegativeBinomial)` now use the generic method through `chain_size_distribution` instead of two single-seed fast paths that gave the same values. Results are unchanged, except that `Poisson(0)` now throws an `ArgumentError`, as `Borel(0)` does, instead of returning `NaN`.
+
+- **Breaking.** `ContactTracing` and `SourceTracing` take `probability` and `delay` as a number, a `Distribution` or an `(rng, case) -> value` function, as other delays and probabilities do. `TraceDelay`, `ConstantDelay` and `draw_trace_delay` are removed: a per-case delay is now such a function, and `ConstantRate` holds any of these forms.
+
+- **Breaking.** `contacts()` now names the time of exposure `exposure_time` and `date_exposure`. These replace `infection_time` and `date_infection`, which were misleading for contacts who were not infected. `contacts()` also returns the attributes of each contact (such as `age` and `sex`) as columns.
+
+- **Breaking.** `containment_probability` now returns `(; n_contained, n, proportion, mcse, posterior)`, with the Monte Carlo standard error `sqrt(p * (1 - p) / n)` and a `Beta(n_contained + 0.5, n - n_contained + 0.5)` posterior for the underlying probability (the Jeffreys prior `Beta(0.5, 0.5)` updated with the runs), in place of a bare proportion. Use `.proportion` for the previous value. `scenario_sweep` still reports the proportion in its `containment_probability` column. The new `containment_difference(a, b; paired)` gives the difference in containment between two sets of runs with its Monte Carlo standard error, for paired runs (`paired = true`, sharing random numbers) or independent ones. `containment_difference(model_a, model_b, n; paired, kwargs...)` simulates from two models and keeps only whether each run was contained, as `containment_probability(model, n)` does; with `paired = true` both run from the same `CommonRandomNumbers` seed.
+
+- The extinction and containment probability functions now share one fixed-point routine. `probability_contain` for a `Poisson` offspring distribution is now exact, where it used to approximate the Poisson as a negative binomial with `k = 1e6`. Results change by about 1e-6.
+
+- **Breaking.** `HomogeneousProcess` runs on the same continuous-time race as the household and network models, as mass action in which every pair meets at `β/N`, and the separate Sellke pool is gone. The process and its final-size law are unchanged, but a seeded run draws a different trajectory than before. Every case now has the infector whose contact reached it first, and `on_infection_settled!` is called on it as on the other continuous-time models. A run costs about one draw per contact; an infectious window that never closes, as in an SI model, makes each case contact every member and costs O(N) per case unless `max_time` bounds it.
+
+  Structured mixing in a closed population takes a pair rate, `rate(infector_group, target_group)`, where the extending guide's recipe took a `force(group, counts)`. A contact matrix gives the rate directly; a force that is not linear in the number infectious has no pairwise form. Risks that read the infector, such as a leaky isolation, are no longer refused under structured mixing, because every contact comes from a named infector.
+
+  The race also runs faster on dense contact structures: a complete graph of 1,000 nodes takes about 9 ms a run, where it took about 130 ms.
+
+- **Breaking.** `HouseholdProcess` now simulates every household on one shared clock, whatever the interventions, stopping rules or kernel. Household simulations run faster, but a run with a fixed `rng` gives a different outbreak than before.
+
+- **Breaking.** `weekly_incidence`, `incidence`, `epicurve` and `end_of_outbreak_inputs` now take `by` as a `TransitionCount` naming the state that places a case, such as `by = TransitionCount(:reporting)`, in place of a `Symbol`. A function `ind -> time` is still accepted. The default is unchanged: a case is placed by its onset time, or by its infection time if it has no onset. `TransitionCount(:onset)` is stricter because it leaves out cases that never reached onset. `by = :infection` is now `TransitionCount(:infection)`, and any other recorded time `:x_time` is now `TransitionCount(:x)`.
+
+- **Breaking.** `clinical_presentation` now draws an incubation period for every case and stores it as `:latent_incubation_period`, whether or not symptoms occur. `:incubation_period` and `:onset_time` stay `NaN` for asymptomatic cases. `incubation_linked_generation_time` centres each case on its onset-based incubation period where there is an onset, and otherwise on the latent draw. Asymptomatic infectors no longer fall back to a fixed 5-day centre. A case with no incubation period at all, for example one built without `clinical_presentation`, raises an `ArgumentError`. An asymptomatic case consumes one more random draw, which changes the realisations of seeded runs with `prob_asymptomatic > 0`.
+
+- **Breaking.** `incubation_linked_generation_time` no longer has a fixed spread of 2 days. Its `omega` argument is replaced by `relative_spread`, the spread as a fraction of each case's incubation period (default 0.5). The skew is now chosen for the distribution truncated at zero, so the share of transmission before onset equals `presymptomatic_fraction` for short incubation periods as well as long ones. Generation times drawn with the default settings change, and code passing `omega` must switch to `relative_spread`.
+
+- **Breaking.** An `Individual`'s `state` is now an `EpiBranch.IndividualState`, which makes simulations about three times as fast with isolation and contact tracing, and 1.3 to 1.6 times as fast without interventions. It is read and written as a dictionary, as before. Code that requires it to be a `Dict{Symbol, Any}` specifically needs updating.
+
+  `competing_risk` may return any collection of risks that can be iterated and indexed. `Isolation`'s and `ContactTracing`'s now return a vector, so code that handles their answer as a tuple specifically needs updating.
+
+- **Breaking.** The `individual.state` keys an intervention keeps purely for its own bookkeeping now start with an underscore, so that `linelist` can drop them by prefix. Code that reads or writes one of these keys directly — a custom intervention integrating with `Isolation` or `ContactTracing`, or analysis code reading them off `state.individuals` — needs the new name, and sees the default silently otherwise:
+
+  - `:traced_isolation_time` → `:_traced_isolation_time`
+  - `:ring_remaining` → `:_ring_remaining`
+  - `:ring_propagated` → `:_ring_propagated`
+
+  A key added from another package carries its tag inside the prefix, `:_mypkg_budget`, since the underscored names above are reserved along with the bare ones.
+
+- **Breaking.** `Isolation` takes its delay as the required keyword `delay`, the days from the event that triggers isolation, in place of `onset_to_isolation_delay`, which named only the default trigger and is removed. `delay` accepts a `Real`, a `Distribution`, or a function `(rng, ind) -> Real`, matching `test_sensitivity`. The function form can read state that another intervention recorded on the individual, such as a group's own event time, so detection can speed up once a household's first case is found.
+
+- **Breaking.** `Isolation` takes a required `duration` keyword, which 0.1.0 had no equivalent of. There is no default, since indefinite isolation is a choice to make rather than one to inherit: pass `Inf` for a removal that never releases, or a finite value, distribution or `(rng, ind)` callable to give it a release time. `Quarantine` takes the same keyword under the same name.
+
+- **Breaking.** `make_contact!` is no longer exported but declared `public`, like `add_individuals!` and `seed!`. Call it as `EpiBranch.make_contact!`.
+
+- **Breaking.** The network and household models are now part of EpiBranch: `using EpiBranch` provides `NetworkProcess`, `RoutedNetwork`, `HouseholdProcess` and the rest of their API, and `EpiNetwork` and `EpiHouseholds` are no longer separate packages. Reading a Graphs.jl graph as a network is an extension, loaded with Graphs.jl.
+
+- The pairwise survival likelihoods, including the routed network likelihood, compute the cumulative hazard and log hazard of `Exponential`, `Weibull`, `Gamma` and `LogNormal` kernels from `logccdf` and `logpdf` instead of through `log(ccdf)`. This is faster. The cumulative hazard also stays finite in the far tail, where `ccdf` underflows to zero and the generic form gave `Inf`. Other kernels still use `cumhazard` and `loghazard`.
+
+- `simulate(model, n; parallel = true)` and `containment_probability(...; parallel = true)` hand outbreaks to threads one at a time rather than splitting them evenly. A thread that draws several large outbreaks no longer leaves the others idle. Results are unchanged for a given seeded `rng`.
+
+- **Breaking.** `Quarantine` takes a required `duration` keyword, which 0.1.0 had no equivalent of, its `Quarantine` being a singleton. There is no default, since an indefinite quarantine is a choice to make rather than one to inherit: pass `Inf` to keep 0.1.0's behaviour, or a finite value, distribution or `(rng, ind)` callable to give the contact a release time. `ContactTracing` requires its `action` on every constructor for the same reason.
+
+- `resolve_individual!` runs once for each infection, when the case is settled: after its clinical transitions and before it infects anyone. While it runs, `state.max_infection_time` is the case's infection time, `state.current_generation` its generation and `state.cumulative_cases` the count of cases up to and including it. Clinical transitions see the same values; they used to see the previous case's clock and count instead, and a run's returned state had `current_generation` left at 0 rather than set to the latest generation reached.
+
+- `RingVaccination` with a finite `eligibility_window` now works on the network and household models, rather than being ignored with a warning. A dose for a contact not yet exposed is admitted as though the window were open, and withdrawn once the race settles that contact's own infection and the window turns out not to cover it, freeing any `CapacityConstrained` budget the withdrawn dose had used.
+
+- **Breaking.** `set_isolated!` takes a required `release_time` keyword, where 0.1.0 took only an isolation time and recorded no release at all. The accessor is where an intervention written outside the package removes a host from transmission, so it is the last place a removal could inherit "never released" without saying so, and a quarantine that outlives its cause is the bug that follows. Pass `release_time = Inf` for a removal that never ends, or the time the block lapses.
+
+- **Breaking.** `ContactTracing` and `SourceTracing` take their delay as `delay` rather than `isolation_to_trace_delay`, as `Isolation` does. Rename the keyword and the field.
+
+- The continuous-time models (`HomogeneousProcess`, `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess`) now resolve per-contact competing risks, so an intervention whose effect is a per-contact block — a leaky `Isolation`, a vaccine's efficacy, or a risk a user writes themselves — takes effect there. Each contact is put to the composed risks at the moment it happens, as on the generation-based engine, and a blocked contact does not transmit; the contact process then carries on, so blocking a fraction `p` of the contacts thins the force of infection to `(1 - p)` of it. That is the per-exposure reading of a leaky vaccine, and it makes the race and the pool the same process: a two-person clique meeting at rate 1 over a two-day infectious period, at efficacy 0.5, infects `1 - exp(-1)` of the time on both. It is not the generation engine's reading, where a parent's contacts are a fixed set of draws and a blocked one is simply lost.
+
+- Per-individual susceptibility and infectiousness apply on the continuous-time models, as multipliers on the transmission hazard: they scale the rate at which a pair meets, the pressure a susceptible in the pool absorbs, the weight an infective adds to the pool's force, and the hazard a community introduction arrives at. A multiplier of 0 never transmits.
+
+- Community introductions under an `external_hazard` are put to the risks that act on the person being introduced — their susceptibility, a vaccine's protection, a risk of the model's or the user's own — so a vaccine protects against them too; before, they bypassed every risk. Isolation and quarantine risks are not applied there: they stand in for removing an infector, and an introduction's source is outside the population.
+
+- A model with per-contact risks is no longer the exact generative model of the pairwise likelihood unless the risk is in force throughout and the kernel family is closed under proportional hazards. A model with no risks in play draws nothing extra and reproduces earlier runs exactly for the same seed. Repeated contacts after a block require finite remaining integrated hazard on a race, or finite removal times for active pool sources; unsupported continuations raise `ArgumentError`. Static protection can instead be composed into the kernel or host traits.
+
+- On a model with several routes, the routes an intervention's risks reach are selected by `EpiBranch.risk_applies(intervention, route)`: `Isolation` and `ContactTracing` reach only the routes built with `removed_by_interventions = true`, while vaccinations, and by default any other intervention, reach every route.
+
+- The continuous-time models' warning about interventions they cannot honour now names `RingVaccination` and `ContactTracing`, which need named contacts unavailable in a randomly mixing mass-action pool (`HomogeneousProcess`, `MixingProcess`). `MassVaccination` and `GroupVaccination` reach the whole population without named contacts and are no longer included in the warning. An intervention defined outside the package is named too when it traces contacts, or needs them for its own actions, with nothing for its author to declare.
+
+- Individuals created up front by a structure-driven model and never infected now have `infection_time = NaN` in state, which is also the default of `add_individuals!`. They previously had `0.0`, which looked the same as a case infected at the start of the simulation.
+
+- **Breaking.** `NetworkProcess` is now a continuous-time contact-rate model. Transmission along each edge is a contact hazard racing the infector's recovery or isolation, drawn from a contact-interval kernel, replacing the earlier coin-flip-per-edge version. Shortening a case's infectious window — through recovery or isolation — now genuinely curtails onward spread.
+
+- With a community hazard, the pairwise survival likelihood treats `obs_end` as the time community introductions stop, as the household and network simulations do. A host accrues community hazard until the earlier of its infection and `obs_end`, a host infected after `obs_end` adds no community hazard at its infection time, and a host that is never infected is exposed over each possible infector's whole infectious window. Household likelihood values with a community hazard change as a result. Where `obs_end` stood in for the end of follow-up, set `followup_end` instead.
+
+- The continuous-time race behind `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess` picks the next case to settle from a binary heap, so a race over `n` members with `E` contacts costs O(E log n) where it previously cost O(n²). A 100,000-node sparse network now simulates in about a second, down from about half a minute. Results for a given seed are unchanged.
+
+- The parameters describing what a vaccine dose does (`efficacy`, `severity_efficacy`, `delay_to_immunity`, `mode`, `dose_label`) live in a new exported `VaccineEffect`, which `RingVaccination`, `MassVaccination` and `GroupVaccination` each hold. Their keyword constructors, and reading these parameters as properties (`rv.efficacy`), work as before, and results for a given seed are unchanged. A vaccination type of your own inherits the shared dose recording, competing risk and dose-schedule checks by subtyping `AbstractVaccination`, storing a `VaccineEffect` and returning it from `EpiBranch.vaccine_effect`. An effect only some vaccinations have, such as `RingVaccination`'s `post_exposure_efficacy`, stays on the type that has it and records its per-dose draw through the `record_effect_draws!` hook. The positional constructors now take the `VaccineEffect` followed by the type's own fields, and vaccinations print as their keyword constructor calls. A misspelt keyword now names the vaccination and the keywords it takes, unless it comes alongside a missing required keyword, which Julia reports first.
+
+### Removed
+
+- **Breaking.** `PerCaseObservation`, the `quarantine_on_trace` keyword of `ContactTracing`, the `AlwaysEligible` and `NoTracing` aliases and the `generate_offspring(::BranchingProcess, ...)` method are removed. Report cases with a `Reporting` step in `progression` instead of `PerCaseObservation`; pass `action = Quarantine(duration = Inf)` for `quarantine_on_trace = true` and `action = FlagOnly()` for `false`; use `TraceEveryone` and `TraceNobody` for the two aliases. `generate_offspring` stays as the function a model of your own extends. The offspring of a `BranchingProcess` come from its `Infectiousness` windows.
+
+- **Breaking.** The generation-based simulation loop is removed. Every model now runs on the continuous-time race. A model of your own written against `generate_offspring` runs as a branching process with one infectiousness window. One written against `contacts_of` proposes each exposure the model names at the time it gives, and needs no other method: `collect_exposures` and `gather_by_target` are removed. Cases are settled one at a time in order of infection time. A person exposed by several cases is infected by the earliest exposure that gets through. A blocked exposure is not tried again. A ring of contact tracing grows past a person on such a model only once they settle, unless the model declares `EpiBranch.reads_settled_state(::YourModel) = false`. Then `contacts_of` is also asked about a traced person who has not settled, as though they were infected at time 0, and its answer is kept for when they do. A model written against `generate_offspring` can make the same declaration. A ring then grows through it as through a `BranchingProcess` whose offspring is a `Distribution`. These models now call every intervention hook the built-in ones do, `on_infection_settled!` and `infectious_removal_time` included, and their seeded runs give different results.
+
+  Also removed are the deprecated `apply_post_transmission!` batch hook, `settles_generation_batch` and `continuous_actions`. `EpiBranch.action_candidates` now chooses who an intervention's actions are offered to. The warning about hooks the continuous-time race does not call is gone with the second loop. In its place, `simulate` warns when contact tracing, or an action that needs the contacts of a case, is given a model that names no contacts, such as `HomogeneousProcess`.
 
 ### Fixed
 
-- `initial_cases` can now be combined with an active `external_hazard` on
-  `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess`: the chosen cases are
-  seeded at time zero, and the hazard still acts on everyone else from the
-  same time, rather than the combination being rejected.
-- `AllOrNothingMode` now draws a vaccinated individual's responder status once,
-  when the dose is recorded, rather than resolving it per-exposure, so a
-  responder is protected against infection at every exposure and a
-  non-responder at none; a dose an `attributes` function records before the
-  run gets the same draw. Previously the stored efficacy was checked against each exposure
-  independently, giving leaky results regardless of `mode`. A `VaccineEffect`
-  combining `AllOrNothingMode` with `waning` now raises an `ArgumentError`,
-  since waning an outcome that is already all-or-nothing has no meaning yet.
-- `HomogeneousProcess`, `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`
-  now set `state.extinct` at the end of their Sellke run. `is_extinct` and
-  `containment_probability` report real values instead of always `false`/`0`
-  for these models. A household population counts as extinct only when every
-  household's race ran to its own extinction.
-- `household_infections` (in `EpiHouseholds`) ends each case's infectious window
-  when the model's interventions remove it from transmission, such as by
-  isolation or quarantine after tracing, as the simulation does. Fitting an
-  outbreak simulated under isolation then recovers the kernel.
-- The pairwise survival likelihood evaluated on a compiled layout counts a
-  community infection at time 0, as the form without a layout does. An index
-  case at time 0 contributes the community hazard at 0. When every hazard at an
-  infection time is zero, both forms return `-Inf`.
-- The pairwise survival likelihood returns `-Inf` for an infected host that is
-  not conditioned on and that no possible infector or community hazard could
-  have infected at its infection time, including a host with no possible
-  infector at all. A sampler over latent infection times then rejects such
-  configurations. The `-Inf` comes with a zero gradient, since the
-  configuration is impossible throughout a neighbourhood of the parameters.
-- `GroupVaccination` draws `coverage` once per member per dose. A group is
-  walked again whenever any of its members appears among a round's new
-  contacts, and a member who declined was previously asked again each time, so
-  a member present for `k` rounds was vaccinated with probability
-  `1 - (1 - coverage)^k`. The declined answer is now recorded under
-  `:coverage_declined[_<label>]`.
-- Combined tracing eligibility policies now time the trace from the conditions
-  that are met. Each condition, custom policies included, is checked with
-  `is_eligible` against the contact being traced. With a custom `Over65` policy,
-  `Over65() | OnSymptomOnset()` traces a younger case from onset even if it was
-  quarantined earlier. `OnSymptomOnset() | OnLabConfirmation()` traces an
-  asymptomatic, lab-confirmed case from its isolation. Previously it gave a
-  `NaN` trace time, and quarantining the case's contacts had no effect. An
-  `AnyOf` with no condition met, or an `AllOf` with any condition unmet,
-  triggers at `Inf` (never). A negation that holds is met with no trigger time
-  of its own, and a negated combinator is timed as its De Morgan form. An
-  `AllOf` triggers at the latest time among its timed conditions, so
-  `OnSymptomOnset() & !OnIsolation()` traces from onset; with no timed condition
-  it has no time of its own. An `AnyOf` with a condition that has no time of its
-  own has none either, so inside an `AllOf` it sets no time; otherwise it
-  triggers at the earliest time among its met conditions. A policy with no time
-  of its own traces from the earlier of the infector's isolation, the default
-  for `TraceEveryone`, and any of its timed branches, so `OnSymptomOnset() |
-  !OnIsolation()` traces a case that is never isolated from onset. Policies that
-  are met and rewritten into each other by De Morgan's laws, double negation,
-  commutativity, associativity or distributing `&` over `|` outside a negation
-  get the same trigger time, as do `TraceNobody() | p` and a met `p`, unless
-  `p`'s own trigger time is `NaN`, which a combinator turns into `Inf`. Other
-  logically equal policies can differ, because a negation that holds has no time
-  of its own and `TraceEveryone()` is timed at isolation: distributing inside a
-  negation, absorption by a negation that holds, a condition joined with its
-  negation as in `p & (q | !q)`, joining `TraceEveryone()` as in `p &
-  TraceEveryone()`, and `!TraceNobody()`, which behaves as `TraceEveryone()`
-  only at the top level. The `trigger_time` docstring gives an example of each.
-- On the continuous-time models (`HomogeneousProcess`, and `NetworkProcess`,
-  `RoutedNetwork` and `HouseholdProcess` in the companion packages), symptom
-  onset from `clinical_presentation` is now measured from each case's own
-  infection time. Previously it was measured from time 0, because each
-  individual is created before it is infected, so onset-triggered isolation
-  started too early and simulations overstated its effect.
-- `RingVaccination` now gives each dose at the trace, using the `:trace_time`
-  that `ContactTracing` records for every traced contact. It used to read the
-  contact's isolation state, so under `quarantine_on_trace = false` doses came
-  at symptom onset and traced contacts who were asymptomatic got no dose. With
-  `:trace_time` recorded at every tracing depth, `linelist` now has a
-  `date_trace` column at the default `depth = 1` as well.
-- Two terminal transitions gated independently at `p` and `1 - p` (the pattern
-  the `Death` docstring used to recommend for an exact case-fatality ratio) do
-  not give an exclusive outcome: each is its own Bernoulli draw, so about
-  `p(1 - p)` of cases pass both gates, resolved by whichever candidate time is
-  earlier, and another `p(1 - p)` pass neither gate, leaving `:outcome` unset.
-  On a structure-driven model, that case's infectious window then never
-  closes. The `Death` docstring no longer recommends the broken pattern and
-  instead points to the new `exclusive_probabilities`. `ModelSpec` now warns
-  when every terminal transition in `progression` is gated below certainty
-  and none is unconditional, so the gap is caught at composition instead of
-  surfacing as an implausible outbreak or an unrelated rejection-sampling
-  error; that error's message now names the likely cause.
-- `AbstractVaccination`'s `initialise_individual!` no longer overwrites
-  `:vaccinated` and `:vaccination_time` that an `attributes` function already
-  set, such as a dose recorded from an earlier campaign. It now only fills in
-  the unvaccinated defaults when those keys are absent.
-- `GroupVaccination` now moves a pending member's dose earlier on a
-  continuous-time race when a later discovery finds an earlier group trigger.
-  Cases settle there in order of infection, not of eligibility, so a secondary
-  case can be lab-confirmed before the case that infected it, or the first
-  case in a group can go unconfirmed; the group's dose used to stay at the
-  first trigger found even once a genuinely earlier one turned up. A settled
-  member's dose, and a dose another vaccination already gave, still keep
-  their date.
+- `extinction_probability`, `epidemic_probability`, `probability_contain`, `reproduction_number`, `proportion_transmission`, `proportion_cases_individual`, `proportion_cases_offspring`, `proportion_cluster_size`, `end_of_outbreak_probability` and `offspring_distribution` read only the offspring distribution of a `ModelSpec`'s process, so a spec with interventions gave the same answer as one without them. They now apply each intervention's closed-form effect on the offspring distribution, declared through the new `EpiBranch.analytic_offspring_effect`. On a spec with an intervention that declares none, they throw an error that points to simulating the spec. For containment it names `containment_probability(simulate(spec, n))` for the simulated answer and `probability_contain(R, k; ind_control, pop_control)` for an approximation.
+
+- In a multi-type `BranchingProcess`, an `attributes` function now sees a case's actual type: for a new contact, the type its parent's offspring draw gave it, and for an index case, the type just drawn for it. Until now every case's type was set after `attributes` ran, so an attribute that should depend on type (such as a number of contacts that differs between age groups) saw every case, index or not, as type 1.
+
+- Index cases in a `BranchingProcess` are now offered the actions of a population-wide intervention at race start, as the fixed-population models already do for their seeds. `MassVaccination` and other interventions declaring `acts_on_population` previously reached the contacts of a branching process but never its index cases.
+
+- The analytical `loglikelihood(::ChainLengths, model)` now honours `n_initial`. A cluster with several independent seeds has the length of the longest of them, so its CDF is the single-seed CDF raised to the power `n_initial`, rather than every cluster being scored as if it had one seed.
+
+- The chain-length likelihood and `chain_length_distribution(model)` now reject a `Reporting` step with probability below 1, and an onset-timed step that leaves cases unreported because `prob_asymptomatic > 0`, since the observed chain length is undefined when cases go undetected. Previously both calculated lengths over all cases. An onset-timed step also needs exactly one `clinical_presentation` with a fixed `prob_asymptomatic`.
+
+- `rand` on a `chain_size_distribution` wrapper now draws the reported cluster size that `logpdf` scores against, rather than the unobserved total number infected, by applying the same reporting and observation; a cluster with no reported case is redrawn. `rand` on both `chain_size_distribution` and `chain_length_distribution` also no longer forwards a stored likelihood-only keyword such as `n_sim` to `simulate`, which it does not accept.
+
+- `cdf`, `logcdf` and `ccdf` on a chain-size distribution (`Borel`, `GammaBorel`, `PoissonGammaChainSize`, `IndexChainSize`, `TruncatedChainSize`, `ChainSizeMixture` and `ThinnedChainSize`) no longer overflow the stack. Distributions.jl's discrete fallback for `cdf` needs a `cdf(d, ::Integer)` method to end its recursion, which none of these types defined; each now sums its PMF from the minimum of its support, and `logccdf` reuses the tail sum already written for the chain-size likelihood.
+
+- `chain_size_distribution` no longer errors on a multi-type or multi-window model, or on a single-type offspring with no closed-form chain-size law (e.g. `Binomial`), when called with no keyword arguments. It now falls back to the simulation-based wrapper in those cases, the same as `loglikelihood(ChainSizes, model)` already did.
+
+- The chain size probabilities of `ClusterMixed` with a non-closed-form offspring law now average over the whole mixing distribution. A discrete mixing law no longer gives probability 0 for every chain size. A continuous one no longer loses its outer 0.2% of mass.
+
+- `logccdf` of the chain-size laws, the `prob_concluded` mixture likelihood and open-ended `ChainSizeClasses` no longer return `-Inf` for a large chain under a subcritical model whose tail probability is below about `1e-16`. Once the tail falls below about `1e-4`, these now sum it upwards in log space. For a supercritical `Borel` or `GammaBorel` they also add the infinite-chain mass.
+
+- `Reporting`, `Hospitalisation`, `Death` and `Recovery` now resolve `from` the same way `Transition` does: `:infection` reads the case's infection time, and any other state name resolves to its `:*_time` key, so `from = :onset` reads `:onset_time` and `from = :infection` reads the infection time instead of a state-dict key that is never set. Previously both read `from` as a raw state-dict key: neither ever resolved, and the step silently never happened for any case. The existing key form (`from = :onset_time`) still works as before.
+
+  A `from` that names neither a state any step or attribute produces nor an existing key now raises an error at start-up, since a step timed from it would otherwise be skipped for every case without any warning.
+
+- The closed forms ignored a finite `population_size`, an `Infectiousness` window with `until`, and `transmission_traits` away from their neutral values, each of which `simulate` already honoured, so the two disagreed. `loglikelihood(::ChainSizes, model)`, `loglikelihood(::ChainLengths, model)`, `chain_size_distribution`, `chain_length_distribution`, `end_of_outbreak_probability(model, τ)`, `extinction_probability(model)`, `probability_contain(model)` and the model methods of `proportion_transmission`, `proportion_cases_individual`, `proportion_cases_offspring` and `proportion_cluster_size` took the bare offspring law, and `reproduction_number(model)` returned its mean. They now check `EpiBranch.offspring_law_unchanged` first. The chain-size and chain-length functions fall back to simulation when it says the law is reshaped, and the others raise an `ArgumentError` that points to simulation.
+
+- `reset!` on `ContactTracing` and `SourceTracing` now undoes only the quarantine a `Quarantine` action itself recorded, restoring whatever isolation stood before it rather than clearing the case's isolation outright. A `Scheduled` contact tracing that has not yet started previously cleared a case's isolation set by a separate `Isolation` intervention, because `:isolated`/`:isolation_time` are shared state; isolation combined with tracing that starts late could then give worse control than isolation alone.
+
+- `contacts()` returned an empty table on `HomogeneousProcess`, `HouseholdProcess` and `NetworkProcess`: the continuous-time race set each case's `parent_id` but never added it to the infector's `secondary_case_ids`, the field `contacts()` reads. It now lists every infector-infectee pair the race settled, as it already did on `BranchingProcess`. By default these models still keep no record of the contacts a case exposed without infecting them, unlike `BranchingProcess`; attach a `recorder`, such as the new `ExposedContactRecorder`, to have `contacts()` list those too.
+
+- A ring of contact tracing deeper than one step now traces the contacts of a ring member the same way however the offspring is written. Before, where the offspring or generation time was a function, such as `(rng, ind) -> rand(rng, NegBin(2.5, 0.5))` or `incubation_linked_generation_time`, a ring member that was itself an eligible case had its contacts traced only from its own trigger, so the deeper ring added nothing there. Its contacts are now traced from when the ring reached it as well, as they already were with `NegBin(2.5, 0.5)`, and the two give the same results.
+
+- `extinction_probability(R, Inf)` returns the Poisson limit instead of `NaN`. `extinction_probability(0.0, k)` returns 1, as `extinction_probability(Poisson(0.0))` does, instead of throwing.
+
+- `extinction_probability` returns 0 for an offspring law that is always exactly one, such as `Dirac(1)`, where it used to return 1.
+
+- `ThinnedChainSize` preserves the numeric type of its reporting probability. Fitting a `Reporting` probability with ForwardDiff now uses the exact chain-size likelihood and its gradient. Errors within exact chain-size laws now propagate instead of silently falling back to a simulated likelihood.
+
+- A function `generation_time`, `(ind) -> distribution`, is no longer called for a case whose drawn number of contacts turns out to be zero. Such a function can read something a contactless case never reaches, for example an infectious period; it is now asked for a distribution only once a case is known to have at least one contact to time.
+
+- `HouseholdProcess` now raises an `ArgumentError` pointing to `initial_cases` when `n_initial` is given, instead of ignoring it. `NetworkProcess` and `RoutedNetwork` now raise for an `n_initial` larger than the population instead of silently capping it.
+
+- `HouseholdProcess` now throws an `ArgumentError` for a negative or `NaN` `obs_end`, as `NetworkProcess` and `RoutedNetwork` already did. The three constructors share one check, `_check_obs_end`.
+
+- `ModelSpec` now warns when a composed intervention's hooks will not be called. A hook written with the wrong number of arguments, or defined without the `EpiBranch.` prefix needed to add a method rather than shadow it, previously fell back to the package's default with no sign that anything was missing. The warning names the hook at fault where it can tell which it is, and an intervention with no hook method of any kind is reported on its own. An intervention that acts through a seam of its own says so by defining `EpiBranch.has_effect`, which silences that last warning.
+
+- `initialise_state` now draws the incubation period of a case listed without an `onset_time` conditioned on no onset by `now`, so its onset falls after `now` unless the case is asymptomatic. Before, the draw ignored that the case had no symptoms yet, and an intervention timed from onset could act on the case before `now`.
+
+- `Isolation` no longer records a detection when a case's self-report or traced isolation time falls at or after the case's own outcome (recovery, death, or any other terminal `Transition`). Such a case is still removed from transmission at that time, exactly as before, but `is_isolated` is `false` for it: the line list's `isolated` and `date_isolation` columns no longer count it as detected, and tracing or group vaccination triggered by isolation no longer starts from it. The new internal state key `:_isolation_unrecorded` marks such a removal, and `outcome_time` reads the time of the outcome.
+
+  Whether such a time counts as a detection is the isolation eligibility's call, through `EpiBranch.records_isolation`. The default declines it; a policy that records a detection arriving after the outcome, as post-mortem detection does, overrides that method.
+
+- `linelist` reported `Isolation`'s own bookkeeping — the flag recording which intervention set an isolation, and the quarantine time a self-report superseded — as ordinary columns, because it only knew to drop a few such keys by name and missed these two. It now drops every key whose name marks it as internal, so a column appears only for state that a composed component records as output.
+
+- `Isolation` treated a traced contact's standing quarantine as a competing pathway and only acted when its own onset-based isolation would have started earlier, so a contact who developed symptoms after a quarantine had started, or after a short quarantine had already lapsed, was never isolated at onset. It now always layers isolation from onset over the quarantine: merged into one removal where the two overlap, and recorded as a separate removal where they do not.
+
+- An isolation-timed `TraceEligibility` (`OnIsolation()` and `TraceEveryone()`) no longer times a case's forward trace from before the case was infected. A person quarantined as a contact and then infected during that quarantine now has their own trace timed from their infection at the earliest, rather than from the start of the quarantine.
+
+- A `linelist` column no longer disappears because every case's value is `missing`. A run in which every case is asymptomatic still has `date_onset`. A column for something the model records only when an event happens, such as an isolation date, remains absent from a run in which the event never happens.
+
+- A case in the `initialise_state` table with an `onset_time` is now symptomatic. Previously the asymptomatic draw could override the listed onset and give the case a `NaN` onset. Cases without a listed onset are still drawn from the model and can be asymptomatic.
+
+- `loglikelihood(::ChainSizes, ...)` now accepts any chain-size law directly, including a `ThinnedChainSize` such as `observe` returns for under-reporting. Previously only `IndexChainSize` and `TruncatedChainSize` had their own method; anything else fell through to the generic offspring-distribution method and raised a `MethodError`. Every built-in chain-size law (`Borel`, `GammaBorel`, `PoissonGammaChainSize`, `ChainSizeMixture`, `IndexChainSize`, `TruncatedChainSize`, `ThinnedChainSize`) now shares the parent type `ChainSizeLaw`, and a user-defined law gets the same `loglikelihood` method by subtyping it.
+
+- `logsumexp` keeps the element type of a generator. A generator of dual numbers can now be differentiated with ForwardDiff, as the same values in a vector already could.
+
+- `MassVaccination` reached nobody on the network, household, homogeneous or mixing models, and `GroupVaccination` reached nobody on the homogeneous or mixing models, because the continuous-time race only ever discovered an intervention's actions for candidates arising from a model's named contacts. Two dispatched traits now let an intervention opt out of that requirement: `EpiBranch.acts_on_population(iv)` offers its actions once, before any case settles, to the whole population, which `MassVaccination` declares, since its rollout depends on nothing about who infected whom; `EpiBranch.needs_contacts(iv)` says whether an intervention's own `intervention_actions` candidates need the model's named contacts at all, which `GroupVaccination` declares `false`, since its candidates come from a case's group. Both default conservatively to match every built-in intervention's previous behaviour except the two fixed here.
+
+- The simulation fallback for chain-size likelihoods and for `rand` on a `chain_size_distribution` applied a `MinimumSize` threshold to each seed chain on its own, dropping a multi-seed cluster with seed chains individually below `min_size` but summed above it. It now applies the threshold to the summed cluster size, as the closed-form `TruncatedChainSize` already does.
+
+  `cumulative_cases`, and with it `MaxCases`, counted a settled episode rather than a person: on a model that reinfects, each reinfection added to the count again. As a result, `max_cases = n` could stop a run before `n` people had been infected. Both now count people, matching what `cumulative_cases` reports once the run ends.
+
+- Multi-seed chain-size likelihoods for `ClusterMixed` now sum independent single-seed chains, each with its own mixed parameter, as in simulation. This corrects `PoissonGammaChainSize` and adds multi-seed support for `ChainSizeMixture`, including its use within `IndexChainSize`.
+
+- The chain-size log-likelihood under `NegBin(R, k)` offspring could return `NaN` or throw at extreme dispersion. `_gammaborel_logpdf` regroups the terms fed to `logabsgamma` so they are bit identical at `x == s` and cancel to exactly 0, instead of hitting a spurious Gamma-function pole when `k` is very small. It also skips the `(x - s) * log(R / (k + R))` term at `x == s` rather than evaluating it as `0 * log(0)` when `k` is very large. `GammaBorel` now accepts `R == 0`, the degenerate no-transmission boundary that `mean(NegativeBinomial)` rounds to once `k` swamps `R`, so `chain_size_distribution` and the branching-process likelihood take the analytical route there instead of falling back to simulation. Beyond `k ≈ 1e16 · R`, where `R` cannot be recovered from the stored `NegativeBinomial(k, p)`, the likelihood now returns the correct degenerate answer (chain size fixed at the seed count) instead of `NaN` or an uncaught error, while still tracking the Poisson limit smoothly up to that boundary.
+
+- The negative binomial chain-size log-likelihood and `extinction_probability(R, k)` no longer lose precision once `k` is about 1e10 or larger. The gamma ratio in the `GammaBorel` and `PoissonGammaChainSize` log-densities is now a finite sum of logs, combined term by term with the power terms. The negative binomial probability generating function uses `log1p`. Neither subtracts large, nearly equal numbers any more. The log-likelihood stays at the Poisson limit instead of drifting away from it and turning positive. `extinction_probability(R, k)` no longer builds a `NegativeBinomial`, because its stored `p` rounds `R` away. A `NegativeBinomial` passed in still stores only `p`, and its mean is only as accurate as that.
+
+- `NetworkProcess` no longer copies the adjacency list when it is already a `Vector{Vector{Int}}`, avoiding the allocation and garbage-collection cost of copying every neighbour vector when building it on a large network. The adjacency list is then shared with the caller and must not be changed after the `NetworkProcess` is built.
+
+- `Hospitalisation`, `Reporting`, and a non-terminal `Transition` no longer record an event after the case's outcome: such an event cannot happen to a person who has already died or recovered, so it is now reset to "did not occur" (its own flag back to `false`, its own time back to `Inf`). The new `EpiBranch.censor_after_outcome!` trait does this for every non-terminal transition once `:outcome`/`:outcome_time` are set, and `transition_loglik` reads such an event as censored at the outcome (the same way an aborted infection is already censored at the abort), whether or not a hand-built individual's own state agrees.
+
+  A custom non-terminal transition picks this up by overriding `censor_after_outcome!` alongside the flag/time keys its own `resolve_individual!` writes; the clinical transitions tutorial shows the pattern, and also how to chain a terminal transition onto `Hospitalisation` with `from = :admission_time` where admission should change the outcome rather than sit alongside it.
+
+- `EpiBranch.offspring_law_unchanged` answered `true` for any progression transition it had no specific method for, including a custom `AbstractClinicalTransition`, even though `initialise_individual!` and `resolve_individual!` receive the case directly and can set `individual.susceptibility` or `individual.infectiousness` just as a bare attributes closure can. A custom transition now answers the conservative `false`, sending `loglikelihood(::ChainSizes, model)` and `chain_size_distribution` to simulation unless it opts back in. `Transition`, `Reporting`, `Hospitalisation`, `Recovery` and `Death` touch neither field, so each overrides it back to `true`.
+
+- Fix `loglikelihood(::ChainSizes, ::Poisson)` for a mean of 0. `Borel` now accepts `μ = 0`, as `GammaBorel` accepts `R = 0`, and its log-density skips the power term when the chain size equals the seed count. The likelihood is 0 when every chain has only its seed cases and `-Inf` otherwise, as for the negative binomial.
+
+- `chain_size_distribution`'s `prob_concluded` mixture now evaluates against the model's observed chain-size law rather than the bare offspring law with no observation applied, matching every other route. Previously, a `MinimumSize` model with every cluster marked concluded gave the likelihood of an unobserved model instead of matching the closed form.
+
+- `probability_contain(R, k)` now builds the offspring generating function from `R` and `k` directly, as `extinction_probability` does. `k = Inf` gives the Poisson limit instead of throwing a `DomainError`, and very large `k` no longer loses precision.
+
+- `Recovery` and `Death` now close an infectious window the way a terminal `Transition` does. The winning outcome is recorded under its own state and `<state>_time` key (`:recovered_time`, `:died_time`). A window listing `:recovered` or `:died` in `until` therefore closes there. Before, an SIR model with `Recovery` ran as SI, and contacts after a `Death` were not censored. A candidate that loses to an earlier outcome closes nothing.
+
+- The chain-size likelihood and `end_of_outbreak_probability` now read a model's detection probability from a `Reporting` step in `progression`, the step `simulate` already uses. Previously a model that reported half its cases scored the same chain-size likelihood as one with full reporting, because the closed form ignored `Reporting` and the simulation route counted every case. The closed form also accounts for the probability that a case reaches the `from` state of the reporting step, which covers asymptomatic cases when reporting is from onset. Chain-size calculations fall back to simulation when outcomes can censor reports or the reporting state cannot be determined, and the end-of-outbreak check rejects these models. The `MinimumSize` simulation route now applies a `Reporting` step's thinning too.
+
+- A `ContactTracing` ring no longer grows from a member's isolation time when that precedes the member's own infection. A ring member quarantined before it was infected and with no recorded trace time now traces its contacts from its infection time at the earliest.
+
+- `RingVaccination` now moves a traced contact's dose earlier when a re-trace finds an earlier `:trace_time`. Infectors settle in order of infection, not of isolation, so a contact traced late from one infector can later be traced earlier from another whose isolation came first; the dose used to stay at the first trace found even once a genuinely earlier one turned up.
+
+- `Scheduled` isolation and contact tracing are now checked against the day the isolation or trace itself falls on, the way a scheduled vaccination's dose already is, rather than the case's or infector's infection time. A case infected before a policy's `start_time` was previously never isolated, even when its own isolation would have fallen inside the window; it now is. `start_after`, including the `ReportedCases` and `Infections` triggers, is checked at that later time too, so a trigger's reading of the population can differ slightly from a plain case count where it did not before. A `Scheduled(ContactTracing(...; depth > 1), ...)` ring also used to stop growing past a contact traced inside the window if the schedule looked inactive at the root case's own clock; it now keeps growing exactly as far as an unwrapped `ContactTracing` would. This changes which cases a `Scheduled` isolation or tracing policy reaches, and with it the results of simulations using one.
+
+- `Scheduled` and `CapacityConstrained` contact tracing and `SourceTracing` are now judged at the time of the trace itself, which each tracer reports through `intervention_time`, rather than at the contact's isolation time. A `Scheduled(ContactTracing(...; action = FlagOnly()))` used to flag, ring-grow from and vaccinate or isolate contacts before its `start_time`, because a `FlagOnly` trace never writes an isolation time. `reset!` on either tracer now undoes only the trace time, removal entries and flags that tracer recorded. Resetting one no longer wipes the quarantine of the other. A `FlagOnly` reset also clears the isolation time recorded for the trace.
+
+- The simulated chain-length likelihood no longer stops runs on a case cap, which gave short chains too little probability whenever runs hit the cap. It stops on `max_generations` and refuses `max_cases`. A run still going at the stop is right-censored at the length it had reached.
+
+- The simulated chain-length likelihood now has a geometric tail for runs censored at their length. Above the `_TAIL_MIN_COUNT`-th largest uncensored length, a constant hazard replaces the Kaplan-Meier hazard. An observed length that no simulation reached is now scored by the fitted tail instead of at the smoothing prior.
+
+- The simulation-based `loglikelihood(::ChainSizes, model)` (the route taken when the model has interventions or an offspring law with no closed form) now honours `data.seeds`: clusters are simulated grouped by seed count, one batch per distinct value, and each simulation's chains are summed to a single cluster size, rather than every simulated chain being compared against the data as if it were its own single-seed cluster. `prob_concluded` is also now accepted on this route, mixing each cluster's point mass with the simulated clusters' empirical right tail instead of being refused.
+
+- The simulation-based chain-size likelihood no longer scores an observed size that no simulation reached at a fixed pseudo-count. That pseudo-count biased the estimated reproduction number downwards. The sparse upper tail of the simulated sizes is now pooled and scored with a fitted geometric tail, and `prob_concluded` uses the same tail model.
+
+- `HomogeneousProcess`, `MixingProcess`, `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess` used to ignore `max_cases`, `max_generations` and every stopping rule but `MaxTime`, running to extinction or `max_time` regardless of what else was asked for. Their continuous-time race now polls `should_stop` after each settled case for a rule not already captured by `time_bound` alone; an explicit `MaxCases`, or a rule of your own, ends such a run as it does on generation-based simulation. `MaxGenerations` needs its own treatment, since a race settles cases in time order rather than generation order: the new `EpiBranch.generation_bound(rule)` trait, alongside `time_bound`, drops a settled case's own proposals once its generation reaches the bound, leaving every case beyond that depth undrawn, while everything within it still runs to its own extinction or `max_time`. A `HouseholdProcess` runs every household on one shared clock, so the cap lands on the chronologically earliest cases rather than on whichever household happened to run first.
+
+  The `max_cases` and `max_generations` keyword *defaults* still stay off on these five models, so an existing run over a large fixed population is not silently capped; give an explicit value, or a `stopping_rules` entry, to end such a run early.
+
+- `ThinnedChainSize`'s `logpdf` now conditions on at least one case being detected, matching the chains a simulation actually records. A chain with no detected case leaves no trace in the data. The law over observed sizes therefore sums to 1. The analytical chain-size likelihood under a `Reporting` step now agrees with the simulation route, which already dropped undetected chains.
+
+- `rand` on a `ThinnedChainSize` now draws a chain size, matching the conditioning `logpdf` applies. Previously it raised an unrelated `iterate` error.
+
+- `ContactTracing` now blocks transmission from the removals its action records, whether or not the action sets `:quarantined`. A custom `TraceAction` that calls `set_isolated!` no longer produces infections from parents during their isolation.
+
+- `ContactTracing` now records every case whose trace reached a person in `:tracers`, and `compute_trace_level!` returns the smallest number of tracing steps from any index case, found by a multi-source breadth-first search. On a network with cycles the level was counted along the path of the last tracer and could exceed the shortest distance. `:traced_by` is still set, and names the tracer that reached the person first, by the earliest trace time.
+
+- On the continuous-time race (`NetworkProcess`, `RoutedNetwork` and `HouseholdProcess`), `ContactTracing` now reaches a neighbour infected earlier than the case being traced, and grows the ring through it to its own contacts, rather than skipping it as already settled. Quarantining such a neighbour still blocks the transmissions it has not yet made, the way `SourceTracing` already blocks an infector found through its own case. Previously a case's already-infected neighbours, and anyone reachable only through them, were never traced.
+
+- `ContactTracing(depth = 2)` and beyond now reaches contacts-of-contacts on `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`. The ring previously grew past an uninfected contact only in generation-based simulation: the race traces a case's contacts once, when that case is settled, and an uninfected ring member is never settled. The race now walks the model's own contact structure breadth-first and asks `keep_active`, the same hook generation-based simulation uses, which contacts the next hop starts from, so `ContactTracing` keeps the depth semantics and a ring of another shape takes part by answering that hook.
+
+  A case first reached as someone else's contact is interviewed again once it becomes a case in its own right, seeding the full-radius ring the documentation describes. `!PreviouslyTraced()` in the eligibility expresses the interview-once policy instead.
+
+- Fix `pairwise_surv_loglik` returning `NaN` when an event row ends past the upper bound of a truncated kernel. The hazard there is zero and its log is now `-Inf`, which drops the row out of the `logsumexp`. The calendar-scaled kernel also gives `-Inf` past the bound.
+
+- The truncated skew-normal distribution returned by `incubation_linked_generation_time` defined only `rand` and `logpdf`. Anything else that needed it raised a `MethodError`: a calendar derives `cumhazard` from `cdf`, and `transmission_timing` in the offspring form calls `truncated`. It now implements the full univariate distribution interface, including a `quantile` found by Newton's method on `cdf`, bracketed by bisection as a safeguard.
+
+- `AllOrNothingMode` now draws a vaccinated individual's responder status once, when the dose is recorded, rather than resolving it per-exposure, so a responder is protected against infection at every exposure and a non-responder at none; a dose an `attributes` function records before the run gets the same draw. Previously the stored efficacy was checked against each exposure independently, giving leaky results regardless of `mode`. A `VaccineEffect` combining `AllOrNothingMode` with `waning` now raises an `ArgumentError`, since waning an outcome that is already all-or-nothing has no meaning yet.
+
+- `HomogeneousProcess`, `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork` now set `state.extinct` at the end of their Sellke run. `is_extinct` and `containment_probability` report real values instead of always `false`/`0` for these models. A household population counts as extinct only when every household's race ran to its own extinction.
+
+- `household_infections` ends each case's infectious window when the model's interventions remove it from transmission, such as by isolation or quarantine after tracing, as the simulation does. Fitting an outbreak simulated under isolation then recovers the kernel.
+
+- The pairwise survival likelihood returns `-Inf` for an infected host that is not conditioned on and that no possible infector or community hazard could have infected at its infection time, including a host with no possible infector at all. A sampler over latent infection times then rejects such configurations. The `-Inf` comes with a zero gradient, since the configuration is impossible throughout a neighbourhood of the parameters.
+
+- Combined tracing eligibility policies now time the trace from the conditions that are met. Each condition, custom policies included, is checked with `is_eligible` against the contact being traced. With a custom `Over65` policy, `Over65() | OnSymptomOnset()` traces a younger case from onset even if it was quarantined earlier. `OnSymptomOnset() | OnLabConfirmation()` traces an asymptomatic, lab-confirmed case from its isolation. Previously it gave a `NaN` trace time, and quarantining the case's contacts had no effect. An `AnyOf` with no condition met, or an `AllOf` with any condition unmet, triggers at `Inf` (never). A negation that holds is met with no trigger time of its own, and a negated combinator is timed as its De Morgan form. An `AllOf` triggers at the latest time among its timed conditions, so `OnSymptomOnset() & !OnIsolation()` traces from onset; with no timed condition it has no time of its own. An `AnyOf` with a condition that has no time of its own has none either, so inside an `AllOf` it sets no time; otherwise it triggers at the earliest time among its met conditions. A policy with no time of its own traces from the earlier of the infector's isolation, the default for `TraceEveryone`, and any of its timed branches, so `OnSymptomOnset() | !OnIsolation()` traces a case that is never isolated from onset. Policies that are met and rewritten into each other by De Morgan's laws, double negation, commutativity, associativity or distributing `&` over `|` outside a negation get the same trigger time, as do `TraceNobody() | p` and a met `p`, unless `p`'s own trigger time is `NaN`, which a combinator turns into `Inf`. Other logically equal policies can differ, because a negation that holds has no time of its own and `TraceEveryone()` is timed at isolation: distributing inside a negation, absorption by a negation that holds, a condition joined with its negation as in `p & (q | !q)`, joining `TraceEveryone()` as in `p & TraceEveryone()`, and `!TraceNobody()`, which behaves as `TraceEveryone()` only at the top level. The `trigger_time` docstring gives an example of each.
+
+- On the continuous-time models (`HomogeneousProcess`, `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess`), symptom onset from `clinical_presentation` is now measured from each case's own infection time. Previously it was measured from time 0, because each individual is created before it is infected, so onset-triggered isolation started too early and simulations overstated its effect.
+
+- `RingVaccination` now gives each dose at the trace, using the `:trace_time` that `ContactTracing` records for every traced contact. It used to read the contact's isolation state, so under `quarantine_on_trace = false` doses came at symptom onset and traced contacts who were asymptomatic got no dose. With `:trace_time` recorded at every tracing depth, `linelist` now has a `date_trace` column at the default `depth = 1` as well.
+
+- Two terminal transitions gated independently at `p` and `1 - p` (the pattern the `Death` docstring used to recommend for an exact case-fatality ratio) do not give an exclusive outcome: each is its own Bernoulli draw, so about `p(1 - p)` of cases pass both gates, resolved by whichever candidate time is earlier, and another `p(1 - p)` pass neither gate, leaving `:outcome` unset. On a structure-driven model, that case's infectious window then never closes. The `Death` docstring no longer recommends the broken pattern and instead points to the new `exclusive_probabilities`. `ModelSpec` now warns when every terminal transition in `progression` is gated below certainty and none is unconditional, so the gap is caught at composition instead of surfacing as an implausible outbreak or an unrelated rejection-sampling error; that error's message now names the likely cause.
+
+- `AbstractVaccination`'s `initialise_individual!` no longer overwrites `:vaccinated` and `:vaccination_time` that an `attributes` function already set, such as a dose recorded from an earlier campaign. It now only fills in the unvaccinated defaults when those keys are absent.
 
 ## [0.1.0] - 2026-06-16
 

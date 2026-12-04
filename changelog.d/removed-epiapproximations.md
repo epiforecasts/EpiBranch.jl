@@ -1,1 +1,0 @@
-The mean-field, linear-noise and hybrid approximations (`MeanFieldProcess`, `LinearNoiseProcess`, `MixingMeanFieldProcess`, `MixingLinearNoiseProcess`, `HybridProcess`, `DoseAllocation`, `ImmuneShare` and `ImmuneCount`) and the EpiApproximations package are no longer part of the release.
