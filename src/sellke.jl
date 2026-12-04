@@ -2045,7 +2045,9 @@ those still susceptible. Omit it when the model has no interventions that trace.
 A model whose contacts can come about later than the case's infection, such as
 at a funeral, yields `(id, time)` pairs instead, where `time` is when that
 person became a contact (`-Inf` for a standing relationship); it reaches the
-interventions as `trace_contacts!`'s `not_before`.
+interventions as `trace_contacts!`'s `not_before`. A model that passes `routes`
+builds `contacts` with [`route_contacts`](@ref EpiBranch.route_contacts), which applies
+the `traceable` and `contacts_from` of each route; a hand-written `contacts` ignores both.
 
 The contact-interval `kernel` must be a **non-negative** distribution: the
 "each pop is final" invariant relies on a candidate time `open_t + dt` never
