@@ -647,8 +647,7 @@ using ForwardDiff
         sup_ref = DiscreteNonParametric(collect(1.0:5.0), pdf.(sup, 1:5))
         @test incidence_moments(Poisson(1.2), sup, 4).mean ≈
             incidence_moments(Poisson(1.2), sup_ref, 4).mean
-        # A finite, non-integer support that is neither a mixture nor a
-        # `DiscreteNonParametric`
+        # A custom distribution type with a finite, non-integer support
         half = HalfBinomial()
         half_ref = DiscreteNonParametric(
             [0.0, 0.5, 1.0, 1.5], pdf.(Binomial(3, 0.5), 0:3)
