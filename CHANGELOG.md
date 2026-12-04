@@ -316,7 +316,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
   - `risk_applies` is asked about each `Infectiousness` window of a branching process, as a route named `:transmission` with `removed_by_interventions = true`. An intervention answering `false` for it no longer blocks contacts there; before, a branching process applied every risk.
   - The line list of a branching process has the `index` column the other models already had.
 
-  On every model the race now offers the `intervention_actions` of each intervention once a case settles, to the case and the contacts the model names. A network or household model now stops with an error when `CapacityConstrained` wraps an intervention with nothing to ration, such as `Isolation` or `ContactTracing`, as a branching process already did. Before, it warned or ran the wrapped intervention without a budget.
+  On every model the race now offers the `intervention_actions` of each intervention once a case settles, to the case and the contacts the model names.
 
 - `loglikelihood(::ChainSizes, ::Poisson)` and `loglikelihood(::ChainSizes, ::NegativeBinomial)` now use the generic method through `chain_size_distribution` instead of two single-seed fast paths that gave the same values. Results are unchanged, except that `Poisson(0)` now throws an `ArgumentError`, as `Borel(0)` does, instead of returning `NaN`.
 
