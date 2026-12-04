@@ -80,7 +80,7 @@ jobs:
           fi
           BODY="$BODY"$'\n\n'"Release notes:"$'\n\n'"$NOTES"
           gh api "repos/${{ github.repository }}/commits/main/comments" \
-            --method POST --field body="$BODY"
+            --method POST --raw-field body="$BODY"
 
       - name: React with permission denied
         if: >-
