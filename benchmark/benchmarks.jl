@@ -12,8 +12,6 @@ using BenchmarkTools
 using Distributions
 using StableRNGs
 using EpiBranch
-using EpiHouseholds
-using EpiNetwork
 
 const SUITE = BenchmarkGroup()
 

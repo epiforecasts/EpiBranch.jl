@@ -180,6 +180,19 @@ include("progression_likelihood.jl")
 # method lives in a package extension (see the file for why).
 include("serial_interval.jl")
 
+# Transmission over a fixed contact structure: a contact network and a
+# population of households, each on the shared continuous-time race.
+include("networks/network_process.jl")
+include("networks/routed_network.jl")
+include("networks/network_simulate.jl")
+include("networks/likelihood.jl")
+include("networks/routed_infections.jl")
+include("households/household_process.jl")
+include("households/household_simulate.jl")
+include("households/likelihood.jl")
+include("households/offspring.jl")
+include("households/final_status_likelihood.jl")
+
 # Exports — types
 export AbstractCaseDefinition, ClinicalCaseDefinition
 export CaseHistory, event_time, has_happened
@@ -303,5 +316,17 @@ export progression_loglik
 
 # Serial interval between a linked pair (see ext/EpiBranchCensoredDistributionsExt.jl)
 export serial_interval
+
+# Network and household models. `NetworkProcess(graph, kernel)` for a
+# Graphs.jl graph is in ext/EpiBranchGraphsExt.jl.
+export NetworkProcess, RoutedNetwork
+export NetworkInfections, network_infections
+export RoutedNetworkInfections, routed_network_infections
+export HouseholdProcess, household_sizes, household_members, external_hazard, obs_end
+export HouseholdInfections, household_infections
+export HouseholdPairsLayout, compile_household_pairs
+export HouseholdOffspring, household_offspring, household_offspring_law
+export household_final_size
+export HouseholdFinalStatuses
 
 end # module

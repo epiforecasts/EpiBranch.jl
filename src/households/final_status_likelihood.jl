@@ -1,0 +1,339 @@
+# ── Likelihood of final statuses, with no infection times ────────────
+#
+# A household study that only follows up who was ever infected, not when,
+# still has a closed-form likelihood when the community hazard and the
+# within-household kernel act independently across people and pairs (Ball
+# 1986): a community contact reaches each person on its own, and an
+# infector's contact with each household-mate over its infectious window
+# either infects them or does not, independently of every other pair. The final
+# infected set is then the set reachable, through those independent edges,
+# from whoever the community reaches directly.
+
+"""
+    HouseholdFinalStatuses(status)
+
+Who in each household was ever infected by the end of follow-up, with no
+infection times at all: one entry per person, in the same order as a
+`HouseholdProcess`'s members (as `household_of` numbers them). `true` for
+someone infected by the end of follow-up, `false` for someone who was not,
+`missing` for someone whose status was not recorded. Pass it to
+`loglikelihood` with a [`HouseholdProcess`](@ref) or `ModelSpec` to evaluate its likelihood
+under the community hazard and within-household kernel (Ball 1986).
+"""
+struct HouseholdFinalStatuses
+    status::Vector{Union{Bool, Missing}}
+end
+
+HouseholdFinalStatuses(status::AbstractVector) =
+    HouseholdFinalStatuses(convert(Vector{Union{Bool, Missing}}, status))
+
+Base.length(d::HouseholdFinalStatuses) = length(d.status)
+
+# One person's own trait value: a number shared by everyone, or a vector with
+# one entry per person (as `HouseholdProcess`'s `external_hazard` is either).
+_trait_value(x::Real, ::Int) = x
+_trait_value(x::AbstractVector, j::Int) = x[j]
+
+function _check_trait_length(x::AbstractVector, n::Int, name::String)
+    length(x) == n || throw(
+        ArgumentError("$name must have one entry per person ($n), got $(length(x))")
+    )
+    return nothing
+end
+_check_trait_length(::Real, ::Int, ::String) = nothing
+
+# The within-household kernel between a specific ordered pair, for a shared
+# distribution or a covariate function `(infector, susceptible) -> Distribution`,
+# as `_rowkernel` reads a row's kernel for the pairwise survival likelihood. A
+# `PairKernel` needs infection times and host state that a final-status
+# likelihood, with no infection times at all, has no way to supply.
+_pair_escape_kernel(k::ContinuousUnivariateDistribution, ::Int, ::Int) = k
+_pair_escape_kernel(k, i::Int, j::Int) = k(i, j)
+function _pair_escape_kernel(::PairKernel, ::Int, ::Int)
+    throw(
+        ArgumentError(
+            "loglikelihood(::HouseholdFinalStatuses, ...) needs a shared or " *
+                "(infector, susceptible) -> Distribution kernel; a PairKernel reads " *
+                "infection times and host state that final statuses alone do not carry"
+        )
+    )
+end
+
+# The probability that person `j` escapes the community hazard over `obs_end`,
+# with their own susceptibility as the rate multiplier (as `_ext_draw` applies
+# it to a community introduction, with no infectiousness term because there is
+# no infector): 1 when they face no hazard at all. This uses `logccdf` because
+# every prepared hazard defines it, including calendar-scaled kernels.
+function _community_escape(external_hazard, j::Int, obs_end::Real, susceptibility::Real)
+    d = community_introduction_law(external_hazard, j)
+    d === nothing && return 1.0
+    return exp(susceptibility * Float64(logccdf(d, obs_end)))
+end
+
+# The probability that every person in the set `B` escapes infector `i` over its
+# infectious window. All of `i`'s contacts share one window. For a random
+# window the joint escape is therefore the expectation of the product over `B`,
+# which is larger (by Jensen's inequality) than the product of each pair's own
+# expectation. `kernels[j]` and `mults[j]` are the kernel and the combined
+# infectiousness-susceptibility multiplier for the pair (`i`, `j`).
+function _set_escape(kernels, mults, B::Int, window::Real)
+    acc = 1.0
+    b = B
+    while b != 0
+        j = trailing_zeros(b) + 1
+        b &= b - 1
+        acc *= Float64(ccdf(kernels[j], window))^mults[j]
+    end
+    return acc
+end
+function _set_escape(kernels, mults, B::Int, window::UnivariateDistribution)
+    B == 0 && return 1.0
+    # Integrating over the window's quantiles keeps the range bounded whatever
+    # the window distribution is.
+    return Float64(
+        first(
+            quadgk(
+                u -> _set_escape(kernels, mults, B, quantile(window, u)), 0.0, 1.0;
+                rtol = 1.0e-12, atol = 0.0
+            )
+        )
+    )
+end
+# Exponential kernels over an exponential window: the escape is the window's
+# Laplace transform at the summed rate of the contacts.
+function _set_escape(
+        kernels::AbstractVector{<:Exponential}, mults, B::Int, window::Exponential
+    )
+    B == 0 && return 1.0
+    total = 0.0
+    b = B
+    while b != 0
+        j = trailing_zeros(b) + 1
+        b &= b - 1
+        total += mults[j] * rate(kernels[j])
+    end
+    return rate(window) / (rate(window) + total)
+end
+
+# `E[i, B + 1]`: the escape of the set `B` from infector `i`, for every set not
+# containing `i`.
+function _escape_table(kernels, mults, window, n::Int)
+    E = ones(Float64, n, 1 << n)
+    for i in 1:n, B in 1:((1 << n) - 1)
+        (B >> (i - 1)) & 1 == 1 && continue
+        E[i, B + 1] = _set_escape(view(kernels, i, :), view(mults, i, :), B, window)
+    end
+    return E
+end
+
+# ∏_{i ∈ A} E[i, B]: each infector in `A` has its own window, and their escapes
+# multiply.
+function _cross_escape(E::Matrix{Float64}, A::Int, B::Int)
+    acc = 1.0
+    a = A
+    while a != 0
+        i = trailing_zeros(a) + 1
+        a &= a - 1
+        acc *= E[i, B + 1]
+    end
+    return acc
+end
+
+function _status_mask(statuses::AbstractVector, value)
+    mask = 0
+    for (k, s) in enumerate(statuses)
+        s === value && (mask |= 1 << (k - 1))
+    end
+    return mask
+end
+
+# Concrete element type where every kernel shares one, so the Exponential
+# fast path can dispatch.
+function _narrow(k::Matrix{Any})
+    off = [k[i, j] for i in axes(k, 1), j in axes(k, 2) if i != j]
+    (isempty(off) || !allequal(typeof.(off))) && return k
+    for i in axes(k, 1)
+        k[i, i] = first(off)
+    end
+    return convert(Matrix{typeof(first(off))}, k)
+end
+
+# The log-likelihood of one household's final statuses: the per-pair household
+# escape table `E` (`E[i, B + 1]`, the probability infectious case `i` never
+# infects anyone in the set `B` over its window) and per-person community
+# escape probabilities `pi_esc` determine, for every subset of the household, the
+# probability that exactly that subset is who ends up infected (Ball 1986);
+# summing those probabilities over every subset consistent with `statuses`
+# gives the probability of what was actually observed.
+function _household_final_status_loglik(
+        E::Matrix{Float64}, pi_esc::Vector{Float64}, statuses::AbstractVector
+    )
+    n = length(pi_esc)
+    full = (1 << n) - 1
+
+    # `piProd[mask + 1]`: the probability that every person in `mask` escapes
+    # the community hazard, built up one person at a time from smaller masks.
+    piProd = Vector{Float64}(undef, full + 1)
+    piProd[1] = 1.0
+    for mask in 1:full
+        lowbit = mask & -mask
+        piProd[mask + 1] = piProd[(mask ⊻ lowbit) + 1] * pi_esc[trailing_zeros(mask) + 1]
+    end
+
+    # `H[mask + 1]`: the probability that, confined to the people in `mask`
+    # alone, every one of them ends up infected, whether seeded by the
+    # community or by each other. Exactly one proper submask `c` of `mask` is
+    # the set actually reached that way, with the rest of `mask` escaping both
+    # the community and every contact from `c`, a partition of probability
+    # that fixes `H[mask]` from the `H[c]` of its own (already known) subsets.
+    H = Vector{Float64}(undef, full + 1)
+    H[1] = 1.0
+    for mask in 1:full
+        acc = 0.0
+        c = mask
+        while c != 0
+            c = (c - 1) & mask
+            s = mask ⊻ c
+            acc += piProd[s + 1] * _cross_escape(E, c, s) * H[c + 1]
+        end
+        H[mask + 1] = max(0.0, 1.0 - acc)
+    end
+
+    infected_mask = _status_mask(statuses, true)
+    uninfected_mask = _status_mask(statuses, false)
+    unknown_mask = full ⊻ infected_mask ⊻ uninfected_mask
+
+    # Every final set consistent with what was observed: the known infected,
+    # together with any subset of the unknown members.
+    total = 0.0
+    s = unknown_mask
+    while true
+        A = infected_mask | s
+        Ac = full ⊻ A
+        total += piProd[Ac + 1] * _cross_escape(E, A, Ac) * H[A + 1]
+        s == 0 && break
+        s = (s - 1) & unknown_mask
+    end
+    return log(total)
+end
+
+"""
+    loglikelihood(data::HouseholdFinalStatuses, model::HouseholdProcess;
+                  window, susceptibility = 1.0, infectiousness = 1.0) -> Float64
+    loglikelihood(data::HouseholdFinalStatuses, model::ModelSpec{<:HouseholdProcess};
+                  susceptibility = 1.0, infectiousness = 1.0) -> Float64
+
+Log-likelihood of a household study's final statuses (who in each household
+was ever infected by the end of follow-up, with `missing` for anyone not
+followed up) under `model`'s community hazard and within-household kernel,
+with no infection times observed at all.
+
+`data.status` holds one entry per person, in the same order as `model`'s
+members (as `household_of` numbers them): `true` for someone infected by the
+end of follow-up, `false` for someone who was not, `missing` for someone whose
+status was not recorded. `window` is the length of every case's infectious
+period, a fixed number or a distribution, as [`household_final_size`](@ref)'s
+`window` is. For a `ModelSpec`, it instead comes from the progression, as
+[`household_offspring`](@ref)'s exact calculation reads it, and reading it
+that way fails the same way theirs does: with more than one delay closing the
+infectious period, or a probability gate on the way there.
+
+`susceptibility` and `infectiousness` give each person's own multiplier on the
+rate of infection they face and cause, a number shared by everyone or a vector
+with one entry per person, exactly as [`HouseholdProcess`](@ref) reads them
+from its own population in simulation. Neither is read from `model`'s own
+`attributes`: an attribute builder such as [`transmission_traits`](@ref) sets
+these multipliers for a simulation, but this likelihood ignores
+`model.attributes` entirely. Pass the multipliers it would have set directly
+through these keywords instead.
+
+`model` needs a community `external_hazard` with a finite `obs_end`: without
+one, nothing seeds a household's outbreak at all, because every household here
+starts from scratch rather than from a fixed set of index cases.
+
+# Calculation
+
+A community contact reaches each susceptible independently over `obs_end`,
+and an infectious case's contact with each household-mate over the window
+either happens or not, independently of every other such contact (Ball 1986).
+Together these fix, for any subset of a household, the probability that it is
+exactly who ends up infected: the product of everyone outside the subset
+escaping the community, nobody in the subset ever reaching outside it, and the
+subset being fully reachable, by those within it, from whoever the community
+reaches directly. The last piece is itself a triangular recursion over the
+subset's own subsets, so computing it for a household of `n` costs about 3ⁿ;
+evaluating the likelihood of `data` sums the resulting probability over every subset consistent
+with what was observed, `2^k` of them for `k` members of unknown status.
+
+# Example
+
+```julia
+using EpiBranch, Distributions
+
+process = HouseholdProcess([3], Exponential(1 / 0.3); external_hazard = 0.1, obs_end = 1.0)
+data = HouseholdFinalStatuses([true, false, missing])
+loglikelihood(data, process; window = 6.0)
+```
+"""
+function Distributions.loglikelihood(
+        data::HouseholdFinalStatuses, model::HouseholdProcess;
+        window, susceptibility = 1.0, infectiousness = 1.0
+    )
+    statuses = data.status
+    n = length(model.household_of)
+    length(statuses) == n || throw(
+        ArgumentError("statuses must have one entry per person ($n), got $(length(statuses))")
+    )
+    _check_trait_length(susceptibility, n, "susceptibility")
+    _check_trait_length(infectiousness, n, "infectiousness")
+    community_hazard_active(model.external_hazard) || throw(
+        ArgumentError(
+            "loglikelihood(::HouseholdFinalStatuses, ...) needs a community " *
+                "`external_hazard`: without one nothing seeds a household's outbreak, " *
+                "since every household here starts from scratch rather than from a " *
+                "fixed set of index cases"
+        )
+    )
+    check_finite_obs_end(model.external_hazard, model.obs_end)
+
+    ll = 0.0
+    for mem in model.members
+        m = length(mem)
+        pi_esc = [
+            _community_escape(
+                model.external_hazard, mem[k], model.obs_end,
+                _trait_value(susceptibility, mem[k])
+            )
+                for k in 1:m
+        ]
+        kernels = Matrix{Any}(nothing, m, m)
+        mults = zeros(Float64, m, m)
+        for i in 1:m, j in 1:m
+            i == j && continue
+            kernels[i, j] = _pair_escape_kernel(model.kernel, mem[i], mem[j])
+            mults[i, j] = _trait_value(infectiousness, mem[i]) *
+                _trait_value(susceptibility, mem[j])
+        end
+        E = _escape_table(_narrow(kernels), mults, window, m)
+        ll += _household_final_status_loglik(E, pi_esc, view(statuses, mem))
+    end
+    return ll
+end
+
+function Distributions.loglikelihood(
+        data::HouseholdFinalStatuses, model::ModelSpec{<:HouseholdProcess};
+        susceptibility = 1.0, infectiousness = 1.0
+    )
+    window = _window_length_law(model)
+    window === nothing && throw(
+        ArgumentError(
+            "loglikelihood(::HouseholdFinalStatuses, ...) needs a single fixed-length " *
+                "(or fixed-distribution) infectious window; pass `window` directly to " *
+                "`loglikelihood(data, model.process; window, ...)` instead, or simplify " *
+                "the progression to a single delay out of the infectious state"
+        )
+    )
+    return loglikelihood(
+        data, model.process; window, susceptibility, infectiousness
+    )
+end

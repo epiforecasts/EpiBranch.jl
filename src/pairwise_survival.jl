@@ -137,8 +137,7 @@ the full log-likelihood of the augmented data. There is no closed-form
 likelihood of the onsets alone, because the unobserved infection times cannot
 be integrated out exactly.
 
-`household_infections` (in `EpiHouseholds`) and `network_infections` (in
-`EpiNetwork`) read a simulated outbreak into an `InfectionLayer`. Each infected
+[`household_infections`](@ref) and [`network_infections`](@ref) read a simulated outbreak into an `InfectionLayer`. Each infected
 person's infectious period starts at the process's `from` state and ends at
 the earliest of its `until` states and the time the model's interventions take
 them out of transmission, such as isolation or quarantine after tracing; these
@@ -277,7 +276,7 @@ components naming the same key must agree on this fraction, since the
 likelihood cannot tell their stretches apart once merged; give each its own
 key otherwise.
 
-`household_offspring` (in `EpiHouseholds`) weights each recorded stretch by
+[`household_offspring`](@ref) weights each recorded stretch by
 this fraction too, when it works out a case's community-infectious
 person-time.
 """
@@ -1576,7 +1575,7 @@ Mass action from a community of 800 on top of exposure within traced
 households of 4:
 
 ```julia
-using EpiBranch, EpiHouseholds, Distributions, StableRNGs
+using EpiBranch, Distributions, StableRNGs
 truth = ModelSpec(
     HouseholdProcess(fill(4, 200), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
@@ -2061,8 +2060,8 @@ default) leaves every hazard as the kernel gives it. Through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from possible infectors
 and from outside alike. A `VaccineEffect` reads each person's immunity time
-from the record's `host_times`, which `household_infections` (in
-`EpiHouseholds`) and `network_infections` (in `EpiNetwork`) record for a model
+from the record's `host_times`, which `household_infections` and
+`network_infections` record for a model
 with vaccination; its
 `efficacy` must be a number. Under [`LeakyMode`](@ref), a vaccinated person's
 hazards from their immunity time on are multiplied by `1 - efficacy`, or by
@@ -2089,7 +2088,7 @@ call.
 Estimate the mean contact interval from a simulated household outbreak:
 
 ```julia
-using EpiBranch, EpiHouseholds, Distributions, StableRNGs
+using EpiBranch, Distributions, StableRNGs
 truth = ModelSpec(HouseholdProcess(fill(4, 500), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 data = household_infections(simulate(truth; rng = StableRNG(3)), truth)

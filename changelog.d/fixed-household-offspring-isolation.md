@@ -1,4 +1,4 @@
-`household_offspring` (in `EpiHouseholds`) now leaves each simulated case's
+`household_offspring` now leaves each simulated case's
 isolated or quarantined stretches out of its community-infectious
 person-time, the way the pairwise likelihood already does. A removal that
 lapses, such as a finite-duration `Isolation`, does not close the

@@ -2,12 +2,10 @@ using Documenter
 using DocumenterVitepress
 using Distributions
 using EpiBranch
-using EpiNetwork
-using EpiHouseholds
 using Random
 
 makedocs(;
-    modules = [EpiBranch, EpiNetwork, EpiHouseholds],
+    modules = [EpiBranch],
     sitename = "EpiBranch.jl",
     authors = "epiforecasts contributors",
     remotes = nothing,

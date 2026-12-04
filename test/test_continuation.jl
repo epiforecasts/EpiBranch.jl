@@ -82,7 +82,7 @@ end
 
 # A route that forwards to a real `MassAction` and records every infector it
 # is asked to propose along, as a tracing wrapper does (`_TracedProposals` in
-# EpiNetwork), to check that a resumed redraw (`EpiBranch.resume_route!`) is
+# EpiBranch's network code, `src/networks/`), to check that a resumed redraw (`EpiBranch.resume_route!`) is
 # submitted through the wrapper rather than the `MassAction` underneath.
 struct _RecordingMassAction
     inner::EpiBranch.MassAction
@@ -216,7 +216,7 @@ end
 
     @testset "a resumed redraw is submitted through a wrapper around mass action" begin
         # A wrapper that records every infector it is asked to propose along,
-        # as the tracing wrapper in `EpiNetwork` does, must still see the
+        # as the tracing wrapper in EpiBranch's network code (`src/networks/`) does, must still see the
         # pairs a continuation redraws once the race resumes with a later
         # time limit: otherwise the redraw lands on the `MassAction`
         # underneath, and its record goes stale from the first `simulate`

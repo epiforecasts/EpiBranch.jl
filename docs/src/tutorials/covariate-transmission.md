@@ -48,7 +48,7 @@ infected. The network here has three people, all connected:
 `adjacency[1] = [2, 3]` says person 1 is in contact with persons 2 and 3.
 
 ```@example contextual
-using EpiBranch, EpiNetwork, EpiHouseholds, Distributions, Random
+using EpiBranch, Distributions, Random
 
 covariates = [0.5, 1.0, 1.5]
 kernel = PairKernel(context -> Exponential(exp(
@@ -117,7 +117,7 @@ per day afterwards, a 75% reduction. The rule's own distribution,
 sets the actual rate:
 
 ```@example calendar
-using EpiBranch, EpiNetwork, EpiHouseholds, Distributions, Random
+using EpiBranch, Distributions, Random
 using SurvivalDistributions
 
 policy_day = 3.0
@@ -278,7 +278,7 @@ next section explains why it matters. `::Float64` asserts that the value is a
 error.
 
 ```@example stateful
-using EpiBranch, EpiNetwork, Distributions, Random
+using EpiBranch, Distributions, Random
 
 # each person gets a contact level between 0.5 and 1.5
 attributes = (rng, ind) -> (ind.state[:contact_scale] = rand(rng, Uniform(0.5, 1.5)))

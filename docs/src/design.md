@@ -55,7 +55,7 @@ population (**structure-driven** models) cannot, because a susceptible can be
 exposed by several infectious people at once and infections use up the
 population. The network, household, homogeneous and mixing models simulate such
 a population in continuous time, working out when each person is infected from
-the contacts between pairs. The homogeneous and mixing models are in EpiBranch; the network and household models are in satellite packages ([Satellite packages](@ref)). A structure-driven model can also list the people
+the contacts between pairs. A structure-driven model can also list the people
 each case exposes and when, and a person exposed by several cases is infected
 at most once, by the earliest exposure that gets through; the hospital bay in
 [New transmission structures](tutorials/new-structures.md) is an example.
@@ -267,13 +267,13 @@ smaller scale: a household is one route window limited to its members, with
 the contact-interval distribution as the window's timing and the infectious
 period as its end.
 
-## Satellite packages
+## What goes in core and what in an extension
 
-The repository holds EpiBranch at the root and one satellite package per contact structure under `lib/`: `EpiNetwork` (`NetworkProcess`) and `EpiHouseholds` (`HouseholdProcess`). Each has its own `Project.toml` and tests, and is loaded with `using EpiNetwork` or `using EpiHouseholds` alongside `using EpiBranch`. The satellites are released alongside EpiBranch.
+EpiBranch is one package. A transmission structure goes in core, under `src/`, when it needs only what the package already depends on: `HomogeneousProcess` and `MixingProcess` take their contacts from mass action over a population or its groups, `NetworkProcess` and `RoutedNetwork` from an adjacency list, and `HouseholdProcess` from a list of household sizes. A contact structure that needs only plain Julia data goes in core, whichever model type it is.
 
-A satellite uses only the public names of EpiBranch, and its `test_public_api.jl` checks this with ExplicitImports.
+A feature that needs a package the core does not depend on goes in a package extension under `ext/`, loaded when that package is. Reading a Graphs.jl graph as the contact network of a `NetworkProcess` is one, and so are the plotting, file-reading and automatic-differentiation integrations. The extension holds only the code that touches the other package. What it extends stays defined in core.
 
-A structure that needs nothing beyond population sizes goes in EpiBranch: `HomogeneousProcess` and `MixingProcess` take their contacts from mass action over a population or its groups. A structure with its own contact data, such as a network or the households a population is divided into, goes in `lib/`. [New transmission structures](tutorials/new-structures.md) shows how to build one.
+A structure that does not belong in EpiBranch at all can be written outside it, using only the public names. `test/testutils/outside_structure.jl` is a small structure that does this, and a test checks with ExplicitImports that it reaches EpiBranch only through public names, so the seams stay reachable. [New transmission structures](tutorials/new-structures.md) shows how to write one.
 
 ## One model for simulating and fitting
 

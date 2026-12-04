@@ -36,8 +36,6 @@ long someone is infectious, ending the infectious period early prevents onward
 transmission, which a model with a fixed per-link probability of transmission
 cannot represent.
 
-The network models live in the companion `EpiNetwork` package.
-
 ## Defining a network
 
 `NetworkProcess` takes the contact network and the contact-interval
@@ -64,7 +62,6 @@ members, which closes the households into a ring. You can skip the details of
 
 ```@example networks
 using EpiBranch
-using EpiNetwork
 using Distributions
 using StableRNGs
 

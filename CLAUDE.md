@@ -17,15 +17,16 @@ https://github.com/epiverse-trace/superspreading), prefer it to simulation.
 Simulate what has no closed form, such as containment under a combination of
 interventions.
 
-The repository holds the core package at the root and a satellite package per
-contact structure under `lib/` (`EpiNetwork`, `EpiHouseholds`), each
-with its own `Project.toml` and test environment. A new transmission structure goes
-there; the seams it extends stay in core. The satellites use only public EpiBranch
-API, which each satellite's `test_public_api.jl` checks with ExplicitImports.
-A satellite never imports or accesses a private core name. If it needs a seam,
-we make that seam public and document it in the extending guide first.
-Each satellite is compatible with `EpiBranch = "0.2"`. The three packages are
-released together with the same version until 1.0.
+EpiBranch is one package. Every transmission structure, the network
+(`src/networks/`) and household (`src/households/`) models included, lives in
+core and extends the seams that a structure written outside the package would.
+Code that needs a package core does not depend on goes in an extension under
+`ext/`, as `EpiBranchGraphsExt` does for Graphs.jl. The check that a structure
+can be written from outside the package is `test/test_outside_structure.jl`: a
+small test-only structure in `test/testutils/outside_structure.jl` that reaches
+EpiBranch only through public names, checked with ExplicitImports. If a new
+structure needs a seam that is not public, make that seam public and document
+it in the extending guide first.
 
 ## Design
 

@@ -276,7 +276,7 @@ If `pending_beyond` for a route can return `true`, `simulate(model, state;
 max_time)` cannot continue it unless the route supports a resumed run. Redrawing the remaining contacts beyond the window cap is supported only for the built-in mass-action route (`EpiBranch.MassAction`); any other such run stops with an error. A route of your own supports a resumed run only by wrapping a built-in route that does. The wrapper hands [`EpiBranch.resumable_route`](@ref)`(route)` and [`EpiBranch.resume_route!`](@ref)`(route, race, ri, old_max_time, traits, proposer)` to the route it wraps, passing `race` on unread and itself as `proposer` so that the redrawn contacts still go through it.
 
 
-On `RoutedNetwork` (in `EpiNetwork`), a route built this way has
+On `RoutedNetwork`, a route built this way has
 `kernel = nothing`, since the route times its own contacts; see its docstring
 for the `n` keyword it needs once no route's `reach` is an adjacency list to
 read the node count from.
@@ -706,8 +706,7 @@ Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
     pairwise_surv_loglik(m.kernel, d; external_hazard = m.external_hazard)
 ```
 
-`HouseholdInfections` in `EpiHouseholds` and `NetworkInfections` in
-`EpiNetwork` are worked examples. "Layer" here means the infection data for a
+`HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
 contact structure.
 
 The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not
@@ -736,7 +735,7 @@ EpiBranch.pairwise_reduce(ByStratum(stratum, nstrata), kernel, data, layout)
 
 ### Seeding, community hazard and layer helpers
 
-`EpiHouseholds` and `EpiNetwork` are built on these `EpiBranch` names only, which are public but not exported (call them qualified, or import them). A structure written outside the package can use the same ones.
+These `EpiBranch` names are public but not exported (call them qualified, or import them). The network and household models use them, and a structure written outside the package can use the same ones: the test structure in `test/testutils/outside_structure.jl` reaches EpiBranch only through public names.
 
 The community hazard (`external_hazard`) is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
 
@@ -873,7 +872,7 @@ Network and household simulations accept the ids of the people to infect first
 through `initial_cases`. How to choose them is up to the calling code:
 
 ```@example initial_cases
-using EpiBranch, EpiNetwork, Distributions, Random
+using EpiBranch, Distributions, Random
 
 adjacency = [Int[] for _ in 1:5]
 process = NetworkProcess(adjacency, Exponential(2.0))
