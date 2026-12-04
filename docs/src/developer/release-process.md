@@ -1,6 +1,6 @@
 # Release process
 
-EpiBranch is released from `main` through the General registry. It is the only package in the repository, including the network and household models, so one registration releases everything.
+EpiBranch is released from `main` through the General registry. It is the only package in the repository.
 
 ## Releasing EpiBranch
 
