@@ -4,10 +4,8 @@
 # beyond `GITHUB_TOKEN` is needed. Two ways to fire it, both gated on the
 # actor having write access:
 #
-#   - Comment `/register` on any issue or pull request, or
-#     `/register lib/EpiNetwork` (or `lib/EpiHouseholds`) for a
-#     satellite.
-#     The lines after the command become the release notes.
+#   - Comment `/register` on any issue or pull request. The lines after
+#     the command become the release notes.
 #   - Run this workflow manually (Actions -> Register -> Run workflow).
 #
 # JuliaRegistrator (the org's GitHub App) then reacts to the commit comment,
@@ -19,12 +17,6 @@ on:
   issue_comment:
     types: [created]
   workflow_dispatch:
-    inputs:
-      subdir:
-        description: "Satellite package to register (blank for EpiBranch)"
-        type: choice
-        default: ""
-        options: ["", "lib/EpiNetwork", "lib/EpiHouseholds"]
 
 jobs:
   register:
@@ -59,47 +51,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # A satellite package under `lib/` is registered from the same comment
-      # with its path: `/register lib/EpiNetwork`. The comment body is read
-      # through an environment variable and matched against the two known
-      # paths, never interpolated into the shell.
-      - name: Read which package to register
-        if: steps.check-permissions.outputs.has_permission == 'true'
-        id: target
-        env:
-          COMMENT: ${{ github.event.comment.body }}
-          DISPATCH_SUBDIR: ${{ github.event.inputs.subdir }}
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            SUBDIR="$DISPATCH_SUBDIR"
-          else
-            # The command is the first line, trailing whitespace and any
-            # carriage return dropped; a comment may go on after it. An
-            # argument that is not one of the two satellites is refused
-            # rather than taken as the root package.
-            LINE=$(printf '%s\n' "$COMMENT" | sed -nE '1s#[[:space:]]*$##p')
-            case "$LINE" in
-              /register) SUBDIR="" ;;
-              "/register lib/EpiNetwork"|"/register lib/EpiHouseholds")
-                SUBDIR="${LINE#/register }" ;;
-              *) echo "::error::unrecognised register command: $LINE"; exit 1 ;;
-            esac
-          fi
-          echo "subdir=$SUBDIR" >> "$GITHUB_OUTPUT"
-
       # The lines after the command become the release notes; with none, a
       # fixed paragraph pointing at the changelog is used.
       - name: Trigger JuliaRegistrator
         if: steps.check-permissions.outputs.has_permission == 'true'
         env:
-          SUBDIR: ${{ steps.target.outputs.subdir }}
           COMMENT: ${{ github.event.comment.body }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BODY='@JuliaRegistrator register'
-          if [ -n "$SUBDIR" ]; then
-            BODY="$BODY subdir=$SUBDIR"
+          # The command must be the whole first line (trailing whitespace and
+          # any carriage return dropped); anything else is refused rather than
+          # taken as a registration. The body is read through an environment
+          # variable, never interpolated into the shell.
+          if [ "${{ github.event_name }}" = "issue_comment" ]; then
+            LINE=$(printf '%s\n' "$COMMENT" | sed -nE '1s#[[:space:]]*$##p')
+            if [ "$LINE" != "/register" ]; then
+              echo "::error::unrecognised register command: $LINE"
+              exit 1
+            fi
           fi
+          BODY='@JuliaRegistrator register'
           NOTES=""
           if [ "${{ github.event_name }}" = "issue_comment" ]; then
             NOTES=$(printf '%s\n' "$COMMENT" | tr -d '\r' | sed '1d' | sed '/[^[:space:]]/,$!d' | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}')

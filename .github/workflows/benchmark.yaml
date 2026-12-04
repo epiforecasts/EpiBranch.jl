@@ -24,7 +24,6 @@ on:
       - 'ext/**'
       - 'benchmark/**'
       - 'test/ADFixtures/**'
-      - 'lib/**'
       - '.github/workflows/benchmark.yaml'
 
 # Read-only for the workflow. Only `compare` comments, and only that job takes

@@ -34,4 +34,7 @@ permissions:
 jobs:
   release-nudge:
     uses: EpiAware/.github/.github/workflows/release-nudge.yml@59ec75be81cbc2cf83d9cb172bf22e29e1391a91
-    secrets: inherit  # pragma: allowlist secret
+    # Passed by name: `secrets: inherit` does not reach a reusable workflow
+    # in another organisation, and the nudge then reports the key missing.
+    secrets:
+      DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}  # pragma: allowlist secret
