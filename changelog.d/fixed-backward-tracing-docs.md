@@ -1,1 +1,1 @@
-The network, households and intervention guides no longer say backward tracing is unsupported: `SourceTracing` does it on network and household models. The EpiHouseholds comment no longer says it uses EpiBranch internals.
+The network, households and intervention guides no longer say backward tracing is unsupported: `SourceTracing` does it on network and household models.

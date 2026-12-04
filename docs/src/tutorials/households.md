@@ -42,8 +42,6 @@ The model works as follows:
     needs household and community contact as separate routes; see
     [Several routes at once](@ref) on the network page.
 
-The household models live in the companion `EpiHouseholds` package.
-
 ## Defining a household model
 
 `HouseholdProcess` takes the size of each household and the contact-interval
@@ -52,7 +50,6 @@ distribution. The disease timeline is a `progression` of
 
 ```@example households
 using EpiBranch
-using EpiHouseholds
 using Distributions
 using StableRNGs
 

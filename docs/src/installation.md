@@ -3,9 +3,7 @@
 ## Before you start
 
 Install Julia with [juliaup](https://julialang.org/install/), the official
-installer. EpiBranch needs Julia 1.10 or later, and the household and network
-packages need Julia 1.11 or later. Start Julia by typing `julia` in a terminal,
-or use an editor such as VS Code with the Julia extension.
+installer. EpiBranch needs Julia 1.10 or later. Start Julia by typing `julia` in a terminal, or use an editor such as VS Code with the Julia extension.
 
 Julia keeps the packages for each analysis in a project folder, much as
 [renv](https://rstudio.github.io/renv/) does for R. The project records which
@@ -19,7 +17,7 @@ Later calls in the same session run at full speed.
 You do not need R to use EpiBranch. [Julia for R users](julia-for-r-users.md)
 explains the syntax used in these pages.
 
-## The core package only
+## Installing EpiBranch
 
 EpiBranch is in the General registry, Julia's equivalent of CRAN, but the
 registered version is behind these pages. Install the development version from
@@ -38,8 +36,7 @@ Pkg.add(["Distributions", "StableRNGs", "DataFrames"])
 using EpiBranch
 ```
 
-A few later pages need more, such as Graphs for the network models and Turing
-for the pages on fitting. The `using` lines at the top of a page name what
+The network and household models are part of EpiBranch. A few later pages need more, such as Graphs to build a network from a graph object and Turing for the pages on fitting. The `using` lines at the top of a page name what
 that page needs.
 
 !!! warning "The registered version is older than these pages"
@@ -48,35 +45,3 @@ that page needs.
     (`duration`), for example, fails with an error. The block above installs
     the development version from GitHub for that reason;
     `Pkg.add("EpiBranch")` would fetch 0.1.0.
-
-## With the household and network packages
-
-The household and network packages (EpiHouseholds and EpiNetwork) need a newer
-version of EpiBranch (0.2) than the one registered (0.1.0). Until 0.2 is
-released, install all three from the development version on GitHub (the
-`main` branch):
-
-```julia
-using Pkg
-Pkg.activate("my-analysis")
-repo = "https://github.com/epiforecasts/EpiBranch.jl"
-# The development version, which these pages describe
-rev = "main"
-Pkg.add([
-    PackageSpec(url = repo, rev = rev),
-    PackageSpec(url = repo, rev = rev, subdir = "lib/EpiHouseholds"),
-    PackageSpec(url = repo, rev = rev, subdir = "lib/EpiNetwork"),
-])
-# The examples in these pages also use these
-Pkg.add(["Distributions", "StableRNGs", "DataFrames"])
-```
-
-`PackageSpec` says where to install a package from: here the GitHub repository,
-a branch or commit (`rev`), and for the two companion packages the folder within
-the repository that holds them (`subdir`). Running `Pkg.update()` later brings
-all three packages to the latest development version. To pin an analysis to one
-version instead, set `rev` to the full identifier (hash) of a commit from the
-[commit list on GitHub](https://github.com/epiforecasts/EpiBranch.jl/commits/main),
-and use the same commit for all three packages.
-
-Once EpiBranch 0.2 is released this becomes an ordinary `Pkg.add`.

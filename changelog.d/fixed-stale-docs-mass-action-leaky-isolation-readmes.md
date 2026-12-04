@@ -11,9 +11,7 @@ box in the network tutorial named vaccination as unrepresented in the
 routed likelihood, which a vaccinated `RoutedNetwork` already fits
 correctly; the remaining gap is leaky isolation on a `RoutedNetwork`,
 which the routed likelihood silently ignores rather than erroring on. The
-`EpiNetwork` and `EpiHouseholds` READMEs are updated to match: a working
-example in place of a non-existent keyword, a corrected case-sensitive link,
-and the now-stale status sections dropped. The `NetworkProcess` docstring is
+The `NetworkProcess` docstring is
 moved above the private `_as_adjacency` methods it had been binding to
 instead of the struct. The reserved-keys table in the extending reference
 gains the `:_ring_hop` and `:_exclusive_draw#N` rows it was missing.

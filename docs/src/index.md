@@ -19,8 +19,7 @@ With it you can:
   lengths, by maximum likelihood or in a Bayesian model;
 - model transmission between types of host (for example age groups), over
   [contact networks](tutorials/networks.md) or within
-  [households](tutorials/households.md), the last two through companion
-  packages.
+  [households](tutorials/households.md).
 
 If you are new to Julia, [Julia for R users](julia-for-r-users.md) explains the
 syntax used in these pages, and the [Glossary](glossary.md) defines the terms.

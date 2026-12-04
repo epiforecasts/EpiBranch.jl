@@ -15,8 +15,8 @@ It started as a unification of five R packages ([ringbp](https://github.com/epif
 
 ## Installation
 
-See the [installation guide](docs/src/installation.md) for registry installation,
-matching development revisions and the companion-package release requirements.
+See the [installation guide](docs/src/installation.md) for registry installation
+and the development version.
 
 ## Quick start
 

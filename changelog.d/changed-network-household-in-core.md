@@ -1,0 +1,1 @@
+The network and household models are now part of EpiBranch: `using EpiBranch` provides `NetworkProcess`, `RoutedNetwork`, `HouseholdProcess` and the rest of their API, and `EpiNetwork` and `EpiHouseholds` are no longer separate packages. Reading a Graphs.jl graph as a network is an extension, loaded with Graphs.jl.
