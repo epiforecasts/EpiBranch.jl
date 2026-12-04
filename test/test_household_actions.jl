@@ -55,3 +55,6 @@ test_continuous_vaccine_actions(k -> HouseholdProcess([4], k))
     state = simulate(build(process, nested); rng = StableRNG(32))
     @test count(is_vaccinated, individuals(state)) == 1
 end
+
+include(joinpath(@__DIR__, "testutils", "structured_likelihood.jl"))
+test_structured_composition(k -> HouseholdProcess([2], k), household_infections)

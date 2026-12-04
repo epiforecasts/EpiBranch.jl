@@ -8,37 +8,6 @@ end
 # Tests for NetworkProcess: a rate-based (contact-interval) network run
 # on the shared continuous-time Sellke race.
 
-# A ring graph on `n` nodes: each node linked to its `k` nearest neighbours on
-# either side.
-function ring_adjacency(n, k = 1)
-    return [vcat([mod1(i - d, n) for d in 1:k], [mod1(i + d, n) for d in 1:k]) for i in 1:n]
-end
-
-# A route that proposes its own contacts instead of listing them: every one of
-# `n` nodes at a constant rate, as mass action would, but with no groups and
-# no bound sampling, just a direct draw per candidate.
-struct _EveryoneElse
-    rate::Float64
-    n::Int
-end
-EpiBranch.proposes_own_contacts(::_EveryoneElse) = true
-function EpiBranch.propose_along(
-        r::_EveryoneElse, infector_id, state, open_t, close_t, capped, traits
-    )
-    T = typeof(open_t)
-    contacts = Tuple{Int, T}[]
-    window = close_t - open_t
-    window > 0 || return contacts
-    for id in 1:r.n
-        id == infector_id && continue
-        t = open_t + rand(state.rng, Exponential(inv(r.rate)))
-        t <= close_t && push!(contacts, (id, t))
-    end
-    return contacts
-end
-EpiBranch.route_pair_kernel(r::_EveryoneElse, infector_id, target_id, state) =
-    infector_id == target_id ? nothing : Exponential(inv(r.rate))
-
 # Moves one host record on every case, so a route whose kernel declares that
 # record redraws its pending contacts at each step.
 struct _TickHosts <: EpiBranch.AbstractIntervention end
@@ -72,10 +41,6 @@ end
 
 # Number of infected nodes in a finished simulation.
 n_infected(state) = count(is_infected, individuals(state))
-
-# The within-host natural history, composed onto the process with a ModelSpec:
-# a recovery removal (SIR) unless a latent step is prepended (SEIR).
-_sir(ip) = [Transition(:recovered; from = :infection, delay = ip, terminal = true)]
 
 # A per-contact risk written from outside the package, blocking every
 # transmission it is asked about.
@@ -984,7 +949,7 @@ end
         # fresh walk would find.
         route = _EveryoneElse(1000.0, 5)
         w = RouteWindow(:community; until = (:recovered,), kernel = nothing, reach = route)
-        wrapped = EpiNetwork._route_targets(w, true)
+        wrapped = EpiBranch._route_targets(w, true)
         @test EpiBranch.proposes_own_contacts(wrapped)
         state = (; individuals = Dict(id => Individual(; id = id) for id in 1:5), rng = StableRNG(1))
         contacts = EpiBranch.propose_along(wrapped, 1, state, 0.0, 10.0, false, false)
@@ -996,13 +961,13 @@ end
         EpiBranch.propose_along(wrapped, 1, state, 10.0, 20.0, false, false)
         @test sort(wrapped.proposed[1]) == [2, 2, 3, 3, 4, 4, 5, 5]
         # with no intervention tracing, nothing is recorded
-        untraced = EpiNetwork._route_targets(w, false)
+        untraced = EpiBranch._route_targets(w, false)
         EpiBranch.propose_along(untraced, 1, state, 0.0, 10.0, false, false)
         @test isempty(untraced.proposed)
         # `_route_contacts` reads the recorded proposals back, not `w.reach`
         ind = Individual(; id = 1)
         ind.infection_time = 0.0
-        named = EpiNetwork._route_contacts([(w, wrapped)], (), ind, 1, StableRNG(1))
+        named = EpiBranch._route_contacts([(w, wrapped)], (), ind, 1, StableRNG(1))
         @test sort(first.(named)) == [2, 3, 4, 5]
     end
 
@@ -1468,8 +1433,8 @@ end
     @testset "RoutedNetwork: naming contacts draws only when a route is uncertain" begin
         ind = Individual(id = 1)
         ind.infection_time = 0.0
-        named(ws, rng) = EpiNetwork._route_contacts(
-            [(w, EpiNetwork._route_targets(w, false)) for w in ws], (), ind, 1, rng
+        named(ws, rng) = EpiBranch._route_contacts(
+            [(w, EpiBranch._route_targets(w, false)) for w in ws], (), ind, 1, rng
         )
         route(name, adj, p) = RouteWindow(
             name; until = (:recovered,),
@@ -1515,9 +1480,9 @@ end
         )
         rng = StableRNG(11)
         reps = 20_000
-        routes = [(w, EpiNetwork._route_targets(w, false)) for w in (standing, funeral)]
+        routes = [(w, EpiBranch._route_targets(w, false)) for w in (standing, funeral)]
         draws = [
-            EpiNetwork._route_contacts(routes, (), ind, 1, rng)
+            EpiBranch._route_contacts(routes, (), ind, 1, rng)
                 for _ in 1:reps
         ]
         @test all(d -> length(d) <= 1, draws)

@@ -1,26 +1,7 @@
-using Test
-using EpiHouseholds
-using EpiBranch
-using Distributions
-using StableRNGs
 using ForwardDiff
 using DifferentiationInterface
 import Mooncake
 using ADTypes: AutoMooncake
-
-# The within-household natural history, composed onto the process with a
-# ModelSpec. A recovery removal (SIR) unless a latent step is prepended (SEIR).
-_sir(ip) = [Transition(:recovered; from = :infection, delay = ip, terminal = true)]
-
-# Removal-stretch keys for isolation and quarantine.
-const _ISOLATION_KEY = only(
-    EpiBranch.removal_gap_host_times(Isolation(delay = Dirac(1.0), duration = Dirac(7.0)))
-)
-const _QUARANTINE_KEY = only(
-    EpiBranch.removal_gap_host_times(
-        ContactTracing(OnIsolation(), 1.0, Exponential(0.5), Quarantine(duration = Dirac(7.0)))
-    )
-)
 
 # Sample variance, for the standard error of a mean.
 _var(v) = (m = sum(v) / length(v); sum((x - m)^2 for x in v) / (length(v) - 1))
@@ -34,9 +15,9 @@ end
 
 # A `ConditionOn` with no `condition_mask` method, to check the seam is
 # reached by dispatch rather than by a branch.
-struct _MaskLessRule <: EpiHouseholds.ConditionOn end
+struct _MaskLessRule <: ConditionOn end
 
-@testset "EpiHouseholds.jl" begin
+@testset "EpiBranch.jl" begin
     @testset "loglikelihood accepts a precompiled layout" begin
         spec = ModelSpec(
             HouseholdProcess(fill(4, 60), Exponential(4.0));
@@ -1229,18 +1210,5 @@ struct _MaskLessRule <: EpiHouseholds.ConditionOn end
         @test length(data) == 200
     end
 
-    include("test_offspring.jl")
+    include("test_household_offspring.jl")
 end
-
-include("test_likelihood_composition.jl")
-include("test_reinfection.jl")
-include("test_initial_cases.jl")
-include("test_actions.jl")
-include("test_vaccine_mode.jl")
-include("test_vaccine_likelihood.jl")
-include("test_isolation_duration_likelihood.jl")
-
-include("test_pair_kernels.jl")
-include("test_external_hazard.jl")
-include("test_final_status_likelihood.jl")
-include("test_public_api.jl")

@@ -1,6 +1,3 @@
-# Copy of lib/EpiHouseholds/test/testutils/continuous_actions.jl, kept here so this
-# package's tests run from a registry copy. Keep the two in step.
-
 function test_continuous_vaccine_actions(make_process)
     @testset "Continuous-time action delivery" begin
         process = make_process(Exponential(2.0))

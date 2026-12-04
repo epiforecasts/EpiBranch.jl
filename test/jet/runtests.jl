@@ -1,20 +1,12 @@
 using Pkg
 const ROOT = joinpath(@__DIR__, "..", "..")
-Pkg.develop(
-    [
-        PackageSpec(path = ROOT),
-        PackageSpec(path = joinpath(ROOT, "lib", "EpiNetwork")),
-        PackageSpec(path = joinpath(ROOT, "lib", "EpiHouseholds")),
-    ]
-)
+Pkg.develop(PackageSpec(path = ROOT))
 Pkg.instantiate()
 
 using Test
 using JET
 using Distributions
 using EpiBranch
-using EpiNetwork
-using EpiHouseholds
 
 JET.test_package(EpiBranch; target_modules = (EpiBranch,))
 

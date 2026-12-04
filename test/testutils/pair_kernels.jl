@@ -1,6 +1,3 @@
-# Copy of lib/EpiHouseholds/test/testutils/pair_kernels.jl, kept here so this
-# package's tests run from a registry copy. Keep the two in step.
-
 function test_contextual_simulation(make_process, extract)
     return @testset "Contextual pair kernels" begin
         covariates = [0.5, 1.0, 1.5]

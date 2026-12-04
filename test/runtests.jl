@@ -17,6 +17,7 @@ end
 include("testutils/sim_analytical_consistency.jl")
 include("testutils/progression.jl")
 include("testutils/protect_from_exposure.jl")
+include("testutils/structured_helpers.jl")
 
 # CI runs one job per group to keep each job well within its timeout.
 # `EPIBRANCH_TEST_GROUP` selects a group; `Pkg.test()` without it runs
@@ -66,6 +67,15 @@ const TEST_GROUPS = (
         "test_data_from_tables.jl",
         "test_incidence.jl",
         "test_plots.jl",
+        "test_network_process.jl",
+        "test_graphs_ext.jl",
+        "test_network_actions.jl",
+        "test_household_process.jl",
+        "test_household_initial_cases.jl",
+        "test_household_reinfection.jl",
+        "test_household_actions.jl",
+        "test_household_vaccine_mode.jl",
+        "test_household_external_hazard.jl",
     ],
     interventions = [
         "test_quality.jl",
@@ -91,6 +101,7 @@ const TEST_GROUPS = (
         "test_abort_infection.jl",
         "test_prevent_symptoms.jl",
         "test_per_group.jl",
+        "test_outside_structure.jl",
         "test_plot_recipe.jl",
     ],
     analytical = [
@@ -118,6 +129,14 @@ const TEST_GROUPS = (
         "test_likelihood_compatibility.jl",
         "test_stochastic_ad.jl",
         "test_pair_kernels.jl",
+        "test_network_likelihood.jl",
+        "test_routed_network_likelihood.jl",
+        "test_network_vaccine_likelihood.jl",
+        "test_network_pair_kernels.jl",
+        "test_household_vaccine_likelihood.jl",
+        "test_household_isolation_duration_likelihood.jl",
+        "test_household_final_status_likelihood.jl",
+        "test_household_pair_kernels.jl",
     ],
 )
 

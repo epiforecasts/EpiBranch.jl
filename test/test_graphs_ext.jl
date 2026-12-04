@@ -2,6 +2,8 @@
 # contact network. Loading Graphs.jl activates the `NetworkProcess(g, kernel)`
 # method, so a model can be built from any Graphs.jl generator.
 
+using Graphs: SimpleDiGraph, add_edge!, complete_graph, nv, path_graph
+
 @testset "Graphs.jl ingestion" begin
     # An undirected graph's neighbours become each node's contacts, matching a
     # hand-built adjacency list.

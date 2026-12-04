@@ -30,28 +30,6 @@ function _seir(ip)
     ]
 end
 
-# Newton's method on a scalar log-likelihood, returning the maximiser and its
-# standard error from the observed information.
-function _newton_mle(f, x0; steps = 20)
-    x = x0
-    d2(z) = ForwardDiff.derivative(y -> ForwardDiff.derivative(f, y), z)
-    for _ in 1:steps
-        x -= ForwardDiff.derivative(f, x) / d2(x)
-    end
-    return x, 1 / sqrt(-d2(x))
-end
-
-# Newton's method on a log-likelihood of a parameter vector, returning the
-# maximiser and each parameter's standard error from the observed information.
-function _newton_mle_joint(f, x0; steps = 20)
-    x = copy(x0)
-    for _ in 1:steps
-        x -= ForwardDiff.hessian(f, x) \ ForwardDiff.gradient(f, x)
-    end
-    Σ = inv(-ForwardDiff.hessian(f, x))
-    return x, sqrt.([Σ[i, i] for i in eachindex(x)])
-end
-
 @testset "NetworkProcess likelihood" begin
     @testset "network_infections reads the infection layer" begin
         adj = _random_graph(300, 900, StableRNG(1))

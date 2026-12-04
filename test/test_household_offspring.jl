@@ -273,7 +273,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         o = household_offspring(_markov(sizes); global_rate = λG)
         q = extinction_probability(o)
         s = sum(o.mixing .* q)
-        pgf = EpiHouseholds._pgf
+        pgf = EpiBranch._pgf
         @test s ≈ sum(o.mixing[i] * pgf(o.laws[i], s) for i in eachindex(o.laws)) atol = 1.0e-8
         @test all(q[i] ≈ pgf(o.laws[i], s) for i in eachindex(q))
         @test epidemic_probability(o) ≈ 1 .- q
@@ -477,7 +477,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
             EpiBranch.REMOVAL_STRETCHES_KEY => 1.0,
             _QUARANTINE_KEY => 1.0,
         ]
-        @test EpiHouseholds._removal_gap_duration(ind, gap_fractions, 0.0, 10.0) == 4.0
+        @test EpiBranch._removal_gap_duration(ind, gap_fractions, 0.0, 10.0) == 4.0
     end
 
     @testset "overlapping stretches at different fractions are not double-counted" begin
@@ -492,7 +492,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
             EpiBranch.REMOVAL_STRETCHES_KEY => 0.5,
             _QUARANTINE_KEY => 1.0,
         ]
-        @test EpiHouseholds._removal_gap_duration(ind, gap_fractions, 0.0, 20.0) == 9.5
+        @test EpiBranch._removal_gap_duration(ind, gap_fractions, 0.0, 20.0) == 9.5
     end
 
     @testset "cases that never become infectious make no contacts" begin
@@ -536,7 +536,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         @test reproduction_number(o) ≈ p * λG / γ rtol = 0.03
         # A gate leaves some cases without the window, so the mean cannot be read
         # off the final size and the window law.
-        @test EpiHouseholds._window_length_law(gated(4)) === nothing
+        @test EpiBranch._window_length_law(gated(4)) === nothing
         gated_four = household_offspring(
             gated(4); global_rate = λG, n_samples = 20_000,
             rng = StableRNG(14)
@@ -556,7 +556,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         model(n_households) = ModelSpec(
             HouseholdProcess(fill(4, n_households), Exponential(2.0)); progression
         )
-        @test EpiHouseholds._window_length_law(model(10)) === nothing
+        @test EpiBranch._window_length_law(model(10)) === nothing
         o = household_offspring(
             model(10); global_rate = λG, n_samples = 20_000,
             rng = StableRNG(51)
