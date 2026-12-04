@@ -1,4 +1,4 @@
-module EpiNetworkGraphsExt
+module EpiBranchGraphsExt
 
 # Ingest a Graphs.jl graph as the contact network for a `NetworkProcess`. The
 # core model already takes an adjacency list, so this reads each vertex's
@@ -8,7 +8,7 @@ module EpiNetworkGraphsExt
 # direction; an undirected graph gives every neighbour. Loading Graphs.jl is
 # what turns this on, so the dependency stays optional for adjacency-list users.
 
-using EpiNetwork
+using EpiBranch: EpiBranch, NetworkProcess
 using Graphs: AbstractGraph, vertices, neighbors
 
 """
@@ -21,7 +21,7 @@ that returns a graph works, e.g. `watts_strogatz`, `barabasi_albert` or
 `stochastic_block_model`. (`euclidean_graph` returns a `(graph, distances)`
 tuple, so pass its first element.) Available once Graphs.jl is loaded.
 """
-function EpiNetwork.NetworkProcess(g::AbstractGraph, kernel; kwargs...)
+function EpiBranch.NetworkProcess(g::AbstractGraph, kernel; kwargs...)
     adjacency = [collect(neighbors(g, v)) for v in vertices(g)]
     return NetworkProcess(adjacency, kernel; kwargs...)
 end

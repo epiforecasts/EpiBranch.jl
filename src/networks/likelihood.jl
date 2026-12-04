@@ -51,8 +51,8 @@ end
 Base.length(d::NetworkInfections) = length(d.contacts)
 
 # A node's possible infectors are the nodes that list it as a contact.
-EpiBranch.contact_structure(d::NetworkInfections) = d.contacts
-EpiBranch.seeded_hosts(d::NetworkInfections) = d.seeded
+contact_structure(d::NetworkInfections) = d.contacts
+seeded_hosts(d::NetworkInfections) = d.seeded
 
 """
     network_infections(state, model::ModelSpec{<:NetworkProcess};
@@ -74,8 +74,7 @@ infectious period starts at `:infection`, and it has no interventions).
 `host_times` names further per-person event times to record, such as
 `(:onset_time,)`, read from each person's state (`missing` where a person has
 none), for a [`PairKernel`](@ref) to use. The times the model's interventions
-need (see [`susceptibility_host_times`](@ref
-EpiBranch.susceptibility_host_times)), such as a vaccinee's
+need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 `:immunity_time`, are recorded as well.
 """
 function network_infections(
@@ -95,7 +94,7 @@ function network_infections(
     return NetworkInfections(
         adjacency, columns...; obs_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
-        seeded = EpiBranch.seeded_column(state)
+        seeded = seeded_column(state)
     )
 end
 
@@ -129,6 +128,6 @@ function Distributions.loglikelihood(
         data::NetworkInfections,
         model::ModelSpec{<:NetworkProcess}
     )
-    EpiBranch.validate_infection_likelihood(model)
+    validate_infection_likelihood(model)
     return loglikelihood(data, model.process; susceptibility = model.interventions)
 end

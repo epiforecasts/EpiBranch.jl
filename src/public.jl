@@ -260,7 +260,7 @@ public dose_label
 public terminal_certainty
 public required_dose, has_required_dose, required_dose_labels
 
-# Used by `EpiHouseholds` and `EpiNetwork`; see the new-structures guide.
+# Used by the network and household models; see the new-structures guide.
 public community_hazard_active, community_introduction_law,
     prepare_community_hazard, validate_community_hazard, check_finite_obs_end
 public seeded_hosts, seeded_column, seed_candidates!

@@ -44,7 +44,7 @@ function routed_network_infections(
     end
 
     for w in windows
-        EpiBranch.proposes_own_contacts(w.reach) && throw(
+        proposes_own_contacts(w.reach) && throw(
             ArgumentError(
                 "route :$(w.name) proposes its own contacts, which the routed-network " *
                     "likelihood does not yet read back into a fixed adjacency list"
@@ -57,7 +57,7 @@ function routed_network_infections(
     return RoutedInfections(
         route_names, contacts, infectious_time, removal_time,
         infection_time, is_index; obs_end, followup_end, host_times,
-        seeded = EpiBranch.seeded_column(state)
+        seeded = seeded_column(state)
     )
 end
 
@@ -73,8 +73,7 @@ end
 Log-likelihood of routed-network outbreak data under the route windows and
 community hazard of `model`: `pairwise_surv_loglik(model.windows, data; external_hazard
 = model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
-must declare [`infection_likelihood_compatible`](@ref
-EpiBranch.infection_likelihood_compatible) and `susceptibility` is the
+must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
 interventions of the model.
 """
 function Distributions.loglikelihood(

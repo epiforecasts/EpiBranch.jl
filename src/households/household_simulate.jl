@@ -43,7 +43,7 @@ function simulate_once(
     from = something(model.from, infectious_from(progression))
     Tobs = model.obs_end
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
+    check_finite_obs_end(model.external_hazard, Tobs)
 
     state = new_state(model, progression, attributes, rng)
     add_individuals!(
@@ -57,23 +57,23 @@ function simulate_once(
     # contact when one moves, and the projection it reads them through, so the
     # race can check that declaration against what the projection actually
     # reads.
-    watched = EpiBranch.watched_records(model.kernel)
-    projection = EpiBranch.kernel_projection(model.kernel)
+    watched = watched_records(model.kernel)
+    projection = kernel_projection(model.kernel)
     # Every household runs on one clock, so an intervention, stopping rule or
     # kernel that reads the whole population sees cases in time order.
-    EpiBranch.sellke_race!(
+    sellke_race!(
         state, collect(eachindex(model.household_of)), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
-        risks = EpiBranch.transmission_risks(model),
+        risks = transmission_risks(model),
         watches = (watched,), projections = (projection,), recorder = recorder,
         seed! = (best, members, r) -> _seed_household_race!(
             best, members, model, state, Tobs, r, initial_cases
         ),
         introduction = community_hazard_active(model.external_hazard) ?
-            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = initial_cases,
         targets = (inf, st) -> (
-            (oid, EpiBranch.state_pair_kernel(model.kernel, inf, oid, st, from))
+            (oid, state_pair_kernel(model.kernel, inf, oid, st, from))
                 for oid in model.members[model.household_of[inf]] if oid != inf
         ),
         # A case's contacts are its household-mates, traced whether or not
@@ -95,7 +95,7 @@ function _seed_clique!(
         best, members, state, extsrc, Tobs, rng;
         initial_cases = nothing
     )
-    EpiBranch.seed_candidates!(
+    seed_candidates!(
         (b, m, r) -> (b[rand(r, 1:length(m))] = 0.0),
         best, members, state, extsrc, Tobs, rng, initial_cases
     )
@@ -104,8 +104,8 @@ end
 
 supports_initial_cases(::HouseholdProcess) = true
 
-function EpiBranch.validate_initial_cases(model::HouseholdProcess, opts::SimOpts)
-    return EpiBranch.validate_initial_case_ids(opts, length(model.household_of))
+function validate_initial_cases(model::HouseholdProcess, opts::SimOpts)
+    return validate_initial_case_ids(opts, length(model.household_of))
 end
 
 # The race's `members` are every person in id order, so a household's ids are

@@ -27,7 +27,7 @@ household route running. In this example `household_adjacency` and
 `community_adjacency` are contact lists, one vector of people per person:
 
 ```julia
-using EpiNetwork, EpiBranch, Distributions
+using EpiBranch, Distributions
 
 household = RouteWindow(:household; until = (:recovered,),
     kernel = Weibull(1.5, 3.0), reach = household_adjacency)
@@ -130,7 +130,7 @@ function RoutedNetwork(
     )
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
-        if EpiBranch.proposes_own_contacts(w.reach)
+        if proposes_own_contacts(w.reach)
             w.kernel === nothing || throw(
                 ArgumentError(
                     "route :$(w.name) proposes its own contacts, so its `kernel` is " *
@@ -141,7 +141,7 @@ function RoutedNetwork(
             w.reach isa AbstractVector{<:AbstractVector{<:Integer}} || throw(
                 ArgumentError(
                     "route :$(w.name) must carry an adjacency list, or a `reach` " *
-                        "that proposes its own contacts (see `EpiBranch.proposes_own_contacts`)"
+                        "that proposes its own contacts (see `proposes_own_contacts`)"
                 )
             )
         end
@@ -227,19 +227,19 @@ function validate_process_windows(m::RoutedNetwork, progression)
     return nothing
 end
 
-EpiBranch.supplies_contacts(::RoutedNetwork) = true
+supplies_contacts(::RoutedNetwork) = true
 
-# Contacts for tracing come from `EpiBranch.route_contacts`. A route that
+# Contacts for tracing come from `route_contacts`. A route that
 # proposes its own contacts has nothing in `w.reach[i]`. Its neighbours are
 # those `propose_along` proposed (see `_TracedProposals`).
 function _route_contacts(
         routes, interventions, ind::Individual, i::Integer,
         rng::AbstractRNG
     )
-    return EpiBranch.route_contacts(
+    return route_contacts(
         routes, interventions, ind, i, rng
     ) do w, route_targets, i
-        return EpiBranch.proposes_own_contacts(route_targets) ?
+        return proposes_own_contacts(route_targets) ?
             get(route_targets.proposed, i, Int[]) : w.reach[i]
     end
 end
@@ -262,9 +262,9 @@ function simulate_once(
     Tobs = model.obs_end
 
     state = new_state(model, progression, attributes, rng)
-    EpiBranch.lazily_populate!(state, model.n, interventions)
+    lazily_populate!(state, model.n, interventions)
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
+    check_finite_obs_end(model.external_hazard, Tobs)
 
     windows = [_start_unset(w, derived) for w in model.windows]
     # A route that proposes its own contacts records what it proposed only
@@ -273,25 +273,25 @@ function simulate_once(
     # case's contacts via `_route_contacts`). Interventions never change
     # over a run, so this is decided once.
     tracing = any(
-        iv -> EpiBranch.traces_contacts(iv) ||
-            (EpiBranch.proposes_actions(iv) && EpiBranch.needs_contacts(iv)),
+        iv -> traces_contacts(iv) ||
+            (proposes_actions(iv) && needs_contacts(iv)),
         interventions
     )
     routes = Tuple((w, _route_targets(w, tracing)) for w in windows)
 
-    EpiBranch.sellke_race!(
+    sellke_race!(
         state, collect(1:model.n), rng, sim_opts;
         routes = routes, interventions = interventions,
-        watches = Tuple(EpiBranch.watched_records(w.kernel) for w in windows),
-        projections = Tuple(EpiBranch.kernel_projection(w.kernel) for w in windows),
-        risks = EpiBranch.transmission_risks(model), recorder = recorder,
+        watches = Tuple(watched_records(w.kernel) for w in windows),
+        projections = Tuple(kernel_projection(w.kernel) for w in windows),
+        risks = transmission_risks(model), recorder = recorder,
         seed! = (best, members, r) -> _seed_network!(
             best, members, state, model.external_hazard, sim_opts.n_initial, Tobs, r;
             initial_cases = sim_opts.initial_cases,
             n_initial_given = sim_opts.n_initial_given
         ),
         introduction = community_hazard_active(model.external_hazard) ?
-            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng
@@ -309,7 +309,7 @@ end
 # `_resolve_kernel`). A `reach` that proposes its own contacts is wrapped so
 # that what it proposes can be read back for tracing (`_TracedProposals`).
 function _route_targets(w::RouteWindow, tracing::Bool)
-    EpiBranch.proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
+    proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
         (nb, _resolve_kernel(kernel, adjacency, inf, pos, st, w.from))
@@ -331,26 +331,26 @@ struct _TracedProposals{R}
 end
 _TracedProposals(reach, tracing::Bool) = _TracedProposals(reach, Dict{Int, Vector{Int}}(), tracing)
 
-EpiBranch.proposes_own_contacts(::_TracedProposals) = true
-EpiBranch.route_pair_kernel(t::_TracedProposals, infector_id, target_id, state) =
-    EpiBranch.route_pair_kernel(t.reach, infector_id, target_id, state)
-EpiBranch.pending_beyond(t::_TracedProposals, state, reinfects::Bool) =
-    EpiBranch.pending_beyond(t.reach, state, reinfects)
-EpiBranch.resumable_route(t::_TracedProposals) = EpiBranch.resumable_route(t.reach)
+proposes_own_contacts(::_TracedProposals) = true
+route_pair_kernel(t::_TracedProposals, infector_id, target_id, state) =
+    route_pair_kernel(t.reach, infector_id, target_id, state)
+pending_beyond(t::_TracedProposals, state, reinfects::Bool) =
+    pending_beyond(t.reach, state, reinfects)
+resumable_route(t::_TracedProposals) = resumable_route(t.reach)
 # The redraw must propose through `t`, not `t.reach`. `t.reach`'s own
 # `resume_route!` calls `propose_along` on whatever object it is given, so
 # passing `t` here routes the redraw to `t`'s `propose_along` method. That
 # method records it in `t.proposed`, for tracing to read back.
-EpiBranch.resume_route!(t::_TracedProposals, race, ri, old_max_time, traits) =
-    EpiBranch.resume_route!(t.reach, race, ri, old_max_time, traits, t)
+resume_route!(t::_TracedProposals, race, ri, old_max_time, traits) =
+    resume_route!(t.reach, race, ri, old_max_time, traits, t)
 
-function EpiBranch.propose_along(
+function propose_along(
         t::_TracedProposals, infector_id, state, open_t, close_t, capped, traits
     )
-    contacts = EpiBranch.propose_along(t.reach, infector_id, state, open_t, close_t, capped, traits)
+    contacts = propose_along(t.reach, infector_id, state, open_t, close_t, capped, traits)
     if t.tracing
         contacts = collect(contacts)
-        # A resumed redraw (`EpiBranch.resume_route!`) opens this infector
+        # A resumed redraw (`resume_route!`) opens this infector
         # again, from where the previous call left off, so a second call here
         # adds to what the first already recorded rather than replacing it.
         append!(
@@ -363,6 +363,6 @@ end
 
 supports_initial_cases(::RoutedNetwork) = true
 
-function EpiBranch.validate_initial_cases(model::RoutedNetwork, opts::SimOpts)
-    return EpiBranch.validate_initial_case_ids(opts, model.n)
+function validate_initial_cases(model::RoutedNetwork, opts::SimOpts)
+    return validate_initial_case_ids(opts, model.n)
 end

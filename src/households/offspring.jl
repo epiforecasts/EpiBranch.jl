@@ -93,7 +93,7 @@ the process must have no `external_hazard`.
 # Example
 
 ```julia
-using EpiBranch, EpiHouseholds, Distributions
+using EpiBranch, Distributions
 
 model = ModelSpec(HouseholdProcess(fill(4, 1000), Exponential(1 / 0.5));
     progression = [Transition(:recovered; from = :infection, rate = 1 / 4,
@@ -176,7 +176,7 @@ function household_offspring(
     # epidemic at its own time, so a gate on the population's clock or case count
     # has no counterpart; in the pooled sample it would switch on at an
     # arbitrary point set by `n_samples`.
-    any(EpiBranch.gates_on_population_clock, spec.interventions) && throw(
+    any(gates_on_population_clock, spec.interventions) && throw(
         ArgumentError(
             "an intervention that gates on the population's clock or case count (a " *
                 "`Scheduled`, `CapacityConstrained` or `HeldCapacity`, alone or inside a " *
@@ -301,7 +301,7 @@ one of its members, so its type does not depend on the type of the household
 that infected it. The next-generation matrix over household types therefore
 has rank one, and its dominant eigenvalue is this single weighted sum.
 """
-EpiBranch.reproduction_number(o::HouseholdOffspring) = sum(o.mixing .* o.means)
+reproduction_number(o::HouseholdOffspring) = sum(o.mixing .* o.means)
 
 """
     extinction_probability(offspring::HouseholdOffspring; tol = 1e-10, max_iter = 1000)
@@ -319,7 +319,7 @@ the offspring distribution of type `n`. The answer for a first household of
 type `n` is `Gₙ(s)`, which differs across types only through how many
 households that first one infects.
 """
-function EpiBranch.extinction_probability(
+function extinction_probability(
         o::HouseholdOffspring;
         tol::Real = 1.0e-10, max_iter::Int = 1000
     )
@@ -349,7 +349,7 @@ The probability that one infected household of each type in `offspring` starts
 transmission between households that does not die out (one minus
 [`extinction_probability`](@ref)).
 """
-function EpiBranch.epidemic_probability(o::HouseholdOffspring; kwargs...)
+function epidemic_probability(o::HouseholdOffspring; kwargs...)
     return 1 .- extinction_probability(o; kwargs...)
 end
 
@@ -587,7 +587,7 @@ function _removal_gap_duration(ind, gap_fractions, opened::Float64, closed::Floa
     for frac in unique(last.(gap_fractions))
         keys = (key for (key, f) in gap_fractions if f == frac)
         stretches = reduce(vcat, (removal_stretches(ind, key) for key in keys))
-        push!(groups, (frac, EpiBranch.merge_stretches(stretches)))
+        push!(groups, (frac, merge_stretches(stretches)))
     end
     return _combined_removed_duration(groups, opened, closed)
 end
@@ -671,7 +671,7 @@ fixed one; the function then throws.
 # Examples
 
 ```julia
-using EpiHouseholds, Distributions
+using EpiBranch, Distributions
 
 # a household of four, exponential contact intervals, a fixed six-day window
 d = household_final_size(4, Exponential(8.0), 6.0)

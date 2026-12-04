@@ -117,7 +117,7 @@ Limits:
 # Example
 
 ```julia
-using EpiHouseholds, EpiBranch, Distributions
+using EpiBranch, Distributions
 model = ModelSpec(HouseholdProcess([3, 4, 2], Weibull(1.5, 3.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
@@ -194,8 +194,8 @@ happen. `Inf` when `model` has no `external_hazard`.
 obs_end(m::HouseholdProcess) = m.obs_end
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
-# along here (see `EpiBranch.trace_contacts!`).
-EpiBranch.supplies_contacts(::HouseholdProcess) = true
+# along here (see `trace_contacts!`).
+supplies_contacts(::HouseholdProcess) = true
 
 function Base.show(io::IO, m::HouseholdProcess)
     n = length(m.household_of)

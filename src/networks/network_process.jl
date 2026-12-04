@@ -78,7 +78,7 @@ outbreak never reached.
 # Example
 
 ```julia
-using EpiNetwork, EpiBranch, Distributions
+using EpiBranch, Distributions
 adjacency = [[2, 5], [1, 3], [2, 4], [3, 5], [4, 1]]   # ring of 5 people
 model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
@@ -141,8 +141,8 @@ end
 population_size(::NetworkProcess) = NoPopulation()
 
 # A node's contacts are its graph neighbours, so contact tracing has a set to
-# act along here (see `EpiBranch.trace_contacts!`).
-EpiBranch.supplies_contacts(::NetworkProcess) = true
+# act along here (see `trace_contacts!`).
+supplies_contacts(::NetworkProcess) = true
 
 function Base.show(io::IO, m::NetworkProcess)
     n = length(m.adjacency)
@@ -200,5 +200,5 @@ end
 _resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
 _resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
 function _resolve_kernel(k, adjacency, i, pos, state, from)
-    return EpiBranch.state_pair_kernel(k, i, adjacency[i][pos], state, from)
+    return state_pair_kernel(k, i, adjacency[i][pos], state, from)
 end

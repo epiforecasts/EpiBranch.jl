@@ -331,7 +331,7 @@ binding_release(::Isolation) = true
 
 # Leaky isolation blocks only this fraction of transmission over its
 # stretches (see `EpiBranch.removal_block_probability`); perfect isolation
-# blocks all of it, the default. `household_offspring` (in `EpiHouseholds`)
+# blocks all of it, the default. `household_offspring`
 # uses this fraction too, to weight a stretch's contribution to a case's
 # community-infectious person-time.
 removal_block_probability(iso::Isolation) = 1.0 - iso.post_isolation_transmission

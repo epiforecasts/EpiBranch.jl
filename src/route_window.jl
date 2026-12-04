@@ -23,7 +23,7 @@
 
 A route of transmission, such as community, household or funeral, with its
 own start, end and timing over a case's natural history. Used with
-`RoutedNetwork` (in `EpiNetwork`), where each route reaches a different set of
+[`RoutedNetwork`](@ref), where each route reaches a different set of
 people in the network.
 
 - `name` labels the route (`:community`, `:household`, `:funeral`, …).
@@ -64,7 +64,7 @@ people in the network.
   what the relationship allows and the tracing probability for how well the
   programme performs, and count each limit in only one of them. Each model
   applies the probability to its contacts in its own way (see
-  `EpiNetwork.RoutedNetwork`).
+  [`RoutedNetwork`](@ref)).
 
 # Examples
 

@@ -520,7 +520,7 @@ function contacts_of(model::TransmissionModel, parent, state::SimulationState)
         ArgumentError(
             "$(typeof(model)) defines no contacts_of method. A structure-driven " *
                 "model must implement contacts_of(model, parent, state) returning " *
-                "(contact, infection_time) pairs; see the EpiNetwork subpackage for a " *
+                "(contact, infection_time) pairs; see `NetworkProcess` for a " *
                 "worked example."
         )
     )

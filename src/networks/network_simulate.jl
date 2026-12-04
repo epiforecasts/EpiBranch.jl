@@ -38,22 +38,22 @@ function simulate_once(
 
     state = new_state(model, progression, attributes, rng)
     n = length(model.adjacency)
-    EpiBranch.lazily_populate!(state, n, interventions)
+    lazily_populate!(state, n, interventions)
 
-    EpiBranch.check_finite_obs_end(model.external_hazard, Tobs)
-    EpiBranch.sellke_race!(
+    check_finite_obs_end(model.external_hazard, Tobs)
+    sellke_race!(
         state, collect(1:n), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
-        risks = EpiBranch.transmission_risks(model),
-        watches = (EpiBranch.watched_records(model.edge_kernel),),
-        projections = (EpiBranch.kernel_projection(model.edge_kernel),), recorder = recorder,
+        risks = transmission_risks(model),
+        watches = (watched_records(model.edge_kernel),),
+        projections = (kernel_projection(model.edge_kernel),), recorder = recorder,
         seed! = (best, members, r) -> _seed_network!(
             best, members, state, model.external_hazard, n_initial, Tobs, r;
             initial_cases = sim_opts.initial_cases,
             n_initial_given = sim_opts.n_initial_given
         ),
         introduction = community_hazard_active(model.external_hazard) ?
-            (EpiBranch.prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
         seeded = sim_opts.initial_cases,
         targets = (inf, st) -> (
             (nb, _edge_kernel(model, inf, k, st, from))
@@ -77,7 +77,7 @@ function _seed_network!(
         best, members, state, extsrc, n_initial, Tobs, rng;
         initial_cases = nothing, n_initial_given = false
     )
-    EpiBranch.seed_candidates!(
+    seed_candidates!(
         best, members, state, extsrc, Tobs, rng, initial_cases
     ) do b, m, r
         n_initial_given && n_initial > length(m) &&
@@ -91,6 +91,6 @@ end
 
 supports_initial_cases(::NetworkProcess) = true
 
-function EpiBranch.validate_initial_cases(model::NetworkProcess, opts::SimOpts)
-    return EpiBranch.validate_initial_case_ids(opts, length(model.adjacency))
+function validate_initial_cases(model::NetworkProcess, opts::SimOpts)
+    return validate_initial_case_ids(opts, length(model.adjacency))
 end

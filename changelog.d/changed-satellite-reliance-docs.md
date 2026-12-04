@@ -1,1 +1,0 @@
-The extending guide and the release-process page now document the stability guarantees for the satellite packages: exported names follow semantic versioning, and public but unexported engine helpers may change in a 0.x minor release. The satellites keep `EpiBranch = "0.2"`, which admits every 0.2.x release. A core patch release therefore does not need them re-released.

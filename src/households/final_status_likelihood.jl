@@ -268,7 +268,7 @@ with what was observed, `2^k` of them for `k` members of unknown status.
 # Example
 
 ```julia
-using EpiHouseholds, EpiBranch, Distributions
+using EpiBranch, Distributions
 
 process = HouseholdProcess([3], Exponential(1 / 0.3); external_hazard = 0.1, obs_end = 1.0)
 data = HouseholdFinalStatuses([true, false, missing])
@@ -294,7 +294,7 @@ function Distributions.loglikelihood(
                 "fixed set of index cases"
         )
     )
-    EpiBranch.check_finite_obs_end(model.external_hazard, model.obs_end)
+    check_finite_obs_end(model.external_hazard, model.obs_end)
 
     ll = 0.0
     for mem in model.members

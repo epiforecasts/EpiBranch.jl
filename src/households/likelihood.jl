@@ -49,8 +49,8 @@ end
 Base.length(d::HouseholdInfections) = length(d.household_of)
 
 # Household-mates are each other's possible infectors.
-EpiBranch.contact_structure(d::HouseholdInfections) = d.household_of
-EpiBranch.seeded_hosts(d::HouseholdInfections) = d.seeded
+contact_structure(d::HouseholdInfections) = d.household_of
+seeded_hosts(d::HouseholdInfections) = d.seeded
 
 """
     household_infections(state, model::ModelSpec; obs_end = model.process.obs_end,
@@ -70,8 +70,7 @@ interventions).
 `host_times` names further per-person event times to record, such as
 `(:onset_time,)`, read from each person's state (`missing` where a person has
 none), for a [`PairKernel`](@ref) to use. The times the model's interventions
-need (see [`susceptibility_host_times`](@ref
-EpiBranch.susceptibility_host_times)), such as a vaccinee's
+need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 `:immunity_time`, are recorded as well.
 """
 function household_infections(
@@ -85,7 +84,7 @@ function household_infections(
     return HouseholdInfections(
         household_of, columns...; obs_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
-        seeded = EpiBranch.seeded_column(state)
+        seeded = seeded_column(state)
     )
 end
 
@@ -154,7 +153,7 @@ function Distributions.loglikelihood(
         condition_on::ConditionOn = RecruitedIndex(),
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
-    EpiBranch.validate_infection_likelihood(model)
+    validate_infection_likelihood(model)
     return loglikelihood(
         data, model.process; condition_on, susceptibility = model.interventions, layout
     )

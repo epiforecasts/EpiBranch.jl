@@ -2083,6 +2083,8 @@ _remember(record) = isbits(record) ? record : deepcopy(record)
 # counts as a move.
 _watched_value(ind::Individual, key::Symbol) = get(ind.state, key, _ABSENT)
 
+# Nothing is watched when no kernel declares a record, so there is no snapshot.
+_refresh_host!(::Nothing, watched_keys, ind::Individual, k) = nothing
 function _refresh_host!(snapshot, watched_keys, ind::Individual, k)
     for (ki, key) in enumerate(watched_keys)
         snapshot[ki, k] = _remember(_watched_value(ind, key))
