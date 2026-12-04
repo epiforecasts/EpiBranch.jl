@@ -616,14 +616,25 @@ using ForwardDiff
     end
 
     @testset "Atoms off the unit lattice are kept" begin
+        struct HalfBinomial <: DiscreteUnivariateDistribution end
+        Distributions.minimum(::HalfBinomial) = 0.0
+        Distributions.maximum(::HalfBinomial) = 1.5
+        Distributions.support(::HalfBinomial) = 0.0:0.5:1.5
+        Base.eltype(::Type{HalfBinomial}) = Float64
+        Distributions.pdf(::HalfBinomial, x::Real) =
+            x in 0.0:0.5:1.5 ? pdf(Binomial(3, 0.5), round(Int, 2x)) : 0.0
         mix = MixtureModel([Dirac(1.0), Dirac(1.5)], [0.5, 0.5])
         dnp = DiscreteNonParametric([1.0, 1.5], [0.5, 0.5])
         @test incidence_moments(Poisson(1.2), mix, 4).mean ≈
             incidence_moments(Poisson(1.2), dnp, 4).mean
         # A mixture of integer-valued laws and a finite non-integer support
         mix2 = MixtureModel([Poisson(2.0), Dirac(0.5)], [0.6, 0.4])
-        @test incidence_moments(Poisson(1.2), mix2, 4).mean ≈
-            incidence_moments(Poisson(1.2), mix2, 4; max_lag = 100).mean
+        atoms2 = [0.5; 0.0:1.0:100.0]
+        ref2 = DiscreteNonParametric(
+            atoms2, [0.4; 0.6 .* pdf.(Poisson(2.0), 0:100)]
+        )
+        @test incidence_moments(Poisson(1.2), mix2, 4; max_lag = 100).mean ≈
+            incidence_moments(Poisson(1.2), ref2, 4; max_lag = 100).mean
         # A component wholly beyond max_lag is dropped; the others are kept
         far = MixtureModel([Poisson(2.0), Dirac(50.0)], [0.99, 0.01])
         @test incidence_moments(Poisson(1.2), far, 4; max_lag = 20).mean ≈
@@ -633,7 +644,17 @@ using ForwardDiff
             max_lag = 20
         )
         sup = truncated(Poisson(2.0), 1, 5)
-        @test all(isfinite, incidence_moments(Poisson(1.2), sup, 4).mean)
+        sup_ref = DiscreteNonParametric(collect(1.0:5.0), pdf.(sup, 1:5))
+        @test incidence_moments(Poisson(1.2), sup, 4).mean ≈
+            incidence_moments(Poisson(1.2), sup_ref, 4).mean
+        # A finite, non-integer support that is neither a mixture nor a
+        # `DiscreteNonParametric`
+        half = HalfBinomial()
+        half_ref = DiscreteNonParametric(
+            [0.0, 0.5, 1.0, 1.5], pdf.(Binomial(3, 0.5), 0:3)
+        )
+        @test incidence_moments(Poisson(1.2), half, 4).mean ≈
+            incidence_moments(Poisson(1.2), half_ref, 4).mean
         struct OffLattice <: DiscreteUnivariateDistribution end
         Distributions.minimum(::OffLattice) = 0.5
         Distributions.maximum(::OffLattice) = Inf
