@@ -165,7 +165,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
         ivs = Any[
             Isolation(; delay = 5.0, duration = Inf),
-            ContactTracing(OnIsolation(), 1.0, 0.0, RecordOnly())
+            ContactTracing(OnIsolation(), 1.0, 0.0, RecordOnly()),
         ]
         model = ModelSpec(
             BranchingProcess(Poisson(1.5), Gamma(4, 1.5));
@@ -179,7 +179,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @test !isempty(traced)
         delays = [
             p.state[:isolation_time] - p.state[:onset_time]
-            for p in traced if isfinite(get(p.state, :isolation_time, Inf))
+                for p in traced if isfinite(get(p.state, :isolation_time, Inf))
         ]
         @test !isempty(delays)
         @test all(d -> d ≈ 5.0, delays)
