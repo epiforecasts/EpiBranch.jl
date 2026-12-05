@@ -406,10 +406,8 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
-# Resolve the `max_cases`/`max_generations` keywords: `missing` (left unset)
-# becomes the package default on a model that honours the defaults, and no cap
-# on one that does not. An explicit value, including one equal to the default,
-# is kept.
+# `missing` becomes the package default on a model that honours the defaults and
+# no cap on one that does not; an explicit value is kept.
 function _resolve_caps(model, max_cases, max_generations)
     honours = honours_termination_controls(model)
     default(x, d) = x === missing ? (honours ? d : nothing) : x
@@ -427,7 +425,7 @@ _layers(model) = (
 
 # Builds the `SimOpts` from the termination keywords for every caller that
 # simulates (a bare process or a `ModelSpec`, one outbreak or `n`, and the
-# likelihood paths). It checks the seeding options against `model`. A new check goes in here once.
+# likelihood paths) and checks the seeding options against `model`.
 function _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
