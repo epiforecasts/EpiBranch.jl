@@ -965,12 +965,9 @@ function _sellke_race_typed!(
     # fall back (`_Offspring`), it proposes each member once, so a blocked
     # contact has nothing to fall back on and needs no lists.
     checks = blockers || any(((_, rt),) -> _route_may_block(rt), rts)
-    # Whether every proposal is kept in lists. A race that may be cut off by
-    # `max_time` keeps them even where nothing blocks, so that interventions
-    # added on continuation (`simulate(model, state; max_time)`) can block a
-    # contact and leave the member its other proposals to fall back on. A
-    # resumed race keeps the setting it was started with, since `head`,
-    # `represents` and `proposals` below were sized by it.
+    # A race with a finite `max_time` keeps every proposal, so that
+    # interventions added on continuation can block. A resumed race keeps the
+    # setting it was started with, as its buffers were sized by it.
     may_block = resume === nothing ?
         blockers || (_proposal_fallback(members) && isfinite(max_time)) :
         resume.may_block
@@ -1028,9 +1025,7 @@ function _sellke_race_typed!(
         return nothing
     end
 
-    # Interventions the continuation call adds to those the race ran with are
-    # set up on the people already created, and offered the population like
-    # any other at the start of a race. Contacts decided before the pause stand.
+    # Set up interventions added on continuation on the existing people.
     if resume !== nothing
         added = Tuple(filter(iv -> !(iv in resume.interventions), interventions))
         if !isempty(added)
