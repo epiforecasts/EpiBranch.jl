@@ -210,9 +210,9 @@ end
 
 population_size(::RoutedNetwork) = NoPopulation()
 # The race honours a `stopping_rules` entry, or an explicit `max_cases` or
-# `max_generations` of any value, but leaves those two keywords' defaults off,
-# so an existing run over the fixed network keeps going to extinction or
-# `max_time` unless a cap is explicitly asked for (`_resolve_caps`).
+# `max_generations` of any value. It leaves the defaults of those two keywords
+# off. An existing run over the fixed network therefore continues to extinction
+# or `max_time` unless a cap is explicitly asked for (`_resolve_caps`).
 honours_termination_controls(::RoutedNetwork) = false
 
 # Each route closes independently at the earliest of its own `until` states
