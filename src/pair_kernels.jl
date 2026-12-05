@@ -731,8 +731,12 @@ function _calendar_hazard(k::_CalendarScaledKernel, s)
     # otherwise hand a smooth calendar a time whose phase overflows.
     lh = loghazard(k.profile, s)
     isfinite(lh) || return zero(float(s))
+    # A hazard that underflows to zero is zero too: a profile such as a
+    # `Gamma` keeps a finite log-density at any time.
+    h = exp(lh)
+    iszero(h) && return zero(float(s))
     m = calendar_multiplier(k.calendar, k.opening + s)
-    return iszero(m) ? zero(m) * zero(s) : m * exp(lh)
+    return iszero(m) ? zero(m) * zero(s) : m * h
 end
 
 # Where the profile's survival has certainly ended (the top of a bounded
@@ -769,6 +773,11 @@ function _profile_bounds(profile)
     return max(zero(m), m), float(maximum(profile)), true
 end
 _profile_bounds(k::HazardKernel) = k.onset, k.upper, false
+
+# The profile's cumulative hazard over all time, where it is known in closed
+# form; `Inf` where it is not.
+_total_cumhazard(profile) = Inf
+_total_cumhazard(k::ProfileKernel) = k.β
 # A truncated kernel starts where its base kernel does and its survival ends
 # at the cap, or at the base kernel's `upper` where that comes first, beyond
 # which the conditional hazard has already diverged; except where the window
@@ -783,6 +792,11 @@ end
 _plain(x::Real) = x
 
 function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target)
+    # A target beyond the most the calendar can add to the profile's total is
+    # never reached; searching for it would grow the bracket without end.
+    bound = calendar_bound(k.calendar)
+    bound === nothing || bound * _total_cumhazard(k.profile) < target &&
+        return oftype(float(target), Inf)
     rate = s -> _calendar_hazard(k, s)
     start, upper, certain = _profile_bounds(k.profile)
     t, t_acc = _invert_hazard(rate, start, upper, certain, target)
