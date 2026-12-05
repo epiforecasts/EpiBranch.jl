@@ -531,7 +531,8 @@ function Distributions.invlogccdf(k::ProfileKernel, lp::Real)
 end
 Distributions.quantile(k::ProfileKernel, p::Real) = invlogccdf(k, log1p(-p))
 Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))
-Base.minimum(::ProfileKernel) = 0.0
+# A contact cannot happen before infectiousness starts.
+Base.minimum(k::ProfileKernel) = float(max(0, minimum(k.profile)))
 # A draw beyond the total hazard is `Inf`, whatever the profile's support.
 Base.maximum(::ProfileKernel) = Inf
 Distributions.params(k::ProfileKernel) = (k.β, k.profile)

@@ -74,6 +74,16 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test count(isfinite, household_infections(state, model).infection_time) > 0
     end
 
+    @testset "under a smooth calendar, a profile that starts late keeps its hazard" begin
+        calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
+        late = ProfileKernel(2.0, Uniform(20.0, 20.5))
+        reference = HazardKernel(t -> 2.0 * pdf(Uniform(20.0, 20.5), t); onset = 20.0)
+        scaled(k) = EpiBranch._CalendarScaledKernel(k, calendar, 3.0)
+        @test minimum(late) == 20.0
+        @test cumhazard(scaled(late), 30.0) ≈ cumhazard(scaled(reference), 30.0) rtol = 1.0e-6
+        @test invlogccdf(scaled(late), -1.0) ≈ invlogccdf(scaled(reference), -1.0) rtol = 1.0e-6
+    end
+
     @testset "a household fit from it is differentiable in β" begin
         model = ModelSpec(
             HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, obs_end = 60.0)
