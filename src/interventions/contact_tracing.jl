@@ -536,8 +536,7 @@ function apply_trace!(::FlagOnly, contact, state, trace_time, rng)
     return nothing
 end
 
-"""Mark the contact as traced and do nothing else: no quarantine and no
-isolation flag."""
+"""Mark the contact as traced and apply no quarantine or isolation flag."""
 struct RecordOnly <: TraceAction end
 function apply_trace!(::RecordOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
