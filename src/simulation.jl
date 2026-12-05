@@ -480,7 +480,7 @@ function _reconcile_sellke_bookkeeping!(state::SimulationState, extinct::Bool)
     max_time = 0.0
     max_generation = 0
     fill!(state.group_cases, 0)
-    for ind in individuals(state)
+    for ind in _people_to_read(state.individuals)
         get(ind.state, :infected, false) || continue
         cases += 1
         isempty(state.group_cases) || (state.group_cases[individual_type(ind)] += 1)

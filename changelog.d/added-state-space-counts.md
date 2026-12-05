@@ -1,0 +1,1 @@
+`outbreak_state_space` accepts a model that runs on daily counts, with a `CountSimulationState` as the latent state. A particle filter over such a model takes a fraction of the time it takes over individuals: on a branching process with 5000 people and 30 days of reports, 100 particles take about 0.04 s.

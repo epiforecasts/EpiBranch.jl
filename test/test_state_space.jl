@@ -66,6 +66,32 @@ import SSMProblems
             logpdf(observe(1, x1), 3)
     end
 
+    @testset "a count-level model steps on daily counts" begin
+        generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
+        counts_model = BranchingProcess(
+            NegBin(1.5, 0.5), generation_time; population = Population(5000)
+        )
+        observe_counts(t, state) = Poisson(state.counts[end] + 0.1)
+        kwargs = (; n_initial = 5, max_cases = nothing, max_generations = nothing)
+        counts_ssm = outbreak_state_space(counts_model, observe_counts; kwargs...)
+        rng = StableRNG(5)
+        x = SSMProblems.simulate(rng, SSMProblems.prior(counts_ssm))
+        @test x isa CountSimulationState
+        for t in 1:6
+            previous = copy(x.counts)
+            next = SSMProblems.simulate(rng, SSMProblems.dyn(counts_ssm), t, x)
+            @test x.counts == previous
+            x = next
+        end
+        direct = EpiBranch.simulate(
+            counts_model; kwargs..., max_time = 6.0, rng = StableRNG(5)
+        )
+        @test x.day == 6
+        @test x.counts == direct.counts
+        @test SSMProblems.logdensity(SSMProblems.obs(counts_ssm), 6, x, 3) ==
+            logpdf(observe_counts(6, x), 3)
+    end
+
     @testset "arguments the filter or the steps own are refused" begin
         @test_throws ArgumentError outbreak_state_space(model, observe; dt = 0.0)
         @test_throws ArgumentError outbreak_state_space(model, observe; rng = StableRNG(1))
