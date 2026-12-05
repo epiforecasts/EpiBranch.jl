@@ -469,13 +469,15 @@ is `Inf`, a contact that never happens.
 `β * cdf(profile, τ)`, which needs no quadrature, unlike a
 [`HazardKernel`](@ref) with the same hazard.
 
-Infectiousness that rises from zero with zero slope and has no fixed end, as
-with a `Gamma` profile of shape 3 or more, makes the pairwise likelihood
-smooth in the infection times. A fit with unobserved infection times then
-suits a gradient-based sampler such as NUTS, which a fixed infectious window,
-with its hard edges, does not. With a shape between 1 and 3 the likelihood is
-smooth too, but its curvature grows without bound as an infection time
-approaches its infector's, and NUTS needs very small steps.
+Infectiousness that rises from zero and has no fixed end, as with a `Gamma`
+profile of shape above one, makes the pairwise likelihood differentiable in
+the infection times, where a fixed infectious window has hard edges. A fit
+with unobserved infection times can then use a gradient-based sampler such as
+NUTS. How well it does depends on how slowly infectiousness rises: the
+log-hazard of a `Gamma(a, θ)` profile curves like `-(a - 1) / τ^2` near the
+start of the window, and the slower the rise, the less posterior mass lies
+there. In simulated household studies NUTS fitted a profile of shape 4 well
+and needed very small steps with shape 2.
 
 # Examples
 
