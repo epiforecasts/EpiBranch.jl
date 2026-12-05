@@ -663,6 +663,7 @@ NegBin
 scale_distribution
 incubation_linked_generation_time
 HazardKernel
+ProfileKernel
 Conditional
 EpiBranch.resolve
 ```

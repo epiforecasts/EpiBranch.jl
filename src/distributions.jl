@@ -456,6 +456,86 @@ Base.maximum(k::_TruncatedHazardKernel) = k.hi
 Distributions.partype(k::_TruncatedHazardKernel) = Distributions.partype(k.kernel)
 
 """
+    ProfileKernel(β, profile)
+
+A contact interval whose hazard at time `τ` since the window opens is
+`β * pdf(profile, τ)`: `profile` gives the shape of infectiousness over time
+and `β` its total, the expected number of infectious contacts along one pair.
+A contact happens at all with probability `1 - exp(-β)`; otherwise the draw
+is `Inf`, a contact that never happens.
+
+`profile` is any continuous distribution on the non-negative reals, such as a
+`Gamma` or `LogNormal` fitted to a generation time. The cumulative hazard is
+`β * cdf(profile, τ)`, which needs no quadrature, unlike a
+[`HazardKernel`](@ref) with the same hazard.
+
+Infectiousness that rises from zero with zero slope and has no fixed end, as
+with a `Gamma` profile of shape 3 or more, makes the pairwise likelihood
+smooth in the infection times. A fit with unobserved infection times then
+suits a gradient-based sampler such as NUTS, which a fixed infectious window,
+with its hard edges, does not. With a shape between 1 and 3 the likelihood is
+smooth too, but its curvature grows without bound as an infection time
+approaches its infector's, and NUTS needs very small steps.
+
+# Examples
+
+```julia
+using EpiBranch, Distributions
+# 0.4 infectious contacts per pair, spread over a generation time with mean 4 days
+kernel = ProfileKernel(0.4, Gamma(4.0, 1.0))
+model = HouseholdProcess(fill(4, 50), kernel; external_hazard = 0.002, obs_end = 60.0)
+```
+"""
+struct ProfileKernel{T <: Real, D <: ContinuousUnivariateDistribution} <: ContinuousUnivariateDistribution
+    β::T
+    profile::D
+    function ProfileKernel(β::Real, profile::ContinuousUnivariateDistribution)
+        β >= 0 && isfinite(β) ||
+            throw(ArgumentError("β must be finite and non-negative, got $β"))
+        minimum(profile) >= 0 || throw(
+            ArgumentError("profile must be a distribution on the non-negative reals")
+        )
+        return new{typeof(β), typeof(profile)}(β, profile)
+    end
+end
+
+# The profile's cdf, kept apart so a derivative in `τ` can come from the
+# profile's density where its cdf takes no dual numbers, as `Gamma`'s does not
+# (the method is in `ext/EpiBranchForwardDiffExt.jl`).
+_profile_cdf(profile, τ::Real) = cdf(profile, τ)
+
+function SurvivalDistributions.cumhazard(k::ProfileKernel, τ::Real)
+    τ <= 0 && return zero(k.β * float(τ))
+    isinf(τ) && return k.β * one(float(τ))
+    return k.β * _profile_cdf(k.profile, τ)
+end
+function SurvivalDistributions.hazard(k::ProfileKernel, τ::Real)
+    return τ > 0 ? k.β * pdf(k.profile, τ) : zero(k.β * float(τ))
+end
+function SurvivalDistributions.loghazard(k::ProfileKernel, τ::Real)
+    return τ > 0 ? log(k.β) + logpdf(k.profile, τ) : oftype(k.β * float(τ), -Inf)
+end
+Distributions.logccdf(k::ProfileKernel, τ::Real) = -cumhazard(k, τ)
+Distributions.ccdf(k::ProfileKernel, τ::Real) = exp(logccdf(k, τ))
+Distributions.cdf(k::ProfileKernel, τ::Real) = -expm1(logccdf(k, τ))
+Distributions.logcdf(k::ProfileKernel, τ::Real) = _log1mexp(logccdf(k, τ))
+Distributions.logpdf(k::ProfileKernel, τ::Real) = loghazard(k, τ) + logccdf(k, τ)
+Distributions.pdf(k::ProfileKernel, τ::Real) = exp(logpdf(k, τ))
+# A log-survival below `-β` is never reached: the contact does not happen.
+function Distributions.invlogccdf(k::ProfileKernel, lp::Real)
+    lp <= 0 || throw(ArgumentError("invlogccdf needs a non-positive log-survival, got $lp"))
+    -lp >= k.β && return oftype(float(lp), Inf)
+    return quantile(k.profile, -lp / k.β)
+end
+Distributions.quantile(k::ProfileKernel, p::Real) = invlogccdf(k, log1p(-p))
+Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))
+Base.minimum(::ProfileKernel) = 0.0
+# A draw beyond the total hazard is `Inf`, whatever the profile's support.
+Base.maximum(::ProfileKernel) = Inf
+Distributions.params(k::ProfileKernel) = (k.β, k.profile)
+Distributions.partype(k::ProfileKernel) = promote_type(typeof(k.β), Distributions.partype(k.profile))
+
+"""
     Conditional(dist)
 
 A parameter with a distribution that depends on the case: wherever a delay or a

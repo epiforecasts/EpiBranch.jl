@@ -1,0 +1,78 @@
+using Distributions
+using StableRNGs
+using ForwardDiff
+using EpiBranch: cumhazard, hazard, loghazard
+
+@testset "ProfileKernel" begin
+    profile = Gamma(2.0, 2.0)
+    β = 0.7
+    k = ProfileKernel(β, profile)
+
+    @testset "agrees with a HazardKernel of the same hazard" begin
+        reference = HazardKernel(t -> β * pdf(profile, t))
+        for τ in (0.3, 1.0, 4.0, 12.0)
+            @test logccdf(k, τ) ≈ logccdf(reference, τ) rtol = 1.0e-6
+            @test loghazard(k, τ) ≈ loghazard(reference, τ)
+            @test logpdf(k, τ) ≈ logpdf(reference, τ) rtol = 1.0e-6
+        end
+        for lp in (-0.1, -0.4, -0.69)
+            @test invlogccdf(k, lp) ≈ invlogccdf(reference, lp) rtol = 1.0e-5
+        end
+    end
+
+    @testset "draws: no contact with probability exp(-β), otherwise the conditional law" begin
+        rng = StableRNG(1)
+        draws = [rand(rng, k) for _ in 1:40_000]
+        @test mean(isinf, draws) ≈ exp(-β) atol = 0.01
+        finite = filter(isfinite, draws)
+        total = 1 - exp(-β)
+        for τ in (1.0, 3.0, 8.0)
+            @test mean(<=(τ), finite) ≈ cdf(k, τ) / total atol = 0.01
+        end
+        @test invlogccdf(k, -β - 0.1) == Inf
+        @test quantile(k, 0.99) == Inf
+    end
+
+    @testset "zero before the window opens, the total at infinity" begin
+        @test cumhazard(k, 0.0) == 0
+        @test cumhazard(k, -1.0) == 0
+        @test cumhazard(k, Inf) == β
+        @test hazard(k, 0.0) == 0
+    end
+
+    @testset "derivatives in time and in β" begin
+        τ = 3.0
+        @test ForwardDiff.derivative(t -> logccdf(k, t), τ) ≈ -hazard(k, τ)
+        @test ForwardDiff.derivative(b -> logccdf(ProfileKernel(b, profile), τ), β) ≈
+            -cdf(profile, τ)
+    end
+
+    @testset "a household fit from it is differentiable in β" begin
+        model = ModelSpec(
+            HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, obs_end = 60.0)
+        )
+        state = simulate(model; rng = StableRNG(3))
+        data = household_infections(state, model)
+        layout = compile_household_pairs(data; external_hazard = 0.005)
+        ll(b) = pairwise_surv_loglik(ProfileKernel(b, profile), data, layout; external_hazard = 0.005)
+        @test isfinite(ll(β))
+        h = 1.0e-5
+        @test ForwardDiff.derivative(ll, β) ≈ (ll(β + h) - ll(β - h)) / 2h rtol = 1.0e-4
+        # and in an infection time, through the Gamma profile's cdf
+        t0 = data.infection_time
+        i = findfirst(j -> isfinite(t0[j]) && !data.is_index[j], eachindex(t0))
+        function ll_time(x)
+            t = convert(Vector{typeof(x)}, copy(t0))
+            t[i] = x
+            d = HouseholdInfections(data.household_of, t, t, convert(Vector{typeof(x)}, data.removal_time), data.is_index; obs_end = 60.0)
+            return pairwise_surv_loglik(k, d, compile_household_pairs(d; external_hazard = 0.005); external_hazard = 0.005)
+        end
+        @test ForwardDiff.derivative(ll_time, t0[i]) ≈ (ll_time(t0[i] + h) - ll_time(t0[i] - h)) / 2h rtol = 1.0e-4
+    end
+
+    @testset "arguments are checked" begin
+        @test_throws ArgumentError ProfileKernel(-0.1, profile)
+        @test_throws ArgumentError ProfileKernel(Inf, profile)
+        @test_throws ArgumentError ProfileKernel(0.5, Normal(0, 1))
+    end
+end
