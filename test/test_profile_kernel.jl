@@ -47,6 +47,16 @@ using EpiBranch: cumhazard, hazard, loghazard
             -cdf(profile, τ)
     end
 
+    @testset "derivatives in a profile parameter and the time together" begin
+        h = 1.0e-6
+        for make in (μ -> LogNormal(μ, 0.5), μ -> Weibull(μ, 3.0))
+            f(p) = logccdf(ProfileKernel(1.0, make(p[1])), p[2])
+            g = ForwardDiff.gradient(f, [1.5, 2.0])
+            @test g[1] ≈ (f([1.5 + h, 2.0]) - f([1.5 - h, 2.0])) / 2h rtol = 1.0e-4
+            @test g[2] ≈ (f([1.5, 2.0 + h]) - f([1.5, 2.0 - h])) / 2h rtol = 1.0e-4
+        end
+    end
+
     @testset "a household fit from it is differentiable in β" begin
         model = ModelSpec(
             HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, obs_end = 60.0)
