@@ -206,7 +206,7 @@ function _simulate_mass_action(
     members = 1:N
     sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, _, r) -> (best[randperm(r, N)[1:n_initial]] .= 0),
+        seed! = (best, _, r) -> (best[_distinct_draw(r, N, n_initial)] .= 0),
         targets = MassAction(state, members; mixing_by, rate, calendar, from),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder

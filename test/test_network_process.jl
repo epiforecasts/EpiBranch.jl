@@ -555,19 +555,19 @@ end
         )
         @test [ind.infection_time for ind in individuals(st)] ≈
             [
-            0.9132388449809826, 0.0, 1.4907960097331951, 3.0946387152619605,
-            1.5146027102204256, 0.02580085388107159, 0.0, 0.6196859650483677,
-            0.7149127125395202, 0.0,
+            0.0, 0.0, 1.8632965762164932, 2.5782092887560135,
+            3.3022099197582895, 2.863219918235518, 2.2630946178202174, 1.6434086527718497,
+            0.0, 0.9130775154945243,
         ]
-        @test [ind.parent_id for ind in individuals(st)] == [10, 0, 2, 5, 6, 7, 0, 7, 10, 0]
+        @test [ind.parent_id for ind in individuals(st)] == [0, 0, 2, 3, 6, 7, 8, 9, 0, 1]
 
         st = simulate(
             ModelSpec(NetworkProcess(ring, (i, j) -> Dirac(1.0)); progression = _sir(3.0));
             n_initial = 3, rng = StableRNG(42)
         )
         @test [ind.infection_time for ind in individuals(st)] ≈
-            [1.0, 0.0, 1.0, 2.0, 2.0, 1.0, 0.0, 1.0, 1.0, 0.0]
-        @test [ind.parent_id for ind in individuals(st)] == [2, 0, 2, 3, 6, 7, 0, 7, 10, 0]
+            [0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 0.0, 1.0]
+        @test [ind.parent_id for ind in individuals(st)] == [0, 0, 2, 3, 4, 7, 8, 9, 0, 1]
     end
 
     @testset "seeding multiple index nodes" begin
@@ -2098,5 +2098,16 @@ end
     )
     run() = simulate(model; n_initial = 10, max_cases = 100, rng = StableRNG(2))
     run()
-    @test (@allocated run()) / n < 40
+    @test (@allocated run()) / n < 12
+end
+
+@testset "initial cases are drawn uniformly without the whole population" begin
+    draws = [EpiBranch._distinct_draw(StableRNG(s), 6, 2) for s in 1:60_000]
+    @test all(d -> length(d) == 2 && allunique(d) && all(in(1:6), d), draws)
+    # each of the 15 pairs should appear with probability 1/15
+    pairs = [Tuple(sort(d)) for d in draws]
+    freq = [count(==((i, j)), pairs) / length(pairs) for i in 1:6 for j in (i + 1):6]
+    @test all(f -> abs(f - 1 / 15) < 0.006, freq)
+    @test sort(EpiBranch._distinct_draw(StableRNG(1), 5, 5)) == 1:5
+    @test isempty(EpiBranch._distinct_draw(StableRNG(1), 5, 0))
 end
