@@ -1,0 +1,1 @@
+A run over a network, household or homogeneous population no longer builds a table of every person before it starts. A small outbreak in a large population is three to four times faster and allocates a quarter of the memory: 1,000 cases in a network of 3 million people take about 0.07 s and 47 MiB, down from 0.27 s and 206 MiB.

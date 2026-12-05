@@ -42,7 +42,7 @@ function simulate_once(
 
     check_finite_obs_end(model.external_hazard, Tobs)
     sellke_race!(
-        state, collect(1:n), rng, sim_opts;
+        state, 1:n, rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched_records(model.edge_kernel),),

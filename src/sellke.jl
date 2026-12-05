@@ -1594,6 +1594,21 @@ _logs_blocked(members, source, ind) = true
 
 # Each member's position in `members`, by id.
 _member_positions(members) = Dict{Int, Int}(id => k for (k, id) in enumerate(members))
+# A fixed population numbered consecutively needs no table: the position is the
+# id less the first id, and building a table cost time and memory in
+# proportion to the population on every run.
+_member_positions(members::AbstractUnitRange{Int}) = _RangePositions(first(members), last(members))
+
+struct _RangePositions
+    first::Int
+    last::Int
+end
+Base.get(p::_RangePositions, id::Integer, default) =
+    p.first <= id <= p.last ? id - p.first + 1 : default
+function Base.getindex(p::_RangePositions, id::Integer)
+    p.first <= id <= p.last || throw(KeyError(id))
+    return id - p.first + 1
+end
 
 # Call `f(window, route_targets)` on the route numbered `route`. A tuple of routes
 # is walked rather than indexed, since indexing it with a running value would

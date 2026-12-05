@@ -2079,3 +2079,24 @@ end
     )
     @test all(isempty(ind.episodes) for ind in individuals(state))
 end
+
+@testset "a small outbreak in a large network allocates little per person" begin
+    # Setting up a run over a fixed population must not build a table of the
+    # whole population: memory per person stays at a few machine words.
+    n = 200_000
+    rng = StableRNG(1)
+    adjacency = [Int[] for _ in 1:n]
+    for i in 1:n, _ in 1:3
+        j = rand(rng, 1:n)
+        j == i && continue
+        push!(adjacency[i], j)
+        push!(adjacency[j], i)
+    end
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(30.0));
+        progression = [Transition(:recovered; from = :infection, delay = 7.0, terminal = true)]
+    )
+    run() = simulate(model; n_initial = 10, max_cases = 100, rng = StableRNG(2))
+    run()
+    @test (@allocated run()) / n < 40
+end
