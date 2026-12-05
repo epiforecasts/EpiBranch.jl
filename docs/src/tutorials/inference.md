@@ -503,7 +503,7 @@ The likelihood is highest near the true rate of 0.4.
 A gradient-based sampler needs the slope of what it samples, and a discrete
 simulated outcome — whether a contact is infected, how many secondary cases a
 draw gives — has none almost everywhere: nudge a parameter and the outcome
-stays the same until, at some threshold, it jumps. `MH()` above therefore
+stays the same until, at some threshold, it jumps. The Metropolis-Hastings sampler above therefore
 takes only a likelihood value, not its slope.
 [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl) gives an
 *unbiased estimator* of the derivative of an expectation over a choice like
