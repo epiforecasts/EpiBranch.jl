@@ -547,7 +547,7 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     `HouseholdInfections` when you build the data yourself). Infections and
     exposure after that date are then ignored, and cases still infectious at
     that date are treated as not yet recovered. `community_end` is the day
-    community introductions stop, not the end of observation.
+    community introductions stop.
 
     `progression_loglik` takes the same date as `followup_end` and treats a
     step that has not happened by then as censored, which is the right
