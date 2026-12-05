@@ -6,7 +6,7 @@ module EpiBranchSSMProblemsExt
 # SSMProblems can therefore run on any model that supports it.
 
 using EpiBranch
-using EpiBranch: TransmissionModel, ModelSpec, SimulationState
+using EpiBranch: TransmissionModel, ModelSpec, AbstractSimulationState
 using Random: AbstractRNG
 using SSMProblems: StatePrior, LatentDynamics, ObservationProcess, StateSpaceModel
 import SSMProblems
@@ -37,7 +37,7 @@ struct OutbreakObservation{F} <: ObservationProcess
 end
 
 function SSMProblems.distribution(
-        obs::OutbreakObservation, t::Integer, x::SimulationState; kwargs...
+        obs::OutbreakObservation, t::Integer, x::AbstractSimulationState; kwargs...
     )
     return obs.observe(t, x)
 end
@@ -47,9 +47,9 @@ function SSMProblems.simulate(rng::AbstractRNG, prior::OutbreakPrior)
 end
 
 function SSMProblems.simulate(
-        rng::AbstractRNG, dyn::OutbreakDynamics, t::Integer, x::SimulationState
+        rng::AbstractRNG, dyn::OutbreakDynamics, t::Integer, x::AbstractSimulationState
     )
-    return simulate(dyn.model, deepcopy(x); max_time = t * dyn.dt, rng)
+    return simulate(dyn.model, copy(x); max_time = t * dyn.dt, rng)
 end
 
 function EpiBranch.outbreak_state_space(
