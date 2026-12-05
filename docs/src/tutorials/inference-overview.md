@@ -1,6 +1,6 @@
 # Choosing an inference method
 
-Which method to fit with depends on the data you have. The table gives, for each kind of data, the method that suits it, how it performed in simulation-based calibration (fitting simulated data with known parameters and checking that the posteriors cover them at the stated rate), what a fit costs, and when it fails. Costs are rough: they depend on the model, the data size and the hardware.
+For each kind of data, the table gives a suitable method, its simulation-based calibration result, the cost of a fit, and when it fails. Costs are rough.
 
 | Data | Method | Calibration | Cost | Fails when | Tutorial |
 |:-----|:-------|:------------|:-----|:-----------|:---------|
@@ -16,13 +16,13 @@ Which method to fit with depends on the data you have. The table gives, for each
 
 ## Methods to avoid
 
-Some approximations looked attractive but did not hold up in the same calibration runs:
+These approximations failed calibration:
 
 - Pathfinder and variational inference, both mean-field and full-rank, gave intervals shifted away from the NUTS reference on household data. Use NUTS, or Metropolis-within-Gibbs where infection times are unobserved.
 - Gaussian synthetic likelihoods on emulators failed calibration on networks. Use ABC from a table of simulations instead.
 
 ## Methods in other packages
 
-NeuralEstimators.jl and AdvancedMH.jl are used directly, with no EpiBranch wrapper: simulate with EpiBranch, and pass the simulator or the log-density to the package.
+NeuralEstimators.jl and AdvancedMH.jl are used directly, with no EpiBranch wrapper.
 
-Where the table says "None yet", the method has no EpiBranch tutorial; the method itself runs with the packages named.
+"None yet" in the table means there is no EpiBranch tutorial for the method.
