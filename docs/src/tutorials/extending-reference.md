@@ -457,7 +457,7 @@ compatible with these likelihoods. The built-in parts declare:
 | `Transition`, `Reporting`, `Hospitalisation`, `Recovery`, `Death` | yes |
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
-| `ContactTracing` with `Quarantine` or `FlagOnly` | yes |
+| `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
 | `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `efficacy` |
 | `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
