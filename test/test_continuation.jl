@@ -403,8 +403,8 @@ end
         plain = simulate(spec(), deepcopy(paused); max_time = 60.0)
         @test infected(plain) > at_pause + 100
 
-        # Everyone is fully protected from the pause on, so no contact after
-        # it transmits and contacts before it stand.
+        # Everyone is fully protected from the pause on. No later contact
+        # transmits, and contacts before the pause stand.
         vaccinated = simulate(spec([campaign]), paused; max_time = 60.0)
         @test infected(vaccinated) == at_pause
 

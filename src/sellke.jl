@@ -967,7 +967,7 @@ function _sellke_race_typed!(
     checks = blockers || any(((_, rt),) -> _route_may_block(rt), rts)
     # A race with a finite `max_time` keeps every proposal, so that
     # interventions added on continuation can block. A resumed race keeps the
-    # setting it was started with, as its buffers were sized by it.
+    # setting it was started with, because its buffers were sized for it.
     may_block = resume === nothing ?
         blockers || (_proposal_fallback(members) && isfinite(max_time)) :
         resume.may_block
