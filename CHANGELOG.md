@@ -7,10 +7,6 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-### Changed
-
-- `HouseholdInfections` and `household_infections` take the end of the community-importation window as `community_end` instead of `obs_end`. Data cut at a date need `followup_end` set to that date.
-
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-04
