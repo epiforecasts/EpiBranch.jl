@@ -62,12 +62,12 @@ days throughout.
 A model with a discrete generation time on whole days and nothing about
 individuals feeding back on transmission (see
 [`EpiBranch.count_rule`](@ref)) runs on a count-level path when
-`max_generations` is not left at its default, there are no `stopping_rules`,
+`max_generations` is passed, there are no `stopping_rules`,
 `condition` or `initial_cases`, and `max_time` is finite or
 `max_cases` is set. A run with `max_cases` stops at the end of the first day
 on which the total reaches it, and may hold more cases than that. A
 `max_generations` is applied exactly, at a cost that grows with its value.
-Leaving it at its default runs individuals. The result is a
+Leaving it out runs individuals. The result is a
 [`CountSimulationState`](@ref). Its daily counts have the same distribution as
 those of the individual simulation of the same model, and its people are built
 when they are asked for. The exception is a vaccination campaign, whose doses a
@@ -384,8 +384,8 @@ Whether a model's simulation applies the `max_cases` and `max_generations`
 keyword *defaults* out of the box. The default is `true`, as for a branching
 process. A model over a fixed population returns `false`, so a run over a large
 population keeps going to extinction or `max_time` unless a cap is asked for
-explicitly: a cap set through a non-default keyword value or through
-`stopping_rules` is applied either way. A subtype of [`FixedPopulationProcess`](@ref
+explicitly: a cap passed as a keyword, whatever its value (including one equal
+to the default), or set through `stopping_rules` is applied either way. A subtype of [`FixedPopulationProcess`](@ref
 EpiBranch.FixedPopulationProcess) has `false` already.
 """
 honours_termination_controls(::TransmissionModel) = true
