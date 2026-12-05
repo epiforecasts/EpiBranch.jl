@@ -84,6 +84,12 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test invlogccdf(scaled(late), -1.0) ≈ invlogccdf(scaled(reference), -1.0) rtol = 1.0e-6
     end
 
+    @testset "under a smooth calendar, a heavy tail beyond the total hazard is Inf" begin
+        calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
+        heavy = EpiBranch._CalendarScaledKernel(ProfileKernel(0.4, Pareto(1.0, 1.0)), calendar, 3.0)
+        @test invlogccdf(heavy, -1.0) == Inf
+    end
+
     @testset "a household fit from it is differentiable in β" begin
         model = ModelSpec(
             HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, obs_end = 60.0)
