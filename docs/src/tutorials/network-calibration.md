@@ -2,8 +2,8 @@
 
 On a large network no likelihood is cheap to evaluate, but simulation is. This page uses simulations in two ways, on one model and one set of weekly reported counts:
 
-- **History matching** uses a small number of simulations to rule out the parts of parameter space that cannot produce the data, before any expensive work.
-- **ABC from a table of simulations** gives a posterior from one table of prior simulations, which is reused for every dataset.
+- History matching uses a small number of simulations to rule out the parts of parameter space that cannot produce the data, before any expensive work.
+- ABC from a table of simulations gives a posterior from one table of prior simulations, which is reused for every dataset.
 
 Where a likelihood is available, as for [fitting on a network](@ref "Fitting on a network") with known infection times, use it. These methods are for data that a likelihood does not cover, such as counts of reported cases.
 
@@ -55,7 +55,7 @@ println("Reported cases: ", round.(Int, expm1.(z_obs)))
 
 ## History matching
 
-History matching fits a cheap statistical model, an *emulator*, to the output of a few simulations. It then asks, for each point in parameter space, whether the observed summary is plausible given what the emulator predicts there. A point where it is not, by a wide margin, is ruled out. The method does not say where the parameters are, only where they are not.
+History matching fits a cheap statistical model, an *emulator*, to the output of a few simulations. It then asks, for each point in parameter space, whether the observed summary is plausible given what the emulator predicts there. A point where it is not, by a wide margin, is ruled out. It only rules out regions of parameter space.
 
 First run the model at 160 points spread over the unit square, with a different seed for each.
 
@@ -93,7 +93,7 @@ emulators = [emulator(design, runs[:, w]) for w in 1:n_weeks]
 nothing # hide
 ```
 
-The *implausibility* of a point is the largest, over weeks, of the distance between the observed summary and the emulator's mean, in units of the emulator's standard deviation. The emulator's variance already includes the noise between simulations at one point, which is the noise that separates the data from the mean. Points with an implausibility above 3 are ruled out.
+The *implausibility* of a point is the largest, over weeks, of the distance between the observed summary and the emulator's mean, in units of the emulator's standard deviation. The emulator's variance already includes the noise between simulations at one point, the noise that separates the data from the mean. Points with an implausibility above 3 are ruled out.
 
 ```@example netcal
 function implausibility(u, z, emulators)
@@ -180,7 +180,7 @@ scatter!(ax, [u_true[1]], [u_true[2]]; color = :red, marker = :x, markersize = 1
 fig
 ```
 
-The posterior is a band rather than a point.
+The posterior is a band.
 
 Because the table is reused, checking the method costs no new simulation. Treat each of the first 300 rows in turn as the data, leave it out of the table, and find the posterior. If the method is calibrated, the generating parameters fall inside the 90% interval in about 90% of datasets, and the squared distance from the posterior mean, in units of the posterior standard deviation, averages about 1.
 
@@ -231,6 +231,6 @@ ABC from a table makes no such assumption.
 
 ## Choices to revisit
 
-- **The summary.** Weekly log counts keep the timing. The total number of cases would discard it.
-- **The distance and the share kept.** The calibration check above is the way to choose.
-- **The emulator.** The kernel's lengthscale was fixed and the noise level was shared across the parameter space.
+- The summary: weekly log counts keep the timing. The total number of cases would discard it.
+- The distance and the share kept: the calibration check above is the way to choose.
+- The emulator: the kernel's lengthscale was fixed and the noise level was shared across the parameter space.
