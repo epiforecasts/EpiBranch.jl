@@ -193,6 +193,8 @@ happen. `Inf` when `model` has no `external_hazard`.
 """
 obs_end(m::HouseholdProcess) = m.obs_end
 
+_time_type(m::HouseholdProcess) = _kernel_time_type(m.kernel)
+
 # A case's contacts are its household-mates, so contact tracing has a set to act
 # along here (see `trace_contacts!`).
 supplies_contacts(::HouseholdProcess) = true
