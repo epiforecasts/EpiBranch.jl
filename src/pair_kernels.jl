@@ -774,10 +774,9 @@ function _profile_bounds(profile)
 end
 _profile_bounds(k::HazardKernel) = k.onset, k.upper, false
 
-# The profile's cumulative hazard over all time, where it is known in closed
-# form; `Inf` where it is not.
-_total_cumhazard(profile) = Inf
-_total_cumhazard(k::ProfileKernel) = k.β
+# The profile's cumulative hazard over all time, which every kernel gives
+# through `cumhazard`.
+_total_cumhazard(profile) = cumhazard(profile, Inf)
 # A truncated kernel starts where its base kernel does and its survival ends
 # at the cap, or at the base kernel's `upper` where that comes first, beyond
 # which the conditional hazard has already diverged; except where the window
