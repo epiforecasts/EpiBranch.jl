@@ -521,6 +521,17 @@ end
         @test copied.active_ids !== state.active_ids
     end
 
+    @testset "continuing a copy and counting from it leaves most people shared" begin
+        state = start()
+        copied = copy(state)
+        simulate(model, copied; max_time = 6.0)
+        owned = count(individuals(copied).owned)
+        @test owned < length(individuals(copied)) ÷ 10
+        TransitionCount(:infection)(copied, (5.0, 6.0))
+        Prevalence(:infection, :recovered)(copied, (5.0, 6.0))
+        @test count(individuals(copied).owned) == owned
+    end
+
     @testset "changing one copy leaves the other unchanged" begin
         state = start()
         before = times(state)

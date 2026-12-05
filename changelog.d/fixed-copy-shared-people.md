@@ -1,0 +1,1 @@
+Continuing a copy of a `SimulationState`, and counting from it with `TransitionCount` or `Prevalence`, no longer takes a private copy of every person. A particle filter over individuals copies the state for every particle at every step of `outbreak_state_space`, and now runs about eight times faster.
