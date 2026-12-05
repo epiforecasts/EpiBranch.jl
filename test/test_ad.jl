@@ -786,3 +786,42 @@ if VERSION >= v"1.11"
         @test_throws ArgumentError DifferentiationInterface.gradient(simulated, enzyme, [0.5])
     end
 end
+
+# Network and household races carry a dual kernel parameter, so the pathwise
+# derivative of an infection time matches a finite difference. The infected set
+# is fixed (everyone is infected in a small, connected, fast-spreading outbreak),
+# so the total infection time is smooth in the parameter.
+@testset "AD through network and household races (timing gradient)" begin
+    progression = [
+        Transition(:recovered; from = :infection, delay = 50.0, terminal = true),
+    ]
+    adjacency = [[2, 5], [1, 3], [2, 4], [3, 5], [4, 1]]
+    models = Dict(
+        "network" => (
+            θ -> ModelSpec(
+                NetworkProcess(adjacency, Exponential(θ)); progression = progression
+            ), (; n_initial = 1),
+        ),
+        "household" => (
+            θ -> ModelSpec(
+                HouseholdProcess([3, 2], Exponential(θ)); progression = progression
+            ), (;),
+        )
+    )
+    for (name, (build, opts)) in models
+        total(θ) = begin
+            state = simulate(build(θ); opts..., rng = StableRNG(11))
+            sum(ind.infection_time for ind in individuals(state) if is_infected(ind))
+        end
+        @testset "$name" begin
+            θ0 = 1.0
+            dual = simulate(build(ForwardDiff.Dual(θ0, 1.0)); opts..., rng = StableRNG(11))
+            @test EpiBranch._timetype(dual) <: ForwardDiff.Dual
+            grad = ForwardDiff.derivative(total, θ0)
+            h = 1.0e-6
+            fd = (total(θ0 + h) - total(θ0 - h)) / (2h)
+            @test isfinite(grad)
+            @test isapprox(grad, fd; rtol = 1.0e-4)
+        end
+    end
+end
