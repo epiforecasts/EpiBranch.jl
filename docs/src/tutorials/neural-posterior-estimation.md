@@ -2,7 +2,7 @@
 
 Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior in about 30 ms, at any study size within its training range. This makes it the cheapest calibrated method for household studies analysed from symptom onsets, and for small daily counts, when many data sets must be analysed.
 
-This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl), checks it by simulation-based calibration, and then shows how to train on a GPU. NeuralEstimators.jl is used directly: EpiBranch provides the simulator and nothing else. The code on this page is not run when the documentation is built, because training takes minutes.
+This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl), checks it by simulation-based calibration, and then shows how to train on a GPU. NeuralEstimators.jl is used directly: EpiBranch provides the simulator and nothing else. The code on this page is not run when the documentation is built.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, DataFrames, Dates
@@ -15,7 +15,7 @@ Start Julia with several threads (`julia -t 4`) so that the simulations run in p
 
 A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. The two unknowns, the contact-interval scale and the mean infectious period (both in days), get uniform priors. The latent period to symptom onset is known. What the study records for each household is its size, the number of members with symptom onset, and the days from the first onset in the household to each later one. Infection times, who infected whom and the infectious periods are not observed.
 
-`household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG, so a study depends only on its seed and its parameters, however many threads simulate it. A household with no onsets keeps zeros in the onset rows.
+`household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG. A household with no onsets keeps zeros in the onset rows.
 
 ```julia
 const MAX_SIZE = 5
@@ -42,7 +42,7 @@ end
 
 NeuralEstimators.jl asks for a `sampler` that draws parameters from the prior and a `simulator` that turns a matrix of parameters, one column each, into a vector of data sets. The simulator draws a seed and a study size for each column on the main thread, and then simulates the studies with `Threads.@threads`.
 
-Train on study sizes a little beyond the largest one you will fit. Here the estimator is used for studies of 10 to 160 households and trained on 10 to 200. The largest size in the training range is where the estimator is weakest, so a study at that size is not one to rely on.
+Train on study sizes a little beyond the largest one you will fit. Here the estimator is used for studies of 10 to 160 households and trained on 10 to 200.
 
 ```julia
 sampler(K) = NamedMatrix(scale = 2 .+ 8 .* rand(Float32, K),
@@ -61,7 +61,7 @@ end
 
 ## The estimator
 
-A study is a set of exchangeable households, so a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522) fits: the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network turns the average into the summaries that condition the posterior. Averaging loses the number of households, which sets how wide the posterior is, so `condition_on_sample_size = true` passes it to the outer network. `lower` and `upper` keep the posterior draws inside the prior's range.
+A study is a set of exchangeable households, so a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522) fits: the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network turns the average into the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the prior's range.
 
 ```julia
 ψ = Chain(Dense(MAX_SIZE + 2, 64, relu), Dense(64, 64, relu))
@@ -104,7 +104,7 @@ To analyse real data, put it in the same layout as `Z` above, a matrix with one 
 
 ## Checking by simulation-based calibration
 
-An estimator trained on a finite set of simulations can be overconfident or biased, and the training risk does not show it. Simulation-based calibration does: draw parameters from the prior, simulate a study, and find the rank of the true value among the posterior draws. If the posterior is calibrated, the ranks are uniform. This check uses 1,000 new studies at each of several sizes, a χ² test of the ranks in 20 bins for each parameter, and the coverage of the 90% credible interval.
+Simulation-based calibration checks the estimator: draw parameters from the prior, simulate a study, and find the rank of the true value among the posterior draws. If the posterior is calibrated, the ranks are uniform. This check uses 1,000 new studies at each of several sizes, a χ² test of the ranks in 20 bins for each parameter, and the coverage of the 90% credible interval.
 
 ```julia
 N, bins, K_sbc = 1000, 20, 1000
@@ -126,13 +126,13 @@ end
 foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))
 ```
 
-Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 10 cells (2 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level, so look for a pattern: p-values that are small at every size, or coverage far from 0.9. Coverage is typically weakest at 160 households. That is the edge of the training range, which is why the training sizes above run to 200.
+Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 10 cells (2 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level, so look for a pattern: p-values that are small at every size, or coverage far from 0.9.
 
 If the estimator fails the check, train on more studies, train for longer (a larger `stopping_epochs`), or widen the range of study sizes, and check again.
 
 ## Training on a GPU
 
-A GPU speeds up training on large training sets. Load CUDA.jl and cuDNN.jl, and wrap the data in `PackedReplicates`, which stores each set of studies as one array so that the transfer to the GPU is fast. `train` uses the GPU when one is available (`use_gpu = true` is the default).
+A GPU speeds up training on large training sets. Load CUDA.jl and cuDNN.jl, and wrap the data in `PackedReplicates`, which stores each set of studies as one array. `train` uses the GPU when one is available (`use_gpu = true` is the default).
 
 ```julia
 using CUDA, cuDNN
