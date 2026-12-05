@@ -542,7 +542,7 @@ println("R: median ", round(median(R_draws); digits = 2), ", 95% interval ",
     round.(quantile(R_draws, [0.025, 0.975]); digits = 2))
 ```
 
-With few reports in the 30 days the interval is wide. It contains the true R of 1.5. The sampler was checked by simulation-based calibration: over 196 outbreaks simulated with R drawn from the prior, 88% of the 90% intervals contained the true value, as they should.
+With few reports in the 30 days the interval is wide. Where it sits depends on how fast this one outbreak happened to grow. Outbreaks with the same R grow at very different speeds, and one fit says little about whether the method is right. The sampler was checked by simulation-based calibration: over 196 outbreaks simulated with R drawn from the prior, 88% of the 90% intervals contained the true value, as they should.
 
 ## Gradients of simulated outcomes
 
