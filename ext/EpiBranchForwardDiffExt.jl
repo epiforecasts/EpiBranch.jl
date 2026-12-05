@@ -25,4 +25,13 @@ function EpiBranch._fixed_point_gap(a::ForwardDiff.Dual, b::ForwardDiff.Dual)
     return gap
 end
 
+# The cdf of a profile in a dual time, for profiles such as `Gamma` whose cdf
+# takes no dual numbers: its value at the plain time plus the density times
+# the dual part of the time. Written as arithmetic on duals, it keeps
+# derivatives at every nesting level and in profile parameters of any tag.
+function EpiBranch._profile_cdf(profile, τ::ForwardDiff.Dual)
+    x = ForwardDiff.value(τ)
+    return EpiBranch._profile_cdf(profile, x) + EpiBranch.pdf(profile, x) * (τ - x)
+end
+
 end

@@ -137,6 +137,7 @@ const TEST_GROUPS = (
         "test_household_isolation_duration_likelihood.jl",
         "test_household_final_status_likelihood.jl",
         "test_household_pair_kernels.jl",
+        "test_profile_kernel.jl",
     ],
 )
 

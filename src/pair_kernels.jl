@@ -731,8 +731,12 @@ function _calendar_hazard(k::_CalendarScaledKernel, s)
     # otherwise hand a smooth calendar a time whose phase overflows.
     lh = loghazard(k.profile, s)
     isfinite(lh) || return zero(float(s))
+    # A hazard that underflows to zero is zero too: a profile such as a
+    # `Gamma` keeps a finite log-density at any time.
+    h = exp(lh)
+    iszero(h) && return zero(float(s))
     m = calendar_multiplier(k.calendar, k.opening + s)
-    return iszero(m) ? zero(m) * zero(s) : m * exp(lh)
+    return iszero(m) ? zero(m) * zero(s) : m * h
 end
 
 # Where the profile's survival has certainly ended (the top of a bounded
@@ -769,6 +773,10 @@ function _profile_bounds(profile)
     return max(zero(m), m), float(maximum(profile)), true
 end
 _profile_bounds(k::HazardKernel) = k.onset, k.upper, false
+
+# The profile's cumulative hazard over all time, which every kernel gives
+# through `cumhazard`.
+_total_cumhazard(profile) = cumhazard(profile, Inf)
 # A truncated kernel starts where its base kernel does and its survival ends
 # at the cap, or at the base kernel's `upper` where that comes first, beyond
 # which the conditional hazard has already diverged; except where the window
@@ -783,9 +791,20 @@ end
 _plain(x::Real) = x
 
 function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target)
+    # A target beyond what the calendar can still add to the profile's
+    # remaining hazard is never reached; searching for it would grow the
+    # bracket without end.
+    bound = calendar_bound(k.calendar)
+    reach = if bound === nothing
+        nothing
+    else
+        total = _total_cumhazard(k.profile)
+        bound * total < target && return oftype(float(target), Inf)
+        s -> bound * (total - cumhazard(k.profile, s))
+    end
     rate = s -> _calendar_hazard(k, s)
     start, upper, certain = _profile_bounds(k.profile)
-    t, t_acc = _invert_hazard(rate, start, upper, certain, target)
+    t, t_acc = _invert_hazard(rate, start, upper, certain, target; reach)
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
 end
@@ -879,7 +898,9 @@ end
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
 # `rate` start flat rule that out once beforehand.
-function _invert_hazard(rate, start, upper, boundary_is_certain::Bool, target::Real)
+function _invert_hazard(
+        rate, start, upper, boundary_is_certain::Bool, target::Real; reach = nothing
+    )
     # The bracket ends are plain floats: quadrature takes no dual endpoint,
     # and the drawn time keeps its derivative through the integrand and the
     # implicit step rather than through where the bracket happens to sit.
@@ -895,6 +916,9 @@ function _invert_hazard(rate, start, upper, boundary_is_certain::Bool, target::R
             acc + _hazard_integral(rate, lo, hi)
         hi_acc >= target && return _hazard_bisect(rate, lo, hi, acc, hi_acc, target)
         hi == upper && return upper, hi_acc
+        # `reach(hi)` bounds the hazard still to come after `hi`; once it
+        # cannot make up the target, the total falls short of it.
+        reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc
         lo, acc = hi, hi_acc
         width *= 2
     end
