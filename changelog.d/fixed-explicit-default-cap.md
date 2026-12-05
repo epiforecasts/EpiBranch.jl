@@ -1,0 +1,1 @@
+On a network, household, homogeneous or mixing model, an explicit `max_cases = 10_000` or `max_generations = 100` now ends the run. Before, a value equal to the package default was taken as unset and ignored.

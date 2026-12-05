@@ -84,8 +84,8 @@ a constant or a function of the random number generator and the individual,
     [`MixingProcess`](@ref), `NetworkProcess`, `RoutedNetwork` and
     `HouseholdProcess`) the `max_cases` and `max_generations` keyword
     *defaults* have no effect, so a run over a large population is not capped
-    unless you ask for it. A `stopping_rules` entry, or a non-default
-    `max_cases` or `max_generations`, still ends such a run.
+    unless you ask for it. A `stopping_rules` entry, or an explicit
+    `max_cases` or `max_generations` (whatever its value), ends such a run.
 
 # Examples
 ```julia
@@ -104,8 +104,8 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
@@ -117,6 +117,7 @@ function simulate(
     # `simulate`, already validated at composition, so it never double-warns).
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
@@ -284,8 +285,8 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
@@ -293,6 +294,7 @@ function _simulate_each(
     ) where {T}
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
@@ -404,21 +406,15 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
-# Drop the `MaxCases`/`MaxGenerations` rules `SimOpts` built from the
-# `max_cases`/`max_generations` keywords, on a model whose race does not
-# honour their defaults (`honours_termination_controls` false), when each was
-# left at its default — a cap set through a non-default keyword value, or
-# through `stopping_rules` directly, is never touched here.
-function _drop_default_shortcuts(model, sim_opts, max_cases, max_generations, stopping_rules)
-    (stopping_rules !== nothing || honours_termination_controls(model)) && return sim_opts
-    rules = sim_opts.stopping_rules
-    max_cases == _DEFAULT_MAX_CASES &&
-        (rules = filter(r -> !(r isa MaxCases && r.n == max_cases), rules))
-    max_generations == _DEFAULT_MAX_GENERATIONS &&
-        (rules = filter(r -> !(r isa MaxGenerations && r.n == max_generations), rules))
-    return SimOpts(
-        sim_opts.n_initial, sim_opts.n_initial_given, sim_opts.initial_cases, sim_opts.index_types, rules
-    )
+# Resolve the `max_cases`/`max_generations` keywords: `missing` (left unset)
+# becomes the package default on a model that honours the defaults, and no cap
+# on one that does not. An explicit value, including one equal to the default,
+# is kept.
+function _resolve_caps(model, max_cases, max_generations)
+    honours = honours_termination_controls(model)
+    default(x, d) = x === missing ? (honours ? d : nothing) : x
+    return default(max_cases, _DEFAULT_MAX_CASES),
+        default(max_generations, _DEFAULT_MAX_GENERATIONS)
 end
 
 # The five layer keywords of `simulate_once` and `_simulate_n`, read from a
@@ -431,8 +427,7 @@ _layers(model) = (
 
 # Builds the `SimOpts` from the termination keywords for every caller that
 # simulates (a bare process or a `ModelSpec`, one outbreak or `n`, and the
-# likelihood paths). It drops the defaults through `_drop_default_shortcuts`
-# and checks the seeding options against `model`. A new check goes in here once.
+# likelihood paths). It checks the seeding options against `model`. A new check goes in here once.
 function _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
@@ -443,7 +438,6 @@ function _build_sim_opts(
     )
     validate_initial_cases(model, sim_opts)
     _validate_index_types(model, sim_opts)
-    sim_opts = _drop_default_shortcuts(model, sim_opts, max_cases, max_generations, stopping_rules)
     return sim_opts
 end
 

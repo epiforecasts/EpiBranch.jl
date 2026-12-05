@@ -569,8 +569,8 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
@@ -578,6 +578,7 @@ function simulate(
         max_attempts::Int = 10_000
     )
     _warn_contactless(spec.process, spec.interventions)
+    max_cases, max_generations = _resolve_caps(spec.process, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         spec.process, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
@@ -630,14 +631,15 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
         parallel::Bool = false
     ) where {T}
     _warn_contactless(spec.process, spec.interventions)
+    max_cases, max_generations = _resolve_caps(spec.process, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         spec.process, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
