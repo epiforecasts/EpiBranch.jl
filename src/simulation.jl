@@ -2047,8 +2047,8 @@ the whole outbreak.
 
 `value` can be a number, a distribution or a function of the random number
 generator and the individual, `(rng, ind) -> value`; a function is called for
-the first member created in each group, and can return a value of any type,
-such as a `Symbol` for a category. List [`groups`](@ref), or another
+the first member created in each group. The value can have any type, such as
+a `Symbol` for a category. List [`groups`](@ref), or another
 entry that sets `group_key`, earlier in `attributes`; a person without it
 raises an error. Each simulation draws its own group values, so the same
 `group_attribute` can be reused across simulations.
