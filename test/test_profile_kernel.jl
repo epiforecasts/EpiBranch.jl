@@ -88,6 +88,14 @@ using EpiBranch: cumhazard, hazard, loghazard
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         heavy = EpiBranch._CalendarScaledKernel(ProfileKernel(0.4, Pareto(1.0, 1.0)), calendar, 3.0)
         @test invlogccdf(heavy, -1.0) == Inf
+        # opening near the calendar's trough, the total falls short of the
+        # bound, and a target between the two is never reached either
+        for profile in (Pareto(1.0, 1.0), LogNormal(1.0, 0.5))
+            trough = EpiBranch._CalendarScaledKernel(ProfileKernel(0.4, profile), calendar, 190.0)
+            @test invlogccdf(trough, -0.3) == Inf
+            τ = invlogccdf(trough, -0.1)
+            @test cumhazard(trough, τ) ≈ 0.1 rtol = 1.0e-5
+        end
     end
 
     @testset "a household fit from it is differentiable in β" begin
