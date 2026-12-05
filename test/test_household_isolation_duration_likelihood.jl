@@ -45,7 +45,7 @@
         HouseholdInfections(
             [ind.state[:household]::Int for ind in individuals(state)],
             data.infection_time, data.infectious_time, data.removal_time,
-            data.is_index; obs_end = data.obs_end
+            data.is_index; community_end = data.obs_end
         )
     )
 
@@ -71,13 +71,13 @@ end
     removal = [30.0, NaN, NaN]
     index = [true, false, false]
     layer(stretches) = HouseholdInfections(
-        households, infection, infectious, removal, index; obs_end = Inf,
+        households, infection, infectious, removal, index; community_end = Inf,
         host_times = (_removal_stretches = stretches,),
     )
     empty_stretches = Tuple{Float64, Float64}[]
 
     plain = HouseholdInfections(
-        households, infection, infectious, removal, index; obs_end = Inf
+        households, infection, infectious, removal, index; community_end = Inf
     )
     one_gap = layer([[(4.0, 11.0)], empty_stretches, empty_stretches])
     # Quarantined over [4, 11], released, then isolated again over [18, 22]:
@@ -107,7 +107,7 @@ end
     removal = [30.0, NaN, NaN]
     index = [true, false, false]
     layer(stretches) = HouseholdInfections(
-        households, infection, infectious, removal, index; obs_end = Inf,
+        households, infection, infectious, removal, index; community_end = Inf,
         host_times = (_leaky_removal_stretches = stretches,),
     )
     empty_stretches = Tuple{Float64, Float64, Float64}[]
@@ -131,7 +131,7 @@ end
     index = [true, false]
     stretches = [[(4.0, 11.0, leak)], Tuple{Float64, Float64, Float64}[]]
     with_leak = HouseholdInfections(
-        households, infection, infectious, removal, index; obs_end = Inf,
+        households, infection, infectious, removal, index; community_end = Inf,
         host_times = (_leaky_removal_stretches = stretches,),
     )
     expected = -(4.0 + leak * 2.0) / theta - log(theta) + log(leak)
@@ -166,11 +166,11 @@ end
     households = [ind.state[:household]::Int for ind in individuals(state)]
     plain = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; obs_end = data.obs_end
+        data.is_index; community_end = data.obs_end
     )
     excluded = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; obs_end = data.obs_end,
+        data.is_index; community_end = data.obs_end,
         host_times = (
             _removal_stretches = [[(a, b) for (a, b, _) in s] for s in recorded],
         ),
@@ -277,13 +277,13 @@ end
     households = [ind.state[:household]::Int for ind in individuals(state)]
     plain = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; obs_end = data.obs_end
+        data.is_index; community_end = data.obs_end
     )
     # The same layer with the stretches put in by hand gives the same total, so
     # the round trip takes out the simulator's own records and nothing else.
     by_hand = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; obs_end = data.obs_end,
+        data.is_index; community_end = data.obs_end,
         host_times = (_removal_stretches = recorded,),
     )
     @test pairwise_surv_loglik(process.kernel, data) ==

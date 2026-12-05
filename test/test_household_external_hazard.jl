@@ -233,7 +233,7 @@ end
         β, N = 0.6, 3
         data = HouseholdInfections(
             [1, 1, 2], [0.0, NaN, 0.0], [0.0, NaN, 0.0],
-            [3.0, Inf, 3.0], [true, false, true]; obs_end = 5.0
+            [3.0, Inf, 3.0], [true, false, true]; community_end = 5.0
         )
         model = HouseholdProcess(
             [2, 1], Exponential(2.0);

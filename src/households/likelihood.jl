@@ -9,14 +9,17 @@
 
 """
     HouseholdInfections(household_of, infection_time, infectious_time, removal_time, is_index;
-                        obs_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing)
+                        community_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing)
 
 Household outbreak data for the pairwise likelihood: for each person, their
 household, when they were infected, when their infectious period started and
 ended, and whether they were an index case. Household members are each other's
 possible infectors. `household_of` gives each person's household; the other
-per-person vectors, `obs_end`, `followup_end` and `host_times` are as described
-for [`InfectionLayer`](@ref). `seeded`, a mask like `is_index`, marks chosen
+per-person vectors, `followup_end` and `host_times` are as described
+for [`InfectionLayer`](@ref). `community_end` is the day community introductions
+stop, called `obs_end` in that description; it is not the end of observation.
+Data cut at a date need `followup_end` set to that date: without it, everyone
+infected later counts as uninfected for ever. `seeded`, a mask like `is_index`, marks chosen
 initial cases, which the likelihood conditions on even when a community hazard
 explains every other infection. Read one from a simulation with
 [`household_infections`](@ref), or build it from data, imputing unobserved
@@ -36,12 +39,12 @@ end
 
 function HouseholdInfections(
         household_of, infection_time, infectious_time,
-        removal_time, is_index; obs_end = Inf, followup_end = Inf, host_times = (;),
+        removal_time, is_index; community_end = Inf, followup_end = Inf, host_times = (;),
         seeded = nothing
     )
     fields = infection_layer_fields(
         length(household_of), infection_time,
-        infectious_time, removal_time, is_index; obs_end, followup_end, host_times, seeded
+        infectious_time, removal_time, is_index; obs_end = community_end, followup_end, host_times, seeded
     )
     return HouseholdInfections(collect(Int, household_of), fields...)
 end
@@ -53,7 +56,7 @@ contact_structure(d::HouseholdInfections) = d.household_of
 seeded_hosts(d::HouseholdInfections) = d.seeded
 
 """
-    household_infections(state, model::ModelSpec; obs_end = model.process.obs_end,
+    household_infections(state, model::ModelSpec; community_end = model.process.obs_end,
                          followup_end = Inf, host_times = ()) -> HouseholdInfections
 
 Collect who was infected when from a household outbreak simulated from
@@ -75,14 +78,14 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function household_infections(
         state::SimulationState,
-        model::ModelSpec{<:HouseholdProcess}; obs_end = model.process.obs_end,
+        model::ModelSpec{<:HouseholdProcess}; community_end = model.process.obs_end,
         followup_end = Inf, host_times = ()
     )
     _warn_uncovered_episodes(state)
     household_of = [ind.state[:household]::Int for ind in individuals(state)]
     columns = infection_layer_columns(state, model)
     return HouseholdInfections(
-        household_of, columns...; obs_end, followup_end,
+        household_of, columns...; community_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
         seeded = seeded_column(state)
     )

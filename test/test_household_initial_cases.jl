@@ -92,7 +92,7 @@ end
     @test all(data.is_index[[1, 5]])
     unseeded = HouseholdInfections(
         data.household_of, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; obs_end = data.obs_end
+        data.is_index; community_end = data.obs_end
     )
     @test !any(unseeded.seeded)
     @test loglikelihood(data, spec) > loglikelihood(unseeded, spec)

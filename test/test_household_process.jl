@@ -613,13 +613,19 @@ struct _MaskLessRule <: ConditionOn end
             full.household_of, nan_late(full.infection_time),
             nan_late(full.infectious_time),
             [l ? NaN : (r > tf ? Inf : r) for (r, l) in zip(full.removal_time, late)],
-            full.is_index .& .!late; obs_end = 2.0, followup_end = tf
+            full.is_index .& .!late; community_end = 2.0, followup_end = tf
         )
         @test any(isinf, ongoing.removal_time)
         @test count(!isnan, ongoing.infection_time) < count(!isnan, full.infection_time)
 
         read = household_infections(state, m; followup_end = tf)
         @test read.followup_end == tf
+        @test ongoing.obs_end == 2.0
+        @test household_infections(state, m; community_end = 1.0).obs_end == 1.0
+        @test_throws MethodError household_infections(state, m; obs_end = 1.0)
+        @test_throws MethodError HouseholdInfections(
+            [1], [0.0], [0.0], [1.0], [true]; obs_end = 1.0
+        )
         k = Exponential(10.0)
         v = loglikelihood(ongoing, m)
         @test isfinite(v)
@@ -1032,7 +1038,7 @@ struct _MaskLessRule <: ConditionOn end
         sim = household_infections(simulate(m; rng = StableRNG(1)), m)
         d = HouseholdInfections(
             sim.household_of, sim.infection_time,
-            sim.infectious_time, sim.removal_time, sim.is_index; obs_end = 20.0
+            sim.infectious_time, sim.removal_time, sim.is_index; community_end = 20.0
         )
         @test count(==(0.0), filter(!isnan, d.infection_time)) == 300
         ld = compile_household_pairs(d; external_hazard = 0.1)
