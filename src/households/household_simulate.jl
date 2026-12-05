@@ -48,7 +48,7 @@ function simulate_once(
     state = new_state(model, progression, attributes, rng)
     add_individuals!(
         state, length(model.household_of), interventions;
-        setup = (ind, i) -> (ind.state[:household] = model.household_of[i])
+        assign = _GroupAssignment((:household,), [(h,) for h in model.household_of])
     )
 
     initial_cases = sim_opts.initial_cases === nothing ? nothing :

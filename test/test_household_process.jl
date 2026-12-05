@@ -1210,5 +1210,24 @@ struct _MaskLessRule <: ConditionOn end
         @test length(data) == 200
     end
 
+    @testset "group_attribute groups by household" begin
+        model = ModelSpec(
+            HouseholdProcess(fill(4, 50), Exponential(5.0));
+            attributes = [
+                group_attribute(
+                    :arm; group_key = :household,
+                    value = (rng, ind) -> float(rand(rng) < 0.5)
+                ),
+            ],
+        )
+        state = simulate(model; rng = StableRNG(1))
+        inds = individuals(state)
+        for hh in 1:50
+            arms = unique(ind.state[:arm] for ind in inds if ind.state[:household] == hh)
+            @test length(arms) == 1
+        end
+        @test length(unique(ind.state[:arm] for ind in inds)) == 2
+    end
+
     include("test_household_offspring.jl")
 end
