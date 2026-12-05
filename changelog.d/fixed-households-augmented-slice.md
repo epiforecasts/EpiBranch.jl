@@ -1,0 +1,1 @@
+The households tutorial fits unobserved infection times with SliceSampling's coordinate-wise slice sampler and a constructed starting point. NUTS diverges often on this model, because the likelihood is zero outside the infectious windows of housemates, and `InitFromPrior()` rarely finds a valid start in a study of more than a few households.
