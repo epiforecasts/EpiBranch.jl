@@ -1,0 +1,1 @@
+`RecordOnly()` is a `TraceAction` that records a contact as traced and changes nothing else: no quarantine and no earlier isolation. It gives who was traced and when without tracing altering the outbreak.

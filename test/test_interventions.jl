@@ -155,6 +155,37 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @test pending.state[:_traced_isolation_time] == 1.5
     end
 
+    @testset "RecordOnly records the trace without changing the outbreak" begin
+        rng = StableRNG(1)
+        contact = Individual(id = 1, infection_time = 1.0)
+        EpiBranch.apply_trace!(RecordOnly(), contact, nothing, 2.0, rng)
+        @test is_traced(contact)
+        @test !haskey(contact.state, :_traced_isolation_time)
+        @test !contact.state[:quarantined]
+
+        ivs = Any[
+            Isolation(; delay = 5.0, duration = Inf),
+            ContactTracing(OnIsolation(), 1.0, 0.0, RecordOnly())
+        ]
+        model = ModelSpec(
+            BranchingProcess(Poisson(1.5), Gamma(4, 1.5));
+            attributes = [clinical_presentation(incubation_period = Gamma(4, 1.0))],
+            interventions = ivs
+        )
+        state = simulate(
+            model; n_initial = 5, max_cases = 2000, max_time = 60.0, rng = StableRNG(1)
+        )
+        traced = filter(is_traced, filter(is_infected, individuals(state)))
+        @test !isempty(traced)
+        # Traced contacts isolate after the case delay, not at onset.
+        delays = [
+            p.state[:isolation_time] - p.state[:onset_time]
+            for p in traced if isfinite(get(p.state, :isolation_time, Inf))
+        ]
+        @test !isempty(delays)
+        @test all(d -> d ≈ 5.0, delays)
+    end
+
     @testset "reset!(Isolation) leaves another intervention's isolation intact" begin
         # `:isolated`/`:isolation_time` are shared: ContactTracing's Quarantine
         # writes them directly. A Scheduled(Isolation) resetting a pre-start

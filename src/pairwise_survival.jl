@@ -621,7 +621,7 @@ infection_likelihood_compatible(::Isolation) = true
 function infection_likelihood_compatible(ct::ContactTracing)
     return infection_likelihood_compatible(ct.action)
 end
-infection_likelihood_compatible(::Union{Quarantine, FlagOnly}) = true
+infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
 # A vaccination's susceptibility risk (`efficacy`) reaches the likelihood
 # through `susceptibility_components`. A labelled dose belongs to a schedule
 # whose doses block exposures as separate competing risks, which one effect per
