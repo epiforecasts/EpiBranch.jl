@@ -138,6 +138,7 @@ struct RoutedMassActionHazard{T <: Real}
 end
 
 _valid_external(::RoutedMassActionHazard) = true
+_population_hazard(::RoutedMassActionHazard) = true
 community_hazard_active(m::RoutedMassActionHazard) = community_hazard_active(m.hazard)
 _ext_explains_index(m::RoutedMassActionHazard) = _ext_explains_index(m.hazard)
 
