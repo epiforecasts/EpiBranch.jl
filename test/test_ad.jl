@@ -787,10 +787,6 @@ if VERSION >= v"1.11"
     end
 end
 
-# Network and household races carry a dual kernel parameter, so the pathwise
-# derivative of an infection time matches a finite difference. The infected set
-# is fixed (everyone is infected in a small, connected, fast-spreading outbreak),
-# so the total infection time is smooth in the parameter.
 @testset "AD through network and household races (timing gradient)" begin
     progression = [
         Transition(:recovered; from = :infection, delay = 50.0, terminal = true),

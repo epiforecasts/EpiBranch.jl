@@ -137,7 +137,6 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
     return NetworkProcess(adjacency, kernel; kwargs...)
 end
 
-# A dual kernel parameter makes the race run in the dual type.
 _time_type(m::NetworkProcess) = _kernel_time_type(m.edge_kernel)
 
 # The population is the graph; there is no separate finite susceptible pool.

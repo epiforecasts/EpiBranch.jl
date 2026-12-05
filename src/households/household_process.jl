@@ -193,7 +193,6 @@ happen. `Inf` when `model` has no `external_hazard`.
 """
 obs_end(m::HouseholdProcess) = m.obs_end
 
-# A dual kernel parameter makes the race run in the dual type.
 _time_type(m::HouseholdProcess) = _kernel_time_type(m.kernel)
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
