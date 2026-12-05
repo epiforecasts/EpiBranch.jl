@@ -2,7 +2,7 @@
 
 Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior in about 30 ms, at any study size within its training range. This makes it the cheapest calibrated method for household studies analysed from symptom onsets, and for small daily counts, when many data sets must be analysed.
 
-This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl), checks it by simulation-based calibration, and then shows how to train on a GPU. NeuralEstimators.jl is used directly: EpiBranch provides the simulator and nothing else. The code on this page is not run when the documentation is built.
+This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl), checks it by simulation-based calibration, and then shows how to train on a GPU. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, DataFrames, Dates
@@ -61,7 +61,7 @@ end
 
 ## The estimator
 
-A study is a set of exchangeable households, so a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522) fits: the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network turns the average into the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the prior's range.
+A study is a set of exchangeable households, so a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522) fits: the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the prior's range.
 
 ```julia
 ψ = Chain(Dense(MAX_SIZE + 2, 64, relu), Dense(64, 64, relu))
@@ -142,4 +142,4 @@ estimator = train(estimator, θ_train, θ_val,
     batchsize = 1024, stopping_epochs = 20, optimiser = Adam(1e-3))
 ```
 
-On an NVIDIA A40, training on 100,000 studies took about 3.5 minutes, after about 3 minutes of start-up for compiling and loading the GPU libraries. The GPU pays for itself from about 50,000 to 100,000 training studies. The simulation always runs on the CPU, so the threads still matter.
+On an NVIDIA A40, training on 100,000 studies took about 3.5 minutes, after about 3 minutes of start-up for compiling and loading the GPU libraries. The GPU is faster from about 50,000 to 100,000 training studies. The simulation always runs on the CPU, so the threads still matter.
