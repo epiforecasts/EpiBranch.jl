@@ -323,7 +323,6 @@ end
             n_initial = 6, rng = StableRNG(1)
         )
         arms = [ind.state[:arm] for ind in individuals(state)]
-        @test all(a -> a isa Symbol, arms)
         @test all(a -> a in (:intervention, :control), arms)
         for g in 1:2
             @test length(unique(
