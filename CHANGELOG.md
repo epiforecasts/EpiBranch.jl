@@ -9,7 +9,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Changed
 
-- `HouseholdInfections` and `household_infections` take the end of the community-importation window as `community_end` instead of `obs_end`, a name that could be read as the end of observation. Data cut at a date need `followup_end` set to that date: without it, everyone infected after the cut counts as uninfected for ever. The household tutorial says so. Code that passed `obs_end` to either now needs `community_end`.
+- `HouseholdInfections` and `household_infections` take the end of the community-importation window as `community_end` instead of `obs_end`. Data cut at a date need `followup_end` set to that date. Code that passed `obs_end` to either now needs `community_end`.
 
 <!-- releases go below this line -->
 

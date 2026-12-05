@@ -17,9 +17,8 @@ ended, and whether they were an index case. Household members are each other's
 possible infectors. `household_of` gives each person's household; the other
 per-person vectors, `followup_end` and `host_times` are as described
 for [`InfectionLayer`](@ref). `community_end` is the day community introductions
-stop, called `obs_end` in that description; it is not the end of observation.
-Data cut at a date need `followup_end` set to that date: without it, everyone
-infected later counts as uninfected for ever. `seeded`, a mask like `is_index`, marks chosen
+stop (`obs_end` there). Data cut at a date need `followup_end` set to that
+date. `seeded`, a mask like `is_index`, marks chosen
 initial cases, which the likelihood conditions on even when a community hazard
 explains every other infection. Read one from a simulation with
 [`household_infections`](@ref), or build it from data, imputing unobserved

@@ -546,10 +546,8 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     going. Pass that date as `followup_end` to `household_infections` (or to
     `HouseholdInfections` when you build the data yourself). Infections and
     exposure after that date are then ignored, and cases still infectious at
-    that date are treated as not yet recovered. The `community_end` keyword is
-    not the end of observation: it is the day community introductions stop.
-    Without `followup_end`, everyone infected after the cut counts as
-    uninfected for ever, and the transmission rate comes out far too low.
+    that date are treated as not yet recovered. `community_end` is the day
+    community introductions stop, not the end of observation.
 
     `progression_loglik` takes the same date as `followup_end` and treats a
     step that has not happened by then as censored, which is the right
