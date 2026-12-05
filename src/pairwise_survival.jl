@@ -1979,6 +1979,35 @@ _time_eltype(data::InfectionLayer) = promote_type(
 # route that interventions end reads them. With one route this is always `gaps`.
 _route_gaps(kernel, ρ, gaps) = gaps
 
+# The checks and preparation for a subset of people, at a cost set by `hosts`:
+# a per-person vector or function is read for those people only, and a
+# `SumHazard` is handled source by source. Any other source is as in the full
+# evaluation.
+_check_external_hosts(source, n, hosts) = _check_external(source, n)
+function _check_external_hosts(source::Union{Function, AbstractVector}, n, hosts)
+    if source isa AbstractVector
+        length(source) == n || throw(
+            DimensionMismatch("external_hazard has $(length(source)) entries for $n people")
+        )
+    end
+    for j in hosts
+        _check_person_external(source isa Function ? source(j) : source[j], j)
+    end
+    return nothing
+end
+function _check_external_hosts(s::SumHazard, n, hosts)
+    isempty(s.sources) && throw(
+        ArgumentError("a SumHazard needs at least one source, each a valid external hazard")
+    )
+    for p in s.sources
+        _check_external_hosts(p, n, hosts)
+    end
+    return nothing
+end
+_prepare_hosts(source, data) = prepare_community_hazard(source, data)
+_prepare_hosts(v::AbstractVector, data) = v
+_prepare_hosts(s::SumHazard, data) = _PreparedSum(map(p -> _prepare_hosts(p, data), s.sources))
+
 # Validation and type promotion shared by the layout-based forms of
 # `pairwise_surv_loglik`: the community-hazard survival distribution, the time
 # to truncate at, and the number type the reduction runs in, promoted against
@@ -2007,22 +2036,19 @@ function _pairwise_setup(
         )
     )
     if external
-        if hosts === nothing || !(external_hazard isa Union{Function, AbstractVector})
+        if hosts === nothing
             _check_external(external_hazard, layout.nhosts)
         else
-            if external_hazard isa AbstractVector
-                length(external_hazard) == layout.nhosts || throw(
-                    DimensionMismatch(
-                        "external_hazard has $(length(external_hazard)) entries for $(layout.nhosts) people"
-                    )
-                )
-            end
-            for j in hosts
-                _check_person_external(external_hazard isa Function ? external_hazard(j) : external_hazard[j], j)
-            end
+            _check_external_hosts(external_hazard, layout.nhosts, hosts)
         end
     end
-    extsrc = external ? prepare_community_hazard(external_hazard, data) : nothing
+    extsrc = if !external
+        nothing
+    elseif hosts === nothing
+        prepare_community_hazard(external_hazard, data)
+    else
+        _prepare_hosts(external_hazard, data)
+    end
 
     tfollow = followup_end(data)
     (!isnan(tfollow) && tfollow >= 0) || throw(

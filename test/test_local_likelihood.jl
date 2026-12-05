@@ -56,6 +56,9 @@ end
                 (Exponential(3.0), (;)),
                 (Exponential(3.0), (; external_hazard = 0.01)),
                 (Weibull(1.3, 4.0), (; external_hazard = j -> 0.002 * (1 + j % 3))),
+                (Exponential(3.0), (; external_hazard = [0.002 * (1 + j % 3) for j in 1:200])),
+                (Exponential(3.0), (; external_hazard = SumHazard(0.005, j -> 0.002 * (1 + j % 3)))),
+                (Exponential(3.0), (; external_hazard = SumHazard(0.005, [0.002 * (1 + j % 3) for j in 1:200]))),
             )
             layout = compile_contact_pairs(data; external_hazard = get(kwargs, :external_hazard, 0.0))
             nfinite = 0
