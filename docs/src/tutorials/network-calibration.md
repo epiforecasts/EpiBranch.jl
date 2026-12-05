@@ -1,6 +1,6 @@
 # Screening and fitting large network models
 
-On a large network no likelihood is cheap to evaluate, but simulation is. The cost of a run grows with the number of cases, at about 0.005 to 0.01 seconds per 1,000 cases, so thousands of simulations of a large network are affordable. This page uses simulations in two ways, on one model and one set of weekly reported counts:
+On a large network no likelihood is cheap to evaluate, but simulation is. This page uses simulations in two ways, on one model and one set of weekly reported counts:
 
 - **History matching** uses a small number of simulations to rule out the parts of parameter space that cannot produce the data, before any expensive work.
 - **ABC from a table of simulations** gives a posterior from one table of prior simulations, which is reused for every dataset.
@@ -44,7 +44,6 @@ function reported_counts(u, rng)
     return [rand(rng, Binomial(k, reporting)) for k in weekly]
 end
 
-# The summary used throughout: log(1 + count) in each week.
 summary_of(counts) = log1p.(counts)
 
 u_true = [0.55, 0.4]
@@ -52,7 +51,7 @@ z_obs = summary_of(reported_counts(u_true, StableRNG(100)))
 println("Reported cases: ", round.(Int, expm1.(z_obs)))
 ```
 
-`u_true` is used only to generate the data, so that the results can be compared with it. The noise in these counts is mostly a random shift in when the outbreak takes off, which is why the summary is on the log scale.
+`u_true` is used only to generate the data, so that the results can be compared with it.
 
 ## History matching
 
@@ -76,7 +75,6 @@ function emulator(X, y; lengthscale = 0.25)
     kern(a, b) = exp(-sum(abs2, a .- b) / (2 * lengthscale^2))
     K = [kern(X[i, :], X[j, :]) for i in axes(X, 1), j in axes(X, 1)]
     m0, s2 = mean(y), var(y)
-    # Choose the noise-to-signal ratio by marginal likelihood
     function marginal(noise)
         C = cholesky(Symmetric(s2 * (K + noise * I)))
         r = y .- m0
@@ -126,7 +124,7 @@ Colorbar(fig[1, 2], hm; label = "Implausibility")
 fig
 ```
 
-The white line bounds the region that is not ruled out, and the cross marks the parameters that generated the data. The next stage of work, a more expensive model or a finer fit, needs to cover only this region. History matching is usually run in waves: a second design of simulations is placed inside the region that remains, and the emulators are refitted there.
+The white line bounds the region that is not ruled out, and the cross marks the parameters that generated the data. History matching is usually run in waves: a second design is placed inside the remaining region and the emulators are refitted there.
 
 A point is ruled out when the emulator says its output is far from the data, so an emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at random points and count how often the generating point is ruled out.
 
@@ -139,7 +137,6 @@ end
 println("Generating point ruled out in ", wrongly_ruled_out, " of 40 datasets")
 ```
 
-A cut-off of 3 is a rule of thumb. A few wrongly ruled out points are expected from a cut-off at this level, and a larger design or a higher cut-off lowers the number.
 
 ## ABC from a table of simulations
 
@@ -183,7 +180,7 @@ scatter!(ax, [u_true[1]], [u_true[2]]; color = :red, marker = :x, markersize = 1
 fig
 ```
 
-The posterior is a band rather than a point. A longer infectious period and a longer mean contact interval can produce similar outbreaks, so the counts constrain a combination of the two better than each alone.
+The posterior is a band rather than a point.
 
 Because the table is reused, checking the method costs no new simulation. Treat each of the first 300 rows in turn as the data, leave it out of the table, and find the posterior. If the method is calibrated, the generating parameters fall inside the 90% interval in about 90% of datasets, and the squared distance from the posterior mean, in units of the posterior standard deviation, averages about 1.
 
@@ -204,7 +201,7 @@ println("Mean squared standardised error (θ, D): ",
     round.(squared_error ./ n_check, digits = 2))
 ```
 
-A table of this size serves two parameters. With more parameters the share of rows near any dataset shrinks fast, and the table needs to grow, or the prior to be narrowed first by history matching.
+With more parameters the table needs to grow, or the prior to be narrowed first by history matching.
 
 ## Why not a Gaussian synthetic likelihood
 
@@ -222,7 +219,7 @@ println("Share beyond the Gaussian's 95% contour: ",
     round(mean(distance2 .> quantile(Chisq(n_weeks), 0.95)), digits = 2))
 ```
 
-Most of the noise is a random shift in outbreak timing, which moves the whole weekly curve earlier or later, and some outbreaks die out. A Gaussian on the weekly summaries cannot represent either. Among the replicates in which the outbreak took off, the week with the most cases varies.
+The week with the most cases varies among the replicates in which the outbreak took off.
 
 ```@example netcal
 peak_week = [argmax(r) for r in eachrow(replicates) if maximum(r) > 3]
@@ -230,10 +227,10 @@ println("Peak week among outbreaks that took off: ",
     [count(==(w), peak_week) for w in 1:n_weeks])
 ```
 
-ABC from a table makes no such assumption: it keeps whatever shape the simulated summaries have. That is the reason to prefer it here to a Gaussian synthetic likelihood.
+ABC from a table makes no such assumption.
 
 ## Choices to revisit
 
-- **The summary.** Weekly log counts keep the timing, which carries most of the information about the parameters. A summary that discards the timing, such as the total number of cases, would be less noisy and also less informative.
-- **The distance and the share kept.** Keeping fewer rows narrows the posterior towards the exact one but leaves fewer to describe it. The calibration check above is the way to choose.
-- **The emulator.** The kernel's lengthscale was fixed, and the noise level was shared across the parameter space. A model with noise that varies with the parameters, or a longer wave sequence, suits a larger parameter space.
+- **The summary.** Weekly log counts keep the timing. The total number of cases would discard it.
+- **The distance and the share kept.** The calibration check above is the way to choose.
+- **The emulator.** The kernel's lengthscale was fixed and the noise level was shared across the parameter space.
