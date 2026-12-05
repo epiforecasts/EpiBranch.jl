@@ -14,7 +14,7 @@ The reports `y_t` are a binomial thinning of `I_t` with reporting probability `Ï
 
 ## The filter
 
-The state is today's infections and the infectiousness of the cohorts of the previous `L - 1` days, where `L` is the largest generation time. A step of the process is linear in this state given R, and its noise has the variance of the Poisson and Gamma laws above. The filter evaluates that variance at the current mean. Depletion of susceptibles multiplies R by the fraction of the population still susceptible, which is plugged in from the mean number infected so far. The filter starts from the `n_initial` index cases with no earlier infectiousness.
+The state is today's infections and the infectiousness of the cohorts of the previous `L - 1` days, where `L` is the largest generation time. A step of the process is linear in this state given R, and its noise has the variance of the Poisson and Gamma laws above. The filter evaluates that variance at the current mean. Depletion of susceptibles multiplies R by the fraction of the population still susceptible, taken from the mean number infected so far. The filter starts from the `n_initial` index cases with no earlier infectiousness.
 
 ```@example kalman
 using EpiBranch, Distributions, StableRNGs, Statistics, LinearAlgebra
@@ -83,7 +83,7 @@ reports = simulate_reports(1.5, n_initial, StableRNG(1))
 reports[1:10]
 ```
 
-The log-likelihood over a grid of R values is cheap enough to evaluate densely, and the maximum and the values within 1.92 of it give a point estimate and an approximate 95% interval.
+The log-likelihood is cheap enough to evaluate densely over a grid of R values. The maximum gives a point estimate, and the values within 1.92 of it give an approximate 95% interval.
 
 ```@example kalman
 population = 1e15
@@ -146,7 +146,7 @@ For small counts use particle MCMC or neural posterior estimation.
 
 ## Heavy depletion
 
-The filter plugs in susceptible depletion from the mean, so it ignores variation in depletion between runs. Here an outbreak from 50 cases in a population of 2000 is fitted:
+The filter takes susceptible depletion from the mean and ignores variation in depletion between runs. Here an outbreak from 50 cases in a population of 2000 is fitted:
 
 ```@example kalman
 calibration(50, 100; population = 2000)
