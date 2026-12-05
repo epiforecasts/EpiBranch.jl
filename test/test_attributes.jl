@@ -325,9 +325,11 @@ end
         arms = [ind.state[:arm] for ind in individuals(state)]
         @test all(a -> a in (:intervention, :control), arms)
         for g in 1:2
-            @test length(unique(
-                ind.state[:arm] for ind in individuals(state) if ind.state[:group] == g
-            )) == 1
+            @test length(
+                unique(
+                    ind.state[:arm] for ind in individuals(state) if ind.state[:group] == g
+                )
+            ) == 1
         end
     end
 
