@@ -175,7 +175,6 @@ using StableRNGs
     end
 
     @testset "initial_cases seeds the chosen people" begin
-        # No transmission, so only the seeded people are ever infected.
         model = ModelSpec(
             MixingProcess(;
                 population = Population([100, 100]), mixing_by = (:community,),
@@ -192,7 +191,6 @@ using StableRNGs
         @test_throws ArgumentError simulate(model; initial_cases = [201])
         @test_throws ArgumentError simulate(model; initial_cases = [1], n_initial = 1)
 
-        # Within-community transmission only: an outbreak stays in the seeded person's community.
         within = ModelSpec(
             MixingProcess(;
                 population = Population([100, 100]), mixing_by = (:community,),
