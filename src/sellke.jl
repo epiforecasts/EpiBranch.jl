@@ -955,7 +955,7 @@ function _sellke_race_typed!(
     # contact, and an introduction can recur even for single-exposure members.
     # A route that checks its own built-in risks (`_route_may_block`) can block
     # a member that another case may still reach.
-    may_block = live || reinfects || (
+    blockers = live || reinfects || (
         (introduction !== nothing || _proposal_fallback(members)) && (
             !isempty(risks) || any(has_competing_risk, interventions)
         )
@@ -964,20 +964,22 @@ function _sellke_race_typed!(
     # (`_route_may_block`) checks every proposal too. Where its members cannot
     # fall back (`_Offspring`), it proposes each member once, so a blocked
     # contact has nothing to fall back on and needs no lists.
-    checks = may_block || any(((_, rt),) -> _route_may_block(rt), rts)
-    # `head`/`represents`/`proposals` below are sized, on the call that cut
-    # the race off, to the `may_block` value that call's `interventions`/
-    # `risks` gave. A resumed race reuses them unconditionally: a
-    # continuation call whose own `interventions`/`risks` recompute
-    # `may_block` differently would index buffers sized for the old value
-    # instead of resizing them. Refuse that up front rather than let it run
-    # into a `BoundsError` partway through the race.
-    resume !== nothing && resume.may_block != may_block && throw(
+    checks = blockers || any(((_, rt),) -> _route_may_block(rt), rts)
+    # Whether every proposal is kept in lists. A race that may be cut off by
+    # `max_time` keeps them even where nothing blocks, so that interventions
+    # added on continuation (`simulate(model, state; max_time)`) can block a
+    # contact and leave the member its other proposals to fall back on. A
+    # resumed race keeps the setting it was started with, since `head`,
+    # `represents` and `proposals` below were sized by it.
+    may_block = resume === nothing ?
+        blockers || (_proposal_fallback(members) && isfinite(max_time)) :
+        resume.may_block
+    resume !== nothing && blockers && !may_block && throw(
         ArgumentError(
-            "a continuation call's `interventions`/`risks` must leave " *
-                "`may_block` ($may_block) as it was on the call that cut the " *
-                "race off ($(resume.may_block)); continue a race with the " *
-                "same model it was started with"
+            "a continuation call's `interventions`/`risks` can block contacts, " *
+                "but the call that cut the race off kept no fallback proposals " *
+                "to block against; continue a race with the same model it was " *
+                "started with"
         )
     )
     # Whether each of the two `_open_routes!` passes below has a route to
@@ -1026,6 +1028,27 @@ function _sellke_race_typed!(
         return nothing
     end
 
+    # Interventions the continuation call adds to those the race ran with are
+    # set up on the people already created, and offered the population like
+    # any other at the start of a race. Contacts decided before the pause stand.
+    if resume !== nothing
+        added = Tuple(filter(iv -> !(iv in resume.interventions), interventions))
+        if !isempty(added)
+            for ind in individuals(state)
+                (state.lazy !== nothing && ind === state.lazy.placeholder) && continue
+                _initialise!(added, ind, state)
+            end
+            lazy = state.lazy
+            lazy === nothing || (
+                state.lazy = _LazyPopulation(
+                    lazy.placeholder, (lazy.interventions..., added...), lazy.setup
+                )
+            )
+            _apply_population_actions!(
+                state, added, _population_members(members), action_sink
+            )
+        end
+    end
     # An intervention declaring `acts_on_population` needs no case settled to
     # propose its actions, so it is offered every member before the race
     # starts rather than case by case as the race goes; a resumed race already
@@ -1192,7 +1215,7 @@ function _sellke_race_typed!(
                 )
                 keeps_drawing = !prevented && _logs_blocked(members, source, ind) &&
                     records_contacts(recorder, source, ind, state, bt)
-                if !may_block
+                if !blockers
                     _discard_proposal!(members, best, j)
                     continue
                 end
@@ -1473,7 +1496,7 @@ function _finish_race!(
             rts, race.members, contacts, introduction, watches,
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time
+            race.may_block, cut_by_max_time, race.interventions
         )
     end
     return extinct
@@ -1557,6 +1580,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     buffers::_RaceBuffers{T}
     may_block::Bool
     cut_by_max_time::Bool
+    interventions::Tuple
 end
 
 # One of this task's spare objects of type `B`, or a new one. Each race takes

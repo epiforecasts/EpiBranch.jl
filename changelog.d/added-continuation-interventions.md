@@ -1,0 +1,1 @@
+`simulate(model, state; max_time)` accepts interventions that the run it continues did not have, such as a vaccination campaign decided at the pause. Contacts before the pause stand and the new interventions act on contacts after it. A run with a finite `max_time` now keeps every proposed contact so that a contact can be blocked later.
