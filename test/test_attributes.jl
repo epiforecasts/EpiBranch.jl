@@ -309,6 +309,30 @@ end
         )
     end
 
+    @testset "group_attribute keeps values that are not numbers" begin
+        state = simulate(
+            ModelSpec(
+                BranchingProcess(Poisson(0.0), Exponential(5.0));
+                attributes = [
+                    groups(2),
+                    group_attribute(
+                        :arm; value = (rng, ind) -> rand(rng, (:intervention, :control))
+                    ),
+                ]
+            );
+            n_initial = 6, rng = StableRNG(1)
+        )
+        arms = [ind.state[:arm] for ind in individuals(state)]
+        @test all(a -> a in (:intervention, :control), arms)
+        for g in 1:2
+            @test length(
+                unique(
+                    ind.state[:arm] for ind in individuals(state) if ind.state[:group] == g
+                )
+            ) == 1
+        end
+    end
+
     @testset "vaccine_acceptance draws once per group" begin
         clinical = CLINICAL
         process = BranchingProcess(Poisson(1.0), Exponential(5.0))
