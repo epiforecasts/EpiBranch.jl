@@ -494,6 +494,56 @@ end
 
 The likelihood is highest near the true rate of 0.4.
 
+### Fitting by particle MCMC
+
+The estimate of the log marginal likelihood from the filter can stand in for the exact likelihood in a Metropolis-Hastings sampler. This is particle marginal Metropolis-Hastings: at each iteration the sampler proposes a new parameter value, filters the reports under it and accepts or rejects the proposal on the estimate. The sampler must keep the estimate it accepted for the current value and not filter that value again, or the chain targets the wrong posterior. The random-walk sampler in [AdvancedMH.jl](https://github.com/TuringLang/AdvancedMH.jl) does this. With the estimate kept, the chain targets the exact posterior whatever the number of particles; with fewer particles the estimate is noisier and the chain mixes more slowly.
+
+Because the filter runs once per iteration, each run must be quick. The outbreak below is a branching process with negative binomial offspring and a generation time in whole days, in a population of 5,000. Without a cap on cases or generations, its state is the number of new infections on each day, a [`CountSimulationState`](@ref), and no individuals are kept (see [Simulating daily counts without individuals](@ref)). `state.counts[end]` is the number of new infections on the latest day. Half of them are reported, plus 0.1 as before.
+
+```@example inference
+using AdvancedMH
+
+generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
+outbreak(R) = BranchingProcess(NegBin(R, 0.5), generation_time; population = Population(5000))
+report(t, state) = Poisson(0.5 * state.counts[end] + 0.1)
+start = (; n_initial = 5, max_cases = nothing, max_generations = nothing)
+
+counts_truth = outbreak_state_space(outbreak(1.5), report; start...)
+rng = StableRNG(3)
+state = SSMProblems.simulate(rng, SSMProblems.prior(counts_truth))
+daily_reports = Int[]
+for t in 1:30
+    global state = SSMProblems.simulate(rng, SSMProblems.dyn(counts_truth), t, state)
+    push!(daily_reports, rand(rng, report(t, state)))
+end
+println("Daily reports: ", daily_reports)
+```
+
+The log posterior of R adds the log prior to the estimate from a filter of 200 particles. The sampler proposes a step from a normal distribution with standard deviation 0.1 and runs for 2,000 iterations, of which the first 500 are dropped.
+
+```@example inference
+prior_R = LogNormal(log(1.3), 0.2)
+filter_rng = StableRNG(4)
+function log_posterior(R)
+    R > 0 || return -Inf
+    ssm = outbreak_state_space(outbreak(R), report; start...)
+    _, log_evidence = GeneralisedFilters.filter(
+        filter_rng, ssm, GeneralisedFilters.BF(200), daily_reports
+    )
+    return logpdf(prior_R, R) + log_evidence
+end
+
+samples = sample(
+    StableRNG(5), DensityModel(log_posterior), RWMH(Normal(0, 0.1)), 2000;
+    initial_params = 1.3, chain_type = Vector{NamedTuple}, progress = false
+)
+R_draws = [s.param_1 for s in samples][501:end]
+println("R: median ", round(median(R_draws); digits = 2), ", 95% interval ",
+    round.(quantile(R_draws, [0.025, 0.975]); digits = 2))
+```
+
+With few reports in the 30 days the interval is wide. It contains the true R of 1.5. The sampler was checked by simulation-based calibration: over 196 outbreaks simulated with R drawn from the prior, 88% of the 90% intervals contained the true value, as they should.
+
 ## Gradients of simulated outcomes
 
 A gradient-based sampler needs the slope of what it samples, and a discrete

@@ -1,0 +1,1 @@
+The inference tutorial fits R to daily reports by particle MCMC: a particle filter over `outbreak_state_space` estimates the likelihood inside a random-walk Metropolis-Hastings sampler from AdvancedMH.jl.
