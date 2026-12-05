@@ -55,6 +55,13 @@ using EpiBranch: cumhazard, hazard, loghazard
             @test g[1] ≈ (f([1.5 + h, 2.0]) - f([1.5 - h, 2.0])) / 2h rtol = 1.0e-4
             @test g[2] ≈ (f([1.5, 2.0 + h]) - f([1.5, 2.0 - h])) / 2h rtol = 1.0e-4
         end
+        # second derivatives, against the cdf taken through ForwardDiff directly
+        g(p) = logccdf(ProfileKernel(1.0, LogNormal(p[1], 0.5)), p[2])
+        reference(p) = -cdf(LogNormal(p[1], 0.5), p[2])
+        @test ForwardDiff.hessian(g, [1.5, 2.0]) ≈ ForwardDiff.hessian(reference, [1.5, 2.0])
+        q(t) = logccdf(ProfileKernel(1.0, Gamma(2.0, 2.0)), t)
+        @test ForwardDiff.derivative(t -> ForwardDiff.derivative(q, t), 3.0) ≈
+            -pdf(Gamma(2.0, 2.0), 3.0) * (1 / 3.0 - 1 / 2.0)
     end
 
     @testset "under a smooth calendar, a contact that never happens is Inf" begin
