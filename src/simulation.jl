@@ -42,8 +42,8 @@ days throughout.
   simulation is repeated until the total number of cases falls inside it (at
   most `max_attempts` tries), for example to leave out outbreaks that died
   out after a few cases. An error is raised if no run qualifies.
-- `initial_cases`: for `NetworkProcess`, `RoutedNetwork` and
-  `HouseholdProcess` only, the IDs of the people infected at time
+- `initial_cases`: for `NetworkProcess`, `RoutedNetwork`, `HouseholdProcess`
+  and `MixingProcess` only, the IDs of the people infected at time
   zero (an empty vector is allowed). It replaces the random choice of index
   cases. Give either `initial_cases` or `n_initial`, not both; IDs outside
   the population raise an error. With an `external_hazard`, everyone else can

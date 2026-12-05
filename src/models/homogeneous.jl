@@ -189,10 +189,13 @@ function _simulate_mass_action(
     )
     n_initial = sim_opts.n_initial
     pop = population(model)
-    N = total_size(pop)
-    n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
-    n_initial <= N ||
-        throw(ArgumentError("n_initial cannot exceed population_size"))
+    N = total_size(pop)::Int
+    chosen = sim_opts.initial_cases
+    if chosen === nothing
+        n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
+        n_initial <= N ||
+            throw(ArgumentError("n_initial cannot exceed population_size"))
+    end
 
     from = something(model.from, infectious_from(progression))
 
@@ -206,7 +209,11 @@ function _simulate_mass_action(
     members = collect(1:N)
     sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, _, r) -> (best[randperm(r, N)[1:n_initial]] .= 0),
+        seed! = (best, m, r) -> if chosen === nothing
+            best[randperm(r, N)[1:n_initial]] .= 0
+        else
+            seed_initial_cases!(best, m, chosen)
+        end,
         targets = MassAction(state, members; mixing_by, rate, calendar, from),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder
