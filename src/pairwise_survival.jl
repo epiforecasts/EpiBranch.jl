@@ -2007,8 +2007,20 @@ function _pairwise_setup(
         )
     )
     if external
-        hosts === nothing ? _check_external(external_hazard, layout.nhosts) :
-            _check_external_hosts(external_hazard, layout.nhosts, hosts)
+        if hosts === nothing || !(external_hazard isa Union{Function, AbstractVector})
+            _check_external(external_hazard, layout.nhosts)
+        else
+            if external_hazard isa AbstractVector
+                length(external_hazard) == layout.nhosts || throw(
+                    DimensionMismatch(
+                        "external_hazard has $(length(external_hazard)) entries for $(layout.nhosts) people"
+                    )
+                )
+            end
+            for j in hosts
+                _check_person_external(external_hazard isa Function ? external_hazard(j) : external_hazard[j], j)
+            end
+        end
     end
     extsrc = external ? prepare_community_hazard(external_hazard, data) : nothing
 
@@ -2575,18 +2587,12 @@ function pairwise_surv_loglik_by_component(
 end
 
 # ── Local evaluation ─────────────────────────────────────────────────
-#
-# A sampler that moves one person's infection time changes only that person's
-# terms and those of the susceptibles they could infect. These evaluate just
-# those terms, from the lookups the layout holds, at a cost set by the number
-# of people involved rather than by the population.
 
 """
     pairwise_affected_hosts(layout::ContactPairsLayout, j::Integer) -> Vector{Int}
 
-The people whose terms in the pairwise likelihood change when person `j`'s
-infection, infectious or removal time changes: `j` themselves and every
-susceptible `j` could have infected. The cost is the number of `j`'s contacts.
+Person `j` and every susceptible `j` could have infected: the people whose
+terms change when `j`'s times change.
 """
 function pairwise_affected_hosts(layout::ContactPairsLayout, j::Integer)
     1 <= j <= layout.nhosts ||
@@ -2599,41 +2605,15 @@ _population_hazard(::Any) = false
 _population_hazard(::MassActionHazard) = true
 _population_hazard(s::SumHazard) = any(_population_hazard, s.sources)
 
-# Checks a per-person external hazard for `hosts` only, where `_check_external`
-# would check everyone.
-function _check_external_hosts(source, n::Integer, hosts)
-    if source isa Function
-        for j in hosts
-            _check_person_external(source(j), j)
-        end
-    elseif source isa AbstractVector
-        length(source) == n || throw(
-            DimensionMismatch("external_hazard has $(length(source)) entries for $n people")
-        )
-        for j in hosts
-            _check_person_external(source[j], j)
-        end
-    else
-        _check_external(source, n)
-    end
-    return nothing
-end
-
 """
     pairwise_surv_loglik_hosts(kernel, data::InfectionLayer, layout::ContactPairsLayout,
                                hosts; external_hazard = 0.0,
                                susceptibility = nothing) -> Real
 
-The part of [`pairwise_surv_loglik`](@ref) contributed by the susceptibles
-`hosts`: their escape from every possible infector and, for those infected, the
-log of the hazard at their infection time. Summing over all people gives
-`pairwise_surv_loglik`. The result is `-Inf` if any of `hosts` is infected and
-no possible infector or community hazard can explain it.
-
-When one person's times change, the terms that change are those of
-[`pairwise_affected_hosts`](@ref)`(layout, j)`. The change in the
-log-likelihood is the sum over those hosts after the change minus the sum
-before it, at a cost set by `j`'s contacts rather than by the population:
+The part of [`pairwise_surv_loglik`](@ref) contributed by `hosts`. The result
+is `-Inf` if any of `hosts` is infected and nothing can explain it. When
+person `j`'s times change, the change in log-likelihood is the sum over
+[`pairwise_affected_hosts`](@ref)`(layout, j)` after the change minus before:
 
 ```julia
 hosts = pairwise_affected_hosts(layout, j)
@@ -2643,8 +2623,7 @@ after = pairwise_surv_loglik_hosts(kernel, data, layout, hosts)
 ```
 
 The arguments are as in [`pairwise_surv_loglik`](@ref), except that a
-[`MassActionHazard`](@ref), which every infectious window enters, is not
-accepted: a change to one time alters everyone's term.
+[`MassActionHazard`](@ref) is refused.
 """
 function pairwise_surv_loglik_hosts(
         kernel, data::InfectionLayer, layout::ContactPairsLayout, hosts;
