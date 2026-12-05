@@ -189,7 +189,7 @@ function _simulate_mass_action(
     )
     n_initial = sim_opts.n_initial
     pop = population(model)
-    N = total_size(pop)
+    N = total_size(pop)::Int
     chosen = sim_opts.initial_cases
     if chosen === nothing
         n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
