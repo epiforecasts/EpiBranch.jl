@@ -722,7 +722,8 @@ process_of(spec::ModelSpec) = spec.process
 # Hand-off from `simulate`: the rule when counts can answer the request.
 function _count_route(
         model, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, condition, rng; default_generations = false
+        stopping_rules, condition, rng; default_generations = false,
+        explicit_generations = false
     )
     bounded = if max_time === nothing
         max_cases !== nothing || max_generations !== nothing
@@ -731,7 +732,7 @@ function _count_route(
     end
     bounded || return nothing
     (
-        (default_generations || max_generations != _DEFAULT_MAX_GENERATIONS) &&
+        (default_generations || explicit_generations) &&
             stopping_rules === nothing && condition === nothing &&
             initial_cases === nothing
     ) || return nothing
