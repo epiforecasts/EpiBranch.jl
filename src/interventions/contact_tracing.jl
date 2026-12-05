@@ -349,8 +349,9 @@ traces(r::ConstantRate{<:Real}, infector, contact, state, rng) = rand(rng) < r.p
 """
     TraceAction
 
-What happens to a contact once traced: [`Quarantine`](@ref) or
-[`FlagOnly`](@ref). To write a new action, define a subtype and a method of
+What happens to a contact once traced: [`Quarantine`](@ref),
+[`FlagOnly`](@ref) or [`RecordOnly`](@ref). To write a new action, define a
+subtype and a method of
 [`apply_trace!`](@ref EpiBranch.apply_trace!). An action that needs to follow
 a contact up later, such as a test some days after the trace, also defines
 [`intervention_actions`](@ref EpiBranch.intervention_actions) and, to read
@@ -532,6 +533,14 @@ function apply_trace!(::FlagOnly, contact, state, trace_time, rng)
     ind_onset = onset_time(contact)
     traced_iso = isnan(ind_onset) ? trace_time : max(ind_onset, trace_time)
     flag_for_isolation!(contact, traced_iso)
+    return nothing
+end
+
+"""Mark the contact as traced and apply no quarantine or isolation flag."""
+struct RecordOnly <: TraceAction end
+function apply_trace!(::RecordOnly, contact, state, trace_time, rng)
+    contact.state[:traced] = true
+    contact.state[:quarantined] = false
     return nothing
 end
 
@@ -1194,7 +1203,7 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
-removes_source(st::SourceTracing) = !(st.action isa FlagOnly)
+removes_source(st::SourceTracing) = !(st.action isa Union{FlagOnly, RecordOnly})
 
 # Both write `intervention_time` for the isolation they set. They ask for a
 # capacity key but write no `resolve_individual!` of their own.

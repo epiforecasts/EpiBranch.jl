@@ -177,7 +177,7 @@ order: both check each action's own proposed date.
     [`ContactTracing`](@ref) can be capacity-limited too, when its `action` is
     a [`Quarantine`](@ref): a contact is still found and still grows a ring
     once budget runs out, but is not itself quarantined until a place frees
-    up. `FlagOnly` has no removal to ration. [`Isolation`](@ref) can also be
+    up. `FlagOnly` and `RecordOnly` have no removal to ration. [`Isolation`](@ref) can also be
     capacity-limited, as a count of isolations admitted per period rather than
     beds held at once: a case isolated once the period's budget is spent is
     released again, the same way `Scheduled` releases one isolated outside
