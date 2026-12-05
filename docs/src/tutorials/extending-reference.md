@@ -921,7 +921,7 @@ follow-up itself (a quarantine's removal, or a plain flag) as an
 `InterventionAction` dated at the trace time. A `CapacityConstrained` wrapper
 rations that action exactly as it rations a dose, through `capacity_key` and
 `capacity_time_key` defined on the `TraceAction` the policy holds
-(`Quarantine` defines them; `FlagOnly`, which removes nobody, does not). A
+(`Quarantine` defines them; `FlagOnly` and `RecordOnly`, which remove nobody, do not). A
 trace with no arrival time (`Inf`) has nothing to ration and applies directly.
 
 `CapacityConstrained` keeps count of who has used a resource as uses are
