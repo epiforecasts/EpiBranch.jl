@@ -117,6 +117,7 @@ function simulate(
     # `simulate`, already validated at composition, so it never double-warns).
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    explicit_generations = max_generations !== missing
     max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
@@ -124,7 +125,8 @@ function simulate(
     )
     rule = _count_route(
         model, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, condition, rng
+        stopping_rules, condition, rng;
+        explicit_generations
     )
     rule === nothing ||
         return _simulate_counts(
@@ -294,6 +296,7 @@ function _simulate_each(
     ) where {T}
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    explicit_generations = max_generations !== missing
     max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
@@ -301,7 +304,8 @@ function _simulate_each(
     )
     rule = _count_route(
         model, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, nothing, rng
+        stopping_rules, nothing, rng;
+        explicit_generations
     )
     rule === nothing || return _simulate_n_counts(
         each, T, model, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel,

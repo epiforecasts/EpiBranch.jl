@@ -578,6 +578,7 @@ function simulate(
         max_attempts::Int = 10_000
     )
     _warn_contactless(spec.process, spec.interventions)
+    explicit_generations = max_generations !== missing
     max_cases, max_generations = _resolve_caps(spec.process, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         spec.process, n_initial, initial_cases, index_types, max_cases, max_generations,
@@ -585,7 +586,8 @@ function simulate(
     )
     rule = _count_route(
         spec, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, condition, rng
+        stopping_rules, condition, rng;
+        explicit_generations
     )
     rule === nothing ||
         return _simulate_counts(
@@ -639,6 +641,7 @@ function _simulate_each(
         parallel::Bool = false
     ) where {T}
     _warn_contactless(spec.process, spec.interventions)
+    explicit_generations = max_generations !== missing
     max_cases, max_generations = _resolve_caps(spec.process, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         spec.process, n_initial, initial_cases, index_types, max_cases, max_generations,
@@ -646,7 +649,8 @@ function _simulate_each(
     )
     rule = _count_route(
         spec, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, nothing, rng
+        stopping_rules, nothing, rng;
+        explicit_generations
     )
     rule === nothing || return _simulate_n_counts(
         each, T, spec, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel,
