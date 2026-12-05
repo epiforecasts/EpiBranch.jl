@@ -177,7 +177,6 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         )
         traced = filter(is_traced, filter(is_infected, individuals(state)))
         @test !isempty(traced)
-        # Traced contacts isolate after the case delay, not at onset.
         delays = [
             p.state[:isolation_time] - p.state[:onset_time]
             for p in traced if isfinite(get(p.state, :isolation_time, Inf))
