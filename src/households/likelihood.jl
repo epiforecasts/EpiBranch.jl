@@ -17,7 +17,7 @@ ended, and whether they were an index case. Household members are each other's
 possible infectors. `household_of` gives each person's household; the other
 per-person vectors, `followup_end` and `host_times` are as described
 for [`InfectionLayer`](@ref). `community_end` is the day community introductions
-stop (`obs_end` there). Data cut at a date need `followup_end` set to that
+stop. Data cut at a date need `followup_end` set to that
 date. `seeded`, a mask like `is_index`, marks chosen
 initial cases, which the likelihood conditions on even when a community hazard
 explains every other infection. Read one from a simulation with
@@ -30,7 +30,7 @@ struct HouseholdInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     infectious_time::Vector{T}
     removal_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::T
+    community_end::T
     followup_end::T
     host_times::H
     seeded::Vector{Bool}
@@ -43,7 +43,7 @@ function HouseholdInfections(
     )
     fields = infection_layer_fields(
         length(household_of), infection_time,
-        infectious_time, removal_time, is_index; obs_end = community_end, followup_end, host_times, seeded
+        infectious_time, removal_time, is_index; community_end, followup_end, host_times, seeded
     )
     return HouseholdInfections(collect(Int, household_of), fields...)
 end
@@ -55,7 +55,7 @@ contact_structure(d::HouseholdInfections) = d.household_of
 seeded_hosts(d::HouseholdInfections) = d.seeded
 
 """
-    household_infections(state, model::ModelSpec; community_end = model.process.obs_end,
+    household_infections(state, model::ModelSpec; community_end = model.process.community_end,
                          followup_end = Inf, host_times = ()) -> HouseholdInfections
 
 Collect who was infected when from a household outbreak simulated from
@@ -77,7 +77,7 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function household_infections(
         state::SimulationState,
-        model::ModelSpec{<:HouseholdProcess}; community_end = model.process.obs_end,
+        model::ModelSpec{<:HouseholdProcess}; community_end = model.process.community_end,
         followup_end = Inf, host_times = ()
     )
     _warn_uncovered_episodes(state)

@@ -45,7 +45,7 @@
         HouseholdInfections(
             [ind.state[:household]::Int for ind in individuals(state)],
             data.infection_time, data.infectious_time, data.removal_time,
-            data.is_index; community_end = data.obs_end
+            data.is_index; community_end = data.community_end
         )
     )
 
@@ -166,11 +166,11 @@ end
     households = [ind.state[:household]::Int for ind in individuals(state)]
     plain = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; community_end = data.obs_end
+        data.is_index; community_end = data.community_end
     )
     excluded = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; community_end = data.obs_end,
+        data.is_index; community_end = data.community_end,
         host_times = (
             _removal_stretches = [[(a, b) for (a, b, _) in s] for s in recorded],
         ),
@@ -277,13 +277,13 @@ end
     households = [ind.state[:household]::Int for ind in individuals(state)]
     plain = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; community_end = data.obs_end
+        data.is_index; community_end = data.community_end
     )
     # The same layer with the stretches put in by hand gives the same total, so
     # the round trip takes out the simulator's own records and nothing else.
     by_hand = HouseholdInfections(
         households, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; community_end = data.obs_end,
+        data.is_index; community_end = data.community_end,
         host_times = (_removal_stretches = recorded,),
     )
     @test pairwise_surv_loglik(process.kernel, data) ==

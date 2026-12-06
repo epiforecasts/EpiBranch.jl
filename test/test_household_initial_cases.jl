@@ -17,7 +17,7 @@
 end
 
 @testset "Chosen initial cases with an external hazard" begin
-    process = HouseholdProcess([2, 3], Exponential(1.0); external_hazard = 0.5, obs_end = 5.0)
+    process = HouseholdProcess([2, 3], Exponential(1.0); external_hazard = 0.5, community_end = 5.0)
     model = ModelSpec(
         process;
         progression = [
@@ -49,7 +49,7 @@ end
     prog = [Transition(:recovered; delay = 5.0, terminal = true)]
     vaccine = MassVaccination(eligibility_time = -30.0, efficacy = 1.0)
     process = HouseholdProcess(
-        fill(3, 10), Exponential(2.0); external_hazard = 0.001, obs_end = 50.0
+        fill(3, 10), Exponential(2.0); external_hazard = 0.001, community_end = 50.0
     )
     state = simulate(
         ModelSpec(process; progression = prog, interventions = [vaccine]);
@@ -67,7 +67,7 @@ end
 @testset "Chosen initial cases are conditioned on under an external hazard" begin
     prog = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)]
     spec(α) = ModelSpec(
-        HouseholdProcess(fill(4, 1500), Exponential(4.0); external_hazard = α, obs_end = 30.0);
+        HouseholdProcess(fill(4, 1500), Exponential(4.0); external_hazard = α, community_end = 30.0);
         progression = prog
     )
     seeded = [4(h - 1) + 1 for h in 1:500]
@@ -82,7 +82,7 @@ end
 @testset "Chosen initial cases do not change what an explained index case means" begin
     prog = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)]
     spec = ModelSpec(
-        HouseholdProcess(fill(4, 50), Exponential(4.0); external_hazard = 0.005, obs_end = 30.0);
+        HouseholdProcess(fill(4, 50), Exponential(4.0); external_hazard = 0.005, community_end = 30.0);
         progression = prog
     )
     state = simulate(spec; rng = StableRNG(5), initial_cases = [1, 5])
@@ -92,7 +92,7 @@ end
     @test all(data.is_index[[1, 5]])
     unseeded = HouseholdInfections(
         data.household_of, data.infection_time, data.infectious_time, data.removal_time,
-        data.is_index; community_end = data.obs_end
+        data.is_index; community_end = data.community_end
     )
     @test !any(unseeded.seeded)
     @test loglikelihood(data, spec) > loglikelihood(unseeded, spec)

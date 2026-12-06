@@ -30,7 +30,7 @@ The model works as follows:
   [below](#The-reproduction-number-between-households)) or added as
   introductions from the community (`external_hazard`). With
   `external_hazard`, households are infected only by these introductions,
-  some not at all, and the process needs a finite `obs_end`.
+  some not at all, and the process needs a finite `community_end`.
 
 !!! warning "What isolation means here"
     A household model has a single infectious period per case. Isolating a
@@ -700,7 +700,7 @@ hazard(θ) = exp(θ[2]) .* ifelse.(in_arm, exp(θ[3]), 1.0)
 
 model = ModelSpec(
     HouseholdProcess(fill(4, n), Exponential(3.0);
-        external_hazard = hazard([log(3.0), log(0.02), log(0.5)]), obs_end = 30.0);
+        external_hazard = hazard([log(3.0), log(0.02), log(0.5)]), community_end = 30.0);
     progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
 )
 data = household_infections(simulate(model; rng = StableRNG(1)), model)
@@ -734,7 +734,7 @@ infection times at all; `missing` marks anyone not followed up.
 
 ```@example households
 final_truth = HouseholdProcess(fill(4, 300), Exponential(4.0);
-    external_hazard = 0.05, obs_end = 30.0)
+    external_hazard = 0.05, community_end = 30.0)
 final_state = simulate(
     ModelSpec(final_truth;
         progression = [Transition(:recovered; from = :infection, delay = 6.0,
@@ -746,7 +746,7 @@ statuses = [is_infected(ind) for ind in individuals(final_state)]
 ll(scale) = loglikelihood(
     HouseholdFinalStatuses(statuses),
     HouseholdProcess(fill(4, 300), Exponential(scale);
-        external_hazard = 0.05, obs_end = 30.0);
+        external_hazard = 0.05, community_end = 30.0);
     window = 6.0
 )
 grid = 2.0:0.5:6.0

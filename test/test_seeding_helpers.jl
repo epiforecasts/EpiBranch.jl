@@ -1,8 +1,8 @@
 using Test
 using Distributions
 using StableRNGs
-using EpiBranch: seed_candidates!, _seed_external!, _check_obs_end,
-    check_finite_obs_end, merge_stretches, state_pair_kernel, validate_community_hazard
+using EpiBranch: seed_candidates!, _seed_external!, _check_community_end,
+    check_finite_community_end, merge_stretches, state_pair_kernel, validate_community_hazard
 using Random
 
 # Stand-in for a simulation state: every member is already realised with unit
@@ -22,17 +22,17 @@ EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
         @test_throws ArgumentError validate_community_hazard(0.1, 3, -1)
     end
 
-    @testset "_check_obs_end" begin
-        @test _check_obs_end(30) === 30.0
-        @test _check_obs_end(Inf) == Inf
-        @test_throws ArgumentError _check_obs_end(-1)
-        @test_throws ArgumentError _check_obs_end(NaN)
+    @testset "_check_community_end" begin
+        @test _check_community_end(30) === 30.0
+        @test _check_community_end(Inf) == Inf
+        @test_throws ArgumentError _check_community_end(-1)
+        @test_throws ArgumentError _check_community_end(NaN)
     end
 
-    @testset "check_finite_obs_end" begin
-        @test check_finite_obs_end(0.1, 30.0) === nothing
-        @test check_finite_obs_end(0.0, Inf) === nothing
-        @test_throws ArgumentError check_finite_obs_end(0.1, Inf)
+    @testset "check_finite_community_end" begin
+        @test check_finite_community_end(0.1, 30.0) === nothing
+        @test check_finite_community_end(0.0, Inf) === nothing
+        @test_throws ArgumentError check_finite_community_end(0.1, Inf)
     end
 
     @testset "merge_stretches" begin
