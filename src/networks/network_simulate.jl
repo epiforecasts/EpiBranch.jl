@@ -23,7 +23,7 @@ it into a table.
 With no external hazard, `sim_opts.n_initial` different people are infected at
 day 0 and the outbreak spreads along the network. With an `external_hazard` (a
 positive rate or a distribution of the time of infection from outside),
-community introductions happen over the first `model.obs_end` days, which must
+community introductions happen over the first `model.community_end` days, which must
 be finite (otherwise everyone would eventually be infected from outside).
 Chosen `initial_cases` are infected at day 0 regardless, and any external
 hazard still acts on everyone else from day 0.
@@ -33,14 +33,14 @@ function simulate_once(
         interventions, attributes, progression, observation, recorder, rng
     )
     from = something(model.from, infectious_from(progression))
-    Tobs = model.obs_end
+    Tobs = model.community_end
     n_initial = sim_opts.n_initial
 
     state = new_state(model, progression, attributes, rng)
     n = length(model.adjacency)
     lazily_populate!(state, n, interventions)
 
-    check_finite_obs_end(model.external_hazard, Tobs)
+    check_finite_community_end(model.external_hazard, Tobs)
     sellke_race!(
         state, collect(1:n), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
