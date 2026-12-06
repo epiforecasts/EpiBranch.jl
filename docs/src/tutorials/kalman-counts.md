@@ -112,7 +112,7 @@ function calibration(n_initial, replicates; population = nothing)
     prior = Uniform(0.8, 2.0)
     ranks = Float64[]
     for i in 1:replicates
-        rng = StableRNG(i)
+        rng = StableRNG(hash((:calibration, i)))
         R = rand(rng, prior)
         y = simulate_reports(R, n_initial, rng; population)
         size = population === nothing ? 1e15 : population
