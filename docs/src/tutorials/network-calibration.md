@@ -64,7 +64,7 @@ n_design = 160
 design = rand(StableRNG(5), n_design, 2)
 runs = Matrix{Float64}(undef, n_design, n_weeks)
 Threads.@threads for i in 1:n_design
-    runs[i, :] = summary_of(reported_counts(design[i, :], StableRNG(1000 + i)))
+    runs[i, :] = summary_of(reported_counts(design[i, :], StableRNG(hash((:design, i)))))
 end
 ```
 
@@ -130,8 +130,8 @@ A point is ruled out when the emulator says its output is far from the data, so 
 
 ```@example netcal
 wrongly_ruled_out = sum(1:40) do s
-    u = rand(StableRNG(s), 2)
-    z = summary_of(reported_counts(u, StableRNG(500 + s)))
+    u = rand(StableRNG(hash((:point, s))), 2)
+    z = summary_of(reported_counts(u, StableRNG(hash((:check, s)))))
     implausibility(u, z, emulators) > 3
 end
 println("Generating point ruled out in ", wrongly_ruled_out, " of 40 datasets")
@@ -147,7 +147,7 @@ n_table = 5000
 table_u = rand(StableRNG(7), n_table, 2)
 table_z = Matrix{Float64}(undef, n_table, n_weeks)
 Threads.@threads for i in 1:n_table
-    table_z[i, :] = summary_of(reported_counts(table_u[i, :], StableRNG(10_000 + i)))
+    table_z[i, :] = summary_of(reported_counts(table_u[i, :], StableRNG(hash((:table, i)))))
 end
 ```
 
@@ -211,7 +211,7 @@ Here the Gaussian is a poor description of the summaries. Take the true paramete
 
 ```@example netcal
 replicates = reduce(hcat,
-    [summary_of(reported_counts(u_true, StableRNG(20_000 + i))) for i in 1:300])'
+    [summary_of(reported_counts(u_true, StableRNG(hash((:replicate, i))))) for i in 1:300])'
 centre = vec(mean(replicates; dims = 1))
 spread = cov(replicates) + 1e-6 * I
 distance2 = [(r - centre)' * (spread \ (r - centre)) for r in eachrow(replicates)]
