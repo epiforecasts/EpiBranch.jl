@@ -48,7 +48,7 @@ function simulate_once(
     state = new_state(model, progression, attributes, rng)
     add_individuals!(
         state, length(model.household_of), interventions;
-        setup = (ind, i) -> (ind.state[:household] = model.household_of[i])
+        assign = _GroupAssignment((:household,), [(h,) for h in model.household_of])
     )
 
     initial_cases = sim_opts.initial_cases === nothing ? nothing :
@@ -62,7 +62,7 @@ function simulate_once(
     # Every household runs on one clock, so an intervention, stopping rule or
     # kernel that reads the whole population sees cases in time order.
     sellke_race!(
-        state, collect(eachindex(model.household_of)), rng, sim_opts;
+        state, eachindex(model.household_of), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched,), projections = (projection,), recorder = recorder,
