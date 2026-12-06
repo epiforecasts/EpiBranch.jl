@@ -418,6 +418,23 @@ end
         @test at_pause < infected(slowed) < infected(plain)
     end
 
+    @testset "a blocking intervention is refused where no route can redraw" begin
+        # Household contacts are listed targets, so the first call kept no
+        # discarded proposals and the route cannot redraw them at the pause.
+        sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
+        spec(ivs = []) = ModelSpec(
+            HouseholdProcess(fill(4, 50), Exponential(3.0); obs_end = 100.0);
+            progression = sir, interventions = ivs
+        )
+        campaign = MassVaccination(
+            eligibility_time = (rng, ind) -> 2.0, efficacy = 0.9,
+            mode = AllOrNothingMode()
+        )
+        state = simulate(spec(); max_time = 2.0, rng = StableRNG(2))
+        @test !state.extinct
+        @test_throws ArgumentError simulate(spec([campaign]), state; max_time = 30.0)
+    end
+
     @testset "a continuation whose route cannot resume is refused" begin
         # `_UnresumableMassAction` reports a pending window just as mass
         # action does, but has no `resume_route!` to redraw it: the run that

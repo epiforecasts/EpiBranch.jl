@@ -965,18 +965,23 @@ function _sellke_race_typed!(
     # fall back (`_Offspring`), it proposes each member once, so a blocked
     # contact has nothing to fall back on and needs no lists.
     checks = blockers || any(((_, rt),) -> _route_may_block(rt), rts)
-    # A race with a finite `max_time` keeps every proposal, so that
-    # interventions added on continuation can block. A resumed race keeps the
-    # setting it was started with, because its buffers were sized for it.
-    may_block = resume === nothing ?
-        blockers || (_proposal_fallback(members) && isfinite(max_time)) :
-        resume.may_block
+    # A resumed race keeps the setting it was started with, because its
+    # buffers were sized for it. One that kept no proposals to fall back on can
+    # still take blocking interventions added on continuation where every route
+    # can redraw its contacts from the pause (`resumable_route`): the lists are
+    # then rebuilt from those redraws, which costs a run that never needs them
+    # nothing.
+    redraws = resume !== nothing && blockers && !resume.may_block &&
+        _proposal_fallback(members) &&
+        all(((_, rt),) -> proposes_own_contacts(rt) && resumable_route(rt), rts)
+    may_block = resume === nothing ? blockers : (resume.may_block || redraws)
     resume !== nothing && blockers && !may_block && throw(
         ArgumentError(
             "a continuation call's `interventions`/`risks` can block contacts, " *
                 "but the call that cut the race off kept no fallback proposals " *
-                "to block against; continue a race with the same model it was " *
-                "started with"
+                "to block against, and a route of this model cannot redraw its " *
+                "contacts from the pause; continue a race with the same model " *
+                "it was started with"
         )
     )
     # Whether each of the two `_open_routes!` passes below has a route to
@@ -1001,6 +1006,9 @@ function _sellke_race_typed!(
     # not.
     openings, proposals, head, represents, queue =
         _race_queue_buffers(resume, buffers, may_block, m)
+    if redraws
+        _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+    end
     # An admitted action's effect is deferred onto this same queue, as an
     # event naming no member (`0`, which no case position ever is) and
     # indexing `pending_actions` instead of a proposal. `_apply_case_actions!`
@@ -1113,7 +1121,11 @@ function _sellke_race_typed!(
         # extended window is the same draw as sampling the whole window at
         # once would have been.
         for (ri, (_, route_targets)) in enumerate(rts)
-            resume_route!(route_targets, race, ri, resume.max_time, traits)
+            if redraws
+                _redraw_route!(route_targets, race, ri, resume.max_time, traits)
+            else
+                resume_route!(route_targets, race, ri, resume.max_time, traits)
+            end
         end
     end
 
@@ -1508,6 +1520,58 @@ function _race_queue_buffers(resume, buffers, may_block, m)
         fill!(resize!(buffers.represents, m), 0), empty!(buffers.queue),
     )
     return buffers.openings, buffers.proposals, buffers.head, buffers.represents, buffers.queue
+end
+
+# Start the proposal lists of a resumed race that kept none. Only what no
+# route redraws survives: the deferred actions and the members' seeded or
+# introduced times, which keep their place in the queue as proposals now.
+function _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+    T = eltype(best)
+    actions = Any[]
+    _each_event(event -> event.member == 0 && push!(actions, event), queue)
+    empty!(queue)
+    kept = Tuple{Int, Int, T}[]
+    for k in eachindex(best)
+        w = represents[k]
+        (processed[k] || w == 0 || openings[w].infector != 0) && continue
+        push!(kept, (k, w, best[k]))
+    end
+    empty!(proposals)
+    resize!(head, length(best))
+    fill!(head, 0)
+    fill!(best, T(Inf))
+    fill!(represents, 0)
+    foreach(event -> _enqueue!(queue, event), actions)
+    for (k, w, t) in kept
+        _propose!(queue, proposals, head, best, represents, k, w, t, true)
+    end
+    return nothing
+end
+
+# Redraw every contact `route_targets` has still to propose after `old_max_time`,
+# whatever the last call kept or discarded: the contacts of each case whose
+# window reaches past it. A contact before it was settled, and the contact
+# kernel is memoryless, as `resume_route!` relies on for a window that was
+# cut.
+function _redraw_route!(route_targets, race, ri, old_max_time, traits)
+    (; buffers, members) = race
+    T = typeof(old_max_time)
+    seen = Set{Int}()
+    for idx in 1:length(buffers.openings)
+        opening = buffers.openings[idx]
+        (opening.route == ri && opening.close_t > old_max_time) || continue
+        infector_id = opening.infector
+        (infector_id == 0 || infector_id in seen) && continue
+        push!(seen, infector_id)
+        opening_id = _store_opening!(
+            members, buffers.openings, infector_id, ri, old_max_time, opening.close_t
+        )
+        _propose_along!(
+            route_targets, race, infector_id, opening_id, old_max_time,
+            opening.close_t, traits, false, ri
+        )
+    end
+    return nothing
 end
 
 # Whether any of the stopping rules ends the run now.
