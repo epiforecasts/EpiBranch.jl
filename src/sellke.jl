@@ -1592,9 +1592,9 @@ _population_members(members) = members
 # blocked or not.
 _logs_blocked(members, source, ind) = true
 
-# `n` distinct people from `1:N` in memory proportional to `n` (Floyd's
-# algorithm), where `randperm(rng, N)` would allocate the whole population to
-# seed a few cases in it.
+# Draw `n` distinct people from `1:N` in memory proportional to `n` (Floyd's
+# algorithm). `randperm(rng, N)` would allocate the whole population to seed a
+# few cases in it.
 function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
     chosen = Set{Int}()
     sizehint!(chosen, n)
@@ -1607,8 +1607,8 @@ end
 
 # Each member's position in `members`, by id.
 _member_positions(members) = Dict{Int, Int}(id => k for (k, id) in enumerate(members))
-# A fixed population numbered consecutively needs no table: the position is the
-# id less the first id, and building a table cost time and memory in
+# A fixed population numbered consecutively needs no table, because the
+# position is the id less the first id. A table cost time and memory in
 # proportion to the population on every run.
 _member_positions(members::AbstractUnitRange{Int}) = _RangePositions(first(members), last(members))
 
