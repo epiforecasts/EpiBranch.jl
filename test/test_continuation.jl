@@ -384,29 +384,55 @@ end
         @test_throws ArgumentError simulate(model, state; max_time = 2.0)
     end
 
-    @testset "a continuation that changes may_block is refused" begin
-        # The first call has no intervention that can block a proposal; the
-        # second adds a leaky `Isolation`, which defines `competing_risk` and
-        # turns on the blocking that sizes the race's buffers. Resuming with
-        # it must be refused rather than index buffers sized for the first
-        # call.
-        model = ModelSpec(
-            HomogeneousProcess(transmission_rate = 0.4, population_size = 2000);
-            progression = [Transition(:recovered; rate = 0.2, terminal = true)]
+    @testset "a continuation takes interventions the first call lacked" begin
+        n = 4000
+        spec(ivs = []) = ModelSpec(
+            MixingProcess(; population = Population(n), rate = (a, b) -> 0.4 / n);
+            progression = [
+                Transition(:recovered; from = :infection, delay = Exponential(5.0), terminal = true),
+            ],
+            interventions = ivs
         )
-        blocking_model = ModelSpec(
-            HomogeneousProcess(transmission_rate = 0.4, population_size = 2000);
-            progression = [Transition(:recovered; rate = 0.2, terminal = true)],
-            interventions = [
-                Isolation(
-                    delay = 1.0, duration = Inf,
-                    post_isolation_transmission = 0.5
-                ),
-            ]
+        infected(s) = count(is_infected, individuals(s))
+        campaign = MassVaccination(
+            eligibility_time = (rng, ind) -> 20.0, efficacy = 1.0,
+            mode = AllOrNothingMode()
         )
-        state = simulate(model; max_time = 5.0, n_initial = 5, rng = StableRNG(1))
+        paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
+        at_pause = infected(paused)
+        plain = simulate(spec(), deepcopy(paused); max_time = 60.0)
+        @test infected(plain) > at_pause + 100
+
+        # Everyone is fully protected from the pause on. No later contact
+        # transmits, and contacts before the pause stand.
+        vaccinated = simulate(spec([campaign]), paused; max_time = 60.0)
+        @test infected(vaccinated) == at_pause
+
+        # A leaky intervention added at the pause slows the outbreak.
+        paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
+        leaky = MassVaccination(
+            eligibility_time = (rng, ind) -> 20.0, efficacy = 0.9,
+            mode = AllOrNothingMode()
+        )
+        slowed = simulate(spec([leaky]), paused; max_time = 60.0)
+        @test at_pause < infected(slowed) < infected(plain)
+    end
+
+    @testset "a blocking intervention is refused where no route can redraw" begin
+        # The route cannot redraw household contacts at the pause: they are
+        # listed targets, and the first call kept no discarded proposals.
+        sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
+        spec(ivs = []) = ModelSpec(
+            HouseholdProcess(fill(4, 50), Exponential(3.0); obs_end = 100.0);
+            progression = sir, interventions = ivs
+        )
+        campaign = MassVaccination(
+            eligibility_time = (rng, ind) -> 2.0, efficacy = 0.9,
+            mode = AllOrNothingMode()
+        )
+        state = simulate(spec(); max_time = 2.0, rng = StableRNG(2))
         @test !state.extinct
-        @test_throws ArgumentError simulate(blocking_model, state; max_time = 30.0)
+        @test_throws ArgumentError simulate(spec([campaign]), state; max_time = 30.0)
     end
 
     @testset "a continuation whose route cannot resume is refused" begin
