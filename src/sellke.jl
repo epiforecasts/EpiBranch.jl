@@ -968,12 +968,13 @@ function _sellke_race_typed!(
     # A resumed race keeps the setting it was started with, because its
     # buffers were sized for it. One that kept no proposals to fall back on can
     # still take blocking interventions added on continuation where every route
-    # can redraw its contacts from the pause (`resumable_route`): the lists are
+    # can redraw its contacts from the pause (a listed route always can, a route
+    # proposing its own contacts if it is a `resumable_route`): the lists are
     # then rebuilt from those redraws, which costs a run that never needs them
     # nothing.
     redraws = resume !== nothing && blockers && !resume.may_block &&
         _proposal_fallback(members) &&
-        all(((_, rt),) -> proposes_own_contacts(rt) && resumable_route(rt), rts)
+        all(((_, rt),) -> !proposes_own_contacts(rt) || resumable_route(rt), rts)
     may_block = resume === nothing ? blockers : (resume.may_block || redraws)
     resume !== nothing && blockers && !may_block && throw(
         ArgumentError(
@@ -1550,12 +1551,21 @@ end
 
 # Redraw every contact `route_targets` has still to propose after `old_max_time`,
 # whatever the last call kept or discarded: the contacts of each case whose
-# window reaches past it. A contact before it was settled, and the contact
-# kernel is memoryless, as `resume_route!` relies on for a window that was
-# cut.
+# window reaches past it. A contact before it was settled. A route proposing
+# its own contacts has a memoryless kernel, as `resume_route!` relies on for a
+# window that was cut, so its contacts are drawn afresh from the pause. A
+# listed route draws each pair's contact from its own kernel conditional on
+# falling after the time elapsed since the window opened: a proposal that had
+# not happened by the pause is only known to come later, whatever the kernel.
 function _redraw_route!(route_targets, race, ri, old_max_time, traits)
     (; buffers, members) = race
     T = typeof(old_max_time)
+    opened = Dict{Int, T}()
+    for idx in 1:length(buffers.openings)
+        opening = buffers.openings[idx]
+        opening.route == ri || continue
+        opened[opening.infector] = min(get(opened, opening.infector, T(Inf)), opening.open_t)
+    end
     seen = Set{Int}()
     for idx in 1:length(buffers.openings)
         opening = buffers.openings[idx]
@@ -1566,10 +1576,42 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         opening_id = _store_opening!(
             members, buffers.openings, infector_id, ri, old_max_time, opening.close_t
         )
-        _propose_along!(
-            route_targets, race, infector_id, opening_id, old_max_time,
-            opening.close_t, traits, false, ri
-        )
+        if proposes_own_contacts(route_targets)
+            _propose_along!(
+                route_targets, race, infector_id, opening_id, old_max_time,
+                opening.close_t, traits, false, ri
+            )
+        else
+            _propose_after!(
+                route_targets, race, infector_id, opening_id, opened[infector_id],
+                old_max_time, opening.close_t, traits, ri
+            )
+        end
+    end
+    return nothing
+end
+
+# The listed route's pairs of `infector_id` still uninfected, each given a
+# contact time after `paused`. The scaled draw of `_traits_scaled_draw`
+# conditional on exceeding the elapsed time `a` takes the log-survival
+# `log(U) / m + logccdf(kernel, a)`, as the survival is `S(t)^m`.
+function _propose_after!(
+        route_targets, race, infector_id, opening_id, open_t, paused, close_t, traits, ri
+    )
+    (; state, rng, pos, processed) = race
+    infector = individuals(state)[infector_id]
+    elapsed = paused - open_t
+    for (target_id, kernel) in route_targets(infector_id, state)
+        k = get(pos, target_id, 0)
+        (k == 0 || processed[k]) && continue
+        m = traits ?
+            infector.infectiousness * _realised!(state, target_id).susceptibility : 1
+        m <= 0 && continue
+        pair_rng = stream(rng, (infector_id, target_id), (:redraw, ri, paused))
+        lp = log(rand(pair_rng)) / m + logccdf(kernel, elapsed)
+        cand = open_t + _time_at_log_survival(kernel, lp)
+        cand <= close_t || continue
+        _propose!(race, k, opening_id, cand)
     end
     return nothing
 end

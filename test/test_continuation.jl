@@ -418,21 +418,54 @@ end
         @test at_pause < infected(slowed) < infected(plain)
     end
 
-    @testset "a blocking intervention is refused where no route can redraw" begin
-        # The route cannot redraw household contacts at the pause: they are
-        # listed targets, and the first call kept no discarded proposals.
+    @testset "a continued run with listed contacts takes a blocking intervention" begin
+        # Listed targets (households, networks) have one drawn contact time per
+        # pair. A contact not yet made at the pause is redrawn from its kernel
+        # conditional on falling after the elapsed time, so a non-memoryless
+        # kernel agrees with a run that had the intervention from the pause.
         sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
-        spec(ivs = []) = ModelSpec(
-            HouseholdProcess(fill(4, 50), Exponential(3.0); obs_end = 100.0);
-            progression = sir, interventions = ivs
-        )
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 2.0, efficacy = 0.9,
+            eligibility_time = (rng, ind) -> 4.0, efficacy = 0.8,
             mode = AllOrNothingMode()
         )
-        state = simulate(spec(); max_time = 2.0, rng = StableRNG(2))
-        @test !state.extinct
-        @test_throws ArgumentError simulate(spec([campaign]), state; max_time = 30.0)
+        infected(s) = count(is_infected, individuals(s))
+        function agree(process, seeds)
+            spec(ivs) = ModelSpec(process; progression = sir, interventions = ivs)
+            reps = 400
+            continued = map(1:reps) do i
+                paused = simulate(
+                    spec([]); seeds..., max_time = 4.0, rng = StableRNG(i)
+                )
+                infected(simulate(spec([campaign]), paused; max_time = 60.0))
+            end
+            straight = map(1:reps) do i
+                infected(
+                    simulate(
+                        spec([campaign]); seeds..., max_time = 60.0, rng = StableRNG(10_000 + i)
+                    )
+                )
+            end
+            plain = map(1:reps) do i
+                infected(
+                    simulate(spec([]); seeds..., max_time = 60.0, rng = StableRNG(20_000 + i))
+                )
+            end
+            se = sqrt(var(continued) / reps + var(straight) / reps)
+            return mean(continued), mean(straight), mean(plain), se
+        end
+        for (process, seeds) in (
+                (HouseholdProcess(fill(5, 80), Gamma(3.0, 1.5); obs_end = 100.0), (;)),
+                (
+                    NetworkProcess(
+                        [[mod1(i + d, 300) for d in vcat(-3:-1, 1:3)] for i in 1:300],
+                        Gamma(3.0, 1.5)
+                    ), (; n_initial = 10),
+                ),
+            )
+            c, s, p, se = agree(process, seeds)
+            @test abs(c - s) < 4 * se
+            @test c < p - 4 * se
+        end
     end
 
     @testset "a continuation whose route cannot resume is refused" begin
