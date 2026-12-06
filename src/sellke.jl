@@ -969,9 +969,8 @@ function _sellke_race_typed!(
     # buffers were sized for it. One that kept no proposals to fall back on can
     # still take blocking interventions added on continuation where every route
     # can redraw its contacts from the pause (a listed route always can, a route
-    # proposing its own contacts if it is a `resumable_route`): the lists are
-    # then rebuilt from those redraws, which costs a run that never needs them
-    # nothing.
+    # proposing its own contacts if it is a `resumable_route`). The lists are
+    # then rebuilt from those redraws, at no cost to a run that never needs them.
     redraws = resume !== nothing && blockers && !resume.may_block &&
         _proposal_fallback(members) &&
         all(((_, rt),) -> !proposes_own_contacts(rt) || resumable_route(rt), rts)
