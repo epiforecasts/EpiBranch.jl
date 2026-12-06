@@ -419,8 +419,8 @@ end
     end
 
     @testset "a blocking intervention is refused where no route can redraw" begin
-        # Household contacts are listed targets, so the first call kept no
-        # discarded proposals and the route cannot redraw them at the pause.
+        # The route cannot redraw household contacts at the pause: they are
+        # listed targets, and the first call kept no discarded proposals.
         sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
         spec(ivs = []) = ModelSpec(
             HouseholdProcess(fill(4, 50), Exponential(3.0); obs_end = 100.0);
