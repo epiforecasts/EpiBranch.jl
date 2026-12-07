@@ -477,7 +477,7 @@ function test_stateful_simulation(make_process, extract)
     end
     @testset "Refresh preserves blocked external introductions" begin
         live = PairKernel((c, a, b) -> Dirac(20.0); state = tick_state, watches = (:tick,))
-        process = make_process(live; external_hazard = 0.8, obs_end = 3.0)
+        process = make_process(live; external_hazard = 0.8, community_end = 3.0)
         model = ModelSpec(
             process;
             progression = [Transition(:recovered; delay = 4.0, terminal = true)],

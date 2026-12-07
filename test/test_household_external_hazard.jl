@@ -5,52 +5,52 @@
 
     @testset "a vector or a function of the person is accepted" begin
         @test HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = arm, obs_end = 60.0
+            sizes, Exponential(3.0); external_hazard = arm, community_end = 60.0
         ) isa HouseholdProcess
         @test HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = j -> arm[j], obs_end = 60.0
+            sizes, Exponential(3.0); external_hazard = j -> arm[j], community_end = 60.0
         ) isa HouseholdProcess
         @test HouseholdProcess(
             sizes, Exponential(3.0);
             external_hazard = [fill(Exponential(100.0), 20); fill(0.005, 20)],
-            obs_end = 60.0
+            community_end = 60.0
         ) isa HouseholdProcess
         @test_throws DimensionMismatch HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = arm[1:39], obs_end = 60.0
+            sizes, Exponential(3.0); external_hazard = arm[1:39], community_end = 60.0
         )
         @test_throws ArgumentError HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = [arm[1:39]; -1.0], obs_end = 60.0
+            sizes, Exponential(3.0); external_hazard = [arm[1:39]; -1.0], community_end = 60.0
         )
         # a function is checked for every person at construction, as a vector's
         # entries already are, rather than only once the model is simulated
         @test_throws ArgumentError HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = j -> "not a hazard", obs_end = 60.0
+            sizes, Exponential(3.0); external_hazard = j -> "not a hazard", community_end = 60.0
         )
     end
 
-    @testset "obs_end must be non-negative, Inf allowed" begin
+    @testset "community_end must be non-negative, Inf allowed" begin
         for bad in (-5.0, NaN)
             @test_throws ArgumentError HouseholdProcess(
-                fill(3, 5), Exponential(2.0); external_hazard = 0.01, obs_end = bad
+                fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = bad
             )
         end
         @test HouseholdProcess(
-            fill(3, 5), Exponential(2.0); external_hazard = 0.01, obs_end = Inf
-        ).obs_end == Inf
+            fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = Inf
+        ).community_end == Inf
         @test HouseholdProcess(
-            fill(3, 5), Exponential(2.0); external_hazard = 0.01, obs_end = 0
-        ).obs_end == 0.0
+            fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = 0
+        ).community_end == 0.0
     end
 
     @testset "the same rate for everyone matches the shared rate" begin
         shared = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = 0.02, obs_end = 30.0);
+            HouseholdProcess(sizes, Exponential(3.0); external_hazard = 0.02, community_end = 30.0);
             progression = sir
         )
         for source in (fill(0.02, 40), j -> 0.02)
             per_person = ModelSpec(
                 HouseholdProcess(
-                    sizes, Exponential(3.0); external_hazard = source, obs_end = 30.0
+                    sizes, Exponential(3.0); external_hazard = source, community_end = 30.0
                 );
                 progression = sir
             )
@@ -68,7 +68,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 fill(4, 400), Exponential(3.0);
-                external_hazard = j -> j <= 800 ? α[1] : α[2], obs_end = 30.0
+                external_hazard = j -> j <= 800 ? α[1] : α[2], community_end = 30.0
             );
             progression = sir
         )
@@ -93,7 +93,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(3.0);
-                external_hazard = [fill(0.5, 4); zeros(36)], obs_end = 30.0
+                external_hazard = [fill(0.5, 4); zeros(36)], community_end = 30.0
             );
             progression = sir
         )
@@ -115,7 +115,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 fill(4, n), Exponential(3.0);
-                external_hazard = hazard(true_θ), obs_end = 30.0
+                external_hazard = hazard(true_θ), community_end = 30.0
             );
             progression = sir
         )
@@ -141,7 +141,7 @@
             model = ModelSpec(
                 HouseholdProcess(
                     fill(1, n), Exponential(1.0);
-                    external_hazard = fill(0.001, n), obs_end = 100.0
+                    external_hazard = fill(0.001, n), community_end = 100.0
                 );
                 progression = sir
             )
@@ -163,13 +163,13 @@ end
     @testset "a schedule with one value everywhere matches the shared rate" begin
         α = 0.02
         shared = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = α, obs_end = 30.0);
+            HouseholdProcess(sizes, Exponential(3.0); external_hazard = α, community_end = 30.0);
             progression = sir
         )
         scheduled = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(3.0);
-                external_hazard = Steps([10.0], [α, α]), obs_end = 30.0
+                external_hazard = Steps([10.0], [α, α]), community_end = 30.0
             );
             progression = sir
         )
@@ -183,7 +183,7 @@ end
         model = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(1.0);
-                external_hazard = Steps([7.0], [0.002, 0.0005]), obs_end = 30.0
+                external_hazard = Steps([7.0], [0.002, 0.0005]), community_end = 30.0
             );
             progression = sir
         )
@@ -201,7 +201,7 @@ end
         for source in ([fill(early, 100); fill(late, 100)], j -> j <= 100 ? early : late)
             model = ModelSpec(
                 HouseholdProcess(
-                    sizes, Exponential(3.0); external_hazard = source, obs_end = 30.0
+                    sizes, Exponential(3.0); external_hazard = source, community_end = 30.0
                 );
                 progression = sir
             )
@@ -233,12 +233,12 @@ end
         β, N = 0.6, 3
         data = HouseholdInfections(
             [1, 1, 2], [0.0, NaN, 0.0], [0.0, NaN, 0.0],
-            [3.0, Inf, 3.0], [true, false, true]; obs_end = 5.0
+            [3.0, Inf, 3.0], [true, false, true]; community_end = 5.0
         )
         model = HouseholdProcess(
             [2, 1], Exponential(2.0);
             external_hazard = MassActionHazard(; transmission_rate = β, population_size = N),
-            obs_end = 5.0
+            community_end = 5.0
         )
         @test loglikelihood(data, model) ≈
             pairwise_surv_loglik(model.kernel, data; external_hazard = model.external_hazard)
