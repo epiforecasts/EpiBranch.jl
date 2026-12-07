@@ -1683,6 +1683,18 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     interventions::Tuple
 end
 
+# Interventions are model data and stay the same during a run, so a copied
+# continuation keeps the same objects. A continued run finds the interventions
+# added since the pause by identity, and a deep-copied intervention holding a
+# vector (a `DiscreteNonParametric` delay, say) is not identical to the model's.
+function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
+    fields = map(fieldnames(typeof(c))) do name
+        value = getfield(c, name)
+        name === :interventions ? value : Base.deepcopy_internal(value, seen)
+    end
+    return typeof(c)(fields...)
+end
+
 # One of this task's spare objects of type `B`, or a new one. Each race takes
 # its own, so two races never share one.
 function _take_pooled!(::Type{B}) where {B}
