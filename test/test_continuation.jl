@@ -591,6 +591,28 @@ end
         @test count(individuals(copied).owned) == owned
     end
 
+    @testset "a copy continues with interventions that hold vectors as the original does" begin
+        isolating = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 2000);
+            progression = [Transition(:recovered; rate = 0.2, terminal = true)],
+            interventions = [
+                Isolation(
+                    delay = DiscreteNonParametric([0.5, 1.0, 2.0], [0.3, 0.4, 0.3]),
+                    duration = Inf
+                ),
+            ]
+        )
+        state = simulate(isolating; max_time = 5.0, n_initial = 30, rng = StableRNG(11))
+        deep = deepcopy(state)
+        copied = copy(state)
+        for s in (deep, copied, state)
+            simulate(isolating, s; max_time = 6.0)
+        end
+        @test count(individuals(copied).owned) < length(individuals(copied)) ÷ 2
+        @test same(copied, state)
+        @test same(deep, state)
+    end
+
     @testset "changing one copy leaves the other unchanged" begin
         state = start()
         before = times(state)
