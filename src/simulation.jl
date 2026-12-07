@@ -160,6 +160,14 @@ interventions, transmission risks and contact recorder again; `state` does
 not hold them, so a particle filter can keep `model` once as the dynamics
 and copy only `state` as the particle.
 
+`model` may hold interventions the run did not start with, for example a
+campaign decided at the pause. They are set up on the people already created
+and act on contacts after the pause; contacts before it stand. An intervention
+that can block contacts has the contacts still to come redrawn at the pause:
+listed contacts (households, networks) from their kernel conditional on
+falling after the time elapsed, mass action afresh. It is refused where a route
+proposing its own contacts cannot redraw them (`resumable_route`).
+
 `state` is mutated in place and returned. No observation model is applied:
 continuation is for a caller, such as a particle filter, that evaluates the likelihood of each
 step itself against its own data, rather than drawing a synthetic one.
