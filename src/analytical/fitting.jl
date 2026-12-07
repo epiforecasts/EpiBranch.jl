@@ -369,8 +369,8 @@ end
 # supplies the spec's.
 function _chain_size_model_loglik(
         data::ChainSizes, process, ivs, attrs, prog, obs, rec;
-        max_cases::Union{Int, Nothing} = 10_000,
-        max_generations::Union{Int, Nothing} = 100,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         n_sim::Int = 10_000,
@@ -416,6 +416,7 @@ end
     # `n_sim` runs per distinct value in `data.seeds`, so a k-seed cluster is
     # compared against simulated clusters that also start from k index cases
     # rather than against single-seed ones.
+    max_cases, max_generations = _resolve_caps(process, max_cases, max_generations)
     total = 0.0
     for k in sort(unique(data.seeds))
         group = findall(==(k), data.seeds)
@@ -533,7 +534,7 @@ function _chain_length_model_loglik(
         data::ChainLengths, process, ivs, attrs, prog, obs, rec;
         n_initial::Int = 1,
         max_cases::Union{Int, Nothing} = nothing,
-        max_generations::Union{Int, Nothing} = 100,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         n_sim::Int = 10_000,
@@ -574,6 +575,7 @@ function _simulated_chain_length_loglik(
         data, process, ivs, attrs, prog, obs, rec,
         n_initial, max_generations, max_time, stopping_rules, n_sim, rng
     )
+    _, max_generations = _resolve_caps(process, missing, max_generations)
     sim_opts = _build_sim_opts(
         process, n_initial, nothing, nothing, _LENGTH_SAFETY_MAX_CASES,
         max_generations, max_time, stopping_rules

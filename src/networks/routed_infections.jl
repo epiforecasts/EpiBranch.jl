@@ -4,7 +4,7 @@ const RoutedNetworkInfections = RoutedInfections
 
 """
     routed_network_infections(state, model::ModelSpec{<:RoutedNetwork};
-                              obs_end = model.process.obs_end, followup_end = Inf)
+                              community_end = model.process.community_end, followup_end = Inf)
         -> RoutedInfections
     routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
 
@@ -14,7 +14,7 @@ back as the simulation closed them.
 """
 function routed_network_infections(
         state::SimulationState,
-        model::ModelSpec{<:RoutedNetwork}; obs_end = model.process.obs_end,
+        model::ModelSpec{<:RoutedNetwork}; community_end = model.process.community_end,
         followup_end = Inf
     )
     process = model.process
@@ -56,7 +56,7 @@ function routed_network_infections(
     host_times = layer_host_times(state, model, ())
     return RoutedInfections(
         route_names, contacts, infectious_time, removal_time,
-        infection_time, is_index; obs_end, followup_end, host_times,
+        infection_time, is_index; community_end, followup_end, host_times,
         seeded = seeded_column(state)
     )
 end

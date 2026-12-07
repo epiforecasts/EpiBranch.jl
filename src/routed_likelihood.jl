@@ -7,7 +7,7 @@
 
 """
     RoutedInfections(route_names, contacts, infectious_time, removal_time,
-                            infection_time, is_index; obs_end = Inf,
+                            infection_time, is_index; community_end = Inf,
                             followup_end = Inf, host_times = (;), seeded = nothing)
 
 Outbreak data over several transmission routes for the pairwise likelihood: an infection record
@@ -17,7 +17,7 @@ can infect on route `r`, as the `reach` of [`RouteWindow`](@ref); `infectious_ti
 and `removal_time[r]` are when route `r` opened and closed for each person,
 the same windows the simulation used. The remaining arguments are as for
 [`InfectionLayer`](@ref): `infection_time`, `is_index`,
-`obs_end`, `followup_end` and `host_times` are shared across routes because
+`community_end`, `followup_end` and `host_times` are shared across routes because
 they describe the person. `seeded`, a mask like
 `is_index`, marks chosen initial cases, which the likelihood conditions on even
 when a community hazard explains every other infection.
@@ -29,7 +29,7 @@ struct RoutedInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     removal_time::Vector{Vector{T}}
     infection_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::T
+    community_end::T
     followup_end::T
     host_times::H
     seeded::Vector{Bool}
@@ -41,7 +41,7 @@ function RoutedInfections(
         infectious_time::AbstractVector{<:AbstractVector{<:Real}},
         removal_time::AbstractVector{<:AbstractVector{<:Real}},
         infection_time::AbstractVector{<:Real}, is_index::AbstractVector{Bool};
-        obs_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing
+        community_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing
     )
     n_routes = length(route_names)
     (
@@ -85,7 +85,7 @@ function RoutedInfections(
     )
 
     T = promote_type(
-        eltype(infection_time), typeof(obs_end), typeof(followup_end), Float64,
+        eltype(infection_time), typeof(community_end), typeof(followup_end), Float64,
         (eltype(v) for v in infectious_time)..., (eltype(v) for v in removal_time)...
     )
     adj = [Vector{Int}[Int.(nb) for nb in route] for route in contacts]
@@ -93,7 +93,7 @@ function RoutedInfections(
         Vector{Symbol}(route_names), adj,
         [Vector{T}(v) for v in infectious_time], [Vector{T}(v) for v in removal_time],
         Vector{T}(infection_time), Vector{Bool}(is_index),
-        T(obs_end), T(followup_end), host_times,
+        T(community_end), T(followup_end), host_times,
         seeded === nothing ? falses(n) : Vector{Bool}(seeded)
     )
 end

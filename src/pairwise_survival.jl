@@ -113,7 +113,7 @@ interval. A subtype holds, for each person `i` (numbered `1:n`):
 - `is_index[i]`: whether they were infected from outside the households or
   network;
 
-and `obs_end`, the day after which no more infections from outside arrive (only
+and `community_end`, the day after which no more infections from outside arrive (only
 used when there is a community hazard); spread within the households or network
 continues after it. A subtype may also hold `host_times`, a named tuple of
 further per-person time vectors such as `onset_time`, which a
@@ -490,18 +490,18 @@ end
 
 """
     infection_layer_fields(n, infection_time, infectious_time, removal_time, is_index;
-        obs_end, followup_end, host_times = (;), seeded = nothing)
+        community_end, followup_end, host_times = (;), seeded = nothing)
 
 The per-host fields of an [`InfectionLayer`](@ref) subtype over `n` hosts, as a
 tuple in field order after the contact structure: the three time vectors,
-`is_index`, `obs_end`, `followup_end`, `host_times` and the `seeded` mask (see
+`is_index`, `community_end`, `followup_end`, `host_times` and the `seeded` mask (see
 [`seeded_hosts`](@ref EpiBranch.seeded_hosts); none seeded for `nothing`).
 Every time shares one number type, at least `Float64`, so a constructor can take
 integers or AD values.
 """
 function infection_layer_fields(
         n, infection_time, infectious_time, removal_time,
-        is_index; obs_end, followup_end, host_times = (;), seeded = nothing
+        is_index; community_end, followup_end, host_times = (;), seeded = nothing
     )
     host_times isa NamedTuple ||
         throw(ArgumentError("host_times must be a named tuple of per-host vectors"))
@@ -520,7 +520,7 @@ function infection_layer_fields(
     )
     T = promote_type(
         eltype(infection_time), eltype(infectious_time),
-        eltype(removal_time), typeof(obs_end), typeof(followup_end),
+        eltype(removal_time), typeof(community_end), typeof(followup_end),
         map(
             v -> nonmissingtype(eltype(v)),
             filter(_numeric_host_times, values(host_times))
@@ -528,7 +528,7 @@ function infection_layer_fields(
     )
     return (
         Vector{T}(infection_time), Vector{T}(infectious_time),
-        Vector{T}(removal_time), Vector{Bool}(is_index), T(obs_end), T(followup_end),
+        Vector{T}(removal_time), Vector{Bool}(is_index), T(community_end), T(followup_end),
         map(v -> _host_time_column(v, T), host_times), _seeded_mask(seeded, n),
     )
 end
@@ -621,7 +621,7 @@ infection_likelihood_compatible(::Isolation) = true
 function infection_likelihood_compatible(ct::ContactTracing)
     return infection_likelihood_compatible(ct.action)
 end
-infection_likelihood_compatible(::Union{Quarantine, FlagOnly}) = true
+infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
 # A vaccination's susceptibility risk (`efficacy`) reaches the likelihood
 # through `susceptibility_components`. A labelled dose belongs to a schedule
 # whose doses block exposures as separate competing risks, which one effect per
@@ -2038,7 +2038,7 @@ distribution or schedule` of person `j`'s number, for example to give each
 cluster of a trial its own calendar of community incidence. A function or a
 calendar schedule is taken to be in force, so the likelihood explains index
 cases as described next even if a function returns zero for everyone. Such
-infections happen only in the first `data.obs_end` days. A
+infections happen only in the first `data.community_end` days. A
 [`MassActionHazard`](@ref) gives the whole population a shared, density-dependent
 hazard instead, the mean-field force of infection from mass action read off
 `data`'s own infectious windows, for example to add mass action from the wider
@@ -2048,9 +2048,9 @@ With an external hazard, index cases are explained like any other case;
 without one, the likelihood conditions on them, as it also does with a
 `MassActionHazard`, which has nothing infectious before the first case to
 explain one. Each person is exposed to the external hazard until the earlier
-of their infection and `data.obs_end`, so a person infected after `obs_end`
+of their infection and `data.community_end`, so a person infected after `community_end`
 must have been infected by a possible infector.
-Spread within households or the network continues after `obs_end`: a person
+Spread within households or the network continues after `community_end`: a person
 never infected is exposed over each possible infector's whole infectious
 period.
 
@@ -2076,7 +2076,7 @@ infectors sits inside the mixture.
 Everything is cut at [`followup_end(data)`](@ref EpiBranch.followup_end): a
 person infected after it counts as uninfected until then, and no exposure
 counts after it. This gives the same value as first cutting the data there:
-later infections unobserved, and removal times and `obs_end` capped at it.
+later infections unobserved, and removal times and `community_end` capped at it.
 
 In inference, build the layout once with [`compile_contact_pairs`](@ref) and
 reuse it while the imputed infection times change; its `external` setting must
@@ -2217,7 +2217,7 @@ function _component_loglik(
         if is_ext[r]
             extdist = community_introduction_law(extsrc, layout.sus[r])
             extdist === nothing && continue
-            stop = min(tend, data.obs_end)
+            stop = min(tend, data.community_end)
             stop > 0 || continue
             ll -= _scaled_cumhazard(modifier, extdist, zero(stop), stop)
         else
@@ -2243,7 +2243,7 @@ function _component_loglik(
     @inbounds for k in rg
         r = layout.sus_row_order[k]
         if is_ext[r]
-            (tj >= 0 && tj <= data.obs_end) || continue
+            (tj >= 0 && tj <= data.community_end) || continue
             extdist = community_introduction_law(extsrc, layout.sus[r])
             extdist === nothing && continue
             _push!(acc, _scaled_loghazard(modifier, _fast_loghazard(extdist, tj), tj))
@@ -2469,7 +2469,7 @@ end
 # One pass over the susceptibles, each evaluated by `_component_loglik` (or
 # `_mixture_loglik` where an effect modifies it) and added into its group. A
 # susceptible is exposed to its possible infectors until it is infected, and to
-# the community hazard until the earlier of that and `obs_end`, after which
+# the community hazard until the earlier of that and `community_end`, after which
 # there are no more introductions. Nothing is at risk after the end of
 # follow-up, and a host infected after it has escaped until then as far as the
 # data show. Every host in the layout is explained: an infected one with no

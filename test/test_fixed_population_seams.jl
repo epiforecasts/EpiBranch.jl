@@ -31,7 +31,7 @@ struct _UndeclaredIntervention <: AbstractIntervention end
             for name in (
                     :community_hazard_active, :community_introduction_law,
                     :prepare_community_hazard, :validate_community_hazard,
-                    :check_finite_obs_end, :seeded_hosts, :seeded_column,
+                    :check_finite_community_end, :seeded_hosts, :seeded_column,
                     :seed_candidates!, :infection_layer_fields, :state_pair_kernel,
                     :merge_stretches,
                 )

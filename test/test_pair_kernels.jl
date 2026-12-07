@@ -15,7 +15,7 @@ struct ContextInfections{T} <: InfectionLayer
     infectious_time::Vector{T}
     removal_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
 end
 EpiBranch.contact_structure(::ContextInfections) = [[2], [1]]
 function context_data(t)
@@ -66,7 +66,7 @@ struct CalendarInfections{T} <: InfectionLayer
     infectious_time::Vector{T}
     removal_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
 end
 EpiBranch.contact_structure(::CalendarInfections) = [[2], [1]]
 function calendar_data(t, opening)
@@ -539,7 +539,7 @@ struct StateKernelInfections{T} <: InfectionLayer
     infectious_time::Vector{T}
     removal_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
 end
 EpiBranch.contact_structure(::StateKernelInfections) = [[2], [1]]
 
