@@ -454,7 +454,7 @@ end
             return mean(continued), mean(straight), mean(plain), se
         end
         for (process, seeds) in (
-                (HouseholdProcess(fill(5, 80), Gamma(3.0, 1.5); obs_end = 100.0), (;)),
+                (HouseholdProcess(fill(5, 80), Gamma(3.0, 1.5); community_end = 100.0), (;)),
                 (
                     NetworkProcess(
                         [[mod1(i + d, 300) for d in vcat(-3:-1, 1:3)] for i in 1:300],
