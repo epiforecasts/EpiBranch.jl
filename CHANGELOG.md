@@ -9,7 +9,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 <!-- releases go below this line -->
 
-## [0.2.0] - 2026-12-04
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -63,7 +63,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - `containment_probability(model, n; kwargs...)` simulates `n` outbreaks with the keywords of `simulate(model, n)` and returns the share contained. It holds one outbreak in memory at a time, where `containment_probability(simulate(model, n))` holds all `n`. `scenario_sweep` now uses it.
 
-- `simulate` runs a branching process as daily counts, returning a `CountSimulationState`, when it has a discrete generation time on whole days and nothing about individuals feeds back on transmission. The people, and so the line list, are built when first asked for, from a random number stream the state holds. `simulate(model, state; max_time)` continues the run, `copy` gives an independent copy and `EpiBranch.compact(state)` keeps only the counts and cohorts still needed. The path covers `Poisson`, negative binomial, `PoissonLognormal`, `PoissonWeibull`, `Binomial`, `Geometric` and other discrete offspring laws, `RenewalOffspring` with a vector generation time, several `Infectiousness` windows that start at infection, multi-type processes built from an offspring matrix (with `index_types`), finite populations and populations with prior immunity, and runs bounded by `max_time`, `max_cases` or `max_generations`. `GroupVaccination` and `MassVaccination` under `CapacityConstrained` or `Scheduled` also run on it, with doses that approximate the individual simulation. `simulate(model, n)` and `containment_probability(model, n)` use the path for a model that qualifies, and another model opts in by adding a method to `EpiBranch.count_rule`. For the `Binomial`, `Geometric`, `PoissonLognormal` and `PoissonWeibull` laws, time and memory grow with the number of cases.
+- `simulate` runs a branching process as daily counts, returning a `CountSimulationState`, when it has a discrete generation time on whole days and nothing about individuals feeds back on transmission. The people, and so the line list, are built when first asked for, from a random number stream the state holds. `simulate(model, state; max_time)` continues the run, `copy` gives an independent copy and `EpiBranch.compact(state)` keeps only the counts and cohorts still needed. The path covers `Poisson`, negative binomial, `PoissonLognormal`, `PoissonWeibull`, `Binomial`, `Geometric` and other discrete offspring laws, `RenewalOffspring` with a vector generation time, several `Infectiousness` windows that start at infection, multi-type processes built from an offspring matrix (with `index_types`), finite populations and populations with prior immunity, and runs bounded by `max_time`, `max_cases` or `max_generations`. `GroupVaccination` and `MassVaccination` under `CapacityConstrained` or `Scheduled` also run on it, with doses that approximate the individual simulation. `simulate(model, n)` and `containment_probability(model, n)` use the path for a model that qualifies, and another model opts in by adding a method to `EpiBranch.count_rule`. For the `Binomial`, `Geometric`, `PoissonLognormal` and `PoissonWeibull` laws, time and memory grow with the number of cases. A run given `max_generations`, whatever its value, takes this path and ends at the end of a day.
 
 - `OffspringCounts` and `ChainSizes` can be built from a line list `DataFrame` or a simulated `SimulationState` (`ChainSizes` also from a vector of states), `weekly_incidence` accepts a `DataFrame` of case dates. `end_of_outbreak_inputs` returns the days since onset and the secondary-case counts that `end_of_outbreak_probability` takes.
 
@@ -87,7 +87,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - `loglikelihood(data, model)` for households takes a `layout` keyword. A fitting loop can build the pair layout once with `compile_household_pairs` and reuse it instead of rebuilding it at every evaluation.
 
-- `HouseholdProcess` gains `household_members`, `external_hazard` and `obs_end` accessors, like the existing `household_sizes`. Code that works with a process from outside the package no longer needs to reach into its fields.
+- `HouseholdProcess` gains `household_members`, `external_hazard` and `community_end` accessors, like the existing `household_sizes`. Code that works with a process from outside the package no longer needs to reach into its fields.
 
 - `incidence(state; interval, by, range, cumulative, by_generation)` gives case counts in bins of any number of days (for example a day or a week), with zero-filled bins over a common range, an optional cumulative count and an optional split by generation. It also takes a vector of outbreaks and returns one table with a `sim_id` column. `weekly_incidence` is unchanged.
 
@@ -203,6 +203,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - `simulate(model, state; max_time)` continues a `SimulationState` returned by `simulate` up to a later `max_time`, picking the race up from wherever it stopped rather than redrawing anything already decided. A continued run agrees bit for bit with one run straight through to the same `max_time` from the same seed, on every built-in model; the one exception, mass action with an infectious window that never closes, agrees in distribution. No observation model runs on a continuation, because a caller such as a particle filter scores each step itself. `state` is returned unchanged once it has reached extinction, or stopped for some other reason than `max_time`.
 
+  At the pause, the continued run can also take interventions the first part did not have, such as a vaccination campaign. Contacts before the pause stand, and the new interventions act on later ones. When an added intervention can block contacts, the contacts still to come are redrawn from the pause: mass action draws them afresh, and listed contacts (households, networks) are drawn from their kernel conditional on falling after the time already elapsed. A route that proposes its own contacts without a `resume_route!` method refuses such an intervention on continuation.
+
 - `copy(state)` on a `SimulationState` gives an independent copy. Each person is shared with the original until accessed through either state, when that state takes a private copy of the person. For a particle filter that copies each particle state at resampling, the cost of copying people depends on the number accessed during continuation. In a homogeneous population of 50,000, a `copy` takes a few milliseconds compared with about 0.2 s for a `deepcopy`. The random number generator and pending events of an unfinished race are copied in full. A run continued from a copy agrees with one continued from a `deepcopy` of the same state.
 
 - `SourceTracing` traces a case back to its own infector rather than forward to the people it infects, through the same eligibility, rate, delay and action protocol as `ContactTracing`. The race offers a case's own infector to any intervention declaring the new `EpiBranch.traces_source` trait, through a second call to `trace_contacts!`; `ContactTracing` itself is unaffected. The infector's own pending proposals are still checked against the usual competing risks, so quarantining it blocks its remaining transmission without undoing anything already settled.
@@ -220,6 +222,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 - `Isolation`'s `test_sensitivity` accepts a function `(rng, ind, t) -> probability` and is drawn once the test time `t` is known. Test positivity can then follow the within-host load of the case at that time. The asymptomatic cases tutorial now shows onset as a hazard on the load, and how to calibrate a trajectory model to an incubation period and a serial interval, and names the parameters that those two distributions leave unidentified.
 
 - `Testing` takes a test from a case's own within-host trajectory (`within_host`), mapping its value at the sampling time to a reading and a result through a user-supplied `Assay`. The trajectory can be any quantity measured over time since infection, such as load, titre or culture-measured infectiousness. A case can have several tests, each with its own `name` (`:test` by default) that sets its keys and line-list columns.
+
+- `RecordOnly()` is a `TraceAction` that only records a contact as traced.
 
 - `ContactTracing` forwards `intervention_actions` and `on_infection_settled!` to its `TraceAction`. A trace action can propose a follow-up, such as a test some days after the trace, subject to the usual schedule and capacity constraints. It can then read the result once the infection status of the contact is known. A removal `apply_trace!` recorded can then be shortened with `revise_removal!` from `on_infection_settled!`, before the contact has made any transmissions of its own, which is how a negative test can release a quarantine earlier than its recorded duration. The Writing an intervention guide works through this as a `TestAndRelease` action.
 
@@ -251,13 +255,13 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - Structured infection likelihoods check composed components through `infection_likelihood_compatible`, rejecting effects omitted by the supplied infection layer and bare kernel.
 
-- Network and household simulations accept `initial_cases` to choose population IDs infected at time zero, including repeated and parallel runs.
+- Network, household and `MixingProcess` simulations accept `initial_cases` to choose population IDs infected at time zero, including repeated and parallel runs.
 
 - Candidate intervention actions separate discovery from scheduling and resource admission.
 
 - Network and household races support ring and group actions with cached discovery draws.
 
-- `group_attribute(key; value, group_key = :group)` exposes the existing per-group numeric attribute builder for uses such as shared reporting probabilities. `vaccine_acceptance` delegates to the same operation.
+- `group_attribute(key; value, group_key = :group)` draws one value per group, of any type, and gives it to every member of the group, for uses such as a shared reporting probability or the arm of a cluster-randomised trial. On `HouseholdProcess`, `group_key = :household` gives the members of a household the same value. `vaccine_acceptance` delegates to the same operation.
 
 - `vaccine_acceptance(; propensity, group_key = :group)`, an attributes function that draws a vaccine-acceptance propensity once per group and shares it with every member of that group, so refusal clusters the way it does in practice. `GroupVaccination`'s and `RingVaccination`'s `coverage` and `MassVaccination`'s `eligibility_time` already accept a function of the individual; read the propensity back from `ind.state[:vaccine_acceptance]` to draw that correlation in. Groups come from `groups`, or from any attributes function that labels individuals under `group_key`.
 
@@ -298,6 +302,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 - `exclusive_probabilities` builds matched `probability` callables for sibling terminal transitions that should partition a population exactly (for example, an exact case-fatality ratio split between `Death` and a competing `recovered` `Transition`): the siblings share one uniform draw per case instead of each drawing its own, so each case lands in exactly one of the given proportions.
 
 ### Changed
+
+- **Breaking.** `obs_end`, the end of the community-importation window of `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`, is renamed `community_end`: in their keywords, fields and accessor, in `household_infections`, and in `HouseholdInfections`, `NetworkInfections`, `RoutedInfections` and `InfectionLayer`. The old name read as the end of observation. For data cut off at a given date, set `followup_end` to that date.
 
 - **Breaking.** `BranchingProcess`, multi-type included, now runs on the same continuous-time race as the models of a fixed population. Each case creates its contacts when it is settled. The race then decides every contact in order of infection time, across generations. This changes a run in these ways:
 
@@ -384,7 +390,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - **Breaking.** `NetworkProcess` is now a continuous-time contact-rate model. Transmission along each edge is a contact hazard racing the infector's recovery or isolation, drawn from a contact-interval kernel, replacing the earlier coin-flip-per-edge version. Shortening a case's infectious window — through recovery or isolation — now genuinely curtails onward spread.
 
-- With a community hazard, the pairwise survival likelihood treats `obs_end` as the time community introductions stop, as the household and network simulations do. A host accrues community hazard until the earlier of its infection and `obs_end`, a host infected after `obs_end` adds no community hazard at its infection time, and a host that is never infected is exposed over each possible infector's whole infectious window. Household likelihood values with a community hazard change as a result. Where `obs_end` stood in for the end of follow-up, set `followup_end` instead.
+- With a community hazard, the pairwise survival likelihood treats `community_end` as the time community introductions stop, as the household and network simulations do. A host accrues community hazard until the earlier of its infection and `community_end`, a host infected after `community_end` adds no community hazard at its infection time, and a host that is never infected is exposed over each possible infector's whole infectious window. Household likelihood values with a community hazard change as a result. Where `obs_end` stood in for the end of follow-up, set `followup_end` instead.
 
 - The continuous-time race behind `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess` picks the next case to settle from a binary heap, so a race over `n` members with `E` contacts costs O(E log n) where it previously cost O(n²). A 100,000-node sparse network now simulates in about a second, down from about half a minute. Results for a given seed are unchanged.
 
@@ -442,7 +448,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - `HouseholdProcess` now raises an `ArgumentError` pointing to `initial_cases` when `n_initial` is given, instead of ignoring it. `NetworkProcess` and `RoutedNetwork` now raise for an `n_initial` larger than the population instead of silently capping it.
 
-- `HouseholdProcess` now throws an `ArgumentError` for a negative or `NaN` `obs_end`, as `NetworkProcess` and `RoutedNetwork` already did. The three constructors share one check, `_check_obs_end`.
+- `HouseholdProcess` now throws an `ArgumentError` for a negative or `NaN` `community_end`, as `NetworkProcess` and `RoutedNetwork` already did.
 
 - `ModelSpec` now warns when a composed intervention's hooks will not be called. A hook written with the wrong number of arguments, or defined without the `EpiBranch.` prefix needed to add a method rather than shadow it, previously fell back to the package's default with no sign that anything was missing. The warning names the hook at fault where it can tell which it is, and an intervention with no hook method of any kind is reported on its own. An intervention that acts through a seam of its own says so by defining `EpiBranch.has_effect`, which silences that last warning.
 
@@ -512,7 +518,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - `HomogeneousProcess`, `MixingProcess`, `NetworkProcess`, `RoutedNetwork` and `HouseholdProcess` used to ignore `max_cases`, `max_generations` and every stopping rule but `MaxTime`, running to extinction or `max_time` regardless of what else was asked for. Their continuous-time race now polls `should_stop` after each settled case for a rule not already captured by `time_bound` alone; an explicit `MaxCases`, or a rule of your own, ends such a run as it does on generation-based simulation. `MaxGenerations` needs its own treatment, since a race settles cases in time order rather than generation order: the new `EpiBranch.generation_bound(rule)` trait, alongside `time_bound`, drops a settled case's own proposals once its generation reaches the bound, leaving every case beyond that depth undrawn, while everything within it still runs to its own extinction or `max_time`. A `HouseholdProcess` runs every household on one shared clock, so the cap lands on the chronologically earliest cases rather than on whichever household happened to run first.
 
-  The `max_cases` and `max_generations` keyword *defaults* still stay off on these five models, so an existing run over a large fixed population is not silently capped; give an explicit value, or a `stopping_rules` entry, to end such a run early.
+  The `max_cases` and `max_generations` keyword *defaults* still stay off on these five models, so an existing run over a large fixed population is not silently capped; give an explicit value, or a `stopping_rules` entry, to end such a run early. An explicit value ends the run even when it equals the default, as `max_cases = 10_000` or `max_generations = 100` does.
 
 - `ThinnedChainSize`'s `logpdf` now conditions on at least one case being detected, matching the chains a simulation actually records. A chain with no detected case leaves no trace in the data. The law over observed sizes therefore sums to 1. The analytical chain-size likelihood under a `Reporting` step now agrees with the simulation route, which already dropped undetected chains.
 
