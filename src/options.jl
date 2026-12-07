@@ -40,7 +40,7 @@ stopping rules.
 abstract type AbstractStoppingRule end
 
 # Default termination controls, named once so the public `simulate`
-# signatures, the `SimOpts` constructor, and `_drop_default_shortcuts` share a
+# signatures, the `SimOpts` constructor, and `_resolve_caps` share a
 # single source of truth.
 const _DEFAULT_MAX_CASES = 10_000
 const _DEFAULT_MAX_GENERATIONS = 100
