@@ -135,11 +135,11 @@ end
         bad = [[Exponential(2.0)] for _ in ring]   # wrong per-node lengths
         @test_throws ArgumentError NetworkProcess(ring, bad)
 
-        # obs_end must be non-negative (Inf allowed); negative and NaN are rejected
-        @test NetworkProcess(ring, Exponential(2.0); obs_end = Inf) isa NetworkProcess
-        @test NetworkProcess(ring, Exponential(2.0); obs_end = 0.0) isa NetworkProcess
-        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); obs_end = -1.0)
-        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); obs_end = NaN)
+        # community_end must be non-negative (Inf allowed); negative and NaN are rejected
+        @test NetworkProcess(ring, Exponential(2.0); community_end = Inf) isa NetworkProcess
+        @test NetworkProcess(ring, Exponential(2.0); community_end = 0.0) isa NetworkProcess
+        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); community_end = -1.0)
+        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); community_end = NaN)
 
     end
 
@@ -474,7 +474,7 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = 0.05, obs_end = 30.0
+                external_hazard = 0.05, community_end = 30.0
             );
             progression = _sir(6.0)
         )
@@ -497,7 +497,7 @@ end
                 # community introductions
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    external_hazard = ext, obs_end = 30.0
+                    external_hazard = ext, community_end = 30.0
                 );
                 progression = _sir(6.0), interventions = ivs,
                 attributes = transmission_traits(; susceptibility)
@@ -523,7 +523,7 @@ end
             m = ModelSpec(
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    external_hazard = 0.05, obs_end = 30.0
+                    external_hazard = 0.05, community_end = 30.0
                 );
                 progression = _sir(6.0), interventions = ivs, attributes = clinical
             )
@@ -555,19 +555,19 @@ end
         )
         @test [ind.infection_time for ind in individuals(st)] ≈
             [
-            0.9132388449809826, 0.0, 1.4907960097331951, 3.0946387152619605,
-            1.5146027102204256, 0.02580085388107159, 0.0, 0.6196859650483677,
-            0.7149127125395202, 0.0,
+            0.0, 0.0, 1.8632965762164932, 2.5782092887560135,
+            3.3022099197582895, 2.863219918235518, 2.2630946178202174, 1.6434086527718497,
+            0.0, 0.9130775154945243,
         ]
-        @test [ind.parent_id for ind in individuals(st)] == [10, 0, 2, 5, 6, 7, 0, 7, 10, 0]
+        @test [ind.parent_id for ind in individuals(st)] == [0, 0, 2, 3, 6, 7, 8, 9, 0, 1]
 
         st = simulate(
             ModelSpec(NetworkProcess(ring, (i, j) -> Dirac(1.0)); progression = _sir(3.0));
             n_initial = 3, rng = StableRNG(42)
         )
         @test [ind.infection_time for ind in individuals(st)] ≈
-            [1.0, 0.0, 1.0, 2.0, 2.0, 1.0, 0.0, 1.0, 1.0, 0.0]
-        @test [ind.parent_id for ind in individuals(st)] == [2, 0, 2, 3, 6, 7, 0, 7, 10, 0]
+            [0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 0.0, 1.0]
+        @test [ind.parent_id for ind in individuals(st)] == [0, 0, 2, 3, 4, 7, 8, 9, 0, 1]
     end
 
     @testset "seeding multiple index nodes" begin
@@ -608,14 +608,14 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = Uniform(0.0, 20.0), obs_end = 25.0
+                external_hazard = Uniform(0.0, 20.0), community_end = 25.0
             );
             progression = _sir(6.0)
         )
         df = linelist(simulate(m; rng = StableRNG(13)))
         @test count(df.index) >= 1
 
-        # an external hazard with the default (infinite) obs_end is rejected:
+        # an external hazard with the default (infinite) community_end is rejected:
         # over an unbounded window it would seed every node
         @test_throws ArgumentError simulate(
             ModelSpec(
@@ -755,7 +755,7 @@ end
         @test all(ismissing, index_df.infection_route[index_df.index])
 
         m = ModelSpec(
-            RoutedNetwork(routes; external_hazard = 0.02, obs_end = 30.0);
+            RoutedNetwork(routes; external_hazard = 0.02, community_end = 30.0);
             progression = _sir(10.0)
         )
         state = simulate(m; n_initial = 2, rng = StableRNG(7))
@@ -797,7 +797,7 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = 0.05, obs_end = 30.0
+                external_hazard = 0.05, community_end = 30.0
             );
             progression = _sir(6.0)
         )
@@ -872,8 +872,8 @@ end
             ]
         )
         # as on NetworkProcess, the importation window must be non-negative
-        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; obs_end = -1.0)
-        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; obs_end = NaN)
+        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; community_end = -1.0)
+        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; community_end = NaN)
         # an external_hazard vector not matching the node count is rejected
         @test RoutedNetwork([w(:a, a)]; external_hazard = fill(0.01, 6)) isa
             RoutedNetwork
@@ -1917,7 +1917,7 @@ end
 
 @testset "Chosen initial cases with an external hazard" begin
     adjacency = [Int[] for _ in 1:5]
-    external = NetworkProcess(adjacency, Exponential(1.0); external_hazard = 0.5, obs_end = 5.0)
+    external = NetworkProcess(adjacency, Exponential(1.0); external_hazard = 0.5, community_end = 5.0)
     state = simulate(external; initial_cases = [2], rng = StableRNG(7))
     @test is_infected(individuals(state)[2]) && individuals(state)[2].infection_time == 0
     # With the external hazard active on the rest of the network, some other
@@ -1996,7 +1996,7 @@ end
 @testset "Chosen initial cases are infected whatever the risks" begin
     adjacency = [Int[] for _ in 1:6]
     process = NetworkProcess(
-        adjacency, Exponential(1.0); external_hazard = 0.001, obs_end = 50.0
+        adjacency, Exponential(1.0); external_hazard = 0.001, community_end = 50.0
     )
     vaccine = MassVaccination(eligibility_time = -30.0, efficacy = 1.0)
     state = simulate(
@@ -2019,7 +2019,7 @@ end
     reach = [Int[] for _ in 1:n]
     process = RoutedNetwork(
         [RouteWindow(:a; until = (:recovered,), kernel = Exponential(1.0), reach = reach)];
-        external_hazard = 0.001, obs_end = 50.0
+        external_hazard = 0.001, community_end = 50.0
     )
     m = ModelSpec(
         process;
@@ -2035,7 +2035,7 @@ end
     @test findall(routed_network_infections(state, m).seeded) == [1, 4]
 
     nm = ModelSpec(
-        NetworkProcess(reach, Exponential(1.0); external_hazard = 0.001, obs_end = 50.0);
+        NetworkProcess(reach, Exponential(1.0); external_hazard = 0.001, community_end = 50.0);
         progression = [Transition(:recovered; delay = 5.0, terminal = true)]
     )
     ndata = network_infections(simulate(nm; initial_cases = [2], rng = StableRNG(2)), nm)
@@ -2078,4 +2078,36 @@ end
         initial_cases = [1], max_time = 100.0, rng = StableRNG(1)
     )
     @test all(isempty(ind.episodes) for ind in individuals(state))
+end
+
+@testset "a small outbreak in a large network allocates little per person" begin
+    # Setting up a run over a fixed population must not build a table of the
+    # whole population: memory per person stays at a few machine words.
+    n = 200_000
+    rng = StableRNG(1)
+    adjacency = [Int[] for _ in 1:n]
+    for i in 1:n, _ in 1:3
+        j = rand(rng, 1:n)
+        j == i && continue
+        push!(adjacency[i], j)
+        push!(adjacency[j], i)
+    end
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(30.0));
+        progression = [Transition(:recovered; from = :infection, delay = 7.0, terminal = true)]
+    )
+    run() = simulate(model; n_initial = 10, max_cases = 100, rng = StableRNG(2))
+    run()
+    @test (@allocated run()) / n < 12
+end
+
+@testset "initial cases are drawn uniformly without the whole population" begin
+    draws = [EpiBranch._distinct_draw(StableRNG(s), 6, 2) for s in 1:60_000]
+    @test all(d -> length(d) == 2 && allunique(d) && all(in(1:6), d), draws)
+    # each of the 15 pairs should appear with probability 1/15
+    pairs = [Tuple(sort(d)) for d in draws]
+    freq = [count(==((i, j)), pairs) / length(pairs) for i in 1:6 for j in (i + 1):6]
+    @test all(f -> abs(f - 1 / 15) < 0.006, freq)
+    @test sort(EpiBranch._distinct_draw(StableRNG(1), 5, 5)) == 1:5
+    @test isempty(EpiBranch._distinct_draw(StableRNG(1), 5, 0))
 end

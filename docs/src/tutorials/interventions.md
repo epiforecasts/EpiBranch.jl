@@ -159,6 +159,7 @@ happens to a traced contact:
   transmitting. If they develop symptoms, they are isolated at onset or at
   the trace, whichever is later, unless the usual onset-to-isolation delay
   would isolate them sooner. Asymptomatic contacts are never isolated.
+- `action = RecordOnly()` only records the trace (`is_traced`, `trace_time`).
 
 Until the section on scheduled interventions, isolation and quarantine last
 indefinitely (`duration = Inf`), to keep the comparisons about tracing.

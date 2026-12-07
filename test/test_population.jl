@@ -364,3 +364,12 @@ end
         transmission_rate = 0.5, population = Population(8), population_size = 8
     )
 end
+
+@testset "Group assignment has concrete types" begin
+    a = EpiBranch._group_assignment(
+        Population([3, 4]; groups = ["a", "b"]), StableRNG(1), (:g,)
+    )
+    @test isconcretetype(fieldtype(typeof(a), :groups)) && isconcretetype(fieldtype(typeof(a), :keys))
+    b = EpiBranch._group_assignment(Population([3, 4]), StableRNG(1), (:g,))
+    @test isconcretetype(fieldtype(typeof(b), :groups)) && isconcretetype(fieldtype(typeof(b), :keys))
+end

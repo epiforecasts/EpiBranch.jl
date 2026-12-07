@@ -195,7 +195,7 @@ end
             m = ModelSpec(
                 NetworkProcess(
                     adj, Weibull(1.5, 4.0); external_hazard = ext,
-                    obs_end = Tobs
+                    community_end = Tobs
                 );
                 progression = _seir(5.0), interventions, attributes = clinical
             )
@@ -211,11 +211,11 @@ end
     @testset "community hazard" begin
         adj = _random_graph(1000, 3000, StableRNG(10))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(6.0); external_hazard = 0.005, obs_end = 40.0);
+            NetworkProcess(adj, Exponential(6.0); external_hazard = 0.005, community_end = 40.0);
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(11)), m)
-        @test data.obs_end == 40.0
+        @test data.community_end == 40.0
         @test count(data.is_index) >= 1
 
         layout = compile_contact_pairs(data; external_hazard = 0.1)
@@ -241,7 +241,7 @@ end
         θ = [log(6.0), log(0.004), log(3.0)]
         m = ModelSpec(
             NetworkProcess(
-                adj, Exponential(6.0); external_hazard = hazard(θ), obs_end = 40.0
+                adj, Exponential(6.0); external_hazard = hazard(θ), community_end = 40.0
             );
             progression = _seir(4.0)
         )
@@ -262,13 +262,13 @@ end
         @test all(abs.(θhat - θ) .< 3 .* se)
     end
 
-    @testset "community introductions stop at obs_end and edge spread goes on" begin
-        # most infections here come after obs_end, along edges; the likelihood
+    @testset "community introductions stop at community_end and edge spread goes on" begin
+        # most infections here come after community_end, along edges; the likelihood
         # must give them no community hazard and keep uninfected nodes exposed
         # over their neighbours' whole windows, as the simulation does
         adj = _random_graph(2000, 4000, StableRNG(16))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, obs_end = 10.0);
+            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, community_end = 10.0);
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(17)), m)
@@ -290,7 +290,7 @@ end
         # open recorded as `Inf`
         adj = _random_graph(2000, 4000, StableRNG(16))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, obs_end = 10.0);
+            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, community_end = 10.0);
             progression = _seir(4.0)
         )
         state = simulate(m; rng = StableRNG(17))
@@ -302,7 +302,7 @@ end
             adj, nan_late(full.infection_time),
             nan_late(full.infectious_time),
             [l ? NaN : (r > tf ? Inf : r) for (r, l) in zip(full.removal_time, late)],
-            full.is_index .& .!late; obs_end = 10.0, followup_end = tf
+            full.is_index .& .!late; community_end = 10.0, followup_end = tf
         )
         @test any(isinf, ongoing.removal_time)
         @test count(!isnan, ongoing.infection_time) < count(!isnan, full.infection_time)
@@ -311,7 +311,7 @@ end
         @test read.followup_end == tf
         capped = NetworkInfections(
             adj, ongoing.infection_time, ongoing.infectious_time,
-            min.(ongoing.removal_time, tf), ongoing.is_index; obs_end = 10.0
+            min.(ongoing.removal_time, tf), ongoing.is_index; community_end = 10.0
         )
         k = Exponential(8.0)
         v = pairwise_surv_loglik(k, ongoing; external_hazard = 0.01)

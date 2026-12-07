@@ -59,7 +59,7 @@ HouseholdProcess
 household_sizes
 household_members
 external_hazard
-obs_end
+community_end
 ModelSpec
 single_type_offspring
 EpiBranch.has_single_type_law
@@ -164,6 +164,7 @@ ConstantRate
 TraceAction
 Quarantine
 FlagOnly
+RecordOnly
 ```
 
 ### Vaccination
@@ -752,7 +753,7 @@ EpiBranch.community_hazard_active
 EpiBranch.community_introduction_law
 EpiBranch.prepare_community_hazard
 EpiBranch.validate_community_hazard
-EpiBranch.check_finite_obs_end
+EpiBranch.check_finite_community_end
 EpiBranch.seed_candidates!
 EpiBranch.seeded_column
 EpiBranch.infection_layer_fields
