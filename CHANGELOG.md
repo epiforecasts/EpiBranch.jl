@@ -303,7 +303,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Changed
 
-- **Breaking.** `obs_end`, the end of the community-importation window of `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`, is renamed `community_end`: in their keywords, fields and accessor, in `household_infections`, and in `HouseholdInfections`, `NetworkInfections`, `RoutedInfections` and `InfectionLayer`. The old name read as the end of observation. For data cut off at a given date, set `followup_end` to that date.
+- **Breaking.** `obs_end`, the end of the community-importation window of `HouseholdProcess`, `NetworkProcess` and `RoutedNetwork`, is renamed `community_end`: in their keywords and fields, in `household_infections`, and in `HouseholdInfections`, `NetworkInfections`, `RoutedInfections` and `InfectionLayer`. The old name read as the end of observation. For data cut off at a given date, set `followup_end` to that date.
 
 - **Breaking.** `BranchingProcess`, multi-type included, now runs on the same continuous-time race as the models of a fixed population. Each case creates its contacts when it is settled. The race then decides every contact in order of infection time, across generations. This changes a run in these ways:
 
