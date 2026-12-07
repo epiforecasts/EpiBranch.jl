@@ -33,8 +33,8 @@ for a nonzero `immune`. `groups` names the groups, in the order of `sizes`:
   `rand(rng, 1:2)`.
 
 People are numbered by group in the order of `sizes`: with `Population([30, 70])`
-people 1 to 30 are in the first group and 31 to 100 in the second, so
-`initial_cases` can choose people by group.
+people 1 to 30 are in the first group and 31 to 100 in the second.
+`initial_cases` can therefore choose people by group.
 
 `Population(n)` returns a `SinglePopulation` and `Population(sizes)` a
 `GroupedPopulation`. [`NoPopulation`](@ref) is the third population type.
