@@ -62,7 +62,7 @@ function simulate_once(
     # Every household runs on one clock, so an intervention, stopping rule or
     # kernel that reads the whole population sees cases in time order.
     sellke_race!(
-        state, collect(eachindex(model.household_of)), rng, sim_opts;
+        state, eachindex(model.household_of), rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched,), projections = (projection,), recorder = recorder,
