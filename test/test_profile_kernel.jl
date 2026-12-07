@@ -68,7 +68,7 @@ using EpiBranch: cumhazard, hazard, loghazard
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         kernel = PairKernel(ctx -> ProfileKernel(0.4, Gamma(4.0, 1.0)); calendar)
         model = ModelSpec(
-            HouseholdProcess(fill(4, 30), kernel; external_hazard = 0.005, obs_end = 60.0)
+            HouseholdProcess(fill(4, 30), kernel; external_hazard = 0.005, community_end = 60.0)
         )
         state = simulate(model; rng = StableRNG(3))
         @test count(isfinite, household_infections(state, model).infection_time) > 0
@@ -100,7 +100,7 @@ using EpiBranch: cumhazard, hazard, loghazard
 
     @testset "a household fit from it is differentiable in β" begin
         model = ModelSpec(
-            HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, obs_end = 60.0)
+            HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, community_end = 60.0)
         )
         state = simulate(model; rng = StableRNG(3))
         data = household_infections(state, model)
@@ -115,7 +115,7 @@ using EpiBranch: cumhazard, hazard, loghazard
         function ll_time(x)
             t = convert(Vector{typeof(x)}, copy(t0))
             t[i] = x
-            d = HouseholdInfections(data.household_of, t, t, convert(Vector{typeof(x)}, data.removal_time), data.is_index; obs_end = 60.0)
+            d = HouseholdInfections(data.household_of, t, t, convert(Vector{typeof(x)}, data.removal_time), data.is_index; community_end = 60.0)
             return pairwise_surv_loglik(k, d, compile_household_pairs(d; external_hazard = 0.005); external_hazard = 0.005)
         end
         @test ForwardDiff.derivative(ll_time, t0[i]) ≈ (ll_time(t0[i] + h) - ll_time(t0[i] - h)) / 2h rtol = 1.0e-4

@@ -485,7 +485,7 @@ and needed very small steps with shape 2.
 using EpiBranch, Distributions
 # 0.4 infectious contacts per pair, spread over a generation time with mean 4 days
 kernel = ProfileKernel(0.4, Gamma(4.0, 1.0))
-model = HouseholdProcess(fill(4, 50), kernel; external_hazard = 0.002, obs_end = 60.0)
+model = HouseholdProcess(fill(4, 50), kernel; external_hazard = 0.002, community_end = 60.0)
 ```
 """
 struct ProfileKernel{T <: Real, D <: ContinuousUnivariateDistribution} <: ContinuousUnivariateDistribution
