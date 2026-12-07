@@ -955,7 +955,7 @@ function _sellke_race_typed!(
     # contact, and an introduction can recur even for single-exposure members.
     # A route that checks its own built-in risks (`_route_may_block`) can block
     # a member that another case may still reach.
-    may_block = live || reinfects || (
+    blockers = live || reinfects || (
         (introduction !== nothing || _proposal_fallback(members)) && (
             !isempty(risks) || any(has_competing_risk, interventions)
         )
@@ -964,20 +964,24 @@ function _sellke_race_typed!(
     # (`_route_may_block`) checks every proposal too. Where its members cannot
     # fall back (`_Offspring`), it proposes each member once, so a blocked
     # contact has nothing to fall back on and needs no lists.
-    checks = may_block || any(((_, rt),) -> _route_may_block(rt), rts)
-    # `head`/`represents`/`proposals` below are sized, on the call that cut
-    # the race off, to the `may_block` value that call's `interventions`/
-    # `risks` gave. A resumed race reuses them unconditionally: a
-    # continuation call whose own `interventions`/`risks` recompute
-    # `may_block` differently would index buffers sized for the old value
-    # instead of resizing them. Refuse that up front rather than let it run
-    # into a `BoundsError` partway through the race.
-    resume !== nothing && resume.may_block != may_block && throw(
+    checks = blockers || any(((_, rt),) -> _route_may_block(rt), rts)
+    # A resumed race keeps the setting it was started with, because its
+    # buffers were sized for it. One that kept no proposals to fall back on can
+    # still take blocking interventions added on continuation where every route
+    # can redraw its contacts from the pause (a listed route always can, a route
+    # proposing its own contacts if it is a `resumable_route`). The lists are
+    # then rebuilt from those redraws, at no cost to a run that never needs them.
+    redraws = resume !== nothing && blockers && !resume.may_block &&
+        _proposal_fallback(members) &&
+        all(((_, rt),) -> !proposes_own_contacts(rt) || resumable_route(rt), rts)
+    may_block = resume === nothing ? blockers : (resume.may_block || redraws)
+    resume !== nothing && blockers && !may_block && throw(
         ArgumentError(
-            "a continuation call's `interventions`/`risks` must leave " *
-                "`may_block` ($may_block) as it was on the call that cut the " *
-                "race off ($(resume.may_block)); continue a race with the " *
-                "same model it was started with"
+            "a continuation call's `interventions`/`risks` can block contacts, " *
+                "but the call that cut the race off kept no fallback proposals " *
+                "to block against, and a route of this model cannot redraw its " *
+                "contacts from the pause; continue a race with the same model " *
+                "it was started with"
         )
     )
     # Whether each of the two `_open_routes!` passes below has a route to
@@ -1002,6 +1006,9 @@ function _sellke_race_typed!(
     # not.
     openings, proposals, head, represents, queue =
         _race_queue_buffers(resume, buffers, may_block, m)
+    if redraws
+        _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+    end
     # An admitted action's effect is deferred onto this same queue, as an
     # event naming no member (`0`, which no case position ever is) and
     # indexing `pending_actions` instead of a proposal. `_apply_case_actions!`
@@ -1026,6 +1033,25 @@ function _sellke_race_typed!(
         return nothing
     end
 
+    # Set up interventions added on continuation on the existing people.
+    if resume !== nothing
+        added = Tuple(filter(iv -> !(iv in resume.interventions), interventions))
+        if !isempty(added)
+            for ind in individuals(state)
+                (state.lazy !== nothing && ind === state.lazy.placeholder) && continue
+                _initialise!(added, ind, state)
+            end
+            lazy = state.lazy
+            lazy === nothing || (
+                state.lazy = _LazyPopulation(
+                    lazy.placeholder, (lazy.interventions..., added...), lazy.setup
+                )
+            )
+            _apply_population_actions!(
+                state, added, _population_members(members), action_sink
+            )
+        end
+    end
     # An intervention declaring `acts_on_population` needs no case settled to
     # propose its actions, so it is offered every member before the race
     # starts rather than case by case as the race goes; a resumed race already
@@ -1095,7 +1121,11 @@ function _sellke_race_typed!(
         # extended window is the same draw as sampling the whole window at
         # once would have been.
         for (ri, (_, route_targets)) in enumerate(rts)
-            resume_route!(route_targets, race, ri, resume.max_time, traits)
+            if redraws
+                _redraw_route!(route_targets, race, ri, resume.max_time, traits)
+            else
+                resume_route!(route_targets, race, ri, resume.max_time, traits)
+            end
         end
     end
 
@@ -1192,7 +1222,7 @@ function _sellke_race_typed!(
                 )
                 keeps_drawing = !prevented && _logs_blocked(members, source, ind) &&
                     records_contacts(recorder, source, ind, state, bt)
-                if !may_block
+                if !blockers
                     _discard_proposal!(members, best, j)
                     continue
                 end
@@ -1473,7 +1503,7 @@ function _finish_race!(
             rts, race.members, contacts, introduction, watches,
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time
+            race.may_block, cut_by_max_time, race.interventions
         )
     end
     return extinct
@@ -1490,6 +1520,99 @@ function _race_queue_buffers(resume, buffers, may_block, m)
         fill!(resize!(buffers.represents, m), 0), empty!(buffers.queue),
     )
     return buffers.openings, buffers.proposals, buffers.head, buffers.represents, buffers.queue
+end
+
+# Start the proposal lists of a resumed race that kept none. Only what no
+# route redraws survives: the deferred actions and the members' seeded or
+# introduced times, which keep their place in the queue as proposals now.
+function _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+    T = eltype(best)
+    actions = Any[]
+    _each_event(event -> event.member == 0 && push!(actions, event), queue)
+    empty!(queue)
+    kept = Tuple{Int, Int, T}[]
+    for k in eachindex(best)
+        w = represents[k]
+        (processed[k] || w == 0 || openings[w].infector != 0) && continue
+        push!(kept, (k, w, best[k]))
+    end
+    empty!(proposals)
+    resize!(head, length(best))
+    fill!(head, 0)
+    fill!(best, T(Inf))
+    fill!(represents, 0)
+    foreach(event -> _enqueue!(queue, event), actions)
+    for (k, w, t) in kept
+        _propose!(queue, proposals, head, best, represents, k, w, t, true)
+    end
+    return nothing
+end
+
+# Redraw every contact `route_targets` has still to propose after `old_max_time`,
+# whatever the last call kept or discarded: the contacts of each case whose
+# window reaches past it. A contact before it was settled. A route proposing
+# its own contacts has a memoryless kernel, as `resume_route!` relies on for a
+# window that was cut, so its contacts are drawn afresh from the pause. A
+# listed route draws each pair's contact from its own kernel conditional on
+# falling after the time elapsed since the window opened: a proposal that had
+# not happened by the pause is only known to come later, whatever the kernel.
+function _redraw_route!(route_targets, race, ri, old_max_time, traits)
+    (; buffers, members) = race
+    T = typeof(old_max_time)
+    opened = Dict{Int, T}()
+    for idx in 1:length(buffers.openings)
+        opening = buffers.openings[idx]
+        opening.route == ri || continue
+        opened[opening.infector] = min(get(opened, opening.infector, T(Inf)), opening.open_t)
+    end
+    seen = Set{Int}()
+    for idx in 1:length(buffers.openings)
+        opening = buffers.openings[idx]
+        (opening.route == ri && opening.close_t > old_max_time) || continue
+        infector_id = opening.infector
+        (infector_id == 0 || infector_id in seen) && continue
+        push!(seen, infector_id)
+        opening_id = _store_opening!(
+            members, buffers.openings, infector_id, ri, old_max_time, opening.close_t
+        )
+        if proposes_own_contacts(route_targets)
+            _propose_along!(
+                route_targets, race, infector_id, opening_id, old_max_time,
+                opening.close_t, traits, false, ri
+            )
+        else
+            _propose_after!(
+                route_targets, race, infector_id, opening_id, opened[infector_id],
+                old_max_time, opening.close_t, traits, ri
+            )
+        end
+    end
+    return nothing
+end
+
+# The listed route's pairs of `infector_id` still uninfected, each given a
+# contact time after `paused`. The scaled draw of `_traits_scaled_draw`
+# conditional on exceeding the elapsed time `a` takes the log-survival
+# `log(U) / m + logccdf(kernel, a)`, as the survival is `S(t)^m`.
+function _propose_after!(
+        route_targets, race, infector_id, opening_id, open_t, paused, close_t, traits, ri
+    )
+    (; state, rng, pos, processed) = race
+    infector = individuals(state)[infector_id]
+    elapsed = paused - open_t
+    for (target_id, kernel) in route_targets(infector_id, state)
+        k = get(pos, target_id, 0)
+        (k == 0 || processed[k]) && continue
+        m = traits ?
+            infector.infectiousness * _realised!(state, target_id).susceptibility : 1
+        m <= 0 && continue
+        pair_rng = stream(rng, (infector_id, target_id), (:redraw, ri, paused))
+        lp = log(rand(pair_rng)) / m + logccdf(kernel, elapsed)
+        cand = open_t + _time_at_log_survival(kernel, lp)
+        cand <= close_t || continue
+        _propose!(race, k, opening_id, cand)
+    end
+    return nothing
 end
 
 # Whether any of the stopping rules ends the run now.
@@ -1557,6 +1680,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     buffers::_RaceBuffers{T}
     may_block::Bool
     cut_by_max_time::Bool
+    interventions::Tuple
 end
 
 # One of this task's spare objects of type `B`, or a new one. Each race takes
@@ -1592,8 +1716,36 @@ _population_members(members) = members
 # blocked or not.
 _logs_blocked(members, source, ind) = true
 
+# Draw `n` distinct people from `1:N` in memory proportional to `n` (Floyd's
+# algorithm). `randperm(rng, N)` would allocate the whole population to seed a
+# few cases in it.
+function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
+    chosen = Set{Int}()
+    sizehint!(chosen, n)
+    for j in (N - n + 1):N
+        t = rand(rng, 1:j)
+        push!(chosen, t in chosen ? j : t)
+    end
+    return collect(chosen)
+end
+
 # Each member's position in `members`, by id.
 _member_positions(members) = Dict{Int, Int}(id => k for (k, id) in enumerate(members))
+# A fixed population numbered consecutively needs no table, because the
+# position is the id less the first id. A table cost time and memory in
+# proportion to the population on every run.
+_member_positions(members::AbstractUnitRange{Int}) = _RangePositions(first(members), last(members))
+
+struct _RangePositions
+    first::Int
+    last::Int
+end
+Base.get(p::_RangePositions, id::Integer, default) =
+    p.first <= id <= p.last ? id - p.first + 1 : default
+function Base.getindex(p::_RangePositions, id::Integer)
+    p.first <= id <= p.last || throw(KeyError(id))
+    return id - p.first + 1
+end
 
 # Call `f(window, route_targets)` on the route numbered `route`. A tuple of routes
 # is walked rather than indexed, since indexing it with a running value would

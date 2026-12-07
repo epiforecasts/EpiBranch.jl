@@ -197,9 +197,9 @@ struct _NoAssignment end
 _prepare!(::_NoAssignment, ind, i) = nothing
 _verify(::_NoAssignment, ind, i) = nothing
 
-struct _GroupAssignment
-    keys::Tuple
-    groups::Vector{Tuple}   # the group of each person, by position
+struct _GroupAssignment{K <: Tuple, G <: Tuple}
+    keys::K
+    groups::Vector{G}   # the group of each person, by position
 end
 
 function _prepare!(a::_GroupAssignment, ind, i)
@@ -232,7 +232,7 @@ function _group_assignment(pop::GroupedPopulation, rng::AbstractRNG, keys::Tuple
         )
     )
     labels = _group_tuples(pop.groups, length(pop.sizes), length(keys))
-    people = Tuple[]
+    people = eltype(labels)[]
     for (label, size) in zip(labels, pop.sizes)
         append!(people, fill(label, size))
     end
@@ -249,7 +249,7 @@ function _group_tuples(::NoTypeLabels, n::Int, nkeys::Int)
     return [(i,) for i in 1:n]
 end
 function _group_tuples(groups, n::Int, nkeys::Int)
-    tuples = Tuple[g isa Tuple ? g : (g,) for g in groups]
+    tuples = [g isa Tuple ? g : (g,) for g in groups]
     all(t -> length(t) == nkeys, tuples) || throw(
         ArgumentError("each of the population's `groups` needs $nkeys values, one for each `mixing_by` attribute")
     )

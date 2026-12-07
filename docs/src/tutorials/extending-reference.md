@@ -457,7 +457,7 @@ compatible with these likelihoods. The built-in parts declare:
 | `Transition`, `Reporting`, `Hospitalisation`, `Recovery`, `Death` | yes |
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
-| `ContactTracing` with `Quarantine` or `FlagOnly` | yes |
+| `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
 | `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `efficacy` |
 | `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
@@ -921,7 +921,7 @@ follow-up itself (a quarantine's removal, or a plain flag) as an
 `InterventionAction` dated at the trace time. A `CapacityConstrained` wrapper
 rations that action exactly as it rations a dose, through `capacity_key` and
 `capacity_time_key` defined on the `TraceAction` the policy holds
-(`Quarantine` defines them; `FlagOnly`, which removes nobody, does not). A
+(`Quarantine` defines them; `FlagOnly` and `RecordOnly`, which remove nobody, do not). A
 trace with no arrival time (`Inf`) has nothing to ration and applies directly.
 
 `CapacityConstrained` keeps count of who has used a resource as uses are

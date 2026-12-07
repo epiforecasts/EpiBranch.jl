@@ -80,7 +80,7 @@ jobs:
           fi
           BODY="$BODY"$'\n\n'"Release notes:"$'\n\n'"$NOTES"
           gh api "repos/${{ github.repository }}/commits/main/comments" \
-            --method POST --field body="$BODY"
+            --method POST --raw-field body="$BODY"
 
       - name: React with permission denied
         if: >-
@@ -88,6 +88,6 @@ jobs:
           steps.check-permissions.outputs.has_permission == 'false'
         run: |
           gh api "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
-            --method POST --field content='-1'
+            --method POST --raw-field content='-1'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

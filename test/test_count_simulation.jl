@@ -148,6 +148,18 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         end
     end
 
+    @testset "the count route follows whether max_generations was passed, not its value" begin
+        model = BranchingProcess(Binomial(5, 0.3), gt)
+        route(; kwargs...) = EpiBranch._count_route(
+            model, nothing, nothing, nothing, kwargs[:max_generations], 5.0,
+            nothing, nothing, StableRNG(1);
+            explicit_generations = kwargs[:explicit]
+        )
+        @test route(; max_generations = 100, explicit = false) === nothing
+        @test route(; max_generations = 100, explicit = true) isa EpiBranch.OffspringCountRule
+        @test route(; max_generations = nothing, explicit = false) === nothing
+    end
+
     @testset "the members of a cohort keep their own offspring counts" begin
         model = BranchingProcess(Binomial(5, 0.3), gt)
         @test EpiBranch.count_rule(model) isa EpiBranch.OffspringCountRule
