@@ -195,9 +195,7 @@ end
 # A grouped population fixes how many people each group has, so the model
 # writes the group attribute itself, before the population characteristics are
 # drawn (an attribute can then read it) and in numbers that match the sizes
-# exactly. People are numbered by group in the order of the sizes, so the first
-# `sizes[1]` people are in the first group, the next `sizes[2]` in the second,
-# and so on.
+# exactly. People are numbered by group in the order of the sizes.
 
 struct _NoAssignment end
 _prepare!(::_NoAssignment, ind, i) = nothing
