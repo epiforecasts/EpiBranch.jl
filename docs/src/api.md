@@ -164,6 +164,7 @@ ConstantRate
 TraceAction
 Quarantine
 FlagOnly
+RecordOnly
 ```
 
 ### Vaccination

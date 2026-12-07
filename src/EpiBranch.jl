@@ -219,7 +219,7 @@ export OnSymptomOnset, OnLabConfirmation, OnIsolation, TraceEveryone, TraceNobod
 export PreviouslyTraced
 export AnyOf, AllOf, NoneOf
 export TraceRate, ConstantRate
-export TraceAction, Quarantine, FlagOnly
+export TraceAction, Quarantine, FlagOnly, RecordOnly
 export AbstractVaccination, VaccineEffect, RingVaccination, MassVaccination,
     GroupVaccination, AbstractDosing, RandomDosing,
     SusceptibleDosing, FavourVaccinated
