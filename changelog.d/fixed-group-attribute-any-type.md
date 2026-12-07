@@ -1,0 +1,1 @@
+`group_attribute` now keeps each drawn value as given instead of converting it to a `Float64`. A function returning a `Symbol` or other non-numeric value works, and every member of a group shares the drawn value.

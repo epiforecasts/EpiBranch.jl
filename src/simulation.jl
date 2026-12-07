@@ -1597,7 +1597,7 @@ function _apply_attributes!(attribute::GroupAttribute, rng, ind)
     )
     group = ind.state[attribute.group_key]
     ind.state[attribute.key] = get!(attribute.cache, group) do
-        sample_value(attribute.propensity, stream(rng, group, attribute.key), ind)
+        rand(stream(rng, group, attribute.key), resolve(attribute.propensity, ind))
     end
     return nothing
 end
@@ -2048,14 +2048,15 @@ _trait_sampler(x) = (rng, ind) -> sample_value(x, rng, ind)
 """
     group_attribute(key::Symbol; value, group_key = :group)
 
-Give every member of a group the same value of a numeric population
+Give every member of a group the same value of a population
 characteristic `key`, drawn once per group, such as a household's reporting
 probability or a community's acceptance of vaccination. The value lasts for
 the whole outbreak.
 
 `value` can be a number, a distribution or a function of the random number
 generator and the individual, `(rng, ind) -> value`; a function is called for
-the first member created in each group. List [`groups`](@ref), or another
+the first member created in each group. The value can have any type, such as
+a `Symbol` for a category. List [`groups`](@ref), or another
 entry that sets `group_key`, earlier in `attributes`; a person without it
 raises an error. Each simulation draws its own group values, so the same
 `group_attribute` can be reused across simulations.
