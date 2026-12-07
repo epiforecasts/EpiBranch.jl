@@ -11,7 +11,7 @@
 # ending states, so isolation can cut one route and leave another running.
 
 """
-    RoutedNetwork(windows; from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing)
+    RoutedNetwork(windows; from = nothing, external_hazard = 0.0, community_end = Inf, n = nothing)
 
 Transmission over a contact network with several routes, such as household and
 community, each with its own contacts, timing and response to control
@@ -88,7 +88,7 @@ All routes cover the same people, so every adjacency `reach` must have the
 same length. `n`, the number of nodes, is read from one of those lists when
 any route has one, and must agree with it if given; with no adjacency
 list anywhere, because every route proposes its own contacts, pass `n`
-yourself. `external_hazard` and `obs_end` are as for [`NetworkProcess`](@ref).
+yourself. `external_hazard` and `community_end` are as for [`NetworkProcess`](@ref).
 
 A route that proposes its own contacts is traced on what it actually
 proposed, read back from the same call `propose_along` made for
@@ -119,13 +119,13 @@ struct RoutedNetwork{W <: AbstractVector, E} <: TransmissionModel
     windows::W                       # RouteWindows; each `reach` is an adjacency list
     from::Union{Symbol, Nothing}     # override the derived infectious start
     external_hazard::E               # community force of infection (0 = none)
-    obs_end::Float64                 # end of the community-importation window
+    community_end::Float64                 # end of the community-importation window
     n::Int                           # node count, shared by every route
 end
 
 function RoutedNetwork(
         windows::AbstractVector{<:RouteWindow};
-        from = nothing, external_hazard = 0.0, obs_end = Inf, n = nothing
+        from = nothing, external_hazard = 0.0, community_end = Inf, n = nothing
     )
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
@@ -176,7 +176,7 @@ function RoutedNetwork(
     # route's own adjacency. A route that proposes its own contacts has no
     # kernel to validate.
     windows = [_validate_route_kernel(w) for w in windows]
-    hazard, obs_end_value = validate_community_hazard(external_hazard, n, obs_end)
+    hazard, community_end_value = validate_community_hazard(external_hazard, n, community_end)
     # A model-level start applies to every route that leaves its own unset, so
     # the stored routes are the ones the simulation runs and `window_open` on
     # them agrees with it.
@@ -185,7 +185,7 @@ function RoutedNetwork(
     end
     return RoutedNetwork(
         windows, from, hazard,
-        obs_end_value, n
+        community_end_value, n
     )
 end
 
@@ -258,12 +258,12 @@ function simulate_once(
     # Every route that did not name its own start takes the model's, or the one
     # the progression implies, so a latent period delays all of them together.
     derived = something(model.from, infectious_from(progression))
-    Tobs = model.obs_end
+    Tobs = model.community_end
 
     state = new_state(model, progression, attributes, rng)
     lazily_populate!(state, model.n, interventions)
 
-    check_finite_obs_end(model.external_hazard, Tobs)
+    check_finite_community_end(model.external_hazard, Tobs)
 
     windows = [_start_unset(w, derived) for w in model.windows]
     # A route that proposes its own contacts records what it proposed only

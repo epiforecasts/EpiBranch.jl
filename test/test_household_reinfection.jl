@@ -12,7 +12,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            external_hazard = 0.05, obs_end = 200.0
+            external_hazard = 0.05, community_end = 200.0
         );
         progression = _waning_progression()
     )
@@ -44,7 +44,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(1, n), Exponential(1.5);
-            external_hazard = rates, obs_end = 200.0
+            external_hazard = rates, community_end = 200.0
         );
         progression = _waning_progression()
     )
@@ -76,7 +76,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            external_hazard = 0.05, obs_end = 200.0
+            external_hazard = 0.05, community_end = 200.0
         );
         progression = _waning_progression(),
         interventions = [recorder]
@@ -93,7 +93,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            external_hazard = 0.05, obs_end = 200.0
+            external_hazard = 0.05, community_end = 200.0
         );
         progression = [Transition(:recovered; from = :infection, delay = 2.0)]
     )
@@ -108,7 +108,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            external_hazard = 0.05, obs_end = 200.0
+            external_hazard = 0.05, community_end = 200.0
         );
         progression = [
             Transition(:recovered; from = :infection, delay = 2.0),
@@ -125,7 +125,7 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            external_hazard = 0.05, obs_end = 200.0
+            external_hazard = 0.05, community_end = 200.0
         );
         progression = _waning_progression()
     )

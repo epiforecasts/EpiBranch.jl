@@ -26,7 +26,7 @@ case.
 With no external hazard each household starts with one index case at day 0
 and spreads only within the household. With an `external_hazard` (a positive
 rate or a distribution of the time of infection from outside), community
-introductions happen over the first `model.obs_end` days, which must be
+introductions happen over the first `model.community_end` days, which must be
 finite. Chosen `initial_cases` are infected at day 0 regardless, and any
 external hazard still acts on everyone else from day 0.
 """
@@ -41,9 +41,9 @@ function simulate_once(
         )
     )
     from = something(model.from, infectious_from(progression))
-    Tobs = model.obs_end
+    Tobs = model.community_end
 
-    check_finite_obs_end(model.external_hazard, Tobs)
+    check_finite_community_end(model.external_hazard, Tobs)
 
     state = new_state(model, progression, attributes, rng)
     add_individuals!(

@@ -6,17 +6,17 @@ struct _VaxInfections{S, H} <: InfectionLayer
     infectious_time::Vector{Float64}
     removal_time::Vector{Float64}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
     followup_end::Float64
     host_times::H
 end
 function _VaxInfections(
         structure, inf, infectious, removal, index, imm;
-        obs_end = Inf, followup_end = Inf
+        community_end = Inf, followup_end = Inf
     )
     return _VaxInfections(
         structure, Float64.(inf), Float64.(infectious), Float64.(removal),
-        Vector{Bool}(index), Float64(obs_end), Float64(followup_end),
+        Vector{Bool}(index), Float64(community_end), Float64(followup_end),
         (; immunity_time = imm)
     )
 end
