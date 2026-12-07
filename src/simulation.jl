@@ -42,8 +42,8 @@ days throughout.
   simulation is repeated until the total number of cases falls inside it (at
   most `max_attempts` tries), for example to leave out outbreaks that died
   out after a few cases. An error is raised if no run qualifies.
-- `initial_cases`: for `NetworkProcess`, `RoutedNetwork` and
-  `HouseholdProcess` only, the IDs of the people infected at time
+- `initial_cases`: for `NetworkProcess`, `RoutedNetwork`, `HouseholdProcess`
+  and `MixingProcess` only, the IDs of the people infected at time
   zero (an empty vector is allowed). It replaces the random choice of index
   cases. Give either `initial_cases` or `n_initial`, not both; IDs outside
   the population raise an error. With an `external_hazard`, everyone else can
@@ -62,12 +62,12 @@ days throughout.
 A model with a discrete generation time on whole days and nothing about
 individuals feeding back on transmission (see
 [`EpiBranch.count_rule`](@ref)) runs on a count-level path when
-`max_generations` is not left at its default, there are no `stopping_rules`,
+`max_generations` is passed, there are no `stopping_rules`,
 `condition` or `initial_cases`, and `max_time` is finite or
 `max_cases` is set. A run with `max_cases` stops at the end of the first day
 on which the total reaches it, and may hold more cases than that. A
 `max_generations` is applied exactly, at a cost that grows with its value.
-Leaving it at its default runs individuals. The result is a
+Leaving it out runs individuals. The result is a
 [`CountSimulationState`](@ref). Its daily counts have the same distribution as
 those of the individual simulation of the same model, and its people are built
 when they are asked for. The exception is a vaccination campaign, whose doses a
@@ -84,8 +84,8 @@ a constant or a function of the random number generator and the individual,
     [`MixingProcess`](@ref), `NetworkProcess`, `RoutedNetwork` and
     `HouseholdProcess`) the `max_cases` and `max_generations` keyword
     *defaults* have no effect, so a run over a large population is not capped
-    unless you ask for it. A `stopping_rules` entry, or a non-default
-    `max_cases` or `max_generations`, still ends such a run.
+    unless you ask for it. A `stopping_rules` entry, or an explicit
+    `max_cases` or `max_generations` (whatever its value), ends such a run.
 
 # Examples
 ```julia
@@ -104,8 +104,8 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
@@ -117,13 +117,16 @@ function simulate(
     # `simulate`, already validated at composition, so it never double-warns).
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    explicit_generations = max_generations !== missing
+    max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
     )
     rule = _count_route(
         model, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, condition, rng
+        stopping_rules, condition, rng;
+        explicit_generations
     )
     rule === nothing ||
         return _simulate_counts(
@@ -159,6 +162,14 @@ agrees in distribution rather than bit for bit). `model` supplies the
 interventions, transmission risks and contact recorder again; `state` does
 not hold them, so a particle filter can keep `model` once as the dynamics
 and copy only `state` as the particle.
+
+`model` may hold interventions the run did not start with, for example a
+campaign decided at the pause. They are set up on the people already created
+and act on contacts after the pause; contacts before it stand. An intervention
+that can block contacts has the contacts still to come redrawn at the pause:
+listed contacts (households, networks) from their kernel conditional on
+falling after the time elapsed, mass action afresh. It is refused where a route
+proposing its own contacts cannot redraw them (`resumable_route`).
 
 `state` is mutated in place and returned. No observation model is applied:
 continuation is for a caller, such as a particle filter, that evaluates the likelihood of each
@@ -284,8 +295,8 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
-        max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
@@ -293,13 +304,16 @@ function _simulate_each(
     ) where {T}
     validate_process_windows(model, progression(model))
     _warn_incomplete_terminal_coverage(progression(model))
+    explicit_generations = max_generations !== missing
+    max_cases, max_generations = _resolve_caps(model, max_cases, max_generations)
     sim_opts = _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
     )
     rule = _count_route(
         model, initial_cases, index_types, max_cases, max_generations, max_time,
-        stopping_rules, nothing, rng
+        stopping_rules, nothing, rng;
+        explicit_generations
     )
     rule === nothing || return _simulate_n_counts(
         each, T, model, rule, n, sim_opts.n_initial, max_time, max_cases, rng, parallel,
@@ -378,8 +392,8 @@ Whether a model's simulation applies the `max_cases` and `max_generations`
 keyword *defaults* out of the box. The default is `true`, as for a branching
 process. A model over a fixed population returns `false`, so a run over a large
 population keeps going to extinction or `max_time` unless a cap is asked for
-explicitly: a cap set through a non-default keyword value or through
-`stopping_rules` is applied either way. A subtype of [`FixedPopulationProcess`](@ref
+explicitly: a cap passed as a keyword, whatever its value (including one equal
+to the default), or set through `stopping_rules` is applied either way. A subtype of [`FixedPopulationProcess`](@ref
 EpiBranch.FixedPopulationProcess) has `false` already.
 """
 honours_termination_controls(::TransmissionModel) = true
@@ -404,21 +418,13 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
-# Drop the `MaxCases`/`MaxGenerations` rules `SimOpts` built from the
-# `max_cases`/`max_generations` keywords, on a model whose race does not
-# honour their defaults (`honours_termination_controls` false), when each was
-# left at its default — a cap set through a non-default keyword value, or
-# through `stopping_rules` directly, is never touched here.
-function _drop_default_shortcuts(model, sim_opts, max_cases, max_generations, stopping_rules)
-    (stopping_rules !== nothing || honours_termination_controls(model)) && return sim_opts
-    rules = sim_opts.stopping_rules
-    max_cases == _DEFAULT_MAX_CASES &&
-        (rules = filter(r -> !(r isa MaxCases && r.n == max_cases), rules))
-    max_generations == _DEFAULT_MAX_GENERATIONS &&
-        (rules = filter(r -> !(r isa MaxGenerations && r.n == max_generations), rules))
-    return SimOpts(
-        sim_opts.n_initial, sim_opts.n_initial_given, sim_opts.initial_cases, sim_opts.index_types, rules
-    )
+# `missing` becomes the package default on a model that honours the defaults and
+# no cap on one that does not; an explicit value is kept.
+function _resolve_caps(model, max_cases, max_generations)
+    honours = honours_termination_controls(model)
+    default(x, d) = x === missing ? (honours ? d : nothing) : x
+    return default(max_cases, _DEFAULT_MAX_CASES),
+        default(max_generations, _DEFAULT_MAX_GENERATIONS)
 end
 
 # The five layer keywords of `simulate_once` and `_simulate_n`, read from a
@@ -431,8 +437,7 @@ _layers(model) = (
 
 # Builds the `SimOpts` from the termination keywords for every caller that
 # simulates (a bare process or a `ModelSpec`, one outbreak or `n`, and the
-# likelihood paths). It drops the defaults through `_drop_default_shortcuts`
-# and checks the seeding options against `model`. A new check goes in here once.
+# likelihood paths) and checks the seeding options against `model`.
 function _build_sim_opts(
         model, n_initial, initial_cases, index_types, max_cases, max_generations,
         max_time, stopping_rules
@@ -443,7 +448,6 @@ function _build_sim_opts(
     )
     validate_initial_cases(model, sim_opts)
     _validate_index_types(model, sim_opts)
-    sim_opts = _drop_default_shortcuts(model, sim_opts, max_cases, max_generations, stopping_rules)
     return sim_opts
 end
 
@@ -1589,7 +1593,7 @@ function _apply_attributes!(attribute::GroupAttribute, rng, ind)
     )
     group = ind.state[attribute.group_key]
     ind.state[attribute.key] = get!(attribute.cache, group) do
-        sample_value(attribute.propensity, stream(rng, group, attribute.key), ind)
+        rand(stream(rng, group, attribute.key), resolve(attribute.propensity, ind))
     end
     return nothing
 end
@@ -2040,14 +2044,15 @@ _trait_sampler(x) = (rng, ind) -> sample_value(x, rng, ind)
 """
     group_attribute(key::Symbol; value, group_key = :group)
 
-Give every member of a group the same value of a numeric population
+Give every member of a group the same value of a population
 characteristic `key`, drawn once per group, such as a household's reporting
 probability or a community's acceptance of vaccination. The value lasts for
 the whole outbreak.
 
 `value` can be a number, a distribution or a function of the random number
 generator and the individual, `(rng, ind) -> value`; a function is called for
-the first member created in each group. List [`groups`](@ref), or another
+the first member created in each group. The value can have any type, such as
+a `Symbol` for a category. List [`groups`](@ref), or another
 entry that sets `group_key`, earlier in `attributes`; a person without it
 raises an error. Each simulation draws its own group values, so the same
 `group_attribute` can be reused across simulations.

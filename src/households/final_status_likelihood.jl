@@ -59,15 +59,15 @@ function _pair_escape_kernel(::PairKernel, ::Int, ::Int)
     )
 end
 
-# The probability that person `j` escapes the community hazard over `obs_end`,
+# The probability that person `j` escapes the community hazard over `community_end`,
 # with their own susceptibility as the rate multiplier (as `_ext_draw` applies
 # it to a community introduction, with no infectiousness term because there is
 # no infector): 1 when they face no hazard at all. This uses `logccdf` because
 # every prepared hazard defines it, including calendar-scaled kernels.
-function _community_escape(external_hazard, j::Int, obs_end::Real, susceptibility::Real)
+function _community_escape(external_hazard, j::Int, community_end::Real, susceptibility::Real)
     d = community_introduction_law(external_hazard, j)
     d === nothing && return 1.0
-    return exp(susceptibility * Float64(logccdf(d, obs_end)))
+    return exp(susceptibility * Float64(logccdf(d, community_end)))
 end
 
 # The probability that every person in the set `B` escapes infector `i` over its
@@ -247,13 +247,13 @@ these multipliers for a simulation, but this likelihood ignores
 `model.attributes` entirely. Pass the multipliers it would have set directly
 through these keywords instead.
 
-`model` needs a community `external_hazard` with a finite `obs_end`: without
+`model` needs a community `external_hazard` with a finite `community_end`: without
 one, nothing seeds a household's outbreak at all, because every household here
 starts from scratch rather than from a fixed set of index cases.
 
 # Calculation
 
-A community contact reaches each susceptible independently over `obs_end`,
+A community contact reaches each susceptible independently over `community_end`,
 and an infectious case's contact with each household-mate over the window
 either happens or not, independently of every other such contact (Ball 1986).
 Together these fix, for any subset of a household, the probability that it is
@@ -270,7 +270,7 @@ with what was observed, `2^k` of them for `k` members of unknown status.
 ```julia
 using EpiBranch, Distributions
 
-process = HouseholdProcess([3], Exponential(1 / 0.3); external_hazard = 0.1, obs_end = 1.0)
+process = HouseholdProcess([3], Exponential(1 / 0.3); external_hazard = 0.1, community_end = 1.0)
 data = HouseholdFinalStatuses([true, false, missing])
 loglikelihood(data, process; window = 6.0)
 ```
@@ -294,14 +294,14 @@ function Distributions.loglikelihood(
                 "fixed set of index cases"
         )
     )
-    check_finite_obs_end(model.external_hazard, model.obs_end)
+    check_finite_community_end(model.external_hazard, model.community_end)
 
     ll = 0.0
     for mem in model.members
         m = length(mem)
         pi_esc = [
             _community_escape(
-                model.external_hazard, mem[k], model.obs_end,
+                model.external_hazard, mem[k], model.community_end,
                 _trait_value(susceptibility, mem[k])
             )
                 for k in 1:m

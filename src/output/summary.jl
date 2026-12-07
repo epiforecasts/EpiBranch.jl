@@ -202,10 +202,15 @@ function _contained_each(model, n::Int, cap; kwargs...)
     o = merge(
         (;
             n_initial = nothing, initial_cases = nothing, index_types = nothing,
-            max_cases = _DEFAULT_MAX_CASES, max_generations = _DEFAULT_MAX_GENERATIONS,
+            max_cases = missing, max_generations = missing,
             max_time = nothing, stopping_rules = nothing, condition = nothing,
             rng = Random.default_rng(), parallel = false,
         ), NamedTuple(kwargs)
+    )
+    o = merge(
+        o, NamedTuple{(:max_cases, :max_generations)}(
+            _resolve_caps(process_of(model), o.max_cases, o.max_generations)
+        )
     )
     rule = _count_route(
         model, o.initial_cases, o.index_types, o.max_cases, o.max_generations,
