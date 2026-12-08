@@ -797,11 +797,14 @@ _plain(x::Real) = x
 function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target)
     # A target beyond what the calendar can still add to the profile's
     # remaining hazard is never reached; searching for it would grow the
-    # bracket without end.
+    # bracket without end. Under a calendar with no bound, only a remaining
+    # hazard that has run out to working precision rules the target out.
     bound = calendar_bound(k.calendar)
-    total = bound === nothing ? nothing : _total_cumhazard(k.profile)
+    total = _total_cumhazard(k.profile)
     reach = if total === nothing
         nothing
+    elseif bound === nothing
+        s -> iszero(total - cumhazard(k.profile, s)) ? 0.0 : Inf
     else
         bound * total < target && return oftype(float(target), Inf)
         s -> bound * (total - cumhazard(k.profile, s))

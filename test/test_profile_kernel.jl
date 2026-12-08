@@ -141,6 +141,18 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test count(isfinite, household_infections(state, model).infection_time) > 0
     end
 
+    @testset "under a calendar with no bound, a contact that never happens ends" begin
+        calls = Ref(0)
+        calendar = t -> (calls[] += 1; 1 + 0.3cos(2π * (t - 10) / 365.2425))
+        scaled = EpiBranch._CalendarScaledKernel(ProfileKernel(0.4, LogNormal(1.6, 0.5)), calendar, 3.0)
+        @test invlogccdf(scaled, -1.0) == Inf
+        # the search stops where the profile's hazard has run out, not
+        # where its density underflows a billion days later
+        @test calls[] < 100_000
+        τ = invlogccdf(scaled, -0.2)
+        @test cumhazard(scaled, τ) ≈ 0.2 rtol = 1.0e-5
+    end
+
     @testset "under a smooth calendar, a profile that starts late keeps its hazard" begin
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         late = ProfileKernel(2.0, Uniform(20.0, 20.5))
