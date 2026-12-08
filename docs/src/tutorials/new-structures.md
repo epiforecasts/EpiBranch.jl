@@ -224,7 +224,7 @@ projections = (EpiBranch.kernel_projection(model.edge_kernel),)
 
 A kernel type of your own must define `EpiBranch.watched_records`, returning `()` if it reads no host record. Any other kernel type, meaning one that is not a distribution, a function of two person numbers or a `PairKernel`, is refused until it does. `kernel_projection` is optional and only lets the simulation check the declaration.
 
-A kernel distribution of your own that can return `Inf` for a pair with no contact (a total hazard that stays finite, for example) must also define `rand` for its truncated type. [`serial_interval`](@ref) conditions such a kernel with `truncated(kernel, 0.0, Inf)`, whose cdf is right, but Distributions' `Truncated` samples by rejection and accepts `Inf` because it lies in `[0, Inf]`. For a kernel with total hazard 0.5, about 60% of draws are then `Inf`. Sampling through the quantile function avoids this:
+A kernel distribution of your own that can return `Inf` for a pair with no contact must also define `rand` for its truncated type, because [`serial_interval`](@ref) draws from `truncated(kernel, 0.0, Inf)`:
 
 ```julia
 Base.rand(rng::AbstractRNG, d::Truncated{<:MyKernel}) = quantile(d, rand(rng))

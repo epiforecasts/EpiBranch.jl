@@ -1,1 +1,1 @@
-The extending guide states that a kernel distribution written outside the package that can return `Inf` for a pair with no contact must define `rand` for `Truncated` of its type, since `serial_interval` draws from `truncated(kernel, 0.0, Inf)` and Distributions' rejection sampler otherwise returns `Inf` for those pairs.
+The extending guide states that a kernel distribution written outside the package that can return `Inf` for a pair with no contact must define `rand` for `Truncated` of its type.
