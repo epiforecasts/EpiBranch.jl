@@ -131,4 +131,23 @@
         @test_throws "n_trajectories" serial_interval(spec, a, a; n_trajectories = 1)
         @test_throws "no draw of the attributes with an onset" serial_interval(spec, a, a)
     end
+
+    @testset "a kernel that leaves pairs without a contact is conditioned on one" begin
+        profile = ProfileKernel(0.5, Gamma(4.0, 1.0))
+        hazard = HazardKernel(t -> 0.5 * pdf(Gamma(4.0, 1.0), t))
+        a = Individual(id = 1)
+        fixed(k) = serial_interval(
+            ModelSpec(BranchingProcess(Poisson(1.0), k); attributes = clinical), a, a
+        )
+        @test cdf(fixed(profile), 200.0) ≈ 1.0 atol = 1.0e-3
+        @test cdf(fixed(hazard), 200.0) ≈ 1.0 atol = 1.0e-3
+        @test cdf(fixed(profile), 3.0) ≈ cdf(fixed(hazard), 3.0)
+        with_incubation = (rng, ind) -> (ind.state[:incubation_period] = rand(rng, incubation))
+        spec = ModelSpec(
+            BranchingProcess(Infectiousness(Poisson(1.0); kernel = ind -> profile));
+            attributes = with_incubation
+        )
+        si = serial_interval(spec, a, a; n_trajectories = 50, rng = StableRNG(1))
+        @test cdf(si, 200.0) ≈ 1.0 atol = 1.0e-3
+    end
 end
