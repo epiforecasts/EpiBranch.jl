@@ -230,7 +230,7 @@ A kernel distribution of your own that can return `Inf` for a pair with no conta
 Base.rand(rng::AbstractRNG, d::Truncated{<:MyKernel}) = quantile(d, rand(rng))
 ```
 
-`HazardKernel` and `ProfileKernel` already do this.
+`HazardKernel` already does this.
 
 The other keywords, including `introduction` and `seeded` (needed when a model
 seeds chosen initial cases alongside community introductions), are described in
