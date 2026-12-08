@@ -143,6 +143,22 @@ using EpiBranch: cumhazard, hazard, loghazard
         end
     end
 
+    @testset "a window that closes before the profile starts holds no contact" begin
+        kernel = ProfileKernel(3.0, Gamma(4.0, 0.5) + 2.0)
+        @test rand(StableRNG(1), truncated(kernel, 0.0, 1.0)) == Inf
+        timing = transmission_timing(kernel; offspring = Poisson(1.5), infectious_period = Uniform(0.5, 1.5))
+        model = ModelSpec(BranchingProcess(timing.window); progression = timing.progression)
+        states = simulate(model, 50; max_cases = 500, rng = StableRNG(1))
+        infected_after_recovery = 0
+        for state in states, ind in state.individuals
+            ind.parent_id == 0 && continue
+            parent = state.individuals[ind.parent_id]
+            ind.infection_time >= parent.state[:recovered_time] && isfinite(ind.infection_time) &&
+                (infected_after_recovery += 1)
+        end
+        @test infected_after_recovery == 0
+    end
+
     @testset "a profile whose cdf takes dual numbers keeps its own" begin
         central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
         mixed(w) = logccdf(ProfileKernel(0.4, MixtureModel([Gamma(4.0, 1.0), Gamma(2.0, 1.0)], [w, 1 - w])), 3.0)

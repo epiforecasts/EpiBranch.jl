@@ -536,7 +536,13 @@ Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))
 # Conditioned on an interval, as on a contact by `truncated(k, 0.0, Inf)`, a
 # draw is taken by quantile: the generic rejection sampler keeps the `Inf`
 # that a draw with no contact returns, since it lies in the closed interval.
-Base.rand(rng::AbstractRNG, d::Truncated{<:ProfileKernel}) = quantile(d, rand(rng))
+# An interval that holds none of the hazard, such as a window that closes
+# before the profile starts, has no contact to draw, as `_no_mass` says for
+# a `HazardKernel`.
+function Base.rand(rng::AbstractRNG, d::Truncated{<:ProfileKernel})
+    iszero(d.tp) && return oftype(float(d.upper), Inf)
+    return quantile(d, rand(rng))
+end
 # A contact cannot happen before infectiousness starts.
 Base.minimum(k::ProfileKernel) = float(max(0, minimum(k.profile)))
 # A draw beyond the total hazard is `Inf`, whatever the profile's support.
