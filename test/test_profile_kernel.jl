@@ -107,6 +107,24 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test ForwardDiff.hessian(draw, x) ≈ reference rtol = 1.0e-5
     end
 
+    @testset "derivatives through other profiles built on incomplete gamma or beta functions" begin
+        central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
+        slope(f) = x -> ForwardDiff.derivative(f, x)
+        cases = (
+            (b -> invlogccdf(ProfileKernel(b, Erlang(4, 1.0)), -0.2), 0.4),
+            (s -> cumhazard(ProfileKernel(0.4, InverseGamma(4.0, s)), 0.7), 1.3),
+            (ν -> cumhazard(ProfileKernel(0.4, Chisq(ν)), 3.0), 4.0),
+            (a -> cumhazard(ProfileKernel(0.4, Beta(a, 3.0)), 0.3), 2.0),
+            (a -> invlogccdf(ProfileKernel(0.4, Beta(a, 3.0)), -0.2), 2.0),
+        )
+        for (f, x) in cases
+            @test slope(f)(x) ≈ central(f, x) rtol = 1.0e-6
+            @test slope(slope(f))(x) ≈ central(slope(f), x) rtol = 1.0e-5
+        end
+        # past the end of a bounded support the hazard has all been spent
+        @test slope(a -> cumhazard(ProfileKernel(0.4, Beta(a, 3.0)), 1.5))(2.0) == 0
+    end
+
     @testset "a profile whose cdf takes dual numbers keeps its own" begin
         central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
         mixed(w) = logccdf(ProfileKernel(0.4, MixtureModel([Gamma(4.0, 1.0), Gamma(2.0, 1.0)], [w, 1 - w])), 3.0)
