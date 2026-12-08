@@ -203,7 +203,7 @@ function _simulate_mass_action(
     state.scratch[:_mixing_by] = mixing_by
     add_individuals!(
         state, N, interventions;
-        setup = (ind, i) -> nothing, assign = _group_assignment(pop, rng, mixing_by)
+        setup = (ind, i) -> nothing, assign = _group_assignment(pop, mixing_by)
     )
 
     members = 1:N
