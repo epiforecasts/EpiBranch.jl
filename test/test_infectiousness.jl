@@ -587,6 +587,31 @@ end
         @test count(i -> i.parent_id != 0 && is_infected(i), individuals(s)) == 0
     end
 
+    @testset "a recovery before a named kernel has mass infects nobody" begin
+        # A latent shift longer than the infectious period leaves nothing to
+        # truncate to; no contact may be infected at or after its infector's
+        # recovery.
+        timing = transmission_timing(
+            Gamma(4.0, 0.5) + 2.0; offspring = Poisson(1.5),
+            infectious_period = Uniform(0.5, 1.5)
+        )
+        model = ModelSpec(BranchingProcess(timing.window); progression = timing.progression)
+        states = simulate(model, 20; max_cases = 500, rng = StableRNG(1))
+        late = [
+            ind.infection_time - state.individuals[ind.parent_id].state[:recovered_time]
+                for state in states for ind in state.individuals
+                if ind.parent_id != 0 && isfinite(ind.infection_time)
+        ]
+        @test isempty(late)
+        # Contacts whose kernel has mass before recovery are still infected.
+        timing = transmission_timing(
+            Gamma(4.0, 0.5); offspring = Poisson(1.5), infectious_period = Uniform(0.5, 1.5)
+        )
+        model = ModelSpec(BranchingProcess(timing.window); progression = timing.progression)
+        states = simulate(model, 20; max_cases = 500, rng = StableRNG(1))
+        @test any(ind.parent_id != 0 && isfinite(ind.infection_time) for s in states for ind in s.individuals)
+    end
+
     @testset "a per-case trajectory times contacts through a hazard built from it" begin
         # Each case's own switch-on time, drawn as an ordinary attribute, is
         # given to the kernel as its onset: the window's own kernel reads it
