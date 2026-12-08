@@ -10,7 +10,7 @@ module EpiBranchCensoredDistributionsExt
 
 using EpiBranch
 using ConvolvedDistributions: convolved, difference
-using Distributions: Distribution, MixtureModel, cdf, truncated
+using Distributions: Distribution, MixtureModel, Truncated, cdf, truncated
 using Random: AbstractRNG, default_rng
 
 function EpiBranch.serial_interval(
@@ -51,8 +51,16 @@ function EpiBranch.serial_interval(
 end
 
 # A serial interval exists only for a contact that happens, so a kernel that
-# leaves some pairs without one is conditioned on a contact.
-_given_contact(kern) = cdf(kern, Inf) < 1 ? truncated(kern, 0.0, Inf) : kern
+# leaves some pairs without one is conditioned on a contact. A kernel with no
+# truncated type of its own gets Distributions' `Truncated`, whose rejection
+# sampler keeps any draw in the closed interval; its upper end is then the
+# largest finite time, so the `Inf` of a draw with no contact is rejected.
+function _given_contact(kern)
+    cdf(kern, Inf) < 1 || return kern
+    conditioned = truncated(kern, 0.0, Inf)
+    conditioned isa Truncated || return conditioned
+    return truncated(kern, 0.0, floatmax(Float64))
+end
 
 # Mixture over `n` draws of the attributes: each draw's kernel conditioned on
 # a contact, shifted by minus its onset, weighted by the chance of a contact.

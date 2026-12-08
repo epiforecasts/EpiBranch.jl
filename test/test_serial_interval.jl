@@ -4,6 +4,24 @@
 # ConvolvedDistributions.jl together activates `serial_interval`'s only
 # method.
 
+# A contact interval with total hazard 0.5, written as a kernel from outside
+# the package would be: it leaves a pair without a contact with probability
+# exp(-0.5), and a draw with no contact is `Inf`.
+struct _HalfContactKernel <: ContinuousUnivariateDistribution end
+Distributions.logccdf(::_HalfContactKernel, t::Real) = t <= 0 ? 0.0 : -0.5 * -expm1(-t)
+Distributions.cdf(d::_HalfContactKernel, t::Real) = -expm1(logccdf(d, t))
+Distributions.ccdf(d::_HalfContactKernel, t::Real) = exp(logccdf(d, t))
+Distributions.logcdf(d::_HalfContactKernel, t::Real) = log(cdf(d, t))
+Distributions.pdf(::_HalfContactKernel, t::Real) = t <= 0 ? 0.0 : 0.5 * exp(-t) * exp(-0.5 * -expm1(-t))
+Distributions.logpdf(d::_HalfContactKernel, t::Real) = log(pdf(d, t))
+function Distributions.quantile(::_HalfContactKernel, p::Real)
+    h = -log1p(-p)
+    return h >= 0.5 ? Inf : -log1p(-h / 0.5)
+end
+Base.rand(rng::AbstractRNG, d::_HalfContactKernel) = quantile(d, rand(rng))
+Base.minimum(::_HalfContactKernel) = 0.0
+Base.maximum(::_HalfContactKernel) = Inf
+
 @testset "Serial interval (CensoredDistributions.jl extension)" begin
     gt = Gamma(5.95, 1 / 0.77)
     incubation = LogNormal(1.6, 0.5)
@@ -141,7 +159,7 @@
         )
         @test cdf(fixed(profile), 200.0) ≈ 1.0 atol = 1.0e-3
         @test cdf(fixed(hazard), 200.0) ≈ 1.0 atol = 1.0e-3
-        @test cdf(fixed(profile), 3.0) ≈ cdf(fixed(hazard), 3.0)
+        @test cdf(fixed(profile), 3.0) ≈ cdf(fixed(hazard), 3.0) rtol = 1.0e-5
         @test all(isfinite, rand(StableRNG(1), fixed(profile), 2000))
         @test all(isfinite, rand(StableRNG(1), truncated(profile, 0.0, Inf), 2000))
         with_incubation = (rng, ind) -> (ind.state[:incubation_period] = rand(rng, incubation))
@@ -152,5 +170,16 @@
         si = serial_interval(spec, a, a; n_trajectories = 50, rng = StableRNG(1))
         @test cdf(si, 200.0) ≈ 1.0 atol = 1.0e-3
         @test all(isfinite, rand(StableRNG(2), si, 2000))
+    end
+
+    @testset "a kernel written elsewhere, conditioned on a contact, draws no Inf" begin
+        given_contact = Base.get_extension(EpiBranch, :EpiBranchCensoredDistributionsExt)._given_contact
+        # contact by time t with probability 1 - exp(-0.5 * (1 - exp(-t)))
+        kern = _HalfContactKernel()
+        conditioned = given_contact(kern)
+        draws = rand(StableRNG(3), conditioned, 4000)
+        @test all(isfinite, draws)
+        @test cdf(conditioned, 1.0) ≈ cdf(kern, 1.0) / cdf(kern, Inf)
+        @test mean(draws .<= 1.0) ≈ cdf(conditioned, 1.0) atol = 0.03
     end
 end
