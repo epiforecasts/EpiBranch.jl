@@ -92,6 +92,27 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test ForwardDiff.derivative(stepped, 0.4) ≈ central(stepped, 0.4) rtol = 1.0e-6
     end
 
+    @testset "second derivatives of draws, in every parameter at once" begin
+        central(f, x; h = 1.0e-4) = (f(x + h) - f(x - h)) / 2h
+        slope(f) = x -> ForwardDiff.derivative(f, x)
+        in_β(b) = invlogccdf(ProfileKernel(b, Gamma(4.0, 1.0)), -0.2)
+        in_μ(μ) = invlogccdf(ProfileKernel(0.4, LogNormal(μ, 0.5)), -0.2)
+        @test slope(slope(in_β))(0.4) ≈ central(slope(in_β), 0.4) rtol = 1.0e-6
+        # the median of LogNormal(μ, σ) is exp(μ), its own second derivative
+        @test slope(slope(in_μ))(1.0) ≈ exp(1.0) rtol = 1.0e-10
+        draw(v) = invlogccdf(ProfileKernel(v[1], Gamma(4.0, v[2])), v[3])
+        x = [0.4, 1.0, -0.2]
+        gradient(v) = ForwardDiff.gradient(draw, v)
+        reference = reduce(hcat, (gradient(x .+ 1.0e-5 .* e) .- gradient(x .- 1.0e-5 .* e)) ./ 2.0e-5 for e in eachcol([1.0 0 0; 0 1 0; 0 0 1]))
+        @test ForwardDiff.hessian(draw, x) ≈ reference rtol = 1.0e-5
+    end
+
+    @testset "a profile whose cdf takes dual numbers keeps its own" begin
+        central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
+        mixed(w) = logccdf(ProfileKernel(0.4, MixtureModel([Gamma(4.0, 1.0), Gamma(2.0, 1.0)], [w, 1 - w])), 3.0)
+        @test ForwardDiff.derivative(mixed, 0.3) ≈ central(mixed, 0.3) rtol = 1.0e-6
+    end
+
     @testset "under a smooth calendar, a contact that never happens is Inf" begin
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         kernel = PairKernel(ctx -> ProfileKernel(0.4, Gamma(4.0, 1.0)); calendar)
