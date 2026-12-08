@@ -224,6 +224,8 @@ projections = (EpiBranch.kernel_projection(model.edge_kernel),)
 
 A kernel type of your own must define `EpiBranch.watched_records`, returning `()` if it reads no host record. Any other kernel type, meaning one that is not a distribution, a function of two person numbers or a `PairKernel`, is refused until it does. `kernel_projection` is optional and only lets the simulation check the declaration.
 
+If a kernel distribution of your own can return `Inf` for a pair with no contact, make its own `rand` handle that case. [`serial_interval`](@ref) truncates only a `HazardKernel` (with `truncated(kernel, 0.0, Inf)`, which `HazardKernel` samples by inversion). It draws from any other kernel directly, so it never uses a `rand` method for `Truncated{<:MyKernel}`.
+
 The other keywords, including `introduction` and `seeded` (needed when a model
 seeds chosen initial cases alongside community introductions), are described in
 the [`EpiBranch.sellke_race!`](@ref) docstring.
