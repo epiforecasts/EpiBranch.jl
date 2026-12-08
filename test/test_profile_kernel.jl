@@ -151,6 +151,11 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test calls[] < 100_000
         τ = invlogccdf(scaled, -0.2)
         @test cumhazard(scaled, τ) ≈ 0.2 rtol = 1.0e-5
+        # likewise with derivatives in a profile parameter
+        calls[] = 0
+        in_μ(μ) = invlogccdf(EpiBranch._CalendarScaledKernel(ProfileKernel(0.4, LogNormal(μ, 0.5)), calendar, 3.0), -1.0)
+        @test ForwardDiff.derivative(in_μ, 1.6) == 0
+        @test calls[] < 100_000
     end
 
     @testset "under a smooth calendar, a profile that starts late keeps its hazard" begin

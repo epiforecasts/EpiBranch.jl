@@ -804,7 +804,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     reach = if total === nothing
         nothing
     elseif bound === nothing
-        s -> iszero(total - cumhazard(k.profile, s)) ? 0.0 : Inf
+        s -> iszero(_plain(total - cumhazard(k.profile, s))) ? 0.0 : Inf
     else
         bound * total < target && return oftype(float(target), Inf)
         s -> bound * (total - cumhazard(k.profile, s))
