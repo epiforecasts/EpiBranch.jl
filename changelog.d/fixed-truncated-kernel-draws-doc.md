@@ -1,1 +1,1 @@
-The extending guide now says that a kernel distribution defined outside the package that can return `Inf` for a pair with no contact must handle that in its own `rand`, because `serial_interval` draws from it directly and truncates only `HazardKernel`.
+The extending guide now says that a kernel distribution defined outside the package must handle `Inf` for a pair with no contact in its own `rand`. `serial_interval` draws from such a kernel directly and truncates only `HazardKernel`.
