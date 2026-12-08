@@ -501,10 +501,16 @@ struct ProfileKernel{T <: Real, D <: ContinuousUnivariateDistribution} <: Contin
     end
 end
 
-# The profile's cdf, kept apart so a derivative in `τ` can come from the
-# profile's density where its cdf takes no dual numbers, as `Gamma`'s does not
-# (the method is in `ext/EpiBranchForwardDiffExt.jl`).
-_profile_cdf(profile, τ::Real) = cdf(profile, τ)
+# The profile's cdf, kept apart so that derivatives in `τ` and in the
+# profile's parameters can come from its density where its cdf and quantile
+# take no dual numbers, as `Gamma`'s do not. The methods for dual numbers,
+# chosen here by the parameters' type, are in `ext/EpiBranchForwardDiffExt.jl`.
+_profile_cdf(profile, τ::Real) = _profile_cdf(Distributions.partype(profile), profile, τ)
+_profile_cdf(::Type, profile, τ::Real) = cdf(profile, τ)
+
+# The profile with every dual level stripped from its parameters.
+_plain_profile(profile) = _plain_profile(Distributions.partype(profile), profile)
+_plain_profile(::Type, profile) = profile
 
 function SurvivalDistributions.cumhazard(k::ProfileKernel, τ::Real)
     τ <= 0 && return zero(k.β * float(τ))
@@ -527,7 +533,16 @@ Distributions.pdf(k::ProfileKernel, τ::Real) = exp(logpdf(k, τ))
 function Distributions.invlogccdf(k::ProfileKernel, lp::Real)
     lp <= 0 || throw(ArgumentError("invlogccdf needs a non-positive log-survival, got $lp"))
     -lp >= k.β && return oftype(float(lp), Inf)
-    return quantile(k.profile, -lp / k.β)
+    t = quantile(_plain_profile(k.profile), _plain(-lp / k.β))
+    T = promote_type(typeof(float(lp)), Distributions.partype(k))
+    T <: AbstractFloat && return t
+    # The quantile is taken at plain values; one Newton step on the cumulative
+    # hazard, whose value is zero at `t`, restores the derivatives in `lp`,
+    # `β` and the profile's parameters.
+    h = hazard(k, t)
+    (iszero(_plain(h)) || !isfinite(_plain(h))) && return t
+    step = (-lp - cumhazard(k, t)) / h
+    return t + (step - _plain(step))
 end
 Distributions.quantile(k::ProfileKernel, p::Real) = invlogccdf(k, log1p(-p))
 Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))

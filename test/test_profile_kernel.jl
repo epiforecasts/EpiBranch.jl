@@ -64,6 +64,34 @@ using EpiBranch: cumhazard, hazard, loghazard
             -pdf(Gamma(2.0, 2.0), 3.0) * (1 / 3.0 - 1 / 2.0)
     end
 
+    @testset "derivatives in a Gamma profile's own parameters" begin
+        central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
+        scale(θ) = logccdf(ProfileKernel(0.4, Gamma(4.0, θ)), 3.0)
+        shape(a) = logccdf(ProfileKernel(0.4, Gamma(a, 1.0)), 3.0)
+        @test ForwardDiff.derivative(scale, 1.0) ≈ central(scale, 1.0) rtol = 1.0e-6
+        @test ForwardDiff.derivative(shape, 4.0) ≈ central(shape, 4.0) rtol = 1.0e-6
+        # the value with derivatives is the value without them
+        @test ForwardDiff.value(scale(ForwardDiff.Dual(1.0, 1.0))) == scale(1.0)
+        second(θ) = ForwardDiff.derivative(scale, θ)
+        @test ForwardDiff.derivative(second, 1.0) ≈ central(second, 1.0) rtol = 1.0e-6
+    end
+
+    @testset "draws are differentiable with a Gamma profile" begin
+        central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
+        in_β(b) = invlogccdf(ProfileKernel(b, Gamma(4.0, 1.0)), -0.2)
+        in_scale(θ) = invlogccdf(ProfileKernel(0.4, Gamma(4.0, θ)), -0.2)
+        in_target(lp) = invlogccdf(ProfileKernel(0.4, Gamma(4.0, 1.0)), lp)
+        @test ForwardDiff.derivative(in_β, 0.4) ≈ central(in_β, 0.4) rtol = 1.0e-6
+        @test ForwardDiff.derivative(in_scale, 1.0) ≈ central(in_scale, 1.0) rtol = 1.0e-6
+        @test ForwardDiff.derivative(in_target, -0.2) ≈ central(in_target, -0.2) rtol = 1.0e-6
+        @test in_β(0.4) == quantile(Gamma(4.0, 1.0), 0.5)
+        stepped(b) = invlogccdf(
+            EpiBranch._CalendarScaledKernel(ProfileKernel(b, Gamma(4.0, 1.0)), Steps([10.0], [1.0, 0.5]), 3.0),
+            -0.3
+        )
+        @test ForwardDiff.derivative(stepped, 0.4) ≈ central(stepped, 0.4) rtol = 1.0e-6
+    end
+
     @testset "under a smooth calendar, a contact that never happens is Inf" begin
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         kernel = PairKernel(ctx -> ProfileKernel(0.4, Gamma(4.0, 1.0)); calendar)

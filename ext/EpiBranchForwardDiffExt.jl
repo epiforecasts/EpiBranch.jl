@@ -34,4 +34,21 @@ function EpiBranch._profile_cdf(profile, τ::ForwardDiff.Dual)
     return EpiBranch._profile_cdf(profile, x) + EpiBranch.pdf(profile, x) * (τ - x)
 end
 
+# The cdf of a profile with dual parameters at a plain time, for the same
+# profiles: the derivatives come from integrating the density, which takes
+# dual parameters, and the value from the cdf of the plain profile, so a
+# fit's log-likelihood is the same with or without derivatives.
+function EpiBranch._profile_cdf(::Type{<:ForwardDiff.Dual}, profile, τ::Real)
+    lo = EpiBranch._plain(max(zero(τ), minimum(profile)))
+    τ <= lo && return zero(EpiBranch.pdf(profile, τ))
+    integral = EpiBranch._hazard_integral(t -> EpiBranch.pdf(profile, t), lo, τ)
+    exact = EpiBranch.cdf(EpiBranch._plain_profile(profile), τ)
+    return integral + (exact - EpiBranch._plain(integral))
+end
+
+function EpiBranch._plain_profile(::Type{<:ForwardDiff.Dual}, profile)
+    plain = map(EpiBranch._plain, EpiBranch.params(profile))
+    return Base.typename(typeof(profile)).wrapper(plain...)
+end
+
 end
