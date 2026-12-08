@@ -125,6 +125,24 @@ using EpiBranch: cumhazard, hazard, loghazard
         @test slope(a -> cumhazard(ProfileKernel(0.4, Beta(a, 3.0)), 1.5))(2.0) == 0
     end
 
+    @testset "derivatives through a shifted profile, a mixture and Chi" begin
+        central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
+        slope(f) = x -> ForwardDiff.derivative(f, x)
+        mix(θ) = MixtureModel([Gamma(4.0, θ), Gamma(2.0, 1.0)], [0.5, 0.5])
+        cases = (
+            (θ -> cumhazard(ProfileKernel(0.4, Gamma(4.0, θ) + 2.0), 5.0), 1.0),
+            (θ -> invlogccdf(ProfileKernel(0.4, Gamma(4.0, θ) + 2.0), -0.2), 1.0),
+            (c -> cumhazard(ProfileKernel(0.4, Gamma(4.0, 1.0) + c), 5.0), 2.0),
+            (ν -> cumhazard(ProfileKernel(0.4, Chi(ν)), 1.5), 3.0),
+            (θ -> cumhazard(ProfileKernel(0.4, mix(θ)), 3.0), 1.0),
+            (θ -> invlogccdf(ProfileKernel(0.4, mix(θ)), -0.2), 1.0),
+        )
+        for (f, x) in cases
+            @test slope(f)(x) ≈ central(f, x) rtol = 1.0e-6
+            @test ForwardDiff.value(f(ForwardDiff.Dual(x, 1.0))) ≈ f(x) rtol = 1.0e-12
+        end
+    end
+
     @testset "a profile whose cdf takes dual numbers keeps its own" begin
         central(f, x; h = 1.0e-5) = (f(x + h) - f(x - h)) / 2h
         mixed(w) = logccdf(ProfileKernel(0.4, MixtureModel([Gamma(4.0, 1.0), Gamma(2.0, 1.0)], [w, 1 - w])), 3.0)
