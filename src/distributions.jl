@@ -533,6 +533,10 @@ function Distributions.invlogccdf(k::ProfileKernel, lp::Real)
 end
 Distributions.quantile(k::ProfileKernel, p::Real) = invlogccdf(k, log1p(-p))
 Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))
+# Conditioned on an interval, as on a contact by `truncated(k, 0.0, Inf)`, a
+# draw is taken by quantile: the generic rejection sampler keeps the `Inf`
+# that a draw with no contact returns, since it lies in the closed interval.
+Base.rand(rng::AbstractRNG, d::Truncated{<:ProfileKernel}) = quantile(d, rand(rng))
 # A contact cannot happen before infectiousness starts.
 Base.minimum(k::ProfileKernel) = float(max(0, minimum(k.profile)))
 # A draw beyond the total hazard is `Inf`, whatever the profile's support.

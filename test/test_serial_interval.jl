@@ -142,6 +142,8 @@
         @test cdf(fixed(profile), 200.0) ≈ 1.0 atol = 1.0e-3
         @test cdf(fixed(hazard), 200.0) ≈ 1.0 atol = 1.0e-3
         @test cdf(fixed(profile), 3.0) ≈ cdf(fixed(hazard), 3.0)
+        @test all(isfinite, rand(StableRNG(1), fixed(profile), 2000))
+        @test all(isfinite, rand(StableRNG(1), truncated(profile, 0.0, Inf), 2000))
         with_incubation = (rng, ind) -> (ind.state[:incubation_period] = rand(rng, incubation))
         spec = ModelSpec(
             BranchingProcess(Infectiousness(Poisson(1.0); kernel = ind -> profile));
@@ -149,5 +151,6 @@
         )
         si = serial_interval(spec, a, a; n_trajectories = 50, rng = StableRNG(1))
         @test cdf(si, 200.0) ≈ 1.0 atol = 1.0e-3
+        @test all(isfinite, rand(StableRNG(2), si, 2000))
     end
 end
