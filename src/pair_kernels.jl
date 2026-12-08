@@ -774,9 +774,13 @@ function _profile_bounds(profile)
 end
 _profile_bounds(k::HazardKernel) = k.onset, k.upper, false
 
-# The profile's cumulative hazard over all time, which every kernel gives
-# through `cumhazard`.
-_total_cumhazard(profile) = cumhazard(profile, Inf)
+# The profile's cumulative hazard over all time where it is known exactly,
+# or `nothing`. A `HazardKernel` would give its total only by quadrature over
+# an infinite range, which misses narrow hazard far out and would turn a
+# contact that happens into `Inf`; the bound below is used only where the
+# total is exact.
+_total_cumhazard(profile) = nothing
+_total_cumhazard(k::ProfileKernel) = cumhazard(k, Inf)
 # A truncated kernel starts where its base kernel does and its survival ends
 # at the cap, or at the base kernel's `upper` where that comes first, beyond
 # which the conditional hazard has already diverged; except where the window
@@ -795,10 +799,10 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # remaining hazard is never reached; searching for it would grow the
     # bracket without end.
     bound = calendar_bound(k.calendar)
-    reach = if bound === nothing
+    total = bound === nothing ? nothing : _total_cumhazard(k.profile)
+    reach = if total === nothing
         nothing
     else
-        total = _total_cumhazard(k.profile)
         bound * total < target && return oftype(float(target), Inf)
         s -> bound * (total - cumhazard(k.profile, s))
     end

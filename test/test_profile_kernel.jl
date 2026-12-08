@@ -98,6 +98,17 @@ using EpiBranch: cumhazard, hazard, loghazard
         end
     end
 
+    @testset "under a smooth calendar, hazard far out in a HazardKernel is reached" begin
+        # quadrature over [0, Inf) misses the narrow bump at day 200, so only
+        # a search from the onset finds the contact
+        calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
+        late = HazardKernel(t -> exp(-t) + 5 * pdf(Normal(200.0, 1.0), t))
+        scaled = EpiBranch._CalendarScaledKernel(late, calendar, 3.0)
+        τ = invlogccdf(scaled, -2.0)
+        @test 190.0 < τ < 210.0
+        @test cumhazard(scaled, τ) ≈ 2.0 rtol = 1.0e-5
+    end
+
     @testset "a household fit from it is differentiable in β" begin
         model = ModelSpec(
             HouseholdProcess(fill(4, 30), k; external_hazard = 0.005, community_end = 60.0)
