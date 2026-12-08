@@ -588,9 +588,6 @@ end
     end
 
     @testset "a recovery before a named kernel has mass infects nobody" begin
-        # A latent shift longer than the infectious period leaves nothing to
-        # truncate to; no contact may be infected at or after its infector's
-        # recovery.
         timing = transmission_timing(
             Gamma(4.0, 0.5) + 2.0; offspring = Poisson(1.5),
             infectious_period = Uniform(0.5, 1.5)
@@ -603,7 +600,6 @@ end
                 if ind.parent_id != 0 && isfinite(ind.infection_time)
         ]
         @test isempty(late)
-        # Contacts whose kernel has mass before recovery are still infected.
         timing = transmission_timing(
             Gamma(4.0, 0.5); offspring = Poisson(1.5), infectious_period = Uniform(0.5, 1.5)
         )

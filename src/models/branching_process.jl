@@ -239,16 +239,11 @@ function _conditioned_on_recovery(contact_interval, from::Symbol, infectious_per
     return function (ind)
         open_t = from === :infection ? ind.infection_time : ind.state[:infectious_time]
         duration = ind.state[:recovered_time] - open_t
-        return _truncated_at_recovery(get_generation_time(contact_interval, ind), duration)
+        kernel = get_generation_time(contact_interval, ind)
+        kernel isa Distribution && cdf(kernel, duration) <= 0 && return Dirac(Inf)
+        return truncated(kernel, 0.0, duration)
     end
 end
-
-# A recovery before the kernel has any mass leaves nothing to condition on:
-# Distributions would return the window's end, infecting the contact at
-# recovery. `Inf` is a contact who never happens, as for a `HazardKernel`.
-_truncated_at_recovery(kernel::Distribution, duration) =
-    cdf(kernel, duration) > 0 ? truncated(kernel, 0.0, duration) : Dirac(Inf)
-_truncated_at_recovery(kernel::HazardKernel, duration) = truncated(kernel, 0.0, duration)
 
 """
     implied_R(contacts, contact_interval, infectious_period)
