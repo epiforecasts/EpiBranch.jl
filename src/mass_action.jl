@@ -95,6 +95,12 @@ function MassAction(
     all(r -> isfinite(r) && r >= 0, rates) || throw(
         ArgumentError("mass-action contact rates must be finite and non-negative")
     )
+    eltype(rates) <: _timetype(state) || throw(
+        ArgumentError(
+            "a callable mass-action rate runs in Float64, but it returned $(eltype(rates)); " *
+                "give the rate as a mixing value or `mixing_rate` to differentiate through it"
+        )
+    )
     max_susceptibility = [
         maximum(id -> individuals(state)[id].susceptibility, group) for group in groups
     ]

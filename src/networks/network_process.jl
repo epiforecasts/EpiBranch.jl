@@ -137,7 +137,9 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
     return NetworkProcess(adjacency, kernel; kwargs...)
 end
 
-_time_type(m::NetworkProcess) = _kernel_time_type(m.edge_kernel)
+function _time_type(m::NetworkProcess)
+    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(m.external_hazard))
+end
 
 # The population is the graph; there is no separate finite susceptible pool.
 population_size(::NetworkProcess) = NoPopulation()
