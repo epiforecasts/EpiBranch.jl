@@ -739,6 +739,7 @@ end
 # the whole simulation carries that type so gradients flow through the timing.
 _time_type(::TransmissionModel) = Float64
 _kernel_time_type(k::Distribution) = float(Distributions.partype(k))
+_kernel_time_type(k::AbstractVector) = mapreduce(_kernel_time_type, promote_type, k; init = Float64)
 _kernel_time_type(::Any) = Float64
 function _time_type(m::BranchingProcess)
     return mapreduce(

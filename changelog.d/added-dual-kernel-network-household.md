@@ -1,0 +1,1 @@
+`NetworkProcess` and `HouseholdProcess` take their timing type from the contact kernel. A dual kernel parameter (for example under ForwardDiff) is therefore kept through `simulate`, and the derivative of an infection time with respect to it is available. A per-edge kernel takes the promoted type of its elements, while a callable kernel still runs in `Float64`.
