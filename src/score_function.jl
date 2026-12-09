@@ -17,7 +17,9 @@ log-likelihood of the simulated infection record.
 
 `build(θ)` returns a `ModelSpec` of a `NetworkProcess` or `HouseholdProcess`
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
-returns a real number. `kwargs` go to `simulate`. Needs `ForwardDiff` loaded.
+returns a real number. `kwargs` go to `simulate`, except that `max_time` and
+`max_cases` are refused: they censor the record, which the likelihood does not
+model. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -31,6 +33,14 @@ function score_gradient(
         n_runs::Integer = 1000, seed::Integer = 1, kwargs...
     )
     n_runs >= 2 || throw(ArgumentError("n_runs must be at least 2"))
+    for key in (:max_time, :max_cases)
+        get(kwargs, key, nothing) === nothing || throw(
+            ArgumentError(
+                "score_gradient does not support `$key`: the likelihood treats " *
+                    "the censored record as complete, which biases the estimate"
+            )
+        )
+    end
     θ = float.(θ)
     model = build(θ)
     model isa ModelSpec || throw(ArgumentError("build(θ) must return a ModelSpec"))

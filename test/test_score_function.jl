@@ -70,6 +70,13 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3)
     end
 
+    @testset "keywords that censor the record are refused" begin
+        adj = [[2], [1, 3], [2]]
+        build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3, max_time = 10.0)
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3, max_cases = 5)
+    end
+
     @testset "n_runs below two is refused" begin
         build(θ) = ModelSpec(NetworkProcess([[2], [1]], Exponential(θ[1])); progression = _sir(4.0))
         @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 1)
