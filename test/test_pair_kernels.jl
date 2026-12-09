@@ -1055,6 +1055,23 @@ end
         @test invlogccdf(k, -2.0) == Inf
         @test evals[] < 2000
     end
+    # A target below the calendar's bound times the remaining hazard
+    # (1.3 * 0.5 = 0.65) but past the total the calendar leaves from day 100
+    # (about 0.5), so the bounded search itself has to end it.
+    for k in (
+            EpiBranch._CalendarScaledKernel(slow, cal, 100.0),
+            # A calendar with no bound relies on the remaining hazard running out.
+            EpiBranch._CalendarScaledKernel(
+                HazardKernel(
+                    t -> (evals[] += 1; 0.5 * pdf(profile, t));
+                    remaining
+                ), t -> 1.0 + 0.3 * cos(t), 100.0
+            ),
+        )
+        evals[] = 0
+        @test invlogccdf(k, -0.6) == Inf
+        @test evals[] < 2000
+    end
     # A target the kernel does reach is unchanged by the bound.
     for target in (0.05, 0.2, 0.4)
         @test invlogccdf(plain, -target) ≈ invlogccdf(HazardKernel(hazard), -target)
