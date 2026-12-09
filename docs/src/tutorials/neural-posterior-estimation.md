@@ -61,7 +61,7 @@ end
 
 ## The estimator
 
-A study is a set of exchangeable households, which a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522) suits: the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the prior's range.
+A study is a set of exchangeable households, a structure suited to a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522): the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the range of the prior.
 
 ```julia
 ψ = Chain(Dense(MAX_SIZE + 2, 64, relu), Dense(64, 64, relu))
@@ -126,7 +126,7 @@ end
 foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))
 ```
 
-Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 10 cells (2 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. Look for a pattern instead: p-values that are small at every size, or coverage far from 0.9.
+Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 10 cells (2 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. A pattern is the warning sign: p-values that are small at every size, or coverage far from 0.9.
 
 If the estimator fails the check, train on more studies, train for longer (a larger `stopping_epochs`), or widen the range of study sizes, and check again.
 
@@ -142,4 +142,4 @@ estimator = train(estimator, θ_train, θ_val,
     batchsize = 1024, stopping_epochs = 20, optimiser = Adam(1e-3))
 ```
 
-On an NVIDIA A40, training on 100,000 studies took about 3.5 minutes, after about 3 minutes of start-up for compiling and loading the GPU libraries. The GPU is faster from about 50,000 to 100,000 training studies. The simulation always runs on the CPU, and the threads still matter.
+On an NVIDIA A40, training on 100,000 studies took about 3.5 minutes, after about 3 minutes of start-up for compiling and loading the GPU libraries. The GPU is faster from about 50,000 to 100,000 training studies. The simulation always runs on the CPU, so the number of threads still matters.
