@@ -82,7 +82,7 @@ function action_cache(individual)
     end
 end
 
-# Cache-key wrapper that `deepcopy` shares rather than copies.
+# Cache-key wrapper that `deepcopy` shares between copies.
 struct _SharedKey{I}
     intervention::I
 end
