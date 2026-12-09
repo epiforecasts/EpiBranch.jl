@@ -598,38 +598,9 @@ infected = findall(x -> !ismissing(x) && !isnan(x), onset)
 nothing # hide
 ```
 
-A candidate incubation delay for each case turns their onset into a candidate infection time, `onset[i] - delay[i]`, from which [`HouseholdInfections`](@ref) is rebuilt on every evaluation. `infectious_time` is the same as `infection_time` here, because `HouseholdProcess` starts the infectious period at infection. `removal_time` follows from the known, fixed recovery delay:
+The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. Gradient-based samplers such as NUTS cannot steer by this: nothing in the gradient warns of these boundaries, and on these data almost every NUTS transition diverges. A sampler that updates one case at a time needs no gradient, and a proposal outside the boundaries is simply rejected.
 
-```@example households
-function augmented_infections(household_of, onset, is_index, infected, delay)
-    T = eltype(delay)
-    infection_time = fill(T(NaN), length(household_of))
-    infection_time[infected] .= onset[infected] .- delay
-    removal_time = infection_time .+ 6.0
-    return HouseholdInfections(
-        household_of, infection_time, infection_time, removal_time, is_index
-    )
-end
-nothing # hide
-```
-
-The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_household_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the warning above says:
-
-```@example households
-@model function household_fit_augmented(household_of, onset, is_index, infected)
-    log_rate ~ Normal(-1, 1)
-    mean_interval = 1 / exp(log_rate)
-    delay ~ filldist(LogNormal(1.5, 0.5), length(infected))
-    data = augmented_infections(household_of, onset, is_index, infected, delay)
-    layout = compile_household_pairs(data; condition_on = EarliestInfected())
-    Turing.@addlogprob! pairwise_surv_loglik(Exponential(mean_interval), data, layout)
-end
-nothing # hide
-```
-
-The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. NUTS steers by the gradient of the log-likelihood, and nothing in the gradient warns of these boundaries. On these data almost every NUTS transition diverges, and two runs with different seeds give noticeably different intervals. A slice sampler that updates one value at a time needs no gradient: when it proposes a point outside the boundaries, it shrinks its search interval and tries again. SliceSampling.jl provides one that Turing can use; add it with `using Pkg; Pkg.add("SliceSampling")`.
-
-The sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households, and `InitFromPrior()` fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
+Any sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households, and a start drawn from the prior fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
 
 ```@example households
 function starting_delays(rng, household_of, onset, infected, incubation, infectious_period)
@@ -650,26 +621,131 @@ end
 nothing # hide
 ```
 
-`InitFromParams` passes the starting point to `sample`, and `RandPermGibbs` updates the parameters one at a time in random order, each with a slice sampler:
+The sampler below is Metropolis-within-Gibbs and needs nothing beyond EpiBranch and Distributions. Each sweep updates the delay of every case in turn, in random order, and then the log contact rate. A delay update is one of two moves with equal probability: a random walk on the log scale, or an independent draw from the incubation distribution. Either changes only the infection time of one case, so only the likelihood of that case's household is re-evaluated. The log contact rate takes a random walk whose step size is adapted during burn-in towards an acceptance rate of 0.44.
+
+`household_loglik` builds a layout for one household. It uses [`EarliestInfected()`](@ref) for the reason given in the warning above, so the layout is rebuilt at every evaluation:
+
+```@example households
+using Random
+
+members = [findall(==(h), household_of) for h in unique(household_of)]
+case_household = [findfirst(m -> household_of[i] in household_of[m], members) for i in infected]
+
+function household_loglik(members, onset, is_index, delay, rate)
+    infection_time = [isnan(delay[i]) ? NaN : onset[i] - delay[i] for i in members]
+    data = HouseholdInfections(
+        ones(Int, length(members)), infection_time, infection_time,
+        infection_time .+ 6.0, is_index[members]
+    )
+    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    return pairwise_surv_loglik(Exponential(1 / rate), data, layout)
+end
+nothing # hide
+```
+
+The sampler keeps the likelihood of each household and updates only the one a move touches:
+
+```@example households
+function sample_infection_times(rng, n, incubation, delay0, log_rate0; burnin)
+    delay = fill(NaN, length(household_of))
+    delay[infected] .= delay0
+    log_rate = log_rate0
+    ll = [household_loglik(m, onset, is_index, delay, exp(log_rate)) for m in members]
+    step = 0.5
+    draws = Float64[]
+    for iter in 1:n
+        for k in randperm(rng, length(infected))
+            i, h, old = infected[k], case_household[k], delay[infected[k]]
+            if rand(rng) < 0.5
+                delay[i] = exp(log(old) + 0.5 * randn(rng))
+                log_ratio = logpdf(incubation, delay[i]) - logpdf(incubation, old) +
+                            log(delay[i]) - log(old)
+            else
+                delay[i] = rand(rng, incubation)
+                log_ratio = 0.0
+            end
+            new_ll = household_loglik(members[h], onset, is_index, delay, exp(log_rate))
+            if log(rand(rng)) < log_ratio + new_ll - ll[h]
+                ll[h] = new_ll
+            else
+                delay[i] = old
+            end
+        end
+        proposal = log_rate + step * randn(rng)
+        new_ll = [household_loglik(m, onset, is_index, delay, exp(proposal)) for m in members]
+        log_ratio = logpdf(Normal(-1, 1), proposal) - logpdf(Normal(-1, 1), log_rate) +
+                    sum(new_ll) - sum(ll)
+        accepted = log(rand(rng)) < log_ratio
+        if accepted
+            log_rate, ll = proposal, new_ll
+        end
+        if iter <= burnin
+            step *= exp((accepted - 0.44) / sqrt(iter))
+        end
+        push!(draws, log_rate)
+    end
+    return draws
+end
+
+delay0 = starting_delays(StableRNG(1), household_of, onset, infected, LogNormal(1.5, 0.5), 6.0)
+log_rates = sample_infection_times(
+    StableRNG(6), 2000, LogNormal(1.5, 0.5), delay0, -1.0; burnin = 500
+)
+
+mean_interval = exp.(-log_rates[501:end])  # drop the 500 draws of burn-in
+quantile(mean_interval, [0.025, 0.5, 0.975])
+```
+
+The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. One chain of 2000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
+
+#### With Turing only
+
+The same model can be written in [Turing](https://turinglang.org/) and sampled with a slice sampler, which needs no hand-written sampler. A candidate incubation delay for each case turns their onset into a candidate infection time, `onset[i] - delay[i]`, from which [`HouseholdInfections`](@ref) is rebuilt on every evaluation. `infectious_time` is the same as `infection_time` here, because `HouseholdProcess` starts the infectious period at infection. `removal_time` follows from the known, fixed recovery delay:
+
+```@example households
+function augmented_infections(household_of, onset, is_index, infected, delay)
+    T = eltype(delay)
+    infection_time = fill(T(NaN), length(household_of))
+    infection_time[infected] .= onset[infected] .- delay
+    removal_time = infection_time .+ 6.0
+    return HouseholdInfections(
+        household_of, infection_time, infection_time, removal_time, is_index
+    )
+end
+nothing # hide
+```
+
+The model puts the same prior on the contact rate and the known incubation distribution on each case's delay, and rebuilds the layout with `EarliestInfected()` at every evaluation:
+
+```@example households
+@model function household_fit_augmented(household_of, onset, is_index, infected)
+    log_rate ~ Normal(-1, 1)
+    mean_interval = 1 / exp(log_rate)
+    delay ~ filldist(LogNormal(1.5, 0.5), length(infected))
+    data = augmented_infections(household_of, onset, is_index, infected, delay)
+    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    Turing.@addlogprob! pairwise_surv_loglik(Exponential(mean_interval), data, layout)
+end
+nothing # hide
+```
+
+SliceSampling.jl provides a slice sampler that Turing can use; add it with `using Pkg; Pkg.add("SliceSampling")`. `InitFromParams` passes the starting point to `sample`, and `RandPermGibbs` updates the parameters one at a time in random order, each with a slice sampler:
 
 ```@example households
 using SliceSampling
 
-start = InitFromParams((;
-    log_rate = -1.0,
-    delay = starting_delays(StableRNG(1), household_of, onset, infected, LogNormal(1.5, 0.5), 6.0),
-))
+start = InitFromParams((; log_rate = -1.0, delay = delay0))
 augmented_chain = sample(
     StableRNG(6), household_fit_augmented(household_of, onset, is_index, infected),
     externalsampler(RandPermGibbs(SliceSteppingOut(1.0))), 1000;
     initial_params = start, progress = false
 )
 
-mean_interval = exp.(-vec(augmented_chain[:log_rate])[201:end])  # drop 200 draws of burn-in
-quantile(mean_interval, [0.025, 0.5, 0.975])
+slice_interval = exp.(-vec(augmented_chain[:log_rate])[201:end])  # drop 200 draws of burn-in
+quantile(slice_interval, [0.025, 0.5, 0.975])
 ```
 
-The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. As in the example with observed infection times, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
+The slice sampler needs the same constructed starting point. NUTS diverges on this model for the reason above. As before, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
 ### Fitting a community hazard
 
