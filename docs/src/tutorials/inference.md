@@ -498,14 +498,14 @@ The likelihood is highest near the true rate of 0.4.
 
 The estimate of the log marginal likelihood from the filter can stand in for the exact likelihood in a Metropolis-Hastings sampler. This is particle marginal Metropolis-Hastings: at each iteration the sampler proposes a new parameter value, filters the reports under it and accepts or rejects the proposal on the estimate. The sampler must keep the estimate it accepted for the current value and not filter that value again, or the chain targets the wrong posterior. The random-walk sampler in [AdvancedMH.jl](https://github.com/TuringLang/AdvancedMH.jl) does this. With the estimate kept, the chain targets the exact posterior whatever the number of particles; with fewer particles the estimate is noisier and the chain mixes more slowly.
 
-Because the filter runs once per iteration, each run must be quick. The outbreak below is a branching process with negative binomial offspring and a generation time in whole days, in a population of 5,000. Without a cap on cases or generations, its state is the number of new infections on each day, a [`CountSimulationState`](@ref), and no individuals are kept (see [Simulating daily counts without individuals](@ref)). `state.counts[end]` is the number of new infections on the latest day. Half of them are reported, plus 0.1 as before.
+Because the filter runs once per iteration, each run must be quick. The outbreak below is a branching process with negative binomial offspring and a generation time in whole days, in a population of 5,000. Without a cap on cases or generations, its state is the number of new infections on each day, a [`CountSimulationState`](@ref), and no individuals are kept (see [Simulating daily counts without individuals](@ref)). `state.counts[d + 1]` is the number of new infections on day `d`, so `get(state.counts, t + 1, 0)` is the number in step `t`, and 0 if the run has stopped. Half of them are reported, plus 0.1 as before.
 
 ```@example inference
 using AdvancedMH
 
 generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
 outbreak(R) = BranchingProcess(NegBin(R, 0.5), generation_time; population = Population(5000))
-report(t, state) = Poisson(0.5 * state.counts[end] + 0.1)
+report(t, state) = Poisson(0.5 * get(state.counts, t + 1, 0) + 0.1)
 start = (; n_initial = 5, max_cases = nothing, max_generations = nothing)
 
 counts_truth = outbreak_state_space(outbreak(1.5), report; start...)
