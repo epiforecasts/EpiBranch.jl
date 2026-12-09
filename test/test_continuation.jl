@@ -613,6 +613,35 @@ end
         @test same(deep, state)
     end
 
+    @testset "a copy keeps the groups GroupVaccination has already triggered" begin
+        grouped = ModelSpec(
+            BranchingProcess(NegBin(2.0, 0.5), Gamma(3.0, 1.5));
+            interventions = [
+                Isolation(delay = 1.0, duration = Inf),
+                GroupVaccination(
+                    efficacy = 0.9, eligibility = OnSymptomOnset(),
+                    dose_delay = DiscreteNonParametric([0.5, 1.0, 2.0], [0.3, 0.4, 0.3])
+                ),
+            ],
+            attributes = [
+                clinical_presentation(
+                    incubation_period = Gamma(2.0, 1.0), prob_asymptomatic = 0.2
+                ),
+                (rng, ind) -> (ind.state[:group] = rand(rng, 1:20); nothing),
+            ]
+        )
+        state = simulate(
+            grouped; max_time = 6.0, n_initial = 10, max_cases = 3000, rng = StableRNG(1)
+        )
+        deep = deepcopy(state)
+        copied = copy(state)
+        for s in (deep, copied, state)
+            simulate(grouped, s; max_time = 12.0)
+        end
+        @test same(copied, state)
+        @test same(deep, state)
+    end
+
     @testset "changing one copy leaves the other unchanged" begin
         state = start()
         before = times(state)
