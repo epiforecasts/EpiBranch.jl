@@ -16,6 +16,8 @@ function EpiBranch._gradient_and_hessian(K, u::AbstractVector{<:Real})
     return ForwardDiff.gradient(K, u), ForwardDiff.hessian(K, u)
 end
 
+EpiBranch._loglik_gradient(f, θ::AbstractVector{<:Real}) = ForwardDiff.gradient(f, θ)
+
 # A value stripped of every dual level, for the ends of a bracket.
 EpiBranch._plain(x::ForwardDiff.Dual) = EpiBranch._plain(ForwardDiff.value(x))
 

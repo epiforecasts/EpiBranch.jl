@@ -50,6 +50,7 @@ const TEST_GROUPS = (
     ],
     ad = [
         "test_ad.jl",
+        "test_score_function.jl",
     ],
     population = [
         "test_density_dependent.jl",
