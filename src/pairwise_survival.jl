@@ -1368,9 +1368,6 @@ _normalise_external(v::AbstractVector) = map(_normalise_external, v)
 _normalise_external(f::Function) = f
 _normalise_external(source) = source
 
-# The type a community hazard's draws carry: a rate's or a distribution's own
-# real type, the promoted type over a per-person vector, and `Float64` for a
-# schedule or function, which declare none.
 _external_time_type(α::Real) = typeof(float(α))
 _external_time_type(d::Distribution) = _kernel_time_type(d)
 _external_time_type(v::AbstractVector) = mapreduce(_external_time_type, promote_type, v; init = Float64)

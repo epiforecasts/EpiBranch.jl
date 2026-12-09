@@ -114,9 +114,6 @@ end
 
 population(m::MixingProcess) = m.population
 
-# A rate built from a mixing value or `mixing_rate` carries its element type, so
-# a dual contact matrix makes the race run in the dual type. A callable rate
-# declares none and runs in `Float64`.
 _time_type(m::MixingProcess) = _rate_time_type(m.rate)
 population_size(m::MixingProcess) = total_size(m.population)
 
