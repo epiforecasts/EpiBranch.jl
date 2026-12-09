@@ -51,7 +51,7 @@ z_obs = summary_of(reported_counts(u_true, StableRNG(100)))
 println("Reported cases: ", round.(Int, expm1.(z_obs)))
 ```
 
-`u_true` is used only to generate the data and to compare the results with it.
+We use `u_true` only to generate the data and to check the results against it.
 
 ## History matching
 
@@ -140,7 +140,7 @@ println("Generating point ruled out in ", wrongly_ruled_out, " of 40 datasets")
 
 ## ABC from a table of simulations
 
-For a posterior, simulate once from the prior and keep the parameters with the summary of each run. This table does not depend on the data. It is made once and used for every dataset.
+For a posterior, simulate once from the prior and keep the parameters with the summary of each run. This table does not depend on the data. We make it once and use it for every dataset.
 
 ```@example netcal
 n_table = 5000
