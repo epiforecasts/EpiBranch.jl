@@ -82,6 +82,18 @@ function action_cache(individual)
     end
 end
 
+# An intervention as part of a cache key. A deep copy of a person would copy a
+# plain intervention key, and one holding a vector no longer matches the
+# model's own object, so the key is shared and compared by identity.
+struct _SharedKey{I}
+    intervention::I
+end
+Base.deepcopy_internal(k::_SharedKey, ::IdDict) = k
+Base.:(==)(a::_SharedKey, b::_SharedKey) = a.intervention === b.intervention
+Base.hash(k::_SharedKey, h::UInt) = hash(objectid(k.intervention), h)
+
+_action_key(iv, tags...) = (_SharedKey(iv), tags...)
+
 """
     action_draw!(sample, individual, key)
 
@@ -333,7 +345,7 @@ may_revise(::AbstractIntervention, prior_trigger, new_trigger) = false
 may_revise(::GroupVaccination, prior_trigger, new_trigger) = new_trigger < prior_trigger
 may_revise(::RingVaccination, prior_trigger, new_trigger) = new_trigger < prior_trigger
 
-_trigger_cache_key(v::AbstractVaccination) = (v, :trigger)
+_trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 
 # A dose reads whether its candidate already has one, and from where, to
 # decide whether it is a first dose or a revision (see the two
@@ -382,10 +394,10 @@ end
 # The delay before a dose and whether it is accepted are drawn once per person
 # and cached. A revisited dose reuses the same draw.
 _dose_delay!(v, ind, state) =
-    action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, (v, :delay))
+    action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay))
 
 _accepts!(v, ind, state) =
-    action_draw!(ind, (v, :acceptance)) do
+    action_draw!(ind, _action_key(v, :acceptance)) do
     _covers(v.coverage, ind, stream(state.rng, ind.id, (v, :acceptance)))
 end
 
@@ -424,7 +436,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         time = trace_t + delay
         isfinite(time) || continue
         _has_required_dose(rv, ind, time) || continue
-        window = action_draw!(ind, (rv, :eligibility_window)) do
+        window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
             sample_value(rv.eligibility_window, state.rng, ind)
         end
         _within_window(window, ind, time) || continue
@@ -492,7 +504,7 @@ function intervention_actions(mv::MassVaccination, state, candidates)
     for ind in candidates
         get(ind.state, _vaccinated_key(label), false) && continue
         get(ind.state, _coverage_declined_key(label), false) && continue
-        time = action_draw!(ind, (mv, :time)) do
+        time = action_draw!(ind, _action_key(mv, :time)) do
             sample_value(mv.eligibility_time, state.rng, ind)
         end
         isfinite(time) || continue

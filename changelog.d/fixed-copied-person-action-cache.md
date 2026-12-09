@@ -1,0 +1,1 @@
+A deep-copied person keeps the cached draws and triggers of an intervention that holds a vector, such as a `GroupVaccination` with a `DiscreteNonParametric` `dose_delay`, so a continued copy no longer redraws a dose delay or loses a recorded trigger.
