@@ -1043,11 +1043,17 @@ end
     @test EpiBranch.remaining_hazard(
         ProfileKernel(0.5, profile), 4.0
     ) ≈ 0.5 * ccdf(profile, 4.0)
-    for k in (plain, scaled)
-        invlogccdf(k, -2.0)
+    # The issue's slow case: a heavy-tailed hazard whose search took minutes
+    # before. Count hazard evaluations rather than time them.
+    evals = Ref(0)
+    slow = HazardKernel(
+        t -> (evals[] += 1; 0.5 / (1 + t)^2); remaining = t -> 0.5 / (1 + t)
+    )
+    for k in (plain, scaled, slow, EpiBranch._CalendarScaledKernel(slow, cal, 3.0))
+        evals[] = 0
         # Beyond the total hazard, 0.5 (1.3 under the calendar's bound).
-        @test (@elapsed invlogccdf(k, -2.0)) < 0.5
         @test invlogccdf(k, -2.0) == Inf
+        @test evals[] < 2000
     end
     # A target the kernel does reach is unchanged by the bound.
     for target in (0.05, 0.2, 0.4)
