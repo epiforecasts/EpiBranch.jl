@@ -211,7 +211,7 @@ function Distributions.quantile(d::_TruncatedSkewNormal, p::Real)
 end
 
 """
-    HazardKernel(hazard; upper = Inf, onset = 0.0)
+    HazardKernel(hazard; upper = Inf, onset = 0.0, remaining = nothing)
 
 A contact-interval distribution defined by the instantaneous hazard
 `hazard(t)`, the rate of transmission at
@@ -241,6 +241,16 @@ with `upper` left unbounded the search for it has to double out to the
 largest float first, about a thousand quadratures of a zero hazard for every
 contact that never happens. A hazard that falls to zero and stays there
 leaves a case uninfectious from then on either way.
+
+`remaining`, a function `t -> bound`, gives an upper bound on the hazard the
+kernel still adds after `t`; it is what [`remaining_hazard`](@ref
+EpiBranch.remaining_hazard) returns. It differs from `upper`: `upper` cuts
+the hazard off and so changes the model, whereas `remaining` leaves the model
+as it is and only lets a draw that never has a contact stop as soon as the
+target exceeds the hazard that can still come, instead of doubling out to the
+largest float. The bound must hold for every `t`, or a contact that happens is
+returned as `Inf`; the exact value is the tightest choice. Without it every such
+draw takes the slow search, under a smooth calendar as well.
 
 # Examples
 
@@ -284,12 +294,13 @@ The trajectory and its links to each clinical event determine the generation
 time, incubation period and serial interval. These quantities are no longer
 separate, independent draws.
 """
-struct HazardKernel{F, T <: Real} <: ContinuousUnivariateDistribution
+struct HazardKernel{F, T <: Real, R} <: ContinuousUnivariateDistribution
     hazard::F
     onset::T
     upper::T
+    remaining::R
 end
-function HazardKernel(hazard; upper::Real = Inf, onset::Real = 0.0)
+function HazardKernel(hazard; upper::Real = Inf, onset::Real = 0.0, remaining = nothing)
     upper > 0 || throw(ArgumentError("upper must be positive, got $upper"))
     onset >= 0 || throw(ArgumentError("onset must be non-negative, got $onset"))
     onset < upper || throw(
@@ -308,7 +319,7 @@ function HazardKernel(hazard; upper::Real = Inf, onset::Real = 0.0)
                 "give the time it actually switches on"
         )
     )
-    return HazardKernel(hazard, onset, upper)
+    return HazardKernel(hazard, onset, upper, remaining)
 end
 
 # Zero outside `(onset, upper)` whatever `hazard` returns there, as
@@ -374,7 +385,8 @@ Distributions.partype(::HazardKernel{F, T}) where {F, T} = T
 # it grows through territory that integrates cleanly rather than risking the
 # stall a flat run-up before it would cause.
 function _hazard_invert(k::HazardKernel, target::Real)
-    t, t_acc = _invert_hazard(k.hazard, k.onset, k.upper, false, target)
+    reach = k.remaining === nothing ? nothing : s -> remaining_hazard(k, s)
+    t, t_acc = _invert_hazard(k.hazard, k.onset, k.upper, false, target; reach)
     t_acc < target && return oftype(t, Inf)
     return t < k.upper ? _implicit_hazard_step(k.hazard, t, t_acc, target) : t
 end
@@ -544,6 +556,29 @@ function Base.rand(rng::AbstractRNG, d::Truncated{<:ProfileKernel})
     return quantile(d, rand(rng))
 end
 # A contact cannot happen before infectiousness starts.
+"""
+    remaining_hazard(kernel, t)
+
+An upper bound on the hazard `kernel` still adds after time `t`, or `nothing`
+where none is known (the default). A draw whose target hazard exceeds the
+hazard so far plus this bound is a contact that never happens, and returns
+`Inf` at once rather than after doubling the search bracket out to the
+largest float. The bound must never fall below the hazard to come, or a
+contact that does happen is returned as `Inf`; a tighter bound stops sooner.
+Under a smooth calendar the bound is multiplied by
+[`calendar_bound`](@ref EpiBranch.calendar_bound), so a schedule with none
+keeps the slow search unless the remaining hazard is exactly zero.
+
+A [`ProfileKernel`](@ref) returns its exact remaining hazard. A
+[`HazardKernel`](@ref) returns what its `remaining` keyword gives, as
+`nothing` without one. A kernel type of one's own declares a method.
+"""
+remaining_hazard(kernel, t) = nothing
+remaining_hazard(k::HazardKernel, t) = k.remaining === nothing ? nothing : k.remaining(t)
+function remaining_hazard(k::ProfileKernel, t)
+    return cumhazard(k, Inf) - cumhazard(k, t)
+end
+
 Base.minimum(k::ProfileKernel) = float(max(0, minimum(k.profile)))
 # A draw beyond the total hazard is `Inf`, whatever the profile's support.
 Base.maximum(::ProfileKernel) = Inf

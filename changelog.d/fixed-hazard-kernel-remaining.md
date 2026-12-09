@@ -1,0 +1,1 @@
+A `HazardKernel` draw with no contact no longer doubles its bracket out to `Inf` where the kernel gives a bound on its remaining hazard. The new `EpiBranch.remaining_hazard(kernel, t)` returns that bound, `HazardKernel` takes it through a `remaining` keyword, and `ProfileKernel` returns its exact value. Both the plain and the calendar-scaled inversions stop on it.

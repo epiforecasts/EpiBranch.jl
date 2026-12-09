@@ -1030,3 +1030,31 @@ EpiBranch.watched_records(::_DeclaredKernel) = ()
     @test EpiBranch.watched_records(nothing) == ()
     @test_throws ArgumentError EpiBranch.watched_records([_UndeclaredKernel()])
 end
+
+@testset "A draw with no contact stops on remaining_hazard" begin
+    profile = Gamma(2.0, 3.0)
+    hazard = t -> 0.5 * pdf(profile, t)
+    remaining = t -> 0.5 * ccdf(profile, t)
+    cal = Seasonal(; amplitude = 0.3, peak_day = 10.0)
+    plain = HazardKernel(hazard; remaining)
+    scaled = EpiBranch._CalendarScaledKernel(plain, cal, 3.0)
+    @test EpiBranch.remaining_hazard(plain, 4.0) == remaining(4.0)
+    @test EpiBranch.remaining_hazard(HazardKernel(hazard), 4.0) === nothing
+    @test EpiBranch.remaining_hazard(
+        ProfileKernel(0.5, profile), 4.0
+    ) ≈ 0.5 * ccdf(profile, 4.0)
+    for k in (plain, scaled)
+        invlogccdf(k, -2.0)
+        # Beyond the total hazard, 0.5 (1.3 under the calendar's bound).
+        @test (@elapsed invlogccdf(k, -2.0)) < 0.5
+        @test invlogccdf(k, -2.0) == Inf
+    end
+    # A target the kernel does reach is unchanged by the bound.
+    for target in (0.05, 0.2, 0.4)
+        @test invlogccdf(plain, -target) ≈ invlogccdf(HazardKernel(hazard), -target)
+        @test invlogccdf(scaled, -target) ≈
+            invlogccdf(
+            EpiBranch._CalendarScaledKernel(HazardKernel(hazard), cal, 3.0), -target
+        )
+    end
+end
