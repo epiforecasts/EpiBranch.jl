@@ -3,8 +3,8 @@ using ForwardDiff
 using Random
 using Statistics
 
-# Central finite difference of the mean outcome, with the same seeds at both
-# ends so the runs share their random numbers.
+# Central finite difference of the mean outcome. Both ends use the same seeds,
+# giving the runs common random numbers.
 function _fd_mean_outcome(build, θ, outcome, j, h; n_runs, seed, kwargs...)
     function mean_at(t)
         return mean(
