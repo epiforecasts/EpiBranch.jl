@@ -132,7 +132,7 @@ end
 (initial_50 = calibration(50, 100), initial_500 = calibration(500, 100))
 ```
 
-With ten bins the χ² statistic has nine degrees of freedom. A calibrated likelihood gives values near 9 and coverage near 0.9. A more precise check uses more replicates.
+With ten bins the χ² statistic has nine degrees of freedom. A calibrated likelihood gives values near 9 and coverage near 0.9. A more precise check needs more replicates.
 
 ## Small counts
 
@@ -152,7 +152,7 @@ The filter takes susceptible depletion from the mean and ignores variation in de
 calibration(50, 100; population = 2000)
 ```
 
-The coverage and the ranks are again off. Epidemics that deplete a large share of the susceptibles need a likelihood that keeps the depletion in the state.
+The coverage and the ranks are again off. Epidemics with strong depletion of susceptibles need a likelihood that includes the depletion in the state.
 
 ## Relation to the analytical moments
 
