@@ -621,7 +621,7 @@ end
 nothing # hide
 ```
 
-The sampler below is Metropolis-within-Gibbs and needs nothing beyond EpiBranch and Distributions. Each sweep updates the delay of every case in turn, in random order, and then the log contact rate. A delay update is one of two moves with equal probability: a random walk on the log scale, or an independent draw from the incubation distribution. Only that case's household is re-evaluated. The log contact rate takes a random walk whose step size is adapted during burn-in towards an acceptance rate of 0.44.
+The sampler below is a Metropolis-within-Gibbs sampler that needs only EpiBranch and Distributions. Each sweep updates the delay of every case in turn, in random order, and then the log contact rate. A delay update is one of two moves with equal probability: a random walk on the log scale, or an independent draw from the incubation distribution. Only that case's household is re-evaluated. The log contact rate takes a random walk whose step size is adapted during burn-in towards an acceptance rate of 0.44.
 
 `household_loglik` builds a layout for one household. It uses [`EarliestInfected()`](@ref), so the layout is rebuilt at every evaluation:
 
@@ -694,11 +694,11 @@ mean_interval = exp.(-log_rates[501:end])  # drop the 500 draws of burn-in
 quantile(mean_interval, [0.025, 0.5, 0.975])
 ```
 
-The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. One chain of 2000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
+The posterior median is close to the true 6 days, even though no infection time is observed. One chain of 2000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
 #### With Turing only
 
-The same model can be written in [Turing](https://turinglang.org/) and sampled with a slice sampler, which needs no hand-written sampler. A candidate incubation delay for each case turns their onset into a candidate infection time, `onset[i] - delay[i]`, from which [`HouseholdInfections`](@ref) is rebuilt on every evaluation. `infectious_time` is the same as `infection_time` here, because `HouseholdProcess` starts the infectious period at infection. `removal_time` follows from the known, fixed recovery delay:
+The same model can be written in [Turing](https://turinglang.org/) and sampled with a slice sampler, so no hand-written sampler is needed. A candidate incubation delay for each case turns their onset into a candidate infection time, `onset[i] - delay[i]`, from which [`HouseholdInfections`](@ref) is rebuilt on every evaluation. `infectious_time` is the same as `infection_time` here, because `HouseholdProcess` starts the infectious period at infection. `removal_time` follows from the known, fixed recovery delay:
 
 ```@example households
 function augmented_infections(household_of, onset, is_index, infected, delay)

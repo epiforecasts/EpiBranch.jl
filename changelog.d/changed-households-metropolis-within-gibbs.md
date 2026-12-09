@@ -1,1 +1,1 @@
-The households tutorial fits unobserved infection times with a Metropolis-within-Gibbs sampler that re-evaluates only the household of the case it updates, and keeps the slice sampler as the version that needs only Turing.
+The households tutorial fits unobserved infection times with a Metropolis-within-Gibbs sampler that re-evaluates only the household of the case it updates, and keeps the slice sampler as a version that needs only Turing.
