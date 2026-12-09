@@ -51,7 +51,7 @@ z_obs = summary_of(reported_counts(u_true, StableRNG(100)))
 println("Reported cases: ", round.(Int, expm1.(z_obs)))
 ```
 
-`u_true` is used only to generate the data, so that the results can be compared with it.
+`u_true` is used only to generate the data and to compare the results with it.
 
 ## History matching
 
@@ -126,7 +126,7 @@ fig
 
 The white line bounds the region that is not ruled out, and the cross marks the parameters that generated the data. History matching is usually run in waves: a second design is placed inside the remaining region and the emulators are refitted there.
 
-A point is ruled out when the emulator says its output is far from the data, so an emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at random points and count how often the generating point is ruled out.
+A point is ruled out when the emulator says its output is far from the data. An emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at random points and count how often the generating point is ruled out.
 
 ```@example netcal
 wrongly_ruled_out = sum(1:40) do s
@@ -140,7 +140,7 @@ println("Generating point ruled out in ", wrongly_ruled_out, " of 40 datasets")
 
 ## ABC from a table of simulations
 
-For a posterior, simulate once from the prior and keep the parameters with the summary of each run. This table does not depend on the data, so it is made once and used for every dataset.
+For a posterior, simulate once from the prior and keep the parameters with the summary of each run. This table does not depend on the data. It is made once and used for every dataset.
 
 ```@example netcal
 n_table = 5000
@@ -203,7 +203,7 @@ println("Mean squared standardised error (θ, D): ",
 
 With more parameters the table needs to grow, or the prior to be narrowed first by history matching.
 
-## Why not a Gaussian synthetic likelihood
+## A Gaussian synthetic likelihood fits poorly
 
 A synthetic likelihood simulates many datasets at each parameter value, fits a multivariate Gaussian to their summaries, and evaluates the data under it. It needs fresh simulations for every parameter value, and it is only as good as the Gaussian.
 
