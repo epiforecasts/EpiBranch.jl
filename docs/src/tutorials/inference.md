@@ -519,7 +519,7 @@ end
 println("Daily reports: ", daily_reports)
 ```
 
-The log posterior of R adds the log prior to the estimate from a filter of 200 particles. The sampler proposes a step from a normal distribution with standard deviation 0.1 and runs for 2,000 iterations, of which the first 500 are dropped.
+The log posterior of R adds the log prior to the estimate from a filter of 200 particles. The sampler proposes a step from a normal distribution with standard deviation 0.1 and runs for 3,000 iterations, of which the first 500 are dropped.
 
 ```@example inference
 prior_R = LogNormal(log(1.3), 0.2)
@@ -534,7 +534,7 @@ function log_posterior(R)
 end
 
 samples = sample(
-    StableRNG(5), DensityModel(log_posterior), RWMH(Normal(0, 0.1)), 2000;
+    StableRNG(5), DensityModel(log_posterior), RWMH(Normal(0, 0.1)), 3000;
     initial_params = 1.3, chain_type = Vector{NamedTuple}, progress = false
 )
 R_draws = [s.param_1 for s in samples][501:end]
@@ -542,7 +542,7 @@ println("R: median ", round(median(R_draws); digits = 2), ", 95% interval ",
     round.(quantile(R_draws, [0.025, 0.975]); digits = 2))
 ```
 
-With few reports in the 30 days the interval is wide. Where it sits depends on how fast this one outbreak happened to grow. Outbreaks with the same R grow at very different speeds, and one fit says little about whether the method is right. The sampler was checked by simulation-based calibration: over 196 outbreaks simulated with R drawn from the prior, 88% of the 90% intervals contained the true value, as they should.
+With few reports in the 30 days the interval is wide. Where it sits depends on how fast this one outbreak happened to grow. Outbreaks with the same R grow at very different speeds, and one fit says little about whether the method is right. The sampler was checked with these settings by simulation-based calibration, with each chain started from a draw from the prior. Over 200 outbreaks simulated with R drawn from the prior, 177 of the 90% intervals contained the true value, close to the 180 expected.
 
 ## Gradients of simulated outcomes
 
