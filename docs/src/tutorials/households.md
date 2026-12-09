@@ -598,9 +598,9 @@ infected = findall(x -> !ismissing(x) && !isnan(x), onset)
 nothing # hide
 ```
 
-The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. Gradient-based samplers such as NUTS cannot steer by this: nothing in the gradient warns of these boundaries, and on these data almost every NUTS transition diverges. A sampler that updates one case at a time needs no gradient, and a proposal outside the boundaries is simply rejected.
+The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. NUTS diverges on almost every transition here, so the sampler below updates one case at a time without gradients and rejects proposals outside the boundaries.
 
-Any sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households, and a start drawn from the prior fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
+Any sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Change it if the infectious period in your model starts later than infection or varies between cases:
 
 ```@example households
 function starting_delays(rng, household_of, onset, infected, incubation, infectious_period)
@@ -621,9 +621,9 @@ end
 nothing # hide
 ```
 
-The sampler below is Metropolis-within-Gibbs and needs nothing beyond EpiBranch and Distributions. Each sweep updates the delay of every case in turn, in random order, and then the log contact rate. A delay update is one of two moves with equal probability: a random walk on the log scale, or an independent draw from the incubation distribution. Either changes only the infection time of one case, so only the likelihood of that case's household is re-evaluated. The log contact rate takes a random walk whose step size is adapted during burn-in towards an acceptance rate of 0.44.
+The sampler below is Metropolis-within-Gibbs and needs nothing beyond EpiBranch and Distributions. Each sweep updates the delay of every case in turn, in random order, and then the log contact rate. A delay update is one of two moves with equal probability: a random walk on the log scale, or an independent draw from the incubation distribution. Only that case's household is re-evaluated. The log contact rate takes a random walk whose step size is adapted during burn-in towards an acceptance rate of 0.44.
 
-`household_loglik` builds a layout for one household. It uses [`EarliestInfected()`](@ref) for the reason given in the warning above, so the layout is rebuilt at every evaluation:
+`household_loglik` builds a layout for one household. It uses [`EarliestInfected()`](@ref), so the layout is rebuilt at every evaluation:
 
 ```@example households
 using Random
@@ -642,8 +642,6 @@ function household_loglik(members, onset, is_index, delay, rate)
 end
 nothing # hide
 ```
-
-The sampler keeps the likelihood of each household and updates only the one a move touches:
 
 ```@example households
 function sample_infection_times(rng, n, incubation, delay0, log_rate0; burnin)
@@ -745,7 +743,7 @@ slice_interval = exp.(-vec(augmented_chain[:log_rate])[201:end])  # drop 200 dra
 quantile(slice_interval, [0.025, 0.5, 0.975])
 ```
 
-The slice sampler needs the same constructed starting point. NUTS diverges on this model for the reason above. As before, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
+As before, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
 ### Fitting a community hazard
 
