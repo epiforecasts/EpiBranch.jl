@@ -1,1 +1,1 @@
-A `HazardKernel` draw with no contact no longer doubles its bracket out to `Inf` where the kernel bounds its remaining hazard, through the new `EpiBranch.remaining_hazard(kernel, t)` and a `remaining` keyword on `HazardKernel`.
+A `HazardKernel` draw with no contact now returns `Inf` at once where the kernel bounds its remaining hazard, instead of doubling its bracket out to `Inf`. This adds `EpiBranch.remaining_hazard(kernel, t)` and a `remaining` keyword on `HazardKernel`.

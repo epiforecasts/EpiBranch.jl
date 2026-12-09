@@ -242,12 +242,12 @@ largest float first, about a thousand quadratures of a zero hazard for every
 contact that never happens. A hazard that falls to zero and stays there
 leaves a case uninfectious from then on either way.
 
-`remaining`, a function `t -> bound`, gives an upper bound on the hazard the
-kernel still adds after `t`, returned by [`remaining_hazard`](@ref
-EpiBranch.remaining_hazard). Unlike `upper` it does not change the model: a
-draw whose target exceeds the hazard that can still come returns `Inf` at
-once. The bound must hold for every `t`. Without it such a draw takes the
-slow search.
+The `remaining` keyword takes a function `t -> bound` giving an upper bound on
+the hazard the kernel still adds after `t` (see
+[`remaining_hazard`](@ref EpiBranch.remaining_hazard)). Unlike `upper` it does
+not change the model: a draw whose target exceeds the hazard still to come
+returns `Inf` at once. The bound must hold for every `t`. Without it, such a
+draw takes the slow search.
 
 # Examples
 
@@ -560,8 +560,8 @@ where none is known (the default). A draw whose target exceeds the hazard so
 far plus this bound returns `Inf` at once. Under a smooth calendar the bound
 is multiplied by [`calendar_bound`](@ref EpiBranch.calendar_bound).
 
-A [`ProfileKernel`](@ref) returns its exact remaining hazard and a
-[`HazardKernel`](@ref) what its `remaining` keyword gives.
+A [`ProfileKernel`](@ref) returns its exact remaining hazard. A
+[`HazardKernel`](@ref) returns the value of its `remaining` keyword.
 """
 remaining_hazard(kernel, t) = nothing
 remaining_hazard(k::HazardKernel, t) = k.remaining === nothing ? nothing : k.remaining(t)
