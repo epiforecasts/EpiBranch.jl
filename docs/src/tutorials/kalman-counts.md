@@ -14,7 +14,7 @@ The reports `y_t` are a binomial thinning of `I_t` with reporting probability `�
 
 ## The filter
 
-The state is today's infections and the infectiousness of the cohorts of the previous `L - 1` days, where `L` is the largest generation time. A step of the process is linear in this state given R, and its noise has the variance of the Poisson and Gamma laws above. The filter evaluates that variance at the current mean. Depletion of susceptibles multiplies R by the fraction of the population still susceptible, taken from the mean number infected so far. The filter starts from the `n_initial` index cases with no earlier infectiousness.
+The state holds today's infections and the infectiousness of the cohorts of the previous `L - 1` days, with `L` the largest generation time. Given R, a step of the process is linear in this state, with the variance of the Poisson and Gamma laws above as its noise. The filter evaluates that variance at the current mean. Depletion of susceptibles multiplies R by the fraction of the population still susceptible, taken from the mean number infected so far. The filter starts from the `n_initial` index cases with no earlier infectiousness.
 
 ```@example kalman
 using EpiBranch, Distributions, StableRNGs, Statistics, LinearAlgebra
@@ -57,7 +57,7 @@ end
 
 ## Fitting R to simulated reports
 
-A model with a four-day generation time is simulated from 50 initial cases, and the daily infections are thinned to reports. The population is unlimited, so the susceptible fraction is one.
+A model with a four-day generation time is simulated from 50 initial cases, and the daily infections are thinned to reports. The population is unlimited and the susceptible fraction stays at one.
 
 ```@example kalman
 generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
@@ -103,9 +103,9 @@ end) / 1000
 
 The function can be passed to an optimiser or used as the likelihood in a Turing model.
 
-## Where it is calibrated
+## Calibration check
 
-A simulation-based calibration check draws R from a prior, simulates reports, computes the posterior over R on a grid and records where the true value falls in it. If the likelihood is calibrated the ranks are uniform, so a 90% interval contains the true value 90% of the time.
+A simulation-based calibration check draws R from a prior, simulates reports, computes the posterior over R on a grid and records where the true value falls in it. If the likelihood is calibrated the ranks are uniform, and a 90% interval contains the true value 90% of the time.
 
 ```@example kalman
 function calibration(n_initial, replicates; population = nothing)
@@ -132,7 +132,7 @@ end
 (initial_50 = calibration(50, 100), initial_500 = calibration(500, 100))
 ```
 
-With ten bins the χ² statistic has nine degrees of freedom, so values near 9 are what a calibrated likelihood gives, and the coverage is near 0.9. A more precise check uses more replicates.
+With ten bins the χ² statistic has nine degrees of freedom. A calibrated likelihood gives values near 9 and coverage near 0.9. A more precise check uses more replicates.
 
 ## Small counts
 
@@ -152,7 +152,7 @@ The filter takes susceptible depletion from the mean and ignores variation in de
 calibration(50, 100; population = 2000)
 ```
 
-The coverage and the ranks are again off. Epidemics that deplete a large share of the susceptibles need a likelihood that carries the depletion in the state.
+The coverage and the ranks are again off. Epidemics that deplete a large share of the susceptibles need a likelihood that keeps the depletion in the state.
 
 ## Relation to the analytical moments
 
