@@ -82,9 +82,7 @@ function action_cache(individual)
     end
 end
 
-# An intervention as part of a cache key. A deep copy of a person would copy a
-# plain intervention key, and one holding a vector no longer matches the
-# model's own object, so the key is shared and compared by identity.
+# Cache-key wrapper that `deepcopy` shares rather than copies.
 struct _SharedKey{I}
     intervention::I
 end
