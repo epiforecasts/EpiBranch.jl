@@ -456,6 +456,101 @@ Base.maximum(k::_TruncatedHazardKernel) = k.hi
 Distributions.partype(k::_TruncatedHazardKernel) = Distributions.partype(k.kernel)
 
 """
+    ProfileKernel(β, profile)
+
+A contact interval whose hazard at time `τ` since the window opens is
+`β * pdf(profile, τ)`: `profile` gives the shape of infectiousness over time
+and `β` its total, the expected number of infectious contacts along one pair.
+A contact happens at all with probability `1 - exp(-β)`; otherwise the draw
+is `Inf`, a contact that never happens.
+
+`profile` is any continuous distribution on the non-negative reals, such as a
+`Gamma` or `LogNormal` fitted to a generation time. The cumulative hazard is
+`β * cdf(profile, τ)`, which needs no quadrature, unlike a
+[`HazardKernel`](@ref) with the same hazard.
+
+Infectiousness that rises from zero and has no fixed end, as with a `Gamma`
+profile of shape above one, makes the pairwise likelihood differentiable in
+the infection times, where a fixed infectious window has hard edges. A fit
+with unobserved infection times can then use a gradient-based sampler such as
+NUTS. How well it does depends on how slowly infectiousness rises: the
+log-hazard of a `Gamma(a, θ)` profile curves like `-(a - 1) / τ^2` near the
+start of the window, and the slower the rise, the less posterior mass lies
+there. In simulated household studies NUTS fitted a profile of shape 4 well
+and needed very small steps with shape 2.
+
+# Examples
+
+```julia
+using EpiBranch, Distributions
+# 0.4 infectious contacts per pair, spread over a generation time with mean 4 days
+kernel = ProfileKernel(0.4, Gamma(4.0, 1.0))
+model = HouseholdProcess(fill(4, 50), kernel; external_hazard = 0.002, community_end = 60.0)
+```
+"""
+struct ProfileKernel{T <: Real, D <: ContinuousUnivariateDistribution} <: ContinuousUnivariateDistribution
+    β::T
+    profile::D
+    function ProfileKernel(β::Real, profile::ContinuousUnivariateDistribution)
+        β >= 0 && isfinite(β) ||
+            throw(ArgumentError("β must be finite and non-negative, got $β"))
+        minimum(profile) >= 0 || throw(
+            ArgumentError("profile must be a distribution on the non-negative reals")
+        )
+        return new{typeof(β), typeof(profile)}(β, profile)
+    end
+end
+
+# The profile's cdf and quantile, kept apart so that derivatives in time and
+# in the profile's parameters can come from its density where its cdf and
+# quantile take no dual numbers, as `Gamma`'s do not (the methods for
+# `Gamma` are in `ext/EpiBranchForwardDiffExt.jl`).
+_profile_cdf(profile, τ::Real) = cdf(profile, τ)
+_profile_quantile(profile, p::Real) = quantile(profile, p)
+
+function SurvivalDistributions.cumhazard(k::ProfileKernel, τ::Real)
+    τ <= 0 && return zero(k.β * float(τ))
+    isinf(τ) && return k.β * one(float(τ))
+    return k.β * _profile_cdf(k.profile, τ)
+end
+function SurvivalDistributions.hazard(k::ProfileKernel, τ::Real)
+    return τ > 0 ? k.β * pdf(k.profile, τ) : zero(k.β * float(τ))
+end
+function SurvivalDistributions.loghazard(k::ProfileKernel, τ::Real)
+    return τ > 0 ? log(k.β) + logpdf(k.profile, τ) : oftype(k.β * float(τ), -Inf)
+end
+Distributions.logccdf(k::ProfileKernel, τ::Real) = -cumhazard(k, τ)
+Distributions.ccdf(k::ProfileKernel, τ::Real) = exp(logccdf(k, τ))
+Distributions.cdf(k::ProfileKernel, τ::Real) = -expm1(logccdf(k, τ))
+Distributions.logcdf(k::ProfileKernel, τ::Real) = _log1mexp(logccdf(k, τ))
+Distributions.logpdf(k::ProfileKernel, τ::Real) = loghazard(k, τ) + logccdf(k, τ)
+Distributions.pdf(k::ProfileKernel, τ::Real) = exp(logpdf(k, τ))
+# A log-survival below `-β` is never reached: the contact does not happen.
+function Distributions.invlogccdf(k::ProfileKernel, lp::Real)
+    lp <= 0 || throw(ArgumentError("invlogccdf needs a non-positive log-survival, got $lp"))
+    -lp >= k.β && return oftype(float(lp), Inf)
+    return _profile_quantile(k.profile, -lp / k.β)
+end
+Distributions.quantile(k::ProfileKernel, p::Real) = invlogccdf(k, log1p(-p))
+Base.rand(rng::AbstractRNG, k::ProfileKernel) = invlogccdf(k, -randexp(rng))
+# Conditioned on an interval, as on a contact by `truncated(k, 0.0, Inf)`, a
+# draw is taken by quantile: the generic rejection sampler keeps the `Inf`
+# that a draw with no contact returns, since it lies in the closed interval.
+# An interval that holds none of the hazard, such as a window that closes
+# before the profile starts, has no contact to draw, as `_no_mass` says for
+# a `HazardKernel`.
+function Base.rand(rng::AbstractRNG, d::Truncated{<:ProfileKernel})
+    iszero(d.tp) && return oftype(float(d.upper), Inf)
+    return quantile(d, rand(rng))
+end
+# A contact cannot happen before infectiousness starts.
+Base.minimum(k::ProfileKernel) = float(max(0, minimum(k.profile)))
+# A draw beyond the total hazard is `Inf`, whatever the profile's support.
+Base.maximum(::ProfileKernel) = Inf
+Distributions.params(k::ProfileKernel) = (k.β, k.profile)
+Distributions.partype(k::ProfileKernel) = promote_type(typeof(k.β), Distributions.partype(k.profile))
+
+"""
     Conditional(dist)
 
 A parameter with a distribution that depends on the case: wherever a delay or a
