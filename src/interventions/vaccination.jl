@@ -1286,6 +1286,20 @@ mutable struct _GroupOffers
     seen::Dict{Any, Int}
 end
 
+# The intervention is model data, so a copied run keeps the same object. The
+# record is matched to its intervention by identity, and a deep-copied one
+# holding a vector (a `DiscreteNonParametric` delay, say) is not identical to
+# the model's, which would drop every group's trigger and queue.
+function Base.deepcopy_internal(rec::_GroupOffers, seen::IdDict)
+    haskey(seen, rec) && return seen[rec]::_GroupOffers
+    copied = _GroupOffers(
+        rec.gv, Base.deepcopy_internal(rec.trigger, seen),
+        Base.deepcopy_internal(rec.queue, seen), Base.deepcopy_internal(rec.seen, seen)
+    )
+    seen[rec] = copied
+    return copied
+end
+
 function _group_offers(gv::GroupVaccination, state)
     key = (:group_offers, gv.group_key, dose_label(gv))
     rec = get(state.scratch, key, nothing)

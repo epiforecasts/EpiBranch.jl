@@ -289,6 +289,24 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         )
     end
 
+    @testset "a continuation stops at the run's max_cases" begin
+        model = BranchingProcess(Poisson(3.0), gt)
+        capped_run(max_time) = simulate(
+            model; n_initial = 4, max_time, max_cases = 100, max_generations = nothing,
+            rng = StableRNG(3)
+        )
+        straight = capped_run(20)
+        state = capped_run(2)
+        @test state.cumulative_cases < 100 <= straight.cumulative_cases
+        simulate(model, state; max_time = 20)
+        @test state.counts == straight.counts
+        @test state.cumulative_cases == straight.cumulative_cases
+        # A run that has reached the cap is not continued past it.
+        day = straight.day
+        simulate(model, straight; max_time = 30)
+        @test straight.day == day
+    end
+
     @testset "independent copies" begin
         model = BranchingProcess(PoissonLognormal(-0.2, 0.9), gt)
         for realised in (false, true)

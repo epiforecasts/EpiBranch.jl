@@ -92,6 +92,22 @@ import SSMProblems
             logpdf(observe_counts(6, x), 3)
     end
 
+    @testset "a count-level model stops at max_cases in every step" begin
+        generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
+        growing = BranchingProcess(Poisson(3.0), generation_time)
+        kwargs = (; n_initial = 20, max_cases = 100, max_generations = nothing)
+        capped_ssm = outbreak_state_space(growing, (t, state) -> Poisson(1.0); kwargs...)
+        rng = StableRNG(1)
+        x = SSMProblems.simulate(rng, SSMProblems.prior(capped_ssm))
+        for t in 1:10
+            x = SSMProblems.simulate(rng, SSMProblems.dyn(capped_ssm), t, x)
+        end
+        direct = EpiBranch.simulate(growing; kwargs..., max_time = 10.0, rng = StableRNG(1))
+        @test x isa CountSimulationState
+        @test x.cumulative_cases == direct.cumulative_cases
+        @test x.cumulative_cases - x.counts[end] < 100
+    end
+
     @testset "arguments the filter or the steps own are refused" begin
         @test_throws ArgumentError outbreak_state_space(model, observe; dt = 0.0)
         @test_throws ArgumentError outbreak_state_space(model, observe; rng = StableRNG(1))
