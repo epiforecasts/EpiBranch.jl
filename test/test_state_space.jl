@@ -71,7 +71,7 @@ import SSMProblems
         counts_model = BranchingProcess(
             NegBin(1.5, 0.5), generation_time; population = Population(5000)
         )
-        observe_counts(t, state) = Poisson(state.counts[end] + 0.1)
+        observe_counts(t, state) = Poisson(get(state.counts, t + 1, 0) + 0.1)
         kwargs = (; n_initial = 5, max_cases = nothing, max_generations = nothing)
         counts_ssm = outbreak_state_space(counts_model, observe_counts; kwargs...)
         rng = StableRNG(5)

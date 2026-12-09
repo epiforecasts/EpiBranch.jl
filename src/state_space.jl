@@ -24,7 +24,10 @@ interval `((t - 1) * dt, t * dt)`, and the state holds the whole history, so
 a count over the step is read with a signal: `TransitionCount(:onset)(state,
 ((t - 1) * dt, t * dt))` is the number of onsets in it (see
 [`TransitionCount`](@ref) and [`Prevalence`](@ref)). On a count state,
-`state.counts[end]` is the number infected on the last day.
+`state.counts[d + 1]` is the number infected on day `d`, so with `dt = 1`
+`get(state.counts, t + 1, 0)` is the number infected in step `t`; it is 0
+after a run that stopped early, where `state.counts[end]` would repeat the
+last day.
 
 Returns a `SSMProblems.StateSpaceModel`.
 """
