@@ -247,6 +247,8 @@ Fields:
   cases) to `day`.
 - `max_generation`: the generation at which cases make no contacts, or
   `nothing` when generations are not tracked.
+- `max_cases`: the number of cases at which the run stops, or `nothing` for no
+  cap. A continuation stops there too.
 - `generation_counts`: for each day from `first_day`, a matrix of the number infected of each
   type (rows) in each generation (columns) from 0 up to `max_generation`, or
   up to the day itself where that is earlier, because a generation cannot
@@ -277,6 +279,7 @@ mutable struct CountSimulationState{M, L, R <: CountRules} <: AbstractSimulation
     rule::R
     counts::Vector{Int}
     max_generation::Union{Nothing, Int}
+    max_cases::Union{Nothing, Int}
     generation_counts::Vector{Matrix{Int}}
     cohort_infectiousness::Vector{Array{Float64, 3}}
     cohort_members::Vector{Array{Vector{Float64}, 3}}
@@ -312,7 +315,7 @@ access the person through the state again after copying.
 function Base.copy(s::CountSimulationState)
     built = s.built
     return CountSimulationState(
-        s.model, s.layers, s.rule, copy(s.counts), s.max_generation,
+        s.model, s.layers, s.rule, copy(s.counts), s.max_generation, s.max_cases,
         copy.(s.generation_counts), copy.(s.cohort_infectiousness),
         [copy.(members) for members in s.cohort_members], copy.(s.inflow),
         s.first_day, s.compact, _copy_susceptibles(s.susceptibles), s.sizes,
@@ -334,7 +337,7 @@ function compact(s::CountSimulationState)
     keep = max(0, s.day - _max_lag(s.rule) + 1)
     window = (keep - s.first_day + 1):length(s.generation_counts)
     return CountSimulationState(
-        s.model, s.layers, s.rule, copy(s.counts), s.max_generation,
+        s.model, s.layers, s.rule, copy(s.counts), s.max_generation, s.max_cases,
         copy.(s.generation_counts[window]), copy.(s.cohort_infectiousness[window]),
         fill(Array{Vector{Float64}, 3}(undef, 0, 0, 0), length(window)), Array{Int, 5}[],
         keep, true, _copy_susceptibles(s.susceptibles), s.sizes,
@@ -670,7 +673,8 @@ function _renewal_R_at(R, t)
     return r
 end
 
-function _count_advance!(s::CountSimulationState, max_time, max_cases = nothing)
+function _count_advance!(s::CountSimulationState, max_time)
+    max_cases = s.max_cases
     last_day = max_time === nothing ? typemax(Int) : floor(Int, max_time)
     while s.day < last_day && !_count_exhausted(s) &&
             (max_cases === nothing || s.cumulative_cases < max_cases)
@@ -705,7 +709,7 @@ function _simulate_counts(
         ArgumentError("initial cases cannot exceed the susceptible population of any type")
     )
     state = CountSimulationState(
-        process_of(model), layers, rules, [n_initial], max_generations, [by_class],
+        process_of(model), layers, rules, [n_initial], max_generations, max_cases, [by_class],
         Array{Float64, 3}[], Array{Vector{Float64}, 3}[],
         [zeros(Int, _max_lag(rules), size(rules.channels, 1), n_types, ncls, n_types)],
         0, false, available === nothing ? nothing : available .- vec(sum(by_class; dims = 2)),
@@ -713,7 +717,7 @@ function _simulate_counts(
         _reaches_cap(by_class, max_generations), 0, n_initial, n_initial == 0, rng, stream, nothing
     )
     _push_cohorts!(state, by_class)
-    return _count_advance!(state, max_time, max_cases)
+    return _count_advance!(state, max_time)
 end
 
 process_of(model::TransmissionModel) = model
@@ -748,7 +752,8 @@ Continue `state`, a [`CountSimulationState`](@ref), up to a later `max_time`.
 Every cohort already there keeps the infectiousness it was given, so the
 continuation extends the same run. `state` is mutated in place and returned.
 The people built from it so far are dropped and built again when next asked
-for. `model` must still run on the count-level path.
+for. Like the run it continues, it stops once `max_cases` is reached. `model`
+must still run on the count-level path.
 """
 function simulate(
         model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState;
