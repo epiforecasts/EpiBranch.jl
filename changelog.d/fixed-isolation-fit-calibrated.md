@@ -1,0 +1,1 @@
+The fit to chain sizes under isolation in the inference tutorial uses a random-walk Metropolis-Hastings sampler, 300 simulations per likelihood estimate and 2,000 iterations. With the earlier settings, 90% credible intervals contained the true R in only 78% of simulated studies; with these, in 88%.
