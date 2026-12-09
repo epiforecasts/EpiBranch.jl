@@ -884,4 +884,17 @@ end
             callable(ForwardDiff.Dual(2.0, 1.0)); n_initial = 1, rng = StableRNG(5)
         )
     end
+
+    @testset "an integer or rational callable mass-action rate is accepted" begin
+        spec(rate, prog) = ModelSpec(
+            MixingProcess(; population_size = 40, mixing_by = (:g,), rate);
+            progression = prog, attributes = band
+        )
+        @test simulate(
+            spec((a, b) -> 0, progression); n_initial = 1, rng = StableRNG(5)
+        ) isa Any
+        @test simulate(
+            spec((a, b) -> 1 // 40, progression); n_initial = 1, rng = StableRNG(5)
+        ) isa Any
+    end
 end
