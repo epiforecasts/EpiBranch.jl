@@ -774,13 +774,6 @@ function _profile_bounds(profile)
 end
 _profile_bounds(k::HazardKernel) = k.onset, k.upper, false
 
-# The profile's cumulative hazard over all time where it is known exactly,
-# or `nothing`. A `HazardKernel` would give its total only by quadrature over
-# an infinite range, which misses narrow hazard far out and would turn a
-# contact that happens into `Inf`; the bound below is used only where the
-# total is exact.
-_total_cumhazard(profile) = nothing
-_total_cumhazard(k::ProfileKernel) = cumhazard(k, Inf)
 # A truncated kernel starts where its base kernel does and its survival ends
 # at the cap, or at the base kernel's `upper` where that comes first, beyond
 # which the conditional hazard has already diverged; except where the window
@@ -800,17 +793,17 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # bracket without end. Under a calendar with no bound, only a remaining
     # hazard that has run out to working precision rules the target out.
     bound = calendar_bound(k.calendar)
-    total = _total_cumhazard(k.profile)
-    reach = if total === nothing
+    start, upper, certain = _profile_bounds(k.profile)
+    left = remaining_hazard(k.profile, start)
+    reach = if left === nothing
         nothing
     elseif bound === nothing
-        s -> iszero(_plain(total - cumhazard(k.profile, s))) ? 0.0 : Inf
+        s -> iszero(_plain(remaining_hazard(k.profile, s))) ? 0.0 : Inf
     else
-        bound * total < target && return oftype(float(target), Inf)
-        s -> bound * (total - cumhazard(k.profile, s))
+        bound * left < target && return oftype(float(target), Inf)
+        s -> bound * remaining_hazard(k.profile, s)
     end
     rate = s -> _calendar_hazard(k, s)
-    start, upper, certain = _profile_bounds(k.profile)
     t, t_acc = _invert_hazard(rate, start, upper, certain, target; reach)
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
