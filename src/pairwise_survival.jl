@@ -1371,6 +1371,7 @@ _normalise_external(source) = source
 _external_time_type(α::Real) = typeof(float(α))
 _external_time_type(d::Distribution) = _kernel_time_type(d)
 _external_time_type(v::AbstractVector) = mapreduce(_external_time_type, promote_type, v; init = Float64)
+_external_time_type(::Steps{T}) where {T} = T
 _external_time_type(::Any) = Float64
 
 # One person's own external hazard: a rate, a distribution, or a calendar
