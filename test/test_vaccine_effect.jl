@@ -482,3 +482,23 @@ end
     @test p[:vaccination_time] ≈ p[:trace_time] + 1.0
     @test p[:immunity_time] - p[:vaccination_time] ≈ 1.0
 end
+
+@testset "A ring dose is not moved later by a longer delay for an earlier trace" begin
+    by_tracer(rng, ind) = ind.state[:traced_by] == 1 ? 1.0 : 30.0
+    model = ModelSpec(
+        HouseholdProcess([3], Exponential(0.001));
+        attributes = [clinical_presentation(incubation_period = 0.0)],
+        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
+        interventions = [
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+            RingVaccination(; efficacy = 0.0, dose_delay = by_tracer),
+        ],
+    )
+    p = individuals(simulate(model; rng = StableRNG(1)))[2].state
+    @test p[:traced_by] == 3
+    @test p[:vaccination_time] < p[:trace_time] + 30.0
+end
