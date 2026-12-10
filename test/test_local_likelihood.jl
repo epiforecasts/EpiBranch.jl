@@ -46,7 +46,7 @@ end
     sim = network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
     data = NetworkInfections(
         sim.contacts, sim.infection_time, sim.infectious_time, sim.removal_time,
-        sim.is_index; obs_end = 40.0, host_times = sim.host_times, seeded = sim.seeded
+        sim.is_index; community_end = 40.0, host_times = sim.host_times, seeded = sim.seeded
     )
     infected = findall(!isnan, data.infection_time)
     @test length(infected) > 30
@@ -146,5 +146,100 @@ end
         @test_throws ArgumentError pairwise_surv_loglik_hosts(
             Exponential(3.0), data, layout, [1]; external_hazard = mass_action + 0.01
         )
+    end
+end
+
+# The change from `pairwise_surv_loglik_change` against two full evaluations,
+# each with a layout built for the data at that point.
+function _full_change(kernel, data, j, time, condition_on; kwargs...)
+    original = (data.infection_time[j], data.infectious_time[j], data.removal_time[j])
+    full() = pairwise_surv_loglik(
+        kernel, data, compile_contact_pairs(data; condition_on, kwargs...); kwargs...
+    )
+    before = full()
+    δ = time - original[1]
+    data.infection_time[j] = time
+    data.infectious_time[j] = original[2] + δ
+    data.removal_time[j] = original[3] + δ
+    after = full()
+    data.infection_time[j], data.infectious_time[j], data.removal_time[j] = original
+    return after - before
+end
+
+@testset "the change from moving one infection time" begin
+    hm = ModelSpec(
+        HouseholdProcess(fill(4, 60), Exponential(4.0));
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    hdata = household_infections(simulate(hm; rng = StableRNG(3)), hm; community_end = 30.0)
+    kernel = Exponential(4.0)
+    hinf = findall(!isnan, hdata.infection_time)
+
+    @testset "recruited index cases, with and without a community hazard" begin
+        for kwargs in ((;), (; external_hazard = 0.01))
+            layout = compile_contact_pairs(hdata; kwargs...)
+            saved = copy(hdata.infection_time)
+            for j in hinf[1:2:min(end, 30)], δ in (-0.4, 0.3)
+                time = hdata.infection_time[j] + δ
+                full = _full_change(kernel, hdata, j, time, RecruitedIndex(); kwargs...)
+                loc = pairwise_surv_loglik_change(kernel, hdata, layout, j, time; kwargs...)
+                isfinite(full) ? (@test loc ≈ full atol = 1.0e-9) : (@test loc == -Inf || loc == Inf)
+            end
+            @test isequal(hdata.infection_time, saved)
+        end
+    end
+
+    @testset "a move that reorders infections changes who is conditioned on" begin
+        rule = EarliestInfected()
+        layout = compile_contact_pairs(hdata; condition_on = rule)
+        saved = (copy(hdata.infection_time), copy(hdata.infectious_time), copy(hdata.removal_time))
+        nreorder = 0
+        for h in unique(hdata.household_of[hinf])
+            members = filter(i -> hdata.household_of[i] == h && !isnan(hdata.infection_time[i]), eachindex(hdata.household_of))
+            length(members) >= 2 || continue
+            order = sort(members; by = i -> hdata.infection_time[i])
+            first_case, second = order[1], order[2]
+            moves = (
+                (second, hdata.infection_time[first_case] - 0.1),
+                (first_case, hdata.infection_time[second] + 0.1),
+                (second, hdata.infection_time[second] + 0.2),
+            )
+            for (j, time) in moves
+                full = _full_change(kernel, hdata, j, time, rule)
+                loc = pairwise_surv_loglik_change(kernel, hdata, layout, j, time; condition_on = rule)
+                nreorder += j != first_case || time > hdata.infection_time[second]
+                isfinite(full) ? (@test loc ≈ full atol = 1.0e-9) : (@test loc == -Inf || loc == Inf)
+            end
+        end
+        @test nreorder > 10
+        @test isequal((hdata.infection_time, hdata.infectious_time, hdata.removal_time), saved)
+    end
+
+    @testset "a network" begin
+        adj = _local_adjacency(100, 250, StableRNG(1))
+        nm = ModelSpec(
+            NetworkProcess(adj, Exponential(3.0));
+            progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
+        )
+        sim = network_infections(simulate(nm; n_initial = 3, rng = StableRNG(2)), nm)
+        ndata = NetworkInfections(
+            sim.contacts, sim.infection_time, sim.infectious_time, sim.removal_time,
+            sim.is_index; community_end = 40.0, host_times = sim.host_times, seeded = sim.seeded
+        )
+        layout = compile_contact_pairs(ndata)
+        for j in findall(!isnan, ndata.infection_time)[1:3:min(end, 30)]
+            time = ndata.infection_time[j] + 0.25
+            full = _full_change(Exponential(3.0), ndata, j, time, RecruitedIndex())
+            loc = pairwise_surv_loglik_change(Exponential(3.0), ndata, layout, j, time)
+            isfinite(full) ? (@test loc ≈ full atol = 1.0e-9) : (@test loc == -Inf || loc == Inf)
+        end
+    end
+
+    @testset "uninfected people and non-finite times are refused" begin
+        layout = compile_contact_pairs(hdata)
+        s = first(findall(isnan, hdata.infection_time))
+        @test_throws ArgumentError pairwise_surv_loglik_change(kernel, hdata, layout, s, 1.0)
+        @test_throws ArgumentError pairwise_surv_loglik_change(kernel, hdata, layout, hinf[1], NaN)
+        @test_throws ArgumentError pairwise_surv_loglik_change(kernel, hdata, layout, 0, 1.0)
     end
 end
