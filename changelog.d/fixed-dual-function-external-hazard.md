@@ -1,0 +1,1 @@
+A function `external_hazard` (`j -> rate`) of a `NetworkProcess` or `HouseholdProcess` now takes its element type from the rate for person 1. `simulate` therefore keeps a dual parameter type, and an infection time can be differentiated through it. The function must return the same type of value for every person.
