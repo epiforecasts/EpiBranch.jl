@@ -238,12 +238,12 @@ Isolation(
 For extension authors: the case records `:isolated`, `:isolation_time`,
 `:isolation_release_time` and `:test_positive` in `ind.state`.
 """
-struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, U} <: AbstractIntervention
+struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, P <: Real, U} <: AbstractIntervention
     trigger::T
     eligibility::E
     delay::D
     test_sensitivity::S
-    post_isolation_transmission::Float64
+    post_isolation_transmission::P
     duration::U
     prevents_contact::Bool
 end
@@ -259,7 +259,7 @@ function Isolation(;
     )
     return Isolation(
         trigger, eligibility, delay, test_sensitivity,
-        Float64(post_isolation_transmission), duration, prevents_contact
+        float(post_isolation_transmission), duration, prevents_contact
     )
 end
 

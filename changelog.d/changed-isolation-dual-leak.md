@@ -1,0 +1,1 @@
+`Isolation` keeps the number type of `post_isolation_transmission` instead of converting it to `Float64`, so a dual value, for example under ForwardDiff, passes through to the probability that isolation blocks a contact.
