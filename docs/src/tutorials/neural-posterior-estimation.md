@@ -2,7 +2,7 @@
 
 Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior for any new data set at any study size within its training range, without further simulation or sampling. It is useful when the likelihood cannot be written down or evaluated, as with under-reported onsets, or when many data sets must be analysed with one model.
 
-This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks it by simulation-based calibration. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built; `test/npe/run.jl` runs a small version of it.
+This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks it by simulation-based calibration. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built; `test/npe/run.jl` runs a small version of it by hand; it is not part of the automated tests.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, DataFrames, Dates
