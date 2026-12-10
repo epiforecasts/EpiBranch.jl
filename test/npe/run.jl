@@ -8,8 +8,12 @@ Pkg.instantiate()
 
 using Test
 
-page = read(joinpath(@__DIR__, "..", "..", "docs", "src", "tutorials",
-    "neural-posterior-estimation.md"), String)
+page = read(
+    joinpath(
+        @__DIR__, "..", "..", "docs", "src", "tutorials",
+        "neural-posterior-estimation.md"
+    ), String
+)
 blocks = [m.captures[1] for m in eachmatch(r"```julia\n(.*?)```"s, page)]
 
 # Shrink the training set, the study sizes and the calibration so that it runs quickly.
@@ -20,7 +24,7 @@ shrink = [
     "stopping_epochs = 20" => "stopping_epochs = 2",
     "foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))" =>
         "results = [sbc(estimator, n) for n in (5, 10)]",
-    "sizes = 80:80" => "sizes = 8:8"
+    "sizes = 80:80" => "sizes = 8:8",
 ]
 function shrunk(blocks, shrink)
     code = join(blocks, "\n")
