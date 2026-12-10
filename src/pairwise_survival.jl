@@ -2148,9 +2148,11 @@ hazards from their immunity time on are multiplied by `1 - efficacy`, or by
 their contribution is the mixture `efficacy * Lᵖ + (1 - efficacy) * Lᵘ`: `Lᵖ`
 the likelihood of their escapes and infection if fully protected from their
 immunity time on (zero if they were infected after it), and `Lᵘ` if
-unprotected. Whether the vaccine protects someone is decided once per person
-and holds for all their exposures, so the escape from all their possible
-infectors sits inside the mixture.
+unprotected. Under [`LeakyOrNothingMode`](@ref)`(responding)` the mixture is
+`responding * Lʳ + (1 - responding) * Lᵘ`, with `Lʳ` the likelihood under the
+leaky scaling above (with `waning` where given). Whether the vaccine protects
+someone is decided once per person and holds for all their exposures, so the
+escape from all their possible infectors sits inside the mixture.
 
 Everything is cut at [`followup_end(data)`](@ref EpiBranch.followup_end): a
 person infected after it counts as uninfected until then, and no exposure
