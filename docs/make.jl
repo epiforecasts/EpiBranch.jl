@@ -42,9 +42,12 @@ makedocs(;
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
                 "Analytical functions" => "tutorials/analytical.md",
+                "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
+            ],
+            "Inference" => [
+                "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Inference" => "tutorials/inference.md",
                 "Neural posterior estimation" => "tutorials/neural-posterior-estimation.md",
-                "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",
@@ -58,6 +61,7 @@ makedocs(;
         "Glossary" => "glossary.md",
         "Notes for contributors" => "contributing.md",
         "Release process" => "developer/release-process.md",
+        "Gradients through the race" => "developer/stochasticad-design.md",
         "API reference" => "api.md",
     ]
 )
