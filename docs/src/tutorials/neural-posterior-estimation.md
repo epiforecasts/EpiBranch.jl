@@ -1,6 +1,6 @@
 # Neural posterior estimation
 
-Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior for any new data set at any study size within its training range, without further simulation or sampling. It is useful when the data are such that the likelihood cannot be written down or evaluated, as with under-reported onsets, or when many data sets must be analysed with one model.
+Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior for any new data set at any study size within its training range, without further simulation or sampling. It is useful when the likelihood cannot be written down or evaluated, as with under-reported onsets, or when many data sets must be analysed with one model.
 
 This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks it by simulation-based calibration. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built; `test/npe/run.jl` runs a small version of it.
 
@@ -13,7 +13,7 @@ Start Julia with several threads (`julia -t 4`) so that the simulations run in p
 
 ## The model and the data
 
-A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and unreported onsets are lost. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability, and each gets a uniform prior. The latent period to symptom onset is known. What the study records for each household is its size, the number of reported onsets, and the days from the first reported onset in the household to each later one. Infection times, who infected whom, the infectious periods and the unreported onsets are not observed. With onsets lost at random, the likelihood of these records has no closed form, which is why the estimator is trained on simulations.
+A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and unreported onsets are lost. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability, and each gets a uniform prior. The latent period to symptom onset is known. The study records, for each household, its size, the number of reported onsets, and the days from the first reported onset in the household to each later one. Infection times, who infected whom, the infectious periods and the unreported onsets are not observed. Because onsets are lost at random, these records have no closed-form likelihood, so the estimator is trained on simulations.
 
 `household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG. A household with no reported onsets keeps zeros in the onset rows.
 
@@ -125,6 +125,6 @@ end
 foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))
 ```
 
-Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 15 cells (3 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. A pattern is the warning sign: p-values that are small at every size, or coverage far from 0.9.
+Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 15 cells (3 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. Small p-values at every size, or coverage far from 0.9, indicate a problem.
 
 If the estimator fails the check, train on more studies, train for longer (a larger `stopping_epochs`), or widen the range of study sizes, and check again.
