@@ -849,3 +849,49 @@ end
         @test !isfinite(isolation_time(ind))
     end
 end
+
+@testset "A trace rule may return an integer draw" begin
+    # Same stream as `ConstantRate`, with the draw returned as `0` or `1`.
+    struct IntegerDrawRate <: EpiBranch.TraceRate
+        p::Float64
+    end
+    EpiBranch.traces(r::IntegerDrawRate, infector, contact, state, rng) =
+        Int(rand(rng) < r.p)
+
+    @testset "ConstantRate draws as rand(rng) < p" begin
+        for seed in 1:200
+            @test EpiBranch.traces(ConstantRate(0.4), nothing, nothing, nothing, StableRNG(seed)) ==
+                (rand(StableRNG(seed)) < 0.4)
+        end
+    end
+
+    clinical = clinical_presentation(incubation_period = Dirac(1.0))
+    bp = BranchingProcess(Poisson(2.0), Exponential(3.0))
+    iso = Isolation(delay = Exponential(1.0), duration = Inf)
+    traced_ids(state) = [ind.id for ind in individuals(state) if is_traced(ind)]
+    function run_with(rate, wrap)
+        ct = ContactTracing(
+            OnSymptomOnset(), rate, Dirac(0.5), Quarantine(duration = Inf)
+        )
+        return simulate(
+            ModelSpec(bp; interventions = [iso, wrap(ct)], attributes = clinical);
+            max_cases = 80, rng = StableRNG(7)
+        )
+    end
+
+    wrappers = [
+        "plain" => identity,
+        "Scheduled" => ct -> Scheduled(ct; start_time = 0.0),
+        "CapacityConstrained" => ct -> CapacityConstrained(ct; budget_per_period = 2.0),
+    ]
+    for (name, wrap) in wrappers
+        @testset "$name admits the same traces as a Bool draw" begin
+            a = run_with(ConstantRate(0.6), wrap)
+            b = run_with(IntegerDrawRate(0.6), wrap)
+            @test !isempty(traced_ids(a))
+            @test traced_ids(a) == traced_ids(b)
+            @test [isolation_time(i) for i in individuals(a)] ==
+                [isolation_time(i) for i in individuals(b)]
+        end
+    end
+end
