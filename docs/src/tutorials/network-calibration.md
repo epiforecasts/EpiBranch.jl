@@ -1,6 +1,6 @@
 # Screening and fitting large network models
 
-The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and no cheap likelihood covers them. On a large network the likelihood of such data is out of reach, but simulation is not. This page uses simulations in two ways, on one model and one set of weekly reported counts:
+The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, with no cheap likelihood. On a large network the likelihood of such data is intractable, but simulation is feasible. This page uses simulations in two ways, on one model and one set of weekly reported counts:
 
 - History matching uses a small number of simulations to rule out the parts of parameter space that cannot produce the data, before any expensive work.
 - ABC from a table of simulations gives a posterior from one table of prior simulations, which is reused for every dataset.
@@ -207,4 +207,4 @@ With more parameters the table needs to grow, or the prior to be narrowed first 
 
 - The summary: weekly log counts keep the timing. The total number of cases would discard it.
 - The distance and the share kept: the calibration check above is the way to choose.
-- The emulator: its lengthscales and noise level are picked from a short grid, and the noise level is shared across the parameter space.
+- The emulator: the lengthscales and noise level are picked from a short grid, with one noise level shared across the parameter space.
