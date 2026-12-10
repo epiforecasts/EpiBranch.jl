@@ -193,7 +193,9 @@ happen. `Inf` when `model` has no `external_hazard`.
 """
 community_end(m::HouseholdProcess) = m.community_end
 
-_time_type(m::HouseholdProcess) = _kernel_time_type(m.kernel)
+function _time_type(m::HouseholdProcess)
+    return promote_type(_kernel_time_type(m.kernel), _external_time_type(m.external_hazard))
+end
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
 # along here (see `trace_contacts!`).

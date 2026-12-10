@@ -113,6 +113,8 @@ function MixingProcess(;
 end
 
 population(m::MixingProcess) = m.population
+
+_time_type(m::MixingProcess) = _rate_time_type(m.rate)
 population_size(m::MixingProcess) = total_size(m.population)
 
 supports_initial_cases(::MixingProcess) = true

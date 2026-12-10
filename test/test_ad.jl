@@ -1,3 +1,7 @@
+using Test
+using EpiBranch
+using Distributions
+using Random
 using ADTypes
 import Enzyme
 using DifferentiationInterface
@@ -819,5 +823,78 @@ end
             @test isfinite(grad)
             @test isapprox(grad, fd; rtol = 1.0e-4)
         end
+    end
+end
+
+@testset "AD through mixing and community-hazard races (timing gradient)" begin
+    progression = [Transition(:recovered; from = :infection, rate = 1.0, terminal = true)]
+    band = (rng, ind) -> (ind.state[:g] = ind.id <= 20 ? 1 : 2)
+    contacts = [3.0 0.5; 0.5 1.0]
+    mixing(θ) = ModelSpec(
+        MixingProcess(;
+            population = Population([20, 20]), mixing_by = (:g,),
+            mixing = FrequencyDependent(θ .* contacts; groups = [(1,), (2,)])
+        ); progression, attributes = band
+    )
+    pair_rate(θ) = ModelSpec(
+        MixingProcess(;
+            population_size = 40, mixing_by = (:g,), rate = mixing_rate(θ .* contacts, [20, 20])
+        ); progression, attributes = band
+    )
+    quiet = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)]
+    household(hazard) = θ -> ModelSpec(
+        HouseholdProcess([3, 2], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        progression = quiet
+    )
+    network(hazard) = θ -> ModelSpec(
+        NetworkProcess([[2], [1, 3], [2]], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        progression = quiet
+    )
+    cases = [
+        ("FrequencyDependent mixing", mixing, 2.0, (; n_initial = 1, max_time = 15.0)),
+        ("mixing_rate", pair_rate, 2.0, (; n_initial = 1, max_time = 15.0)),
+        ("household, external rate", household(θ -> θ), 0.05, (;)),
+        ("household, external distribution", household(θ -> Exponential(inv(θ))), 0.05, (;)),
+        ("household, external rate per person", household(θ -> fill(θ, 5)), 0.05, (;)),
+        ("network, external rate", network(θ -> θ), 0.05, (;)),
+    ]
+    for (name, build, θ0, opts) in cases
+        total(θ) = begin
+            state = simulate(build(θ); opts..., rng = StableRNG(5))
+            sum(ind.infection_time for ind in individuals(state) if is_infected(ind))
+        end
+        @testset "$name" begin
+            dual = simulate(build(ForwardDiff.Dual(θ0, 1.0)); opts..., rng = StableRNG(5))
+            @test EpiBranch._timetype(dual) <: ForwardDiff.Dual
+            @test count(is_infected, individuals(dual)) > 1
+            grad = ForwardDiff.derivative(total, θ0)
+            h = 1.0e-7
+            fd = (total(θ0 + h) - total(θ0 - h)) / (2h)
+            @test isfinite(grad) && grad != 0
+            @test isapprox(grad, fd; rtol = 1.0e-4)
+        end
+    end
+
+    @testset "a callable mass-action rate says it runs in Float64" begin
+        callable(θ) = ModelSpec(
+            MixingProcess(; population_size = 40, mixing_by = (:g,), rate = (a, b) -> θ / 40);
+            progression, attributes = band
+        )
+        @test_throws ArgumentError simulate(
+            callable(ForwardDiff.Dual(2.0, 1.0)); n_initial = 1, rng = StableRNG(5)
+        )
+    end
+
+    @testset "an integer or rational callable mass-action rate is accepted" begin
+        spec(rate, prog) = ModelSpec(
+            MixingProcess(; population_size = 40, mixing_by = (:g,), rate);
+            progression = prog, attributes = band
+        )
+        @test simulate(
+            spec((a, b) -> 0, progression); n_initial = 1, rng = StableRNG(5)
+        ) isa Any
+        @test simulate(
+            spec((a, b) -> 1 // 40, progression); n_initial = 1, rng = StableRNG(5)
+        ) isa Any
     end
 end

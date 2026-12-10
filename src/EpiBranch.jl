@@ -312,6 +312,7 @@ export RoutedInfections, RoutedMassActionHazard
 export InfectionLayer, PairwiseSurvivalData, ContactPairsLayout, MassActionHazard, SumHazard
 export compile_contact_pairs, pairwise_surv_loglik, pairwise_surv_loglik_by_component
 export score_gradient
+export pairwise_surv_loglik_hosts, pairwise_affected_hosts
 export ConditionOn, RecruitedIndex, EarliestInfected
 # Progression (natural-history) likelihood
 export progression_loglik

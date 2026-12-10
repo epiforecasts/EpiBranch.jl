@@ -973,6 +973,8 @@ EpiBranch.PiecewiseConstantCalendar
 EpiBranch.SmoothCalendar
 EpiBranch.pair_kernel
 pairwise_surv_loglik_by_component
+pairwise_surv_loglik_hosts
+pairwise_affected_hosts
 EpiBranch.infection_likelihood_compatible
 EpiBranch.validate_infection_likelihood
 EpiBranch.infection_layer_columns
