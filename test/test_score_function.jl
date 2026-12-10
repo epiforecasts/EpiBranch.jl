@@ -81,4 +81,17 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         build(θ) = ModelSpec(NetworkProcess([[2], [1]], Exponential(θ[1])); progression = _sir(4.0))
         @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 1)
     end
+
+    @testset "a model that is not a network or household model is refused" begin
+        build(θ) = ModelSpec(BranchingProcess(Poisson(θ[1]), Exponential(5.0)))
+        @test_throws ArgumentError score_gradient(build, [2.0], _final_size; n_runs = 3)
+    end
+
+    @testset "build must return a ModelSpec" begin
+        @test_throws ArgumentError score_gradient(θ -> 1.0, [2.0], _final_size; n_runs = 3)
+    end
+
+    @testset "the fallback asks for ForwardDiff" begin
+        @test_throws ArgumentError EpiBranch._loglik_gradient(identity, 1.0)
+    end
 end
