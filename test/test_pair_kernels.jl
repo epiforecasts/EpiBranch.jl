@@ -1089,9 +1089,11 @@ end
     @test invlogccdf(k, -1.0) ≈ 1.0e6
     rng = StableRNG(1)
     rand(rng, k)
-    @test @elapsed(for _ in 1:2000
-        rand(rng, k)
-    end) < 1.0
+    @test @elapsed(
+        for _ in 1:2000
+            rand(rng, k)
+        end
+    ) < 1.0
     late = EpiBranch._CalendarScaledKernel(Exponential(1.0), Steps([1000.0], [1.0e-6, 1.0e-6]), 0.0)
     @test invlogccdf(late, -1.0) ≈ 1.0e6
 end
