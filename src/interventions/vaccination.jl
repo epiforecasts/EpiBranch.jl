@@ -170,7 +170,8 @@ directly only when writing a new vaccination intervention (see
 
 - `efficacy`: for a leaky vaccine, the probability that each exposure is
   prevented once immune; for an all-or-nothing vaccine, the probability of
-  being fully protected.
+  being fully protected; under [`LeakyOrNothingMode`](@ref), the leaky
+  protection of responders.
 - `severity_efficacy`: probability that the vaccinated person's own illness
   is milder once immune (default 0).
 - `symptom_efficacy`: probability that a vaccinated person whose onset
@@ -180,7 +181,8 @@ directly only when writing a new vaccination intervention (see
 - `waning`: a function of days since immunity giving the fraction of
   protection left, or `nothing` (default) for constant protection. Not yet
   available with `mode = AllOrNothingMode()`.
-- `mode`: [`LeakyMode`](@ref) (default) or [`AllOrNothingMode`](@ref).
+- `mode`: [`LeakyMode`](@ref) (default), [`AllOrNothingMode`](@ref) or
+  [`LeakyOrNothingMode`](@ref).
 - `dose_label`: name of the dose, so several doses can be told apart
   (default `:default`).
 
