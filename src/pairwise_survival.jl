@@ -964,6 +964,9 @@ struct ContactPairsLayout
     component::Vector{Int}                 # host → connected-component id (1:ncomponents)
     ncomponents::Int                       # number of connected components of the contact structure
     route::Vector{Int}                     # row r → transmission route (always 1 with a single route)
+    sus_position::Vector{Int}              # host → index into `sus_unique` (0 = no rows)
+    infector_ptr::Vector{Int}              # infector i's rows: infector_rows[infector_ptr[i]:infector_ptr[i + 1] - 1]
+    infector_rows::Vector{Int}             # row indices, infector-grouped (external rows left out)
 end
 
 Base.length(L::ContactPairsLayout) = length(L.sus)
@@ -1045,10 +1048,26 @@ function _contact_pairs_layout(
     has_rows = falses(n)
     has_rows[sus_unique] .= true
     no_rows = [j for j in 1:n if !has_rows[j] && !conditioned[j]]
+    sus_position = zeros(Int, n)
+    sus_position[sus_unique] = eachindex(sus_unique)
+    infector_ptr = zeros(Int, n + 1)
+    for r in 1:n_rows
+        is_ext[r] || (infector_ptr[infector[r] + 1] += 1)
+    end
+    infector_ptr[1] = 1
+    cumsum!(infector_ptr, infector_ptr)
+    infector_rows = Vector{Int}(undef, infector_ptr[end] - 1)
+    fill_at = infector_ptr[1:n]
+    for r in 1:n_rows
+        is_ext[r] && continue
+        i = infector[r]
+        infector_rows[fill_at[i]] = r
+        fill_at[i] += 1
+    end
     return ContactPairsLayout(
         sus, infector, contact_index, is_ext, sus_unique,
         sus_row_ranges, sus_row_order, no_rows, external, explain_index, n,
-        component, ncomponents, route
+        component, ncomponents, route, sus_position, infector_ptr, infector_rows
     )
 end
 
@@ -1371,6 +1390,8 @@ _normalise_external(source) = source
 _external_time_type(α::Real) = typeof(float(α))
 _external_time_type(d::Distribution) = _kernel_time_type(d)
 _external_time_type(v::AbstractVector) = mapreduce(_external_time_type, promote_type, v; init = Float64)
+_external_time_type(::Steps{T}) where {T} = T
+_external_time_type(f::Function) = _external_time_type(f(1))
 _external_time_type(::Any) = Float64
 
 # One person's own external hazard: a rate, a distribution, or a calendar
@@ -1488,9 +1509,9 @@ prepare_community_hazard(source, data) = prepare_community_hazard(source)
 # The parameter type of the community hazard over the `n` people, so that AD
 # values in a fitted rate survive the reduction.
 _ext_partype(d::ContinuousUnivariateDistribution, n) = Distributions.partype(d)
-function _ext_partype(source, n)
+function _ext_partype(source, hosts)
     T = Union{}
-    for j in 1:n
+    for j in (hosts isa Integer ? (1:hosts) : hosts)
         d = community_introduction_law(source, j)
         d === nothing || (T = promote_type(T, Distributions.partype(d)))
     end
@@ -1965,11 +1986,42 @@ _time_eltype(data::InfectionLayer) = promote_type(
 # route that interventions end reads them. With one route this is always `gaps`.
 _route_gaps(kernel, ρ, gaps) = gaps
 
+# The checks and preparation for a subset of people, at a cost set by `hosts`:
+# a per-person vector or function is read for those people only, and a
+# `SumHazard` is handled source by source. Any other source is as in the full
+# evaluation.
+_check_external_hosts(source, n, hosts) = _check_external(source, n)
+function _check_external_hosts(source::Union{Function, AbstractVector}, n, hosts)
+    if source isa AbstractVector
+        length(source) == n || throw(
+            DimensionMismatch("external_hazard has $(length(source)) entries for $n people")
+        )
+    end
+    for j in hosts
+        _check_person_external(source isa Function ? source(j) : source[j], j)
+    end
+    return nothing
+end
+function _check_external_hosts(s::SumHazard, n, hosts)
+    isempty(s.sources) && throw(
+        ArgumentError("a SumHazard needs at least one source, each a valid external hazard")
+    )
+    for p in s.sources
+        _check_external_hosts(p, n, hosts)
+    end
+    return nothing
+end
+_prepare_hosts(source, data) = prepare_community_hazard(source, data)
+_prepare_hosts(v::AbstractVector, data) = v
+_prepare_hosts(s::SumHazard, data) = _PreparedSum(map(p -> _prepare_hosts(p, data), s.sources))
+
 # Validation and type promotion shared by the layout-based forms of
 # `pairwise_surv_loglik`: the community-hazard survival distribution, the time
 # to truncate at, and the number type the reduction runs in, promoted against
 # the kernel's parameter type so AD values in a fitted kernel survive it.
-function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_hazard)
+function _pairwise_setup(
+        kernel, data, layout::ContactPairsLayout, external_hazard, hosts = nothing
+    )
     external = community_hazard_active(external_hazard)
     external == layout.external ||
         throw(ArgumentError("layout.external = $(layout.external) but external_hazard = $external_hazard"))
@@ -1990,8 +2042,20 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
                 "was compiled for ($(layout.nhosts))"
         )
     )
-    external && _check_external(external_hazard, layout.nhosts)
-    extsrc = external ? prepare_community_hazard(external_hazard, data) : nothing
+    if external
+        if hosts === nothing
+            _check_external(external_hazard, layout.nhosts)
+        else
+            _check_external_hosts(external_hazard, layout.nhosts, hosts)
+        end
+    end
+    extsrc = if !external
+        nothing
+    elseif hosts === nothing
+        prepare_community_hazard(external_hazard, data)
+    else
+        _prepare_hosts(external_hazard, data)
+    end
 
     tfollow = followup_end(data)
     (!isnan(tfollow) && tfollow >= 0) || throw(
@@ -2000,7 +2064,7 @@ function _pairwise_setup(kernel, data, layout::ContactPairsLayout, external_haza
         )
     )
     Tdata = promote_type(_time_eltype(data), typeof(tfollow), Float64)
-    Text = external ? _ext_partype(extsrc, layout.nhosts) : Union{}
+    Text = external ? _ext_partype(extsrc, hosts === nothing ? layout.nhosts : hosts) : Union{}
     T = promote_type(Tdata, _kernel_partype(kernel, layout, data, Tdata), Text)
     return extsrc, convert(Tdata, tfollow), T
 end
@@ -2142,9 +2206,9 @@ end
 # The mixture of each susceptible the effect modifies, by host id, or `nothing`
 # when it modifies none, which evaluates the layer exactly as without an effect.
 _host_mixtures(::Nothing, data, layout) = nothing
-function _host_mixtures(effect, data, layout)
+function _host_mixtures(effect, data, hosts)
     mixtures = Dict{Int, Any}()
-    for j in layout.sus_unique
+    for j in hosts
         mixture = susceptibility_components(effect, _layer_host(data, j))
         mixture === nothing || (mixtures[j] = mixture)
     end
@@ -2441,7 +2505,7 @@ function pairwise_reduce(
         layout::ContactPairsLayout; external_hazard = 0.0, susceptibility = nothing
     )
     extsrc, tfollow, T = _pairwise_setup(kernel, data, layout, external_hazard)
-    mixtures = _host_mixtures(susceptibility, data, layout)
+    mixtures = _host_mixtures(susceptibility, data, layout.sus_unique)
     # A per-edge or covariate kernel's parameter type is only known at run time;
     # the function barrier keeps the passes type-stable.
     return _pairwise_surv_loglik(
@@ -2485,9 +2549,10 @@ end
 # throughout a neighbourhood of the parameters, because impossibility is a
 # discrete fact of the fixed times.
 function _pairwise_susceptibles(
-        reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures = nothing, gaps = nothing
+        reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures = nothing,
+        gaps = nothing, positions = eachindex(layout.sus_unique)
     )
-    @inbounds for g in eachindex(layout.sus_unique)
+    @inbounds for g in positions
         j = layout.sus_unique[g]
         _is_infeasible(reduction, totals, j) && continue
         T = eltype(totals.ll)
@@ -2552,4 +2617,163 @@ function pairwise_surv_loglik_by_component(
     )
     layout = compile_contact_pairs(data; external_hazard)
     return pairwise_surv_loglik_by_component(kernel, data, layout; external_hazard, susceptibility)
+end
+
+# ── Local evaluation ─────────────────────────────────────────────────
+
+"""
+    pairwise_affected_hosts(layout::ContactPairsLayout, j::Integer) -> Vector{Int}
+
+Person `j` and every susceptible `j` could have infected: the people whose
+terms change when `j`'s times change.
+"""
+function pairwise_affected_hosts(layout::ContactPairsLayout, j::Integer)
+    1 <= j <= layout.nhosts ||
+        throw(ArgumentError("host $j is outside the $(layout.nhosts) hosts of the layout"))
+    rows = view(layout.infector_rows, layout.infector_ptr[j]:(layout.infector_ptr[j + 1] - 1))
+    return unique!(vcat(Int(j), layout.sus[rows]))
+end
+
+_population_hazard(::Any) = false
+_population_hazard(::MassActionHazard) = true
+_population_hazard(s::SumHazard) = any(_population_hazard, s.sources)
+
+"""
+    pairwise_surv_loglik_hosts(kernel, data::InfectionLayer, layout::ContactPairsLayout,
+                               hosts; external_hazard = 0.0,
+                               susceptibility = nothing) -> Real
+
+The part of [`pairwise_surv_loglik`](@ref) contributed by `hosts`. The result
+is `-Inf` if any of `hosts` is infected and nothing can explain it. When
+person `j`'s times change, the change in log-likelihood is the sum over
+[`pairwise_affected_hosts`](@ref)`(layout, j)` after the change minus before:
+
+```julia
+hosts = pairwise_affected_hosts(layout, j)
+before = pairwise_surv_loglik_hosts(kernel, data, layout, hosts)
+data.infection_time[j] = proposal   # with the infectious and removal times that move with it
+after = pairwise_surv_loglik_hosts(kernel, data, layout, hosts)
+```
+
+The arguments are as in [`pairwise_surv_loglik`](@ref), except that a
+[`MassActionHazard`](@ref) is refused.
+"""
+function pairwise_surv_loglik_hosts(
+        kernel, data::InfectionLayer, layout::ContactPairsLayout, hosts;
+        external_hazard = 0.0, susceptibility = nothing
+    )
+    _population_hazard(external_hazard) && throw(
+        ArgumentError(
+            "a mass-action external_hazard depends on every infectious window, so " *
+                "its terms cannot be evaluated for some hosts alone; use pairwise_surv_loglik"
+        )
+    )
+    hosts = unique(hosts)
+    all(j -> 1 <= j <= layout.nhosts, hosts) ||
+        throw(ArgumentError("hosts must lie in 1:$(layout.nhosts)"))
+    extsrc, tfollow, T = _pairwise_setup(kernel, data, layout, external_hazard, hosts)
+    mixtures = _host_mixtures(susceptibility, data, hosts)
+    T = promote_type(T, _mixtures_partype(mixtures))
+    return _pairwise_surv_loglik_hosts(
+        kernel, extsrc, data, layout, tfollow, hosts, T, mixtures
+    )
+end
+
+"""
+    pairwise_surv_loglik_change(kernel, data::InfectionLayer, layout::ContactPairsLayout,
+                                j::Integer, time::Real; condition_on = RecruitedIndex(),
+                                external_hazard = 0.0, susceptibility = nothing) -> Real
+
+The change in [`pairwise_surv_loglik`](@ref) when person `j`'s infection time
+moves to `time`. `j`'s infectious and removal times shift by the same amount;
+times in `data.host_times` stay. `data` is left as it was. The result is `-Inf`
+when the move makes the data impossible and `Inf` when it makes impossible data
+possible.
+
+`layout` is the one built for `data` before the move, with the same
+`condition_on` and `external_hazard`. If the move changes which person in `j`'s
+group a rule such as [`EarliestInfected`](@ref) conditions on, rebuild `layout`
+with [`compile_contact_pairs`](@ref) once the move is accepted. The other
+arguments are as in [`pairwise_surv_loglik_hosts`](@ref).
+"""
+function pairwise_surv_loglik_change(
+        kernel, data::InfectionLayer, layout::ContactPairsLayout, j::Integer, time::Real;
+        condition_on::ConditionOn = RecruitedIndex(), external_hazard = 0.0,
+        susceptibility = nothing
+    )
+    1 <= j <= layout.nhosts ||
+        throw(ArgumentError("host $j is outside the $(layout.nhosts) hosts of the layout"))
+    old = data.infection_time[j]
+    (isnan(old) || !isfinite(time)) && throw(
+        ArgumentError("person $j needs an infection time and a finite new time")
+    )
+    original = (old, data.infectious_time[j], data.removal_time[j])
+    δ = time - old
+    shifted = (time, original[2] + δ, original[3] + δ)
+    function set!(times)
+        data.infection_time[j], data.infectious_time[j], data.removal_time[j] = times
+        return nothing
+    end
+    evaluate(lay, hosts) = pairwise_surv_loglik_hosts(
+        kernel, data, lay, hosts; external_hazard, susceptibility
+    )
+    local before, after
+    try
+        members = condition_on isa RecruitedIndex ? Int[] :
+            findall(==(layout.component[j]), layout.component)
+        conditioned_after = _conditioned_members(condition_on, data, members, shifted, set!)
+        set!(original)
+        moved = !isempty(members) &&
+            _conditioned_members(condition_on, data, members, original, set!) != conditioned_after
+        before = evaluate(layout, moved ? members : pairwise_affected_hosts(layout, j))
+        set!(shifted)
+        after = if moved
+            evaluate(compile_contact_pairs(data; external_hazard, condition_on), members)
+        else
+            evaluate(layout, pairwise_affected_hosts(layout, j))
+        end
+    finally
+        set!(original)
+    end
+    return after == -Inf ? oftype(after - before, -Inf) : after - before
+end
+
+# The members of a group that `rule` conditions on, with `j`'s times set to `times`.
+function _conditioned_members(rule::ConditionOn, data, members, times, set!)
+    set!(times)
+    return members[condition_mask(rule, data)[members]]
+end
+
+function _conditioned_members(::EarliestInfected, data, members, times, set!)
+    set!(times)
+    best, host = Inf, 0
+    for i in members
+        t = data.infection_time[i]
+        if !isnan(t) && (host == 0 || t < best)
+            best, host = t, i
+        end
+    end
+    return [host]
+end
+
+function _pairwise_surv_loglik_hosts(
+        kernel, extsrc, data, layout, tfollow, hosts, ::Type{T}, mixtures
+    ) where {T}
+    reduction = _TotalLogLik()
+    totals = _GroupTotals(reduction, T)
+    positions = Int[]
+    for j in hosts
+        g = layout.sus_position[j]
+        if g > 0
+            push!(positions, g)
+        elseif insorted(j, layout.no_rows)
+            tj = data.infection_time[j]
+            (isnan(tj) || tj > tfollow) || return T(-Inf)
+        end
+    end
+    totals = _pairwise_susceptibles(
+        reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures,
+        _removal_gaps(data), positions
+    )
+    return _result(reduction, totals)
 end

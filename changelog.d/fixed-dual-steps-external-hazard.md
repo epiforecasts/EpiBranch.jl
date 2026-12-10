@@ -1,0 +1,1 @@
+A `Steps` schedule used as the `external_hazard` of a `NetworkProcess` or `HouseholdProcess` keeps a dual parameter type through `simulate`. An infection time can then be differentiated with respect to the schedule values. A function `external_hazard` still runs in `Float64`.

@@ -606,6 +606,7 @@ if nothing intervened.
 pairwise_surv_loglik
 PairwiseSurvivalData
 InfectionLayer
+score_gradient
 compile_contact_pairs
 ConditionOn
 RecruitedIndex
@@ -972,6 +973,9 @@ EpiBranch.PiecewiseConstantCalendar
 EpiBranch.SmoothCalendar
 EpiBranch.pair_kernel
 pairwise_surv_loglik_by_component
+pairwise_surv_loglik_hosts
+pairwise_affected_hosts
+pairwise_surv_loglik_change
 EpiBranch.infection_likelihood_compatible
 EpiBranch.validate_infection_likelihood
 EpiBranch.infection_layer_columns

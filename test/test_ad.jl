@@ -856,7 +856,11 @@ end
         ("household, external rate", household(θ -> θ), 0.05, (;)),
         ("household, external distribution", household(θ -> Exponential(inv(θ))), 0.05, (;)),
         ("household, external rate per person", household(θ -> fill(θ, 5)), 0.05, (;)),
+        ("household, external schedule", household(θ -> Steps([5.0], [θ, 2θ])), 0.05, (;)),
+        ("household, external function", household(θ -> (j -> j * θ)), 0.05, (;)),
         ("network, external rate", network(θ -> θ), 0.05, (;)),
+        ("network, external schedule", network(θ -> Steps([5.0], [θ, 2θ])), 0.05, (;)),
+        ("network, external function", network(θ -> (j -> j * θ)), 0.05, (;)),
     ]
     for (name, build, θ0, opts) in cases
         total(θ) = begin

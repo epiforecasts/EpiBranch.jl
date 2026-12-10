@@ -1,0 +1,74 @@
+function _loglik_gradient(f, θ)
+    throw(
+        ArgumentError(
+            "score_gradient differentiates the likelihood with ForwardDiff.jl; " *
+                "load it with `using ForwardDiff`."
+        )
+    )
+end
+
+_infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infections(state, model)
+function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
+    return household_infections(state, model)
+end
+function _infection_record(state, model::ModelSpec)
+    throw(ArgumentError("score_gradient supports NetworkProcess and HouseholdProcess models"))
+end
+
+"""
+    score_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
+
+Estimate the gradient with respect to `θ` of the expected value of `outcome`
+over simulations of a network or household model, by the score-function
+estimator: the mean of `outcome(state)` times the gradient of the
+log-likelihood of the simulated infection record.
+
+`build(θ)` returns a `ModelSpec` of a `NetworkProcess` or `HouseholdProcess`
+for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
+returns a real number. `kwargs` go to `simulate`, except that `max_time` and
+`max_cases` are refused: they censor the record, which the likelihood does not
+model. Needs `ForwardDiff` loaded.
+
+Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
+numbers at every `θ`. Each component has its own control variate.
+
+Returns a named tuple with `gradient`, its standard error `stderr`, the mean
+`outcome` as `value`, and the per-run `outcomes` and `scores` (a runs by
+parameters matrix).
+"""
+function score_gradient(
+        build, θ::AbstractVector{<:Real}, outcome;
+        n_runs::Integer = 1000, seed::Integer = 1, kwargs...
+    )
+    n_runs >= 2 || throw(ArgumentError("n_runs must be at least 2"))
+    for key in (:max_time, :max_cases)
+        get(kwargs, key, nothing) === nothing || throw(
+            ArgumentError(
+                "score_gradient does not support `$key`: the likelihood treats " *
+                    "the censored record as complete, which biases the estimate"
+            )
+        )
+    end
+    θ = float.(θ)
+    model = build(θ)
+    model isa ModelSpec || throw(ArgumentError("build(θ) must return a ModelSpec"))
+    outcomes = Vector{Float64}(undef, n_runs)
+    scores = Matrix{Float64}(undef, n_runs, length(θ))
+    for i in 1:n_runs
+        state = simulate(model; rng = Random.Xoshiro(seed + i), kwargs...)
+        data = _infection_record(state, model)
+        outcomes[i] = outcome(state)
+        scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)
+    end
+    gradient = similar(θ)
+    stderr = similar(θ)
+    for j in eachindex(θ)
+        s = @view scores[:, j]
+        denominator = sum(abs2, s)
+        baseline = denominator > 0 ? sum(outcomes .* abs2.(s)) / denominator : 0.0
+        terms = (outcomes .- baseline) .* s
+        gradient[j] = sum(terms) / n_runs
+        stderr[j] = sqrt(sum(abs2, terms .- gradient[j]) / (n_runs - 1) / n_runs)
+    end
+    return (; gradient, stderr, value = sum(outcomes) / n_runs, outcomes, scores)
+end
