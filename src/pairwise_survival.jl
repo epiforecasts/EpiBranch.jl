@@ -718,7 +718,8 @@ For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
 (with `waning`, the factor is `dt -> 1 - efficacy * waning(dt)`). Under
 `AllOrNothingMode` it is two: `efficacy => HazardScaling(τ, 0.0)` for someone
 the vaccine fully protects and `1 - efficacy => nothing` for someone it does
-not. The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
+not. Under `LeakyOrNothingMode(responding)` the weights are `responding` for
+the leaky scaling `1 - efficacy` and `1 - responding` for none. The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
 `AbstractVaccination` returns its `VaccineEffect`'s answer, and an
 `InterventionWrapper` that of the intervention it wraps.
@@ -810,6 +811,14 @@ end
 # exposure it faces, so the escape from all infectors sits inside the mixture.
 function _dose_components(::AllOrNothingMode, efficacy, waning, τ)
     return (efficacy => HazardScaling(τ, zero(efficacy)), (1 - efficacy) => nothing)
+end
+
+function _dose_components(mode::LeakyOrNothingMode, efficacy, waning, τ)
+    scaling = waning === nothing ? 1 - efficacy : dt -> 1 - efficacy * waning(dt)
+    return (
+        mode.responding => HazardScaling(τ, scaling),
+        (1 - mode.responding) => nothing,
+    )
 end
 
 """

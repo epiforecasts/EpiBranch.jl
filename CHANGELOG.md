@@ -7,6 +7,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Added
+
+- `LeakyOrNothingMode(responding)` is a built-in vaccine effect mode: a share `responding` of vaccinated people get leaky protection `efficacy` and the rest none. It supports `waning`, which acts on the responders' protection, and the pairwise likelihoods score it as a mixture over responder status.
+
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-07

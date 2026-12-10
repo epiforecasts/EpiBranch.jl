@@ -97,6 +97,43 @@ end
             pairwise_surv_loglik(k, early; susceptibility = nothing)
     end
 
+    @testset "LeakyOrNothingMode mixes a leaky discount over responder status" begin
+        e, r = 0.4, 0.7
+        vaccine = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(r))
+
+        escaped = data(NaN; followup_end = 5.0)
+        leaky_escape = exp(-(cumh(τ) + (1 - e) * (cumh(5.0) - cumh(τ))))
+        expected = log(r * leaky_escape + (1 - r) * exp(-cumh(5.0)))
+        @test pairwise_surv_loglik(k, escaped; susceptibility = vaccine) ≈ expected
+
+        infected = data(3.0)
+        leaky_event = exp(-(cumh(τ) + (1 - e) * (cumh(3.0) - cumh(τ)))) *
+            (1 - e) * exp(logh(3.0))
+        plain_event = exp(logh(3.0) - cumh(3.0))
+        expected_event = log(r * leaky_event + (1 - r) * plain_event)
+        @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈ expected_event
+
+        # the two limits are the leaky and the unvaccinated computations.
+        for d in (escaped, infected)
+            @test pairwise_surv_loglik(
+                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(1.0))
+            ) ≈ pairwise_surv_loglik(
+                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyMode())
+            )
+            @test pairwise_surv_loglik(
+                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(0.0))
+            ) ≈ pairwise_surv_loglik(k, d; susceptibility = nothing)
+        end
+
+        # with waning, the responders' discount is `1 - e * waning(dt)`.
+        waning = dt -> exp(-dt / 3)
+        waned = VaccineEffect(efficacy = e, waning = waning, mode = LeakyOrNothingMode(r))
+        leaky = VaccineEffect(efficacy = e, waning = waning, mode = LeakyMode())
+        leaky_ll = pairwise_surv_loglik(k, escaped; susceptibility = leaky)
+        expected_waned = log(r * exp(leaky_ll) + (1 - r) * exp(-cumh(5.0)))
+        @test pairwise_surv_loglik(k, escaped; susceptibility = waned) ≈ expected_waned
+    end
+
     @testset "unvaccinated hosts are untouched by a shared vaccine effect" begin
         # host 2 has no immunity time (Inf): evaluating it under a vaccine
         # effect must not change its contribution, whichever mode.
