@@ -1,0 +1,97 @@
+using Distributions
+using ForwardDiff
+using Random
+using Statistics
+
+# Central finite difference of the mean outcome. Both ends use the same seeds,
+# giving the runs common random numbers.
+function _fd_mean_outcome(build, θ, outcome, j, h; n_runs, seed, kwargs...)
+    function mean_at(t)
+        return mean(
+            outcome(simulate(build(t); rng = Random.Xoshiro(seed + i), kwargs...))
+                for i in 1:n_runs
+        )
+    end
+    up = copy(θ)
+    down = copy(θ)
+    up[j] += h
+    down[j] -= h
+    return (mean_at(up) - mean_at(down)) / 2h
+end
+
+# A per-contact risk the infection likelihood does not declare compatible.
+struct _UndeclaredBlock <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_UndeclaredBlock, parent, contact, state)
+    return Risk(block_probability = 1.0)
+end
+
+_final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(state))
+
+@testset "score_gradient" begin
+    n_runs = 6000
+    seed = 10
+
+    @testset "final size on a small network" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        θ = [3.0]
+        r = score_gradient(build, θ, _final_size; n_runs, seed, n_initial = 1)
+        fd = _fd_mean_outcome(build, θ, _final_size, 1, 0.3; n_runs, seed, n_initial = 1)
+        @test r.gradient[1] < 0
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+
+        # The control variate lowers the variance of the plain estimator.
+        raw = r.outcomes .* r.scores[:, 1]
+        @test r.stderr[1] < std(raw) / sqrt(n_runs)
+    end
+
+    @testset "final size on households, with two parameters" begin
+        sizes = fill(4, 6)
+        function build(θ)
+            return ModelSpec(
+                HouseholdProcess(sizes, Weibull(θ[1], θ[2]));
+                progression = _sir(4.0)
+            )
+        end
+        θ = [1.5, 3.0]
+        r = score_gradient(build, θ, _final_size; n_runs, seed)
+        for (j, h) in ((1, 0.15), (2, 0.3))
+            fd = _fd_mean_outcome(build, θ, _final_size, j, h; n_runs, seed)
+            @test abs(r.gradient[j] - fd) < 4 * r.stderr[j] + 0.05 * abs(fd)
+        end
+    end
+
+    @testset "an intervention the likelihood cannot represent is refused" begin
+        adj = [[2], [1, 3], [2]]
+        build(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0),
+            interventions = [_UndeclaredBlock()]
+        )
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3)
+    end
+
+    @testset "keywords that censor the record are refused" begin
+        adj = [[2], [1, 3], [2]]
+        build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3, max_time = 10.0)
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 3, max_cases = 5)
+    end
+
+    @testset "n_runs below two is refused" begin
+        build(θ) = ModelSpec(NetworkProcess([[2], [1]], Exponential(θ[1])); progression = _sir(4.0))
+        @test_throws ArgumentError score_gradient(build, [3.0], _final_size; n_runs = 1)
+    end
+
+    @testset "a model that is not a network or household model is refused" begin
+        build(θ) = ModelSpec(BranchingProcess(Poisson(θ[1]), Exponential(5.0)))
+        @test_throws ArgumentError score_gradient(build, [2.0], _final_size; n_runs = 3)
+    end
+
+    @testset "build must return a ModelSpec" begin
+        @test_throws ArgumentError score_gradient(θ -> 1.0, [2.0], _final_size; n_runs = 3)
+    end
+
+    @testset "the fallback asks for ForwardDiff" begin
+        @test_throws ArgumentError EpiBranch._loglik_gradient(identity, 1.0)
+    end
+end
