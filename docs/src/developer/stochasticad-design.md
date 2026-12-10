@@ -27,7 +27,7 @@ An alternative changes an earlier decision and replays everything after it: the 
 
 ## The weight of an alternative at a threshold on a continuous time
 
-A comparison `T < c` of a time `T` with law `F(·; θ)` against a threshold `c` already realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation) is split into a discrete draw and a continuous draw. With `p = F(c; θ)`, which depends on `θ` through the law of `T` and through `c`:
+A comparison `T < c` of a time `T` with law `F(·; θ)` against a threshold `c` already realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation) is split into a discrete draw and a continuous draw. With `p = F(c; θ)`, a function of `θ` through both the law of `T` and `c`:
 
 1. Draw the decision `D ~ Bernoulli(p)`.
 2. Draw `T` given `D` by inverting the conditional CDF with a second uniform `V`: `T = Q(V p; θ)` if `D = 1`, and `T = Q(p + V (1 − p); θ)` if `D = 0`.
@@ -38,14 +38,14 @@ Then `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
 d E[g] / dθ = p' (E[g | D = 1] − E[g | D = 0]) + p d E[g | D = 1] / dθ + (1 − p) d E[g | D = 0] / dθ.
 ```
 
-StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` carries the alternative `D = 1` with weight `p' / (1 − p)`. With `p' < 0` a realised `D = 1` carries the alternative `D = 0` with weight `−p' / p`. The last two terms are the pathwise derivatives of the conditional draws, carried by the dual part of the triple. The estimator is unbiased, and `p'` includes the movement of the threshold, so no boundary term is added.
+StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` has the alternative `D = 1` with weight `p' / (1 − p)`. With `p' < 0` a realised `D = 1` has the alternative `D = 0` with weight `−p' / p`. The last two terms are the pathwise derivatives of the conditional draws, held in the dual part of the triple. The estimator is unbiased. Because `p'` includes the movement of the threshold, no boundary term is added.
 
 - The alternative takes its continuous value from the same `V`, by the other branch of the inverse CDF. The pair `(U_D, V)` is keyed by the pair and the attempt.
 - The comparison belongs to the quantity realised later in the run. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A comparison of two quantities that are both already realised gives no alternative.
 - The law needs a `cdf` and a `quantile` that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
-- A time with an atom (a fixed delay compared with a fixed generation time) is not handled, and the engine should refuse it under StochasticAD.
+- A time with an atom (a fixed delay compared with a fixed generation time) is not handled. The engine should refuse it under StochasticAD.
 
-The first code change is checked on one decision with a known answer. A single seed on a `HomogeneousProcess` with an exponential contact law and a fixed-length infectious window of length `d` makes at least one contact with probability `1 − exp(−λ d)`, which has derivative `d exp(−λ d)` with respect to `λ`. The estimator must match it within the Monte Carlo error.
+The first code change is checked on one decision with a known answer. On a `HomogeneousProcess` with an exponential contact law and a fixed infectious window of length `d`, a single seed makes at least one contact with probability `1 − exp(−λ d)`. The derivative of this with respect to `λ` is `d exp(−λ d)`. The estimator must match it within the Monte Carlo error.
 
 ## Check against an independent estimator
 
