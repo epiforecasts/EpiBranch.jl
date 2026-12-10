@@ -42,8 +42,11 @@ makedocs(;
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
                 "Analytical functions" => "tutorials/analytical.md",
-                "Inference" => "tutorials/inference.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
+            ],
+            "Inference" => [
+                "Choosing an inference method" => "tutorials/inference-overview.md",
+                "Inference" => "tutorials/inference.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",

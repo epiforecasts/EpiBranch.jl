@@ -1,0 +1,1 @@
+The tutorials have a new Inference group with a "Choosing an inference method" page. For each type of data, the page names the method the tutorial shows, says when that method fails, and links to the tutorial.
