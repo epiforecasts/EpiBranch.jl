@@ -1,4 +1,5 @@
 [deps]
+AbstractGPs = "99985d1d-32ba-4be9-9821-2ec096f28918"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
@@ -7,7 +8,7 @@ Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
 EpiBranch = "d1aa5d78-c683-4158-9743-7109392647a5"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
-Graphs ="86223c79-3864-5bf0-83f7-82e725a168b6"
+Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 OptimizationOptimJL = "36348300-93cb-4f02-beb5-3c3902f8871e"
 ProfileLikelihood = "3fca794e-44fa-49a6-b6a0-8cd45572ba0a"
@@ -25,14 +26,9 @@ Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 EpiBranch = {path = ".."}
 
 [compat]
-# GeneralisedFilters 0.5 is the first release that works with SSMProblems 0.7 and
-# needs DifferentiationInterface 0.7, which ProfileLikelihood holds back. The
-# newest set that resolves next to it is SSMProblems 0.6 with GeneralisedFilters 0.4.
 GeneralisedFilters = "0.4"
-SSMProblems = "0.6"
 OptimizationOptimJL = "0.4"
 ProfileLikelihood = "0.4"
-# ProfileLikelihood allows SimpleNonlinearSolve 1.x, whose releases before 1.12
-# fail to load alongside the DiffEqBase versions it otherwise resolves to.
+SSMProblems = "0.6"
 SimpleNonlinearSolve = "1.12"
 SliceSampling = "0.7"
