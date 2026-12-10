@@ -1,0 +1,1 @@
+A piecewise-constant calendar schedule such as `Steps` that ends above zero draws infection times from outside in closed form. Its cumulative hazard no longer underflows to infinity at late times, which had sent each draw to a bisection and made a simulation about 60 times slower.

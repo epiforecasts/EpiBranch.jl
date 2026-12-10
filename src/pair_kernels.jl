@@ -679,8 +679,8 @@ function _calendar_cumhazard(::PiecewiseConstantCalendar, k::_CalendarScaledKern
         if m != 0
             certain && calendar_lo - k.opening >= upper && return oftype(total, Inf)
             total += m * (
-                cumhazard(k.profile, calendar_hi - k.opening) -
-                    cumhazard(k.profile, calendar_lo - k.opening)
+                _cumhazard(k.profile, calendar_hi - k.opening) -
+                    _cumhazard(k.profile, calendar_lo - k.opening)
             )
         end
         calendar_lo = calendar_hi
