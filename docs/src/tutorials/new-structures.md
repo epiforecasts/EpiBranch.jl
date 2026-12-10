@@ -514,7 +514,7 @@ that calls [`EpiBranch.validate_initial_case_ids`](@ref); its race seeds the
 chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref). Without the trait,
 `simulate` refuses `initial_cases` for it.
 
-To score a simulated outbreak with the pairwise survival likelihood, the model
+To evaluate the likelihood of a simulated outbreak with the pairwise survival likelihood, the model
 subtypes [`InfectionLayer`](@ref) and builds it from the simulated state with
 [`EpiBranch.infection_layer_columns`](@ref) and
 [`EpiBranch.layer_host_times`](@ref), which gives the removal stretches of the
@@ -522,7 +522,7 @@ interventions under [`EpiBranch.REMOVAL_STRETCHES_KEY`](@ref). Its
 `loglikelihood` for a `ModelSpec` calls
 [`EpiBranch.validate_infection_likelihood`](@ref) first, so an intervention that
 has not declared [`EpiBranch.infection_likelihood_compatible`](@ref) is refused
-rather than scored without its effect.
+rather than evaluated without its effect.
 
 A loop that does not use the race instead calls
 [`resolve_transitions!`](@ref EpiBranch.resolve_transitions!)`(state, individual)`
@@ -775,7 +775,7 @@ Two checks for an incomplete model:
 | Name | What it does |
 |---|---|
 | [`warn_uncovered_terminal_states`](@ref EpiBranch.warn_uncovered_terminal_states)`(until, progression; route, from)` | Warns when `until` omits a terminal state the progression can reach. A model with routes calls it for the window of each route, passing `route` to label the warning and `from` for the opening state of the window. |
-| [`validate_removal_gap_keys`](@ref EpiBranch.validate_removal_gap_keys)`(state, model)` | Throws an `ArgumentError` when the simulation recorded a lapsing removal under a key that no component of `model` names. [`layer_host_times`](@ref EpiBranch.layer_host_times) calls it. An offspring likelihood that bypasses `layer_host_times` must call it before scoring. |
+| [`validate_removal_gap_keys`](@ref EpiBranch.validate_removal_gap_keys)`(state, model)` | Throws an `ArgumentError` when the simulation recorded a lapsing removal under a key that no component of `model` names. [`layer_host_times`](@ref EpiBranch.layer_host_times) calls it. An offspring likelihood that bypasses `layer_host_times` must call it before evaluating. |
 
 ### Observation on a new model
 

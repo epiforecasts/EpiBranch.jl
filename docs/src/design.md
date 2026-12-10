@@ -278,7 +278,7 @@ A structure that does not belong in EpiBranch at all can be written outside it, 
 ## One model for simulating and fitting
 
 `simulate` (generate outbreaks) and `loglikelihood`
-(score data against a model) read the same model, with all five parts.
+(evaluate the likelihood of data under a model) read the same model, with all five parts.
 Simulating forward and fitting to data therefore use the same assumptions.
 
 The infection likelihood conditions on who received an intervention, and does
@@ -293,7 +293,7 @@ with the part you want changed.
 
 ### Fitting to counts
 
-Counts of new cases per day or week have no exact likelihood under a branching process. A signal ([`Signal`](@ref)) reads a population quantity off a simulated outbreak over a time interval, such as the new cases of a transition or the number currently in a state. A [`SignalSeries`](@ref) pairs a signal with a measurement density and an observed series, and a [`SignalData`](@ref) groups several series observed over one outbreak. `loglikelihood(data, model)` simulates the model once and adds the log-density of each observation given the value its signal read off that single path. The result is a one-sample Monte Carlo estimate, for use with gradient-free samplers and particle methods (see [Choosing a sampler](@ref)). A count-level run is scored on the people built from its counts. The [Inference](tutorials/inference.md) tutorial gives an example.
+Counts of new cases per day or week have no exact likelihood under a branching process. A signal ([`Signal`](@ref)) reads a population quantity off a simulated outbreak over a time interval, such as the new cases of a transition or the number currently in a state. A [`SignalSeries`](@ref) pairs a signal with a measurement density and an observed series, and a [`SignalData`](@ref) groups several series observed over one outbreak. `loglikelihood(data, model)` simulates the model once and adds the log-density of each observation given the value its signal read off that single path. The result is a one-sample Monte Carlo estimate, for use with gradient-free samplers and particle methods (see [Choosing a sampler](@ref)). A count-level run is evaluated on the people built from its counts. The [Inference](tutorials/inference.md) tutorial gives an example.
 
 ### Exact results and simulation
 
