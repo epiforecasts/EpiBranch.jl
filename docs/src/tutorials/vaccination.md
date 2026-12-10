@@ -623,8 +623,8 @@ distribution, `dose_delay = Uniform(28.0, 42.0)`, drawn when the dose is schedul
 `delay_to_immunity`, `post_exposure_efficacy` and `onward_efficacy` also take
 a distribution or a function of the individual, each drawn once per contact
 when the dose is given. A contact keeps the same protection against every
-exposure, unless the dose moves to an earlier trace: `dose_delay` and
-`delay_to_immunity` are then drawn again.
+exposure. If the dose moves to an earlier trace, `dose_delay` and
+`delay_to_immunity` are drawn again.
 
 The mean number of each dose per simulated outbreak shows what the second
 dose costs:
