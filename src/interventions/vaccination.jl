@@ -625,7 +625,8 @@ RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.6)
 `delay_to_immunity`, `post_exposure_efficacy`, `onward_efficacy` and
 `severity_efficacy` take the same forms as `efficacy` (a number, a
 distribution or a function `(rng, ind) -> ...`), drawn once per contact when
-the dose is given. `dose_delay` is drawn once when the dose is scheduled.
+the dose is given. `dose_delay` is drawn when the dose is scheduled. A dose
+that moves to an earlier trace draws `dose_delay` and `delay_to_immunity` again.
 
 The window is checked on the day of vaccination, so a contact vaccinated just
 inside it with a long `delay_to_immunity` is still vaccinated, and whether
@@ -1168,7 +1169,8 @@ GroupVaccination(efficacy = 0.7, eligibility = OnLabConfirmation(), dose_delay =
 - `dose_delay`: days from that trigger to vaccination, for example the time a
   vaccination team needs to reach the group. A number, a distribution or a
   function, drawn once per member, so members can be reached on different
-  days.
+  days. If the dose moves to an earlier trigger, `dose_delay` and
+  `delay_to_immunity` are drawn again.
 - `coverage`, `efficacy`, `severity_efficacy`, `symptom_efficacy`, `delay_to_immunity`, `waning`,
   `mode`, `dose_label`: as for [`RingVaccination`](@ref). Pairing `coverage`
   with [`vaccine_acceptance`](@ref) on the same `group_key` clusters refusal by

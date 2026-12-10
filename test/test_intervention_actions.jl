@@ -111,17 +111,18 @@ end
     EpiBranch.apply_actions!(blocked, state, [ind])
     @test calls[] == 1
     @test !is_vaccinated(ind)
-    # Earlier discovery reuses the delay until admission fixes the recorded date.
+    # Earlier discovery draws the delay afresh for the new trace; the dose is
+    # then admitted on the date that draw gives.
     ind.state[:trace_time] = 8.0
     @test only(EpiBranch.intervention_actions(rv, state, [ind])).time == 10.0
     EpiBranch.apply_actions!(rv, state, [ind])
-    @test calls[] == 2
+    @test calls[] == 3
     @test ind.state[:vaccination_time] == 10.0
     # A trace found earlier than the admitted dose's own trigger moves it,
-    # reusing the cached delay rather than drawing a fresh one.
+    # drawing the delay afresh for that trace.
     ind.state[:trace_time] = 5.0
     EpiBranch.apply_actions!(rv, state, [ind])
-    @test calls[] == 2
+    @test calls[] == 4
     @test ind.state[:vaccination_time] == 7.0
     @test !("_intervention_actions" in names(linelist(state)))
 
@@ -136,7 +137,7 @@ end
     push!(individuals(state), other)
     EpiBranch.apply_actions!(declined, state, [other])
     EpiBranch.apply_actions!(declined, state, [other])
-    @test calls[] == 3
+    @test calls[] == 5
     @test !is_vaccinated(other)
     @test_throws ArgumentError EpiBranch.apply_actions!(
         Isolation(delay = Exponential(1.0), duration = Inf), state, [other]

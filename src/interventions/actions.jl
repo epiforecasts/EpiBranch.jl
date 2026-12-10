@@ -355,19 +355,20 @@ _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 # state needs no `claim!` at all; it simply runs its own `effect!` there
 # instead (see `InterventionAction`).
 #
-# A revision moves `:vaccination_time` to the new trigger plus the person's
-# own (already-drawn) delay, and shifts `:immunity_time` by the same amount,
-# keeping the delay to immunity that was drawn for it. Efficacy and severity
-# efficacy are untouched, since neither depends on when the dose was given,
-# so this does not go through `_record_vaccination!`, which would resample
-# them.
+# A revision moves `:vaccination_time` to the new trigger plus a dose delay
+# for that trigger if that date is earlier than the recorded dose, and redraws the
+# delay to immunity. Efficacy and severity efficacy are kept, so it bypasses
+# `_record_vaccination!`.
 function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
     claim! = function (person, at, state)
         if get(person.state, _vaccinated_key(label), false)
-            old_time = person.state[_vaccination_time_key(label)]
+            # A delay redrawn for the earlier trigger can land later than the
+            # recorded dose, which then keeps its date.
+            at < person.state[_vaccination_time_key(label)] || return nothing
             person.state[_vaccination_time_key(label)] = at
-            person.state[_immunity_time_key(label)] += at - old_time
+            person.state[_immunity_time_key(label)] = at +
+                sample_value(delay_to_immunity(v), state.rng, person)
             _note_capacity_use!(state, _vaccinated_key(label), person)
         else
             record_dose!(v, person, at, state)
@@ -389,10 +390,9 @@ for T in (RingVaccination, GroupVaccination, MassVaccination)
     @eval has_competing_risk(::$T) = true
 end
 
-# The delay before a dose and whether it is accepted are drawn once per person
-# and cached. A revisited dose reuses the same draw.
-_dose_delay!(v, ind, state) =
-    action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay))
+# Acceptance is drawn once per person, the delay once per trigger.
+_dose_delay!(v, ind, state, trigger) =
+    action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay, trigger))
 
 _accepts!(v, ind, state) =
     action_draw!(ind, _action_key(v, :acceptance)) do
@@ -421,7 +421,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
                 push!(actions, InterventionAction(ind, state.max_infection_time, effect!))
             end
             if isfinite(trace_t) && prior !== nothing && may_revise(rv, prior, trace_t)
-                delay = _dose_delay!(rv, ind, state)
+                delay = _dose_delay!(rv, ind, state, trace_t)
                 time = trace_t + delay
                 # An earlier date must still follow the dose this one requires.
                 _has_required_dose(rv, ind, time) &&
@@ -430,7 +430,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
             continue
         end
         isfinite(trace_t) || continue
-        delay = _dose_delay!(rv, ind, state)
+        delay = _dose_delay!(rv, ind, state, trace_t)
         time = trace_t + delay
         isfinite(time) || continue
         _has_required_dose(rv, ind, time) || continue
@@ -474,7 +474,7 @@ function intervention_actions(gv::GroupVaccination, state, candidates)
                     continue
                 push!(kept, id)
                 id in allowed || continue
-                delay = _dose_delay!(gv, ind, state)
+                delay = _dose_delay!(gv, ind, state, trigger)
                 push!(actions, _revisable_dose_action(gv, ind, trigger, trigger + delay))
                 continue
             end
@@ -488,7 +488,7 @@ function intervention_actions(gv::GroupVaccination, state, candidates)
             # Kept until a dose is recorded. A dose that was turned down
             # (for capacity, say) is offered again on a later call.
             push!(kept, id)
-            delay = _dose_delay!(gv, ind, state)
+            delay = _dose_delay!(gv, ind, state, trigger)
             push!(actions, _revisable_dose_action(gv, ind, trigger, trigger + delay))
         end
         rec.queue[group] = kept
