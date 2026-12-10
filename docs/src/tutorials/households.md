@@ -671,7 +671,7 @@ quantile(mean_interval, [0.025, 0.5, 0.975])
 
 The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. As in the example with observed infection times, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
-[`pairwise_surv_loglik_change`](@ref) gives the change in log-likelihood from moving one case's infection time, which allows Metropolis-within-Gibbs over the infection times without Turing. A proposal for case `j` moves their infection time and their removal time with it; the loop rebuilds the layout when it accepts one. The contact rate is updated once per sweep from the full likelihood:
+[`pairwise_surv_loglik_change`](@ref) gives the change in log-likelihood from moving one case's infection time. This allows Metropolis-within-Gibbs over the infection times without Turing. A proposal for case `j` moves their infection time and their removal time with it, and the loop rebuilds the layout when it accepts one. The contact rate is updated once per sweep from the full likelihood:
 
 ```@example households
 using Random
