@@ -1169,7 +1169,8 @@ GroupVaccination(efficacy = 0.7, eligibility = OnLabConfirmation(), dose_delay =
 - `dose_delay`: days from that trigger to vaccination, for example the time a
   vaccination team needs to reach the group. A number, a distribution or a
   function, drawn once per member, so members can be reached on different
-  days.
+  days. A dose that moves to an earlier trigger draws `dose_delay` and
+  `delay_to_immunity` again.
 - `coverage`, `efficacy`, `severity_efficacy`, `symptom_efficacy`, `delay_to_immunity`, `waning`,
   `mode`, `dose_label`: as for [`RingVaccination`](@ref). Pairing `coverage`
   with [`vaccine_acceptance`](@ref) on the same `group_key` clusters refusal by
