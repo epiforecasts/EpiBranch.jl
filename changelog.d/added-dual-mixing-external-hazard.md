@@ -1,0 +1,1 @@
+`MixingProcess` and the community hazard of `NetworkProcess` and `HouseholdProcess` keep a dual parameter type through `simulate`. You can now differentiate an infection time with respect to a dual mixing matrix, `mixing_rate` or `external_hazard`. A callable mass-action rate runs in `Float64` and throws an `ArgumentError` when it returns a dual.

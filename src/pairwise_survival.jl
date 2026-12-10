@@ -1362,11 +1362,16 @@ _valid_external(d::ContinuousUnivariateDistribution) = minimum(d) >= 0
 _valid_external(v::AbstractVector) = all(_is_person_external, v)
 _valid_external(::Function) = true
 _valid_external(source) = _is_calendar_external(source)
-_normalise_external(α::Real) = Float64(α)
+_normalise_external(α::Real) = float(α)
 _normalise_external(d::ContinuousUnivariateDistribution) = d
 _normalise_external(v::AbstractVector) = map(_normalise_external, v)
 _normalise_external(f::Function) = f
 _normalise_external(source) = source
+
+_external_time_type(α::Real) = typeof(float(α))
+_external_time_type(d::Distribution) = _kernel_time_type(d)
+_external_time_type(v::AbstractVector) = mapreduce(_external_time_type, promote_type, v; init = Float64)
+_external_time_type(::Any) = Float64
 
 # One person's own external hazard: a rate, a distribution, or a calendar
 # schedule, read through `calendar_multiplier`/`next_calendar_break` rather

@@ -222,10 +222,12 @@ end
 The pair rate [`mixing_rate`](@ref) returns: a callable
 `rate(infector_group, target_group)`.
 """
-struct ContactMatrixRate
-    rates::Matrix{Float64}
+struct ContactMatrixRate{T <: Real}
+    rates::Matrix{T}
     index::Dict{Any, Int}
 end
+
+_rate_time_type(::ContactMatrixRate{T}) where {T} = T
 
 function (r::ContactMatrixRate)(from, to)
     haskey(r.index, from) || throw(ArgumentError("unknown mixing group $(repr(from))"))
@@ -291,8 +293,8 @@ function mixing_rate(
         ArgumentError("groups has $(length(groups)) entries for $n groups")
     )
     allunique(groups) || throw(ArgumentError("groups are not unique"))
-    rates = Matrix{Float64}(contacts) ./ permutedims(Float64.(group_sizes))
-    return ContactMatrixRate(rates, Dict{Any, Int}(g => i for (i, g) in enumerate(groups)))
+    rates = float.(contacts) ./ permutedims(float.(group_sizes))
+    return ContactMatrixRate(Matrix(rates), Dict{Any, Int}(g => i for (i, g) in enumerate(groups)))
 end
 
 function mixing_rate(contacts::StratifiedContacts, group_sizes::AbstractArray{<:Real})
