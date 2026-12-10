@@ -595,8 +595,9 @@ right-censoring.
 Simulated sizes below a tail threshold `x0` are evaluated by their smoothed
 frequencies. At and above `x0`, where simulated counts are too sparse to rank
 observed sizes, the pooled tail mass is spread by a geometric law fitted to the
-simulated sizes above `x0`. This keeps an observed size that no simulation
-reached evaluation according to the parameter, instead of at a fixed pseudo-count.
+simulated sizes above `x0`. This gives an observed size that no simulation
+reached a probability that depends on the parameter, instead of a fixed
+pseudo-count.
 `x0` is the `_TAIL_MIN_COUNT`-th largest simulated size, so the tail pools at
 least that many draws.
 
