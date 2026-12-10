@@ -1,0 +1,1 @@
+The StochasticAD design page settles the weight an alternative gets at a threshold on a continuous time: each comparison is split into a Bernoulli draw and a continuous draw from the conditional law, with an argument that the estimator is unbiased.
