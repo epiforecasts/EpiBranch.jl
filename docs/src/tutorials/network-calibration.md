@@ -61,7 +61,7 @@ println("Reported cases: ", round.(Int, expm1.(z_obs)))
 
 We use `θ_true` and `D_true` only to generate the data and to check the results against them.
 
-The analysis treats four things as known: the network, which is the same graph for the data and for every simulation, the reporting probability, the three index cases and the 12-week window. With real data each of them would need to be checked, or given its own parameter. It also treats the model as exact. On real data the implausibility below needs a model discrepancy term for the difference between the model and the system it represents ([Kennedy and O'Hagan, 2001](https://doi.org/10.1111/1467-9868.00294); equation 8 of [Andrianakis et al., 2015](https://doi.org/10.1371/journal.pcbi.1003968)). Here the discrepancy is zero only because the data come from the model, and the `discrepancy` argument below is the place to set it.
+The analysis treats four things as known: the network, which is the same graph for the data and for every simulation, the reporting probability, the three index cases and the 12-week window. With real data each of them would need to be checked, or given its own parameter. It also treats the model as exact. On real data the implausibility below needs a model discrepancy term for the difference between the model and the system it represents ([Kennedy and O'Hagan, 2001](https://doi.org/10.1111/1467-9868.00294); equation 8 of [Andrianakis et al., 2015](https://doi.org/10.1371/journal.pcbi.1003968)). Here the discrepancy is zero only because the data come from the model. The `discrepancy` argument below sets it.
 
 ## History matching
 
@@ -170,7 +170,7 @@ holdout_errors = standardised_errors(wave1, getfield.(holdout_points, :θ),
 describe_errors(holdout_errors)
 ```
 
-The *implausibility* of a point is the distance between the observed summary and the emulator's mean, in the same units, for one week. The page combines the weeks by taking the second highest in wave 1. [Vernon et al. (2010, p. 635)](https://doi.org/10.1214/10-BA524) do this in the first wave because the maximum is sensitive to a single poor emulator, and say that the cut-off should be 3 or more depending on how correlated the outputs are. Points with an implausibility above 3 are ruled out. The cut-off of 3 rests on the three sigma rule ([Pukelsheim, 1994](https://doi.org/10.1080/00031305.1994.10476030)), which needs a continuous unimodal distribution. The runs above are not unimodal at the generating values, so the rule does not guarantee anything here. We check the cut-off by simulation instead.
+The *implausibility* of a point is the distance between the observed summary and the emulator's mean, in the same units, for one week. We combine the weeks by taking the second highest in wave 1. [Vernon et al. (2010, p. 635)](https://doi.org/10.1214/10-BA524) do this in the first wave because the maximum is sensitive to a single poor emulator, and say that the cut-off should be 3 or more depending on how correlated the outputs are. Points with an implausibility above 3 are ruled out. The cut-off of 3 rests on the three sigma rule ([Pukelsheim, 1994](https://doi.org/10.1080/00031305.1994.10476030)), which needs a continuous unimodal distribution. The runs above are not unimodal at the generating values, so the rule gives no guarantee here. We check the cut-off by simulation.
 
 ```@example netcal
 function implausibility(wave, θ, D, Z; rank = 1, discrepancy = 0.0)
@@ -192,7 +192,7 @@ println("Implausibility at the true parameters: ",
     round(only(implausibility(wave1, [θ_true], [D_true], observed; rank = 2)), digits = 2))
 ```
 
-A point is ruled out when the emulator says its output is far from the data, and an emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at 200 random points from the prior and count how often the generating point is ruled out. With 200 datasets the 95% interval for the rate is narrow enough to be useful, which 40 datasets would not give. The interval is a Wilson score interval. The check is run for the second highest implausibility and for the maximum.
+A point is ruled out when the emulator says its output is far from the data, and an emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at 200 random points from the prior and count how often the generating point is ruled out. With 200 datasets the 95% interval for the rate is narrower than 40 datasets would give. The interval is a Wilson score interval. The check is run for the second highest implausibility and for the maximum.
 
 ```@example netcal
 n_checks = 200
@@ -343,7 +343,7 @@ nothing # hide
 
 Because the table is reused, checking the method costs no new simulation. Treat a row of the table as the data, leave it out, and find its posterior. [Prangle et al.](https://arxiv.org/abs/1301.3166) show (their Result 2) that if the test data are drawn from the prior used by the method, the coverage of the posterior intervals is right whatever the method does, even for the prior itself. A check that draws its test rows from the prior therefore cannot tell a posterior from the prior, and keeping every row would pass it.
 
-The check here uses the 300 test rows whose summaries are closest to the observed data. This is the truncated prior of Prangle et al., and the calibration of a posterior holds for data in any set chosen from the summaries, so a correct method still covers. The prior no longer does, because these rows have parameters in a narrower range than the prior. The coverage of the 90% interval is reported with its Monte Carlo error, treating the test rows as independent, which they are not quite because they share the table. Alongside it are how much the posterior narrows, as the median ratio of its standard deviation to the prior's, and the root mean squared error of the posterior mean as a ratio to that of the prior mean. The first row gives the prior's own values, for the same test rows.
+The check here uses the 300 test rows whose summaries are closest to the observed data. This is the truncated prior of Prangle et al. The calibration of a posterior holds for data in any set chosen from the summaries, so a correct method still covers. The prior no longer does, because these rows have parameters in a narrower range than the prior. The coverage of the 90% interval is reported with its Monte Carlo error, treating the test rows as independent, though they share the table and are not quite independent. Alongside it are the narrowing of the posterior, as the median ratio of its standard deviation to the prior's, and the root mean squared error of the posterior mean as a ratio to that of the prior mean. The first row gives the prior's own values, for the same test rows.
 
 ```@example netcal
 using DataFrames
@@ -386,7 +386,7 @@ println("Monte Carlo error of a coverage near 0.9 with 300 test rows: ",
 check_full = calibration(full, z_obs)
 ```
 
-A good choice keeps coverage close to 0.9, within about two Monte Carlo errors, and narrows the posterior as much as it can. The prior's own coverage is no better than that of the methods, so coverage alone cannot choose between them. The narrowing and the error of the posterior mean can: both rejection and adjustment give a smaller error than the prior mean. With the adjustment, very few rows leave too little for a regression on 12 summaries and the coverage collapses. The adjusted coverage rises towards 0.9 as more rows are kept, and the narrowing changes little between 250 and 500 rows. We keep 250 rows, 5% of the table.
+A good choice keeps coverage close to 0.9, within about two Monte Carlo errors, and narrows the posterior as much as it can. The prior's own coverage is no better than that of the methods, so coverage alone cannot choose between them. The narrowing and the error of the posterior mean can: both rejection and adjustment give a smaller error than the prior mean. With the adjustment, very few rows leave too little for a regression on 12 summaries and the coverage collapses. The adjusted coverage rises towards 0.9 as more rows are kept. The narrowing changes little between 250 and 500 rows. We keep 250 rows, 5% of the table.
 
 ```@example netcal
 n_keep = 250
@@ -415,7 +415,7 @@ The grey points are the table, the blue points the kept rows before and after th
 
 ## Joining the two
 
-History matching can narrow the prior before ABC. Draw a second table from the prior restricted to the region that history matching did not rule out, and run ABC on it. The restricted prior puts all of the table's rows where the posterior can be, so the same number of simulations gives a denser table there. The check is run on the new table in the same way.
+History matching can narrow the prior before ABC. Draw a second table from the prior restricted to the region that history matching did not rule out, and run ABC on it. The restricted prior puts every row of the table where the posterior can be, so the same number of simulations gives a denser table there. The check is run on the new table in the same way.
 
 ```@example netcal
 restricted = with_scale(make_table(draw_in_region(5000, :restricted_point, in_wave2), :restricted))
@@ -445,4 +445,4 @@ If that weight is not negligible, the region lost mass that belongs to the poste
 - The distance and the share kept: the check above chooses among a few values, and with a different table or data the choice may differ.
 - The emulator: a constant ensemble variance, from the 90th percentile of the per-point variances, is conservative where runs vary little. A noise level that varies with the inputs ([Binois et al., 2018](https://doi.org/10.1080/10618600.2018.1458625)) would follow the variability more closely.
 - The cut-off: the three sigma rule does not hold for bimodal runs, so the cut-off is only as good as the simulation check of the first wave.
-- Model discrepancy: zero here because the data come from the model, and not zero for real data.
+- Model discrepancy: zero here because the data come from the model, but not zero for real data.
