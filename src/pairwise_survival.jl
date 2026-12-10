@@ -2684,19 +2684,16 @@ end
                                 external_hazard = 0.0, susceptibility = nothing) -> Real
 
 The change in [`pairwise_surv_loglik`](@ref) when person `j`'s infection time
-moves to `time`, from re-evaluating only the terms that move affects (those of
-[`pairwise_affected_hosts`](@ref)`(layout, j)`). `j`'s infectious and removal
-times shift by the same amount; times in `data.host_times` stay. `data` is
-left as it was. The result is `-Inf` when the move makes the data impossible
-and `Inf` when it makes impossible data possible.
+moves to `time`. `j`'s infectious and removal times shift by the same amount;
+times in `data.host_times` stay. `data` is left as it was. The result is `-Inf`
+when the move makes the data impossible and `Inf` when it makes impossible data
+possible.
 
 `layout` is the one built for `data` before the move, with the same
-`condition_on` and `external_hazard`. For a rule such as
-[`EarliestInfected`](@ref), a move can change which person in `j`'s group is
-conditioned on. The group is then evaluated afresh under a layout built for the
-moved data, and `layout` is out of date once the move is accepted: rebuild it
-with [`compile_contact_pairs`](@ref). The other arguments are as in
-[`pairwise_surv_loglik_hosts`](@ref).
+`condition_on` and `external_hazard`. If the move changes which person in `j`'s
+group a rule such as [`EarliestInfected`](@ref) conditions on, rebuild `layout`
+with [`compile_contact_pairs`](@ref) once the move is accepted. The other
+arguments are as in [`pairwise_surv_loglik_hosts`](@ref).
 """
 function pairwise_surv_loglik_change(
         kernel, data::InfectionLayer, layout::ContactPairsLayout, j::Integer, time::Real;
@@ -2740,9 +2737,7 @@ function pairwise_surv_loglik_change(
     return after == -Inf ? oftype(after - before, -Inf) : after - before
 end
 
-# The members of a group that `rule` conditions on, for the infection times
-# `times` of person `j`'s block. `EarliestInfected` is read from the group
-# alone, so that a move costs the size of the group rather than the population.
+# The members of a group that `rule` conditions on, with `j`'s times set to `times`.
 function _conditioned_members(rule::ConditionOn, data, members, times, set!)
     set!(times)
     return members[condition_mask(rule, data)[members]]
