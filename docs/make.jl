@@ -44,7 +44,6 @@ makedocs(;
                 "Analytical functions" => "tutorials/analytical.md",
                 "Inference" => "tutorials/inference.md",
                 "Neural posterior estimation" => "tutorials/neural-posterior-estimation.md",
-                "Large daily counts with a Kalman filter" => "tutorials/kalman-counts.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],
             "Extending EpiBranch" => [
