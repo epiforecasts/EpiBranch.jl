@@ -472,6 +472,11 @@ end
     return v
 end
 
+# The people of `v` for reading only. Unlike indexing, this does not take a
+# private copy of a shared person, so it must not be used to change anyone.
+_people_to_read(v::_SharedPeople) = v.people
+_people_to_read(v::AbstractVector) = v
+
 function Base.push!(v::_SharedPeople, ind)
     push!(v.people, ind)
     push!(v.owned, true)

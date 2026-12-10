@@ -15,7 +15,7 @@
 
 """
     HouseholdProcess(sizes, kernel; from = nothing, until = (:recovered, :died, :isolated),
-                     external_hazard = 0.0, obs_end = Inf)
+                     external_hazard = 0.0, community_end = Inf)
 
 Transmission within households: each infectious person infects their household
 members after a random delay, provided they are still infectious by then, and
@@ -49,7 +49,7 @@ function `j -> rate, distribution or schedule` of person `j`'s number, as the
 kernel is a function of two people's numbers. Each cluster in a multi-site
 trial can then have its own calendar of community incidence, for example. A
 person with a zero rate is never infected from outside. These introductions
-happen only in the first `obs_end` days, which must be finite when
+happen only in the first `community_end` days, which must be finite when
 `external_hazard` is used. Without an external hazard, each household starts
 with one index case at day 0, unless `initial_cases` is given, in which case
 only those people are infected at day 0.
@@ -129,7 +129,7 @@ struct HouseholdProcess{K, E} <: FixedPopulationProcess
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
     external_hazard::E               # community force of infection (0 = none)
-    obs_end::Float64                 # end of the community-importation window
+    community_end::Float64                 # end of the community-importation window
 end
 
 function HouseholdProcess(
@@ -137,10 +137,10 @@ function HouseholdProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         external_hazard = 0.0,
-        obs_end = Inf
+        community_end = Inf
     )
     all(s -> s >= 1, sizes) || throw(ArgumentError("household sizes must be ≥ 1"))
-    hazard, obs_end_value = validate_community_hazard(external_hazard, sum(sizes), obs_end)
+    hazard, community_end_value = validate_community_hazard(external_hazard, sum(sizes), community_end)
 
     household_of = Int[]
     members = Vector{Int}[]
@@ -157,7 +157,7 @@ function HouseholdProcess(
 
     return HouseholdProcess(
         household_of, members, kernel, from, Tuple(until),
-        hazard, obs_end_value
+        hazard, community_end_value
     )
 end
 
@@ -186,12 +186,16 @@ to [`HouseholdProcess`](@ref). Zero means no community introductions.
 external_hazard(m::HouseholdProcess) = m.external_hazard
 
 """
-    obs_end(model) -> Float64
+    community_end(model) -> Float64
 
 The end, in days, of the window in which `model`'s community introductions can
 happen. `Inf` when `model` has no `external_hazard`.
 """
-obs_end(m::HouseholdProcess) = m.obs_end
+community_end(m::HouseholdProcess) = m.community_end
+
+function _time_type(m::HouseholdProcess)
+    return promote_type(_kernel_time_type(m.kernel), _external_time_type(m.external_hazard))
+end
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
 # along here (see `trace_contacts!`).

@@ -30,7 +30,7 @@ The model works as follows:
   [below](#The-reproduction-number-between-households)) or added as
   introductions from the community (`external_hazard`). With
   `external_hazard`, households are infected only by these introductions,
-  some not at all, and the process needs a finite `obs_end`.
+  some not at all, and the process needs a finite `community_end`.
 
 !!! warning "What isolation means here"
     A household model has a single infectious period per case. Isolating a
@@ -546,7 +546,8 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     going. Pass that date as `followup_end` to `household_infections` (or to
     `HouseholdInfections` when you build the data yourself). Infections and
     exposure after that date are then ignored, and cases still infectious at
-    that date are treated as not yet recovered.
+    that date are treated as not yet recovered. `community_end` is the day
+    community introductions stop.
 
     `progression_loglik` takes the same date as `followup_end` and treats a
     step that has not happened by then as censored, which is the right
@@ -580,14 +581,11 @@ and there is no community hazard.
 
 ### Fitting with unobserved infection times
 
-Simulate a household outbreak with a known incubation period, and keep only
-what a household study would record: who lives with whom, each case's
-symptom onset, and which case in each household was recruited first.
-Infection times, which `pairwise_surv_loglik` needs, are not among them:
+Simulate a household outbreak with a known incubation period, and keep only what a household study would record: who lives with whom, each case's symptom onset, and which case in each household was recruited first. Infection times, which `pairwise_surv_loglik` needs, are not among them. The outbreak below is in 30 households of four, with a mean contact interval of 6 days and the 6-day infectious period used earlier on this page:
 
 ```@example households
-truth = ModelSpec(HouseholdProcess(fill(4, 20), Exponential(4.0));
-    progression = [Transition(:recovered; from = :infection, delay = 10.0, terminal = true)],
+truth = ModelSpec(HouseholdProcess(fill(4, 30), Exponential(6.0));
+    progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
     attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5)))
 full = household_infections(
     simulate(truth; rng = StableRNG(5)), truth; host_times = (:onset_time,)
@@ -600,19 +598,14 @@ infected = findall(x -> !ismissing(x) && !isnan(x), onset)
 nothing # hide
 ```
 
-A candidate incubation delay for each case turns their onset into a
-candidate infection time, `onset[i] - delay[i]`, from which
-[`HouseholdInfections`](@ref) is rebuilt on every evaluation.
-`infectious_time` is the same as `infection_time` here, since
-`HouseholdProcess` starts the infectious period at infection, and
-`removal_time` follows from the known, fixed recovery delay:
+A candidate incubation delay for each case turns their onset into a candidate infection time, `onset[i] - delay[i]`, from which [`HouseholdInfections`](@ref) is rebuilt on every evaluation. `infectious_time` is the same as `infection_time` here, because `HouseholdProcess` starts the infectious period at infection. `removal_time` follows from the known, fixed recovery delay:
 
 ```@example households
 function augmented_infections(household_of, onset, is_index, infected, delay)
     T = eltype(delay)
     infection_time = fill(T(NaN), length(household_of))
     infection_time[infected] .= onset[infected] .- delay
-    removal_time = infection_time .+ 10.0
+    removal_time = infection_time .+ 6.0
     return HouseholdInfections(
         household_of, infection_time, infection_time, removal_time, is_index
     )
@@ -620,11 +613,7 @@ end
 nothing # hide
 ```
 
-The model below puts the same prior on the contact rate as before, and the
-known incubation distribution on each case's delay. Because a housemate's
-candidate infection time can come before the recruited index case's,
-[`compile_household_pairs`](@ref) is rebuilt with
-[`EarliestInfected()`](@ref) at every evaluation, as the warning above says:
+The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_household_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the warning above says:
 
 ```@example households
 @model function household_fit_augmented(household_of, onset, is_index, infected)
@@ -635,24 +624,52 @@ candidate infection time can come before the recruited index case's,
     layout = compile_household_pairs(data; condition_on = EarliestInfected())
     Turing.@addlogprob! pairwise_surv_loglik(Exponential(mean_interval), data, layout)
 end
+nothing # hide
+```
 
+The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. NUTS steers by the gradient of the log-likelihood, and nothing in the gradient warns of these boundaries. On these data almost every NUTS transition diverges, and two runs with different seeds give noticeably different intervals. A slice sampler that updates one value at a time needs no gradient: when it proposes a point outside the boundaries, it shrinks its search interval and tries again. SliceSampling.jl provides one that Turing can use; add it with `using Pkg; Pkg.add("SliceSampling")`.
+
+The sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households, and `InitFromPrior()` fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
+
+```@example households
+function starting_delays(rng, household_of, onset, infected, incubation, infectious_period)
+    delay = similar(onset, length(infected))
+    for h in unique(household_of[infected])
+        cases = filter(k -> household_of[infected[k]] == h, eachindex(infected))
+        sort!(cases; by = k -> onset[infected[k]])
+        first_infection = onset[infected[cases[1]]] - rand(rng, incubation)
+        delay[cases[1]] = onset[infected[cases[1]]] - first_infection
+        for k in cases[2:end]
+            latest = min(first_infection + infectious_period, onset[infected[k]])
+            infection = first_infection + rand(rng) * (latest - first_infection)
+            delay[k] = onset[infected[k]] - infection
+        end
+    end
+    return delay
+end
+nothing # hide
+```
+
+`InitFromParams` passes the starting point to `sample`, and `RandPermGibbs` updates the parameters one at a time in random order, each with a slice sampler:
+
+```@example households
+using SliceSampling
+
+start = InitFromParams((;
+    log_rate = -1.0,
+    delay = starting_delays(StableRNG(1), household_of, onset, infected, LogNormal(1.5, 0.5), 6.0),
+))
 augmented_chain = sample(
     StableRNG(6), household_fit_augmented(household_of, onset, is_index, infected),
-    NUTS(), 300; initial_params = InitFromPrior(), progress = false
+    externalsampler(RandPermGibbs(SliceSteppingOut(1.0))), 1000;
+    initial_params = start, progress = false
 )
 
-mean_interval = exp.(-vec(augmented_chain[:log_rate]))
+mean_interval = exp.(-vec(augmented_chain[:log_rate])[201:end])  # drop 200 draws of burn-in
 quantile(mean_interval, [0.025, 0.5, 0.975])
 ```
 
-The posterior median is close to the true 4 days, estimated with every
-case's infection time itself unobserved. `InitFromPrior()` draws each case's
-starting delay from its prior, because the default initialisation rarely
-finds a starting point where every case still has a possible infector:
-households vary enough in their members' incubation periods that a
-candidate infection time easily falls outside everyone's infectious window.
-The 10-day recovery delay above, longer than the 6 days used earlier on this
-page, leaves more room for that before the log-likelihood turns to `-Inf`.
+The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. As in the example with observed infection times, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
 ### Fitting a community hazard
 
@@ -699,7 +716,7 @@ hazard(θ) = exp(θ[2]) .* ifelse.(in_arm, exp(θ[3]), 1.0)
 
 model = ModelSpec(
     HouseholdProcess(fill(4, n), Exponential(3.0);
-        external_hazard = hazard([log(3.0), log(0.02), log(0.5)]), obs_end = 30.0);
+        external_hazard = hazard([log(3.0), log(0.02), log(0.5)]), community_end = 30.0);
     progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
 )
 data = household_infections(simulate(model; rng = StableRNG(1)), model)
@@ -733,7 +750,7 @@ infection times at all; `missing` marks anyone not followed up.
 
 ```@example households
 final_truth = HouseholdProcess(fill(4, 300), Exponential(4.0);
-    external_hazard = 0.05, obs_end = 30.0)
+    external_hazard = 0.05, community_end = 30.0)
 final_state = simulate(
     ModelSpec(final_truth;
         progression = [Transition(:recovered; from = :infection, delay = 6.0,
@@ -745,7 +762,7 @@ statuses = [is_infected(ind) for ind in individuals(final_state)]
 ll(scale) = loglikelihood(
     HouseholdFinalStatuses(statuses),
     HouseholdProcess(fill(4, 300), Exponential(scale);
-        external_hazard = 0.05, obs_end = 30.0);
+        external_hazard = 0.05, community_end = 30.0);
     window = 6.0
 )
 grid = 2.0:0.5:6.0

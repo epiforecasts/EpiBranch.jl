@@ -70,7 +70,7 @@ end
         runs = map(kernels) do kernel
             process = HouseholdProcess(
                 [2, 3, 2], kernel; external_hazard = 0.1,
-                obs_end = 10.0
+                community_end = 10.0
             )
             state = simulate(ModelSpec(process; progression); rng = StableRNG(seed))
             [i.infection_time for i in individuals(state)]

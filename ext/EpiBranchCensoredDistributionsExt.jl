@@ -47,8 +47,16 @@ function EpiBranch.serial_interval(
     )
     inc_infector = EpiBranch.resolve(cp.incubation_period, infector)
     inc_infectee = EpiBranch.resolve(cp.incubation_period, infectee)
-    return convolved(gt, difference(inc_infectee, inc_infector))
+    return convolved(_given_contact(gt), difference(inc_infectee, inc_infector))
 end
+
+# A serial interval exists only for a contact that happens, so a kernel that
+# leaves some pairs without one is conditioned on a contact. The upper end
+# stays at `Inf`: the convolution integrates up to it, and a finite one, even
+# `floatmax`, loses mass and biases the whole cdf. A kernel draws from this
+# without returning `Inf` only through its own truncated type or `rand`
+# method, as `HazardKernel` and `ProfileKernel` have.
+_given_contact(kern) = cdf(kern, Inf) < 1 ? truncated(kern, 0.0, Inf) : kern
 
 # Mixture over `n` draws of the attributes: each draw's kernel conditioned on
 # a contact, shifted by minus its onset, weighted by the chance of a contact.
@@ -86,8 +94,7 @@ function _trajectory_serial_interval(model, attrs, n::Integer, rng)
     )
     components = map(keep) do i
         kern = kernels[i]
-        base = kern isa HazardKernel ? truncated(kern, 0.0, Inf) : kern
-        return base + (onsets[mod1(i + 1, m)] - onsets[i])
+        return _given_contact(kern) + (onsets[mod1(i + 1, m)] - onsets[i])
     end
     return MixtureModel(components, weights[keep] ./ sum(weights[keep]))
 end

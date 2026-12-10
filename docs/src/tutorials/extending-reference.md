@@ -457,7 +457,7 @@ compatible with these likelihoods. The built-in parts declare:
 | `Transition`, `Reporting`, `Hospitalisation`, `Recovery`, `Death` | yes |
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
-| `ContactTracing` with `Quarantine` or `FlagOnly` | yes |
+| `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
 | `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `efficacy` |
 | `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
@@ -921,7 +921,7 @@ follow-up itself (a quarantine's removal, or a plain flag) as an
 `InterventionAction` dated at the trace time. A `CapacityConstrained` wrapper
 rations that action exactly as it rations a dose, through `capacity_key` and
 `capacity_time_key` defined on the `TraceAction` the policy holds
-(`Quarantine` defines them; `FlagOnly`, which removes nobody, does not). A
+(`Quarantine` defines them; `FlagOnly` and `RecordOnly`, which remove nobody, do not). A
 trace with no arrival time (`Inf`) has nothing to ration and applies directly.
 
 `CapacityConstrained` keeps count of who has used a resource as uses are
@@ -1136,6 +1136,7 @@ before.
 | Structured mixing in a closed population | `MixingProcess(; population, mixing_by, mixing)` (or `rate`): the characteristics that define the groups, the group sizes, and how the groups mix, as contacts per person or a rate per pair (or any `rate` between one person in each of two groups) | Simulation |
 | A clinical transition | A type `<: AbstractClinicalTransition` with `initialise_individual!` and `resolve_individual!`; `is_terminal`, `terminal_event` and `terminal_target` if terminal; `transition_loglik` to evaluate it | When a case is settled |
 | A calendar schedule for a contact interval | A type with `calendar_multiplier`, and `next_calendar_break` or `EpiBranch.calendar_shape(::YourSchedule) = EpiBranch.SmoothCalendar()` | Simulation and likelihood |
+| A contact-interval kernel whose no-contact draws stop early | `EpiBranch.remaining_hazard(::YourKernel, t)`, an upper bound on the hazard still to come after `t` (`nothing`, the default, keeps the slow search); `HazardKernel` takes it as `remaining = t -> bound` | Simulation, plain and under a smooth calendar |
 | A pairwise likelihood for a contact structure | A type `<: InfectionLayer` with `contact_structure`; `compile_contact_pairs` and `pairwise_surv_loglik` then apply | Likelihood |
 | A grouping of pairwise likelihood terms | A type `<: EpiBranch.PairwiseReduction` with `EpiBranch.ngroups` and `EpiBranch.group`, run with `EpiBranch.pairwise_reduce` | Likelihood |
 | The likelihood of the natural history | `progression_loglik(spec, individuals)`; built-in transitions work as they are, one of your own needs `transition_loglik` | Likelihood |

@@ -47,6 +47,7 @@ makedocs(;
             "Inference" => [
                 "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Inference" => "tutorials/inference.md",
+                "Large daily counts with a Kalman filter" => "tutorials/kalman-counts.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",
