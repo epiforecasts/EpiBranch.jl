@@ -2,8 +2,9 @@
 # which the docs build does not run. It reads the code blocks from the page, so the
 # page and this check cannot drift apart. Run with:
 #   julia --project=test/npe -t 4 test/npe/run.jl
-# The first run needs `julia --project=test/npe -e 'using Pkg; Pkg.instantiate()'`;
-# the `[sources]` entry in test/npe/Project.toml points at this checkout.
+# Before the first run, install the dependencies with
+#   julia --project=test/npe -e 'using Pkg; Pkg.instantiate()'
+# The `[sources]` entry in test/npe/Project.toml points at this checkout.
 using Test
 
 page = read(
