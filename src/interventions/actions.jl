@@ -356,11 +356,8 @@ _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 # instead (see `InterventionAction`).
 #
 # A revision moves `:vaccination_time` to the new trigger plus a dose delay
-# evaluated for that trigger, and redraws the delay to immunity, since either
-# may read what the new trace set on the person. Efficacy and severity
-# efficacy are untouched, since neither depends on when the dose was given,
-# so this does not go through `_record_vaccination!`, which would resample
-# them.
+# for that trigger, and redraws the delay to immunity. Efficacy and severity
+# efficacy are kept, so this does not go through `_record_vaccination!`.
 function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
     claim! = function (person, at, state)
@@ -389,8 +386,7 @@ for T in (RingVaccination, GroupVaccination, MassVaccination)
     @eval has_competing_risk(::$T) = true
 end
 
-# Whether a dose is accepted is drawn once per person, and its delay once per
-# trigger. A dose offered again under the same trigger reuses the draw.
+# Acceptance is drawn once per person, the delay once per trigger.
 _dose_delay!(v, ind, state, trigger) =
     action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay, trigger))
 
