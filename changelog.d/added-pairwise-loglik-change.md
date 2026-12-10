@@ -1,0 +1,1 @@
+`pairwise_surv_loglik_change` returns the change in log-likelihood when one person's infection time moves, re-evaluating only the terms that person affects, for households (including a move that changes who `EarliestInfected()` conditions on) and networks. The households tutorial uses it in a short Metropolis-within-Gibbs loop over the infection times.
