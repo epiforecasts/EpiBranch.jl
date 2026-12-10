@@ -26,9 +26,15 @@ Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 EpiBranch = {path = ".."}
 
 [compat]
+# GeneralisedFilters 0.5 is the first release that works with SSMProblems 0.7 and
+# needs DifferentiationInterface 0.7, which ProfileLikelihood holds back. The
+# newest set that resolves next to it is SSMProblems 0.6 with GeneralisedFilters 0.4.
 GeneralisedFilters = "0.4"
+SSMProblems = "0.6"
+AbstractGPs = "0.5"
 OptimizationOptimJL = "0.4"
 ProfileLikelihood = "0.4"
-SSMProblems = "0.6"
+# ProfileLikelihood allows SimpleNonlinearSolve 1.x, whose releases before 1.12
+# fail to load alongside the DiffEqBase versions it otherwise resolves to.
 SimpleNonlinearSolve = "1.12"
 SliceSampling = "0.7"
