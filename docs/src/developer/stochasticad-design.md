@@ -8,7 +8,7 @@ Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test
 
 Each draw is `Bernoulli(p)` with `p` a dual number. The weights are those of the section on thresholds below: a draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. The estimate of a run is the sum over its decisions of the weight times the change in the outcome. It is estimated by replaying decisions picked with probability proportional to their weight. The estimator is unbiased for a parameter that acts only through such probabilities.
 
-It is checked against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
+We check it against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
 
 ## Discrete decisions in the race
 

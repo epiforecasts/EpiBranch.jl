@@ -1,4 +1,4 @@
-# The gradient a probability carries, or `nothing` for a plain number.
+# The gradient held in a probability, or `nothing` for a plain number.
 _dual_partials(::Real) = nothing
 
 mutable struct _DecisionRecorder{R <: Random.AbstractRNG} <: Random.AbstractRNG
@@ -49,8 +49,8 @@ end
     decision_gradient(build, θ, outcome; n_runs = 1000, replays = 1, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
-for a `θ` that enters through the probability of a discrete decision: a leaky
-or all-or-nothing vaccine's efficacy, the leak of isolation, a tracing
+for a `θ` that enters through the probability of a discrete decision: the
+efficacy of a leaky or all-or-nothing vaccine, the leak of isolation, a tracing
 coverage. A parameter that also moves a time or a rate gets only the part of
 its derivative that goes through the probabilities.
 

@@ -18,8 +18,8 @@ end
 
 EpiBranch._loglik_gradient(f, θ::AbstractVector{<:Real}) = ForwardDiff.gradient(f, θ)
 
-# `decision_gradient` builds its model from one dual per parameter, so that the
-# probability of a decision carries its gradient with respect to all of them.
+# `decision_gradient` builds its model from one dual per parameter. The
+# probability of each decision then holds its gradient with respect to all of them.
 function EpiBranch._dual_vector(θ::AbstractVector{<:Real})
     n = length(θ)
     return [

@@ -3,7 +3,7 @@ using ForwardDiff
 using Random
 using Statistics
 
-# A leaky vaccine whose efficacy is a parameter: every exposure from time zero
+# A leaky vaccine with efficacy as a parameter: every exposure from time zero
 # is blocked with probability `efficacy`.
 struct _LeakyDose{E} <: EpiBranch.AbstractIntervention
     efficacy::E
