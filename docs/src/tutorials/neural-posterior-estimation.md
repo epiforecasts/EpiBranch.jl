@@ -1,8 +1,8 @@
 # Neural posterior estimation
 
-Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior in about 30 ms, at any study size within its training range. This makes it the cheapest calibrated method for household studies analysed from symptom onsets, and for small daily counts, when many data sets must be analysed.
+Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior for any new data set at any study size within its training range, without further simulation or sampling. It is useful when the data are such that the likelihood cannot be written down or evaluated, as with under-reported onsets, or when many data sets must be analysed with one model.
 
-This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl), checks it by simulation-based calibration, and then shows how to train on a GPU. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built.
+This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks it by simulation-based calibration. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built; `test/npe/run.jl` runs a small version of it.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, DataFrames, Dates
@@ -13,9 +13,9 @@ Start Julia with several threads (`julia -t 4`) so that the simulations run in p
 
 ## The model and the data
 
-A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. The two unknowns, the contact-interval scale and the mean infectious period (both in days), get uniform priors. The latent period to symptom onset is known. What the study records for each household is its size, the number of members with symptom onset, and the days from the first onset in the household to each later one. Infection times, who infected whom and the infectious periods are not observed.
+A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and unreported onsets are lost. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability, and each gets a uniform prior. The latent period to symptom onset is known. What the study records for each household is its size, the number of reported onsets, and the days from the first reported onset in the household to each later one. Infection times, who infected whom, the infectious periods and the unreported onsets are not observed. With onsets lost at random, the likelihood of these records has no closed form, which is why the estimator is trained on simulations.
 
-`household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG. A household with no onsets keeps zeros in the onset rows.
+`household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG. A household with no reported onsets keeps zeros in the onset rows.
 
 ```julia
 const MAX_SIZE = 5
@@ -31,7 +31,8 @@ function household_study(rng, θ, n_households)
     Z = zeros(Float32, MAX_SIZE + 2, n_households)
     Z[1, :] = sizes
     for g in groupby(df, :household)
-        days = sort!(Dates.value.(collect(skipmissing(g.date_onset))))
+        days = Dates.value.(collect(skipmissing(g.date_onset)))
+        days = sort!(days[rand(rng, length(days)) .< θ[3]])
         isempty(days) && continue
         Z[2, g.household[1]] = length(days)
         Z[3:(2 + length(days)), g.household[1]] = days .- first(days)
@@ -46,7 +47,8 @@ Train on study sizes a little beyond the largest one you will fit. Here the esti
 
 ```julia
 sampler(K) = NamedMatrix(scale = 2 .+ 8 .* rand(Float32, K),
-    infectious = 3 .+ 7 .* rand(Float32, K))
+    infectious = 3 .+ 7 .* rand(Float32, K),
+    reporting = 0.3 .+ 0.7 .* rand(Float32, K))
 
 function simulator(θ::AbstractMatrix; sizes = 10:200)
     seeds = rand(UInt, size(θ, 2))
@@ -66,16 +68,13 @@ A study is a set of exchangeable households, a structure suited to a [DeepSet](h
 ```julia
 ψ = Chain(Dense(MAX_SIZE + 2, 64, relu), Dense(64, 64, relu))
 network = DeepSet(ψ; latent_dim = 64, output_dim = 64, condition_on_sample_size = true)
-estimator = PosteriorEstimator(2, network; num_summaries = 64,
-    lower = [2, 3], upper = [10, 10])
+estimator = PosteriorEstimator(3, network; num_summaries = 64,
+    lower = [2, 3, 0.3], upper = [10, 10, 1])
 ```
 
 ## Training
 
-Simulate a fixed training set and a smaller validation set, then train. The settings that matter for speed and accuracy are `batchsize`, `stopping_epochs` and the learning rate:
-
-- With the default batch size of 32, training on 100,000 studies takes about 35 minutes on one CPU thread.
-- With `batchsize = 1024`, `stopping_epochs = 20` and `Adam(1e-3)` (`Adam(5e-4)` at 20,000 studies), it takes about 8 minutes on 4 threads, and the estimator was better calibrated.
+Simulate a fixed training set and a smaller validation set, then train. Training stops when the validation risk has not improved for `stopping_epochs` epochs.
 
 ```julia
 Random.seed!(1)
@@ -112,34 +111,20 @@ N, bins, K_sbc = 1000, 20, 1000
 function sbc(estimator, n)
     θ = sampler(K_sbc)
     draws = sampleposterior(estimator, simulator(θ; sizes = n:n); N = N)
-    ranks = [count(<(θ[i, k]), draws[i, :, k]) for i in 1:2, k in 1:K_sbc]
-    pvalue = map(1:2) do i
+    ranks = [count(<(θ[i, k]), draws[i, :, k]) for i in 1:3, k in 1:K_sbc]
+    pvalue = map(1:3) do i
         counts = [count(r -> fld(r * bins, N + 1) == b, ranks[i, :]) for b in 0:(bins - 1)]
         expected = K_sbc / bins
         ccdf(Chisq(bins - 1), sum((counts .- expected) .^ 2 ./ expected))
     end
     coverage = [mean(quantile(draws[i, :, k], 0.05) < θ[i, k] < quantile(draws[i, :, k], 0.95)
-        for k in 1:K_sbc) for i in 1:2]
+        for k in 1:K_sbc) for i in 1:3]
     return (; n, pvalue, coverage)
 end
 
 foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))
 ```
 
-Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 10 cells (2 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. A pattern is the warning sign: p-values that are small at every size, or coverage far from 0.9.
+Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 15 cells (3 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. A pattern is the warning sign: p-values that are small at every size, or coverage far from 0.9.
 
 If the estimator fails the check, train on more studies, train for longer (a larger `stopping_epochs`), or widen the range of study sizes, and check again.
-
-## Training on a GPU
-
-A GPU speeds up training on large training sets. Load CUDA.jl and cuDNN.jl, and wrap the data in `PackedReplicates`, which stores each set of studies as one array. `train` uses the GPU when one is available (`use_gpu = true` is the default).
-
-```julia
-using CUDA, cuDNN
-
-estimator = train(estimator, θ_train, θ_val,
-    PackedReplicates(Z_train), PackedReplicates(Z_val);
-    batchsize = 1024, stopping_epochs = 20, optimiser = Adam(1e-3))
-```
-
-On an NVIDIA A40, training on 100,000 studies took about 3.5 minutes, after about 3 minutes of start-up for compiling and loading the GPU libraries. The GPU is faster from about 50,000 to 100,000 training studies. The simulation always runs on the CPU, so the number of threads still matters.
