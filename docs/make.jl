@@ -58,6 +58,7 @@ makedocs(;
         "Glossary" => "glossary.md",
         "Notes for contributors" => "contributing.md",
         "Release process" => "developer/release-process.md",
+        "Gradients through the race" => "developer/stochasticad-design.md",
         "API reference" => "api.md",
     ]
 )
