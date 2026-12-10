@@ -1,0 +1,1 @@
+A ring vaccination dose that moves to an earlier trace now evaluates `dose_delay` afresh for that trace and redraws `delay_to_immunity` when the revision is recorded. A delay that reads what the trace set on the person, such as `:traced_by`, no longer keeps the value from the first trace, and a distributional `dose_delay` is redrawn. Group vaccination behaves the same way.
