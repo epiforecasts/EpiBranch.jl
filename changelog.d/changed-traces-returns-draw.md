@@ -1,0 +1,1 @@
+`traces` may return the draw rather than a `Bool`: zero for an untraced contact, nonzero for a traced one. `ConstantRate` takes its draw from the hook `_draw_traced(rng, p)`, whose default keeps the stream and results unchanged, so an extension can keep the draw an integer value.
