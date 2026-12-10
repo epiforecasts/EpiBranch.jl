@@ -174,8 +174,9 @@ immunity_time(ind::Individual{T}; dose_label::Symbol = :default) where {T} =
 
 """The full-strength efficacy against infection drawn for this person's dose
 named `dose_label`, as it was sampled when the dose was given: the probability
-that an exposure is blocked under `LeakyMode`, or `1.0` or `0.0` for whether
-they responded under `AllOrNothingMode`. `nothing` if no dose with that label
+that an exposure is blocked under `LeakyMode`, `1.0` or `0.0` for whether
+they responded under `AllOrNothingMode`, or `efficacy` or `0.0` for a responder
+or non-responder under `LeakyOrNothingMode`. `nothing` if no dose with that label
 was recorded, which is what tells a person with no such dose apart from one
 given a dose of `efficacy = 0.0`. [`severity_efficacy`](@ref) draws no such
 distinction: it returns `0.0` for a person who was never dosed."""
