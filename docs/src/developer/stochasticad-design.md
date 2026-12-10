@@ -27,9 +27,38 @@ An alternative changes an earlier decision and replays everything after it: the 
 
 ## Check against an independent estimator
 
-The score-function estimator (#1394) is the output times the derivative of the `loglikelihood` of the simulated record, taken with ForwardDiff. It applies where `infection_likelihood_compatible` holds, and not under contact tracing. The StochasticAD estimate is checked against it on a network and a household model without tracing. Both are checked against a finite difference of the mean over many runs with common random numbers, and against the exact likelihood gradient where there is one, for the containment probability and the final size.
+The score-function estimator (#1394) is the output times the derivative of the `loglikelihood` of the simulated record, taken with ForwardDiff. It applies where `infection_likelihood_compatible` holds, and not under contact tracing. The StochasticAD estimate is checked against it on a network and a household model without tracing. Under tracing and on a `RoutedNetwork` with tracing the only reference is the finite difference below. Both are checked against a finite difference of the mean over many runs with common random numbers, and against the exact likelihood gradient where there is one, for the containment probability and the final size.
 
 Sigmoid relaxations of the comparison are biased and belong in the benchmark as a baseline.
+
+## Contact tracing
+
+Tracing adds three decisions to the race, all made in `trace_contacts!` and the actions it admits:
+
+1. Whether a contact is traced. `traces` compares a uniform draw with the tracing probability (`trace_rate`, and `traceable` on a route), so it is a probability risk and is written as a `rand(Bernoulli(p))` draw like decision 3. The derivative with respect to the tracing coverage comes from this draw.
+2. When the tracing happens. The trace time is the trigger time plus a sampled delay, and it is compared with other times: the contact's infection time, its own transmission times and `not_before`. These are comparisons of differentiable times, handled as decisions 1 and 2 are.
+3. Whether a traced contact is isolated before they transmit. A quarantine or isolation action starts at the trace time and enters the contact's `competing_risk` as a timed risk. A contact is blocked when the start of the risk is earlier than their contact time, which is a timed comparison as in decision 3.
+
+An alternative that changes any of these changes the state that tracing reads, so the replay has to re-run tracing and not only the proposals. A changed infection time, infector or trace changes who is traced and who is then isolated. For every person whose infection, infector or tracing differs from the original run, the replay:
+
+- re-runs `trace_contacts!` for that person's infector with the new contacts and times, drawing the tracing uniform and the delay from the same stream as before, keyed by the pair and the attempt, so an unchanged pair gets the same draw;
+- re-applies the intervention actions that tracing admits, and with them the capacity wrappers: a changed trace can use or free a unit of capacity that another person's trace then gets or loses, so the replay covers every trace admitted after the first changed one;
+- recomputes the competing risks of the people whose isolation or quarantine time moved, and so their proposals, and carries on to anyone they would have infected.
+
+The record of offers (`_trace_offered`) and ring state (`_ring_remaining`, `_ring_propagated`) live in the person's state and are written during the run. The replay has to give each alternative its own copy, as it does for the event queue, or an alternative would inherit offers the original run made.
+
+The score-function estimator does not apply under tracing, so the check is different. The reference is a finite difference of the mean outcome over many runs with common random numbers, on a small network with tracing: the same stream keys as above, with the parameter moved by a small step in each direction. The StochasticAD estimate must agree with it within the Monte Carlo error, for the derivatives with respect to the tracing coverage and the isolation delay. A network small enough for the finite difference to be precise with few runs is chosen, and the check is repeated with a capacity limit, since that is where the replay of later traces matters.
+
+## Routed networks
+
+On a `RoutedNetwork` a pair can meet by several routes, each with its own kernel, window and cuts. The decisions are the same, but they are made per route and per pair:
+
+- Each route proposes its own contact time for the pair, so decision 1 compares proposals across routes as well as across members: the earliest proposal over routes wins, and the others are kept. The comparison is made on the route-level proposals, and each route's proposal carries its route in the event queue triple, so the event is `(time, member, ref, route)`.
+- Decision 2 uses the window of the route, which opens at its own `from` state and closes at the earliest of its `until` states, so a window edge that depends on another state's time is a comparison of two differentiable times.
+- Decision 3 applies only the risks that apply to the route: `risk_applies` makes isolation and quarantine cut a route only where it is `removed_by_interventions`, so a household route stays open when a community route is cut. A changed isolation time changes the blocked contacts on the cut routes alone.
+- Tracing names a contact with the highest `traceable` probability among the routes that reach them and can trace from the earliest `contacts_from` time. The tracing draw is therefore one per pair and not one per route, and a changed route proposal changes the trace time of the pair only if it changes the earliest `contacts_from`.
+
+The per-route proposals change the replay in one way. Which route infects a person is recorded as `:infection_route`, and it fixes which windows and cuts apply to that person afterwards. An alternative that changes the winning route for a person therefore changes the route of infection that later logic reads, and the replay has to take it from the alternative and not the original run. Shared random numbers are keyed by the pair, the route and the proposal number, so a route's draw does not move when another route's proposal changes. Where a route proposes its own contacts without listing them, the key uses the proposed person's id, as it does on a `NetworkProcess`.
 
 ## Package structure
 
@@ -41,5 +70,4 @@ Derivatives of the containment probability and the final size with respect to th
 
 ## Not covered
 
-- Contact tracing: the design does not say how an alternative changes who is traced.
-- `RoutedNetwork` and the count path, which do not run through the individual race in the same way.
+- The count path, which does not run through the individual race.
