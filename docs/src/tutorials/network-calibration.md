@@ -99,7 +99,7 @@ At the generating values the distribution has two parts, runs that die out and r
 
 ### Wave 1
 
-Wave 1 runs the model four times at each of 40 points drawn from the prior, 160 runs in all, and holds back 20 further runs at new points to test the emulators.
+Wave 1 runs the model four times at each of 40 points drawn from the prior (160 runs in all) and holds back 20 further runs at new points to test the emulators.
 
 ```@example netcal
 using AbstractGPs
@@ -192,7 +192,7 @@ println("Implausibility at the true parameters: ",
     round(only(implausibility(wave1, [θ_true], [D_true], observed; rank = 2)), digits = 2))
 ```
 
-A point is ruled out when the emulator says its output is far from the data, and an emulator that is too confident rules out points it should not. To see how often that happens here, simulate data at 200 random points from the prior and count how often the generating point is ruled out. The 95% interval for the rate is a Wilson score interval, so it shows how well 200 datasets pin the rate down. The check is run for the second highest implausibility and for the maximum.
+A point is ruled out when the emulator puts its output far from the data. An overconfident emulator rules out points it should keep. To estimate how often this happens here, we simulate data at 200 random points from the prior and count how often the generating point is ruled out. The 95% Wilson score interval for the rate shows how precisely 200 datasets determine it. We run the check for both the second highest implausibility and the maximum.
 
 ```@example netcal
 n_checks = 200
