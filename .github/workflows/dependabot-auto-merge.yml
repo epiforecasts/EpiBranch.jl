@@ -11,7 +11,7 @@ name: Dependabot auto-merge
 # bumps merge automatically; major bumps are left for a manual merge.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
