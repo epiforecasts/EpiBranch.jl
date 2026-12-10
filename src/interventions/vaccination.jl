@@ -504,7 +504,7 @@ giving `1.0` (fully protected) with probability `eff` and `0.0` (no
 protection) otherwise. A new mode defines this method.
 """
 realised_efficacy(::LeakyMode, eff, rng) = eff
-realised_efficacy(::AllOrNothingMode, eff, rng) = float(rand(rng, Bernoulli(eff)))
+realised_efficacy(::AllOrNothingMode, eff, rng) = float(_draw_decision(rng, eff))
 
 # Helper for concrete subtypes: write per-dose state on a contact at
 # vaccination time. Samples efficacy, severity efficacy, and the

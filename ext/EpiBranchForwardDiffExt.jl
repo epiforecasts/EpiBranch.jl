@@ -18,6 +18,17 @@ end
 
 EpiBranch._loglik_gradient(f, θ::AbstractVector{<:Real}) = ForwardDiff.gradient(f, θ)
 
+# `decision_gradient` builds its model from one dual per parameter, so that the
+# probability of a decision carries its gradient with respect to all of them.
+function EpiBranch._dual_vector(θ::AbstractVector{<:Real})
+    n = length(θ)
+    return [
+        ForwardDiff.Dual{Nothing}(θ[j], ForwardDiff.Partials(ntuple(k -> float(k == j), n)))
+            for j in 1:n
+    ]
+end
+EpiBranch._dual_partials(x::ForwardDiff.Dual) = [EpiBranch._plain(p) for p in ForwardDiff.partials(x)]
+
 # A value stripped of every dual level, for the ends of a bracket.
 EpiBranch._plain(x::ForwardDiff.Dual) = EpiBranch._plain(ForwardDiff.value(x))
 

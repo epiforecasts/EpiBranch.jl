@@ -1466,7 +1466,7 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        rand(rng, Bernoulli(prob)) == 1 && return true
+        _draw_decision(rng, prob) && return true
     end
     return false
 end

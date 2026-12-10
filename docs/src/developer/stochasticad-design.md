@@ -1,6 +1,14 @@
 # Design: unbiased gradients through the race
 
-Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). It is a design only: no code follows from it yet, and nothing in it has been run.
+Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, is in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet, and nothing in it has been run.
+
+## First slice: probability decisions
+
+`decision_gradient` covers decision 3 where a probability blocks the contact (a leaky or all-or-nothing vaccine, leaky isolation) and the tracing draw. It does not use the StochasticAD package. The race is a stateful event loop, and `propagate` replays a function of the draw, not the rest of a loop that has changed its queue and the state of the people. The replay is therefore a second run from the same seed with one realised decision flipped. Every draw before the flipped decision is the same, so the replay needs no copy of the queue, of the tracing records or of a capacity wrapper.
+
+Each draw is `Bernoulli(p)` with `p` a dual number. The weights are those of the section on thresholds below: a draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. Counting both sides for one sign of `p'` counts each term of the derivative twice. The estimate of a run is the sum over its decisions of the weight times the change in the outcome. It is estimated by replaying decisions picked with probability proportional to their weight. The estimator is unbiased for a parameter that acts only through such probabilities, because the derivative of the expected outcome is the sum over the decisions of the change in the probability times the difference in the expected outcome after each result.
+
+It is checked against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
 
 ## Discrete decisions in the race
 
