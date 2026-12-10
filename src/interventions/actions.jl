@@ -356,8 +356,9 @@ _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 # instead (see `InterventionAction`).
 #
 # A revision moves `:vaccination_time` to the new trigger plus a dose delay
-# for that trigger when that is earlier than the recorded dose, and redraws the
-# delay to immunity. Efficacy and severity efficacy are kept. It therefore bypasses `_record_vaccination!`.
+# for that trigger if that date is earlier than the recorded dose, and redraws the
+# delay to immunity. Efficacy and severity efficacy are kept, so it bypasses
+# `_record_vaccination!`.
 function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
     claim! = function (person, at, state)
