@@ -7,6 +7,14 @@ function _loglik_gradient(f, θ)
     )
 end
 
+_infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infections(state, model)
+function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
+    return household_infections(state, model)
+end
+function _infection_record(state, model::ModelSpec)
+    throw(ArgumentError("score_gradient supports NetworkProcess and HouseholdProcess models"))
+end
+
 """
     score_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
@@ -48,8 +56,7 @@ function score_gradient(
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
         state = simulate(model; rng = Random.Xoshiro(seed + i), kwargs...)
-        data = model isa ModelSpec{<:NetworkProcess} ?
-            network_infections(state, model) : household_infections(state, model)
+        data = _infection_record(state, model)
         outcomes[i] = outcome(state)
         scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)
     end
