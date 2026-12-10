@@ -1,0 +1,1 @@
+A copy of a run with `GroupVaccination` now continues as the original does when the intervention holds a vector, such as a `DiscreteNonParametric` `dose_delay`. The copy used to forget which groups had already triggered, so their members went unvaccinated until another case in the group settled.

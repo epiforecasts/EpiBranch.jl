@@ -85,13 +85,13 @@ struct _MaskLessRule <: ConditionOn end
 
         @test household_members(m) == m.members
         @test external_hazard(m) == m.external_hazard
-        @test obs_end(m) == Inf
+        @test community_end(m) == Inf
 
         with_hazard = HouseholdProcess(
-            [2, 3], Exponential(2.0); external_hazard = 0.1, obs_end = 30.0
+            [2, 3], Exponential(2.0); external_hazard = 0.1, community_end = 30.0
         )
         @test external_hazard(with_hazard) == 0.1
-        @test obs_end(with_hazard) == 30.0
+        @test community_end(with_hazard) == 30.0
 
         # with no latent transition the window opens at :infection
         @test EpiBranch.infectious_from(_sir(6.0)) === :infection
@@ -404,7 +404,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, obs_end = 30.0
+                external_hazard = 0.05, community_end = 30.0
             );
             progression = _sir(6.0)
         )
@@ -419,7 +419,7 @@ struct _MaskLessRule <: ConditionOn end
         build(attrs, ivs) = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, obs_end = 30.0
+                external_hazard = 0.05, community_end = 30.0
             );
             progression = _sir(6.0), attributes = attrs, interventions = ivs
         )
@@ -513,7 +513,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 1500), Exponential(true_scale);
-                external_hazard = 0.05, obs_end = Tobs
+                external_hazard = 0.05, community_end = Tobs
             );
             progression = _sir(L)
         )
@@ -539,7 +539,7 @@ struct _MaskLessRule <: ConditionOn end
         rates = [j <= 4n_arm ? rate1 : rate2 for j in 1:n_people]
         Tobs = 30.0
         make(ext) = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = ext, obs_end = Tobs);
+            HouseholdProcess(sizes, Exponential(3.0); external_hazard = ext, community_end = Tobs);
             progression = _sir(6.0)
         )
         m = make(rates)
@@ -563,15 +563,15 @@ struct _MaskLessRule <: ConditionOn end
         )
     end
 
-    @testset "community introductions stop at obs_end and household spread goes on" begin
-        # with a short obs_end most infections come later, within households; the
+    @testset "community introductions stop at community_end and household spread goes on" begin
+        # with a short community_end most infections come later, within households; the
         # likelihood must give them no community hazard and keep uninfected
         # members exposed over their household-mates' whole windows
         Tobs = 2.0
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                external_hazard = 0.1, obs_end = Tobs
+                external_hazard = 0.1, community_end = Tobs
             );
             progression = _sir(12.0)
         )
@@ -600,7 +600,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                external_hazard = 0.1, obs_end = 2.0
+                external_hazard = 0.1, community_end = 2.0
             );
             progression = _sir(12.0)
         )
@@ -613,13 +613,19 @@ struct _MaskLessRule <: ConditionOn end
             full.household_of, nan_late(full.infection_time),
             nan_late(full.infectious_time),
             [l ? NaN : (r > tf ? Inf : r) for (r, l) in zip(full.removal_time, late)],
-            full.is_index .& .!late; obs_end = 2.0, followup_end = tf
+            full.is_index .& .!late; community_end = 2.0, followup_end = tf
         )
         @test any(isinf, ongoing.removal_time)
         @test count(!isnan, ongoing.infection_time) < count(!isnan, full.infection_time)
 
         read = household_infections(state, m; followup_end = tf)
         @test read.followup_end == tf
+        @test ongoing.community_end == 2.0
+        @test household_infections(state, m; community_end = 1.0).community_end == 1.0
+        @test_throws MethodError household_infections(state, m; obs_end = 1.0)
+        @test_throws MethodError HouseholdInfections(
+            [1], [0.0], [0.0], [1.0], [true]; obs_end = 1.0
+        )
         k = Exponential(10.0)
         v = loglikelihood(ongoing, m)
         @test isfinite(v)
@@ -722,7 +728,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 500), Exponential(3.0);
-                external_hazard = 0.05, obs_end = Tobs
+                external_hazard = 0.05, community_end = Tobs
             );
             progression = _sir(6.0)
         )
@@ -876,7 +882,7 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, obs_end = Tobs
+                external_hazard = 0.05, community_end = Tobs
             );
             progression = _sir(6.0)
         )
@@ -1032,7 +1038,7 @@ struct _MaskLessRule <: ConditionOn end
         sim = household_infections(simulate(m; rng = StableRNG(1)), m)
         d = HouseholdInfections(
             sim.household_of, sim.infection_time,
-            sim.infectious_time, sim.removal_time, sim.is_index; obs_end = 20.0
+            sim.infectious_time, sim.removal_time, sim.is_index; community_end = 20.0
         )
         @test count(==(0.0), filter(!isnan, d.infection_time)) == 300
         ld = compile_household_pairs(d; external_hazard = 0.1)
@@ -1060,7 +1066,7 @@ struct _MaskLessRule <: ConditionOn end
             m = ModelSpec(
                 HouseholdProcess(
                     rand(StableRNG(seed), 1:6, 200), Weibull(1.5, 4.0);
-                    external_hazard = ext, obs_end = Tobs
+                    external_hazard = ext, community_end = Tobs
                 );
                 progression = latent, interventions, attributes = clinical
             )
@@ -1131,7 +1137,7 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, obs_end = Tobs
+                external_hazard = 0.05, community_end = Tobs
             );
             progression = _sir(6.0)
         )

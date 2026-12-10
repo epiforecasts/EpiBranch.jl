@@ -127,8 +127,10 @@ function _rand_chain_size_setup(m::Union{TransmissionModel, ModelSpec}, sim_kwar
     sim_opts = _build_sim_opts(
         proc, get(sim_kwargs, :n_initial, nothing),
         get(sim_kwargs, :initial_cases, nothing), nothing,
-        get(sim_kwargs, :max_cases, _DEFAULT_MAX_CASES),
-        get(sim_kwargs, :max_generations, _DEFAULT_MAX_GENERATIONS),
+        _resolve_caps(
+            proc, get(sim_kwargs, :max_cases, missing),
+            get(sim_kwargs, :max_generations, missing)
+        )...,
         get(sim_kwargs, :max_time, nothing), get(sim_kwargs, :stopping_rules, nothing)
     )
     return (

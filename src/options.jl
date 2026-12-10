@@ -40,7 +40,7 @@ stopping rules.
 abstract type AbstractStoppingRule end
 
 # Default termination controls, named once so the public `simulate`
-# signatures, the `SimOpts` constructor, and `_drop_default_shortcuts` share a
+# signatures, the `SimOpts` constructor, and `_resolve_caps` share a
 # single source of truth.
 const _DEFAULT_MAX_CASES = 10_000
 const _DEFAULT_MAX_GENERATIONS = 100
@@ -335,47 +335,47 @@ function seed_candidates!(
 end
 
 """
-    check_finite_obs_end(external_hazard, obs_end)
+    check_finite_community_end(external_hazard, community_end)
 
 Throw an `ArgumentError` when the community hazard `external_hazard` is in force
 ([`community_hazard_active`](@ref EpiBranch.community_hazard_active)) and
-`obs_end` is infinite, and return `nothing` otherwise. A community hazard over
+`community_end` is infinite, and return `nothing` otherwise. A community hazard over
 an unbounded window would introduce everyone.
 """
-function check_finite_obs_end(external_hazard, obs_end)
-    community_hazard_active(external_hazard) && !isfinite(obs_end) && throw(
+function check_finite_community_end(external_hazard, community_end)
+    community_hazard_active(external_hazard) && !isfinite(community_end) && throw(
         ArgumentError(
-            "an external hazard needs a finite `obs_end` (an unbounded window would " *
-                "introduce every host); build the process with e.g. `obs_end = 30.0`"
+            "an external hazard needs a finite `community_end` (an unbounded window would " *
+                "introduce every host); build the process with e.g. `community_end = 30.0`"
         )
     )
     return nothing
 end
 
-# Validate a constructor's `obs_end` (non-negative, `Inf` allowed) and return it
+# Validate a constructor's `community_end` (non-negative, `Inf` allowed) and return it
 # as a `Float64`.
-function _check_obs_end(obs_end)
-    value = Float64(obs_end)
+function _check_community_end(community_end)
+    value = Float64(community_end)
     (!isnan(value) && value >= 0) || throw(
         ArgumentError(
-            "obs_end must be a non-negative number (Inf allowed), got $obs_end"
+            "community_end must be a non-negative number (Inf allowed), got $community_end"
         )
     )
     return value
 end
 
 """
-    validate_community_hazard(external_hazard, n, obs_end) -> (external_hazard, obs_end)
+    validate_community_hazard(external_hazard, n, community_end) -> (external_hazard, community_end)
 
 What a structure's constructor does with its community hazard and window: check
-that `external_hazard` covers `n` people and that `obs_end` is non-negative
+that `external_hazard` covers `n` people and that `community_end` is non-negative
 (`Inf` allowed), and return the hazard with each rate as a `Float64` together
-with `obs_end` as a `Float64`.
+with `community_end` as a `Float64`.
 """
-function validate_community_hazard(external_hazard, n::Integer, obs_end)
+function validate_community_hazard(external_hazard, n::Integer, community_end)
     _check_external(external_hazard, n)
-    obs_end_value = _check_obs_end(obs_end)
-    return _normalise_external(external_hazard), obs_end_value
+    community_end_value = _check_community_end(community_end)
+    return _normalise_external(external_hazard), community_end_value
 end
 
 """

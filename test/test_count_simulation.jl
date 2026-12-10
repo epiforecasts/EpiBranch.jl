@@ -148,6 +148,18 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         end
     end
 
+    @testset "the count route follows whether max_generations was passed, not its value" begin
+        model = BranchingProcess(Binomial(5, 0.3), gt)
+        route(; kwargs...) = EpiBranch._count_route(
+            model, nothing, nothing, nothing, kwargs[:max_generations], 5.0,
+            nothing, nothing, StableRNG(1);
+            explicit_generations = kwargs[:explicit]
+        )
+        @test route(; max_generations = 100, explicit = false) === nothing
+        @test route(; max_generations = 100, explicit = true) isa EpiBranch.OffspringCountRule
+        @test route(; max_generations = nothing, explicit = false) === nothing
+    end
+
     @testset "the members of a cohort keep their own offspring counts" begin
         model = BranchingProcess(Binomial(5, 0.3), gt)
         @test EpiBranch.count_rule(model) isa EpiBranch.OffspringCountRule
@@ -275,6 +287,24 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test_throws ArgumentError simulate(
             BranchingProcess(NegBin(1.4, 0.7), Gamma(2.0, 1.0)), state; max_time = 30
         )
+    end
+
+    @testset "a continuation stops at the run's max_cases" begin
+        model = BranchingProcess(Poisson(3.0), gt)
+        capped_run(max_time) = simulate(
+            model; n_initial = 4, max_time, max_cases = 100, max_generations = nothing,
+            rng = StableRNG(3)
+        )
+        straight = capped_run(20)
+        state = capped_run(2)
+        @test state.cumulative_cases < 100 <= straight.cumulative_cases
+        simulate(model, state; max_time = 20)
+        @test state.counts == straight.counts
+        @test state.cumulative_cases == straight.cumulative_cases
+        # A run that has reached the cap is not continued past it.
+        day = straight.day
+        simulate(model, straight; max_time = 30)
+        @test straight.day == day
     end
 
     @testset "independent copies" begin

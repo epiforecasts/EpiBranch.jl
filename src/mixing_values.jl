@@ -52,14 +52,13 @@ mixing = FrequencyDependent([10.0 1.0; 4.0 2.0])  # row = respondent, column = c
 BranchingProcess(mixing, 0.05, 5.0, R -> NegBin(R, 0.5), LogNormal(1.6, 0.5))
 ```
 """
-struct FrequencyDependent{G, L} <: Mixing
-    matrix::Matrix{Float64}
+struct FrequencyDependent{T <: Real, G, L} <: Mixing
+    matrix::Matrix{T}
     groups::G
     labels::L
     function FrequencyDependent(contacts::AbstractMatrix{<:Real}, groups, labels)
-        return new{typeof(groups), typeof(labels)}(
-            _checked_mixing(contacts, groups, labels, "contacts")..., labels
-        )
+        matrix, groups = _checked_mixing(contacts, groups, labels, "contacts")
+        return new{eltype(matrix), typeof(groups), typeof(labels)}(matrix, groups, labels)
     end
 end
 
@@ -82,14 +81,13 @@ BranchingProcess(mixing, 0.05, 5.0, R -> NegBin(R, 0.5), LogNormal(1.6, 0.5);
     population = Population([1500, 3500]))
 ```
 """
-struct DensityDependent{G, L} <: Mixing
-    matrix::Matrix{Float64}
+struct DensityDependent{T <: Real, G, L} <: Mixing
+    matrix::Matrix{T}
     groups::G
     labels::L
     function DensityDependent(rates::AbstractMatrix{<:Real}, groups, labels)
-        return new{typeof(groups), typeof(labels)}(
-            _checked_mixing(rates, groups, labels, "rates")..., labels
-        )
+        matrix, groups = _checked_mixing(rates, groups, labels, "rates")
+        return new{eltype(matrix), typeof(groups), typeof(labels)}(matrix, groups, labels)
     end
 end
 
@@ -116,7 +114,7 @@ function _checked_mixing(matrix, groups, labels, name)
     end
     groups isa NoTypeLabels || allunique(groups) ||
         throw(ArgumentError("groups are not unique"))
-    return Matrix{Float64}(matrix), groups
+    return Matrix{float(eltype(matrix))}(matrix), groups
 end
 
 function Base.show(io::IO, m::Mixing)

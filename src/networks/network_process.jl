@@ -24,7 +24,7 @@ _as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), external_hazard = 0.0,
-                   obs_end = Inf)
+                   community_end = Inf)
 
 Transmission over a fixed contact network: who can infect whom is set by the
 network, and each infectious person infects a neighbour after a random delay,
@@ -64,7 +64,7 @@ each person would be infected from outside, or a piecewise-constant calendar
 schedule such as `Steps` giving the daily rate directly. To let it differ
 between people, give a vector with one rate, distribution or schedule per
 node, or a function `j -> rate, distribution or schedule` of node `j`'s
-number. These introductions happen only in the first `obs_end` days, which
+number. These introductions happen only in the first `community_end` days, which
 must be finite when `external_hazard` is used.
 
 Each node is created only once an infectious neighbour proposes it a contact
@@ -90,7 +90,7 @@ struct NetworkProcess{K, E} <: FixedPopulationProcess
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
     external_hazard::E               # community force of infection (0 = none)
-    obs_end::Float64                 # end of the community-importation window
+    community_end::Float64                 # end of the community-importation window
 end
 
 function NetworkProcess(
@@ -99,15 +99,15 @@ function NetworkProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         external_hazard = 0.0,
-        obs_end = Inf
+        community_end = Inf
     )
     adj = _as_adjacency(adjacency)
     edge_kernel = _validate_kernel(kernel, adj)
-    hazard, obs_end_value = validate_community_hazard(external_hazard, length(adj), obs_end)
+    hazard, community_end_value = validate_community_hazard(external_hazard, length(adj), community_end)
 
     return NetworkProcess(
         adj, edge_kernel, from, Tuple(until),
-        hazard, obs_end_value
+        hazard, community_end_value
     )
 end
 
@@ -135,6 +135,10 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
         end
     end
     return NetworkProcess(adjacency, kernel; kwargs...)
+end
+
+function _time_type(m::NetworkProcess)
+    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(m.external_hazard))
 end
 
 # The population is the graph; there is no separate finite susceptible pool.

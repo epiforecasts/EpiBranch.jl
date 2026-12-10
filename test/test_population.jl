@@ -130,6 +130,7 @@ end
         bands = [i.state[:band] for i in individuals(state)]
         @test count(==(1), bands) == 30
         @test count(==(2), bands) == 70
+        @test bands == [fill(1, 30); fill(2, 70)]
     end
 
     @testset "groups name the attribute values" begin
@@ -363,4 +364,13 @@ end
     @test_throws ArgumentError MassActionHazard(;
         transmission_rate = 0.5, population = Population(8), population_size = 8
     )
+end
+
+@testset "Group assignment has concrete types" begin
+    a = EpiBranch._group_assignment(
+        Population([3, 4]; groups = ["a", "b"]), (:g,)
+    )
+    @test isconcretetype(fieldtype(typeof(a), :groups)) && isconcretetype(fieldtype(typeof(a), :keys))
+    b = EpiBranch._group_assignment(Population([3, 4]), (:g,))
+    @test isconcretetype(fieldtype(typeof(b), :groups)) && isconcretetype(fieldtype(typeof(b), :keys))
 end

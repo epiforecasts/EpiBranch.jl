@@ -173,4 +173,34 @@ using StableRNGs
         state = simulate(spec; condition = 100:500, n_initial = 5, rng = StableRNG(1))
         @test state.cumulative_cases in 100:500
     end
+
+    @testset "initial_cases seeds the chosen people" begin
+        model = ModelSpec(
+            MixingProcess(;
+                population = Population([100, 100]), mixing_by = (:community,),
+                rate = (a, b) -> 0.0
+            );
+            progression = sir(1.0)
+        )
+        state = simulate(model; initial_cases = [1, 101], rng = StableRNG(1))
+        infected = [ind.id for ind in state.individuals if haskey(ind.state, :index) && ind.state[:index]]
+        @test sort(infected) == [1, 101]
+        @test state.cumulative_cases == 2
+
+        @test simulate(model; initial_cases = Int[], rng = StableRNG(1)).cumulative_cases == 0
+        @test_throws ArgumentError simulate(model; initial_cases = [201])
+        @test_throws ArgumentError simulate(model; initial_cases = [1], n_initial = 1)
+
+        within = ModelSpec(
+            MixingProcess(;
+                population = Population([100, 100]), mixing_by = (:community,),
+                rate = (a, b) -> a == b ? 0.05 : 0.0
+            );
+            progression = sir(1.0)
+        )
+        state = simulate(within; initial_cases = [1], rng = StableRNG(2))
+        infected = [ind for ind in state.individuals if !isnan(ind.infection_time)]
+        @test length(infected) > 10
+        @test all(ind.state[:community] == state.individuals[1].state[:community] for ind in infected)
+    end
 end

@@ -1,0 +1,1 @@
+Continuing a `CountSimulationState` with `simulate(model, state; max_time)` now stops at the `max_cases` of the run it continues, as continuing a `SimulationState` does. Before, it dropped the cap: in a count-level `outbreak_state_space` over a growing outbreak, every particle grew past `max_cases` after the first step.

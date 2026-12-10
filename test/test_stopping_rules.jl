@@ -159,34 +159,25 @@ EpiBranch.time_bound(r::TimeOrCasesRule) = r.t
 
     @testset "the max_cases/max_generations defaults stay off where the race does not honour them" begin
         homog = HomogeneousProcess(; transmission_rate = 2.0, population_size = 50)
-        default_opts = EpiBranch._build_sim_opts(
-            homog, nothing, nothing, nothing, EpiBranch._DEFAULT_MAX_CASES,
-            EpiBranch._DEFAULT_MAX_GENERATIONS, nothing, nothing
-        )
-        @test !any(r -> r isa MaxCases, default_opts.stopping_rules)
-        @test !any(r -> r isa MaxGenerations, default_opts.stopping_rules)
-
-        # A non-default value still gets through, as does `stopping_rules`
-        # given directly.
-        explicit_opts = EpiBranch._build_sim_opts(
-            homog, nothing, nothing, nothing, 50, 10, nothing, nothing
-        )
-        @test any(r -> r isa MaxCases && r.n == 50, explicit_opts.stopping_rules)
-        @test any(r -> r isa MaxGenerations && r.n == 10, explicit_opts.stopping_rules)
-        given_opts = EpiBranch._build_sim_opts(
-            homog, nothing, nothing, nothing, EpiBranch._DEFAULT_MAX_CASES,
-            EpiBranch._DEFAULT_MAX_GENERATIONS, nothing, [MaxCases(10_000)]
-        )
-        @test any(r -> r isa MaxCases, given_opts.stopping_rules)
+        caps(args...) = EpiBranch._resolve_caps(args...)
+        @test caps(homog, missing, missing) == (nothing, nothing)
+        @test caps(homog, 50, 10) == (50, 10)
+        # A value equal to the package default is still an explicit cap.
+        @test caps(homog, 10_000, 100) == (10_000, 100)
+        @test caps(homog, nothing, nothing) == (nothing, nothing)
 
         # A branching process keeps both defaults.
         branching = BranchingProcess(Poisson(1.5), Exponential(2.0))
-        engine_opts = EpiBranch._build_sim_opts(
-            branching, nothing, nothing, nothing, EpiBranch._DEFAULT_MAX_CASES,
-            EpiBranch._DEFAULT_MAX_GENERATIONS, nothing, nothing
-        )
-        @test any(r -> r isa MaxCases, engine_opts.stopping_rules)
-        @test any(r -> r isa MaxGenerations, engine_opts.stopping_rules)
+        @test caps(branching, missing, missing) == (10_000, 100)
+        @test caps(branching, 5, missing) == (5, 100)
+
+        # An explicit cap equal to the default ends a run on a large
+        # population.
+        big = HomogeneousProcess(; transmission_rate = 3.0, population_size = 200_000)
+        spec = ModelSpec(big; progression = sir(1.0))
+        capped = simulate(spec; n_initial = 10, max_cases = 10_000, rng = StableRNG(2))
+        @test capped.cumulative_cases == 10_000
+        @test simulate(spec; n_initial = 10, rng = StableRNG(2)).cumulative_cases > 10_000
     end
 
     @testset "Extinction is prepended to user-supplied rules" begin

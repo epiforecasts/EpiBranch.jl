@@ -32,6 +32,10 @@ for a nonzero `immune`. `groups` names the groups, in the order of `sizes`:
   with sizes that vary between runs, such as an attribute drawn with
   `rand(rng, 1:2)`.
 
+People are numbered by group in the order of `sizes`: with `Population([30, 70])`
+people 1 to 30 are in the first group and 31 to 100 in the second.
+`initial_cases` can therefore choose people by group.
+
 `Population(n)` returns a `SinglePopulation` and `Population(sizes)` a
 `GroupedPopulation`. [`NoPopulation`](@ref) is the third population type.
 
@@ -191,15 +195,15 @@ end
 # A grouped population fixes how many people each group has, so the model
 # writes the group attribute itself, before the population characteristics are
 # drawn (an attribute can then read it) and in numbers that match the sizes
-# exactly. Who belongs to which group is random.
+# exactly. People are numbered by group in the order of the sizes.
 
 struct _NoAssignment end
 _prepare!(::_NoAssignment, ind, i) = nothing
 _verify(::_NoAssignment, ind, i) = nothing
 
-struct _GroupAssignment
-    keys::Tuple
-    groups::Vector{Tuple}   # the group of each person, by position
+struct _GroupAssignment{K <: Tuple, G <: Tuple}
+    keys::K
+    groups::Vector{G}   # the group of each person, by position
 end
 
 function _prepare!(a::_GroupAssignment, ind, i)
@@ -223,8 +227,8 @@ function _verify(a::_GroupAssignment, ind, i)
     return nothing
 end
 
-_group_assignment(::Union{NoPopulation, SinglePopulation}, rng, keys) = _NoAssignment()
-function _group_assignment(pop::GroupedPopulation, rng::AbstractRNG, keys::Tuple)
+_group_assignment(::Union{NoPopulation, SinglePopulation}, keys) = _NoAssignment()
+function _group_assignment(pop::GroupedPopulation, keys::Tuple)
     isempty(keys) && throw(
         ArgumentError(
             "a population with sizes by group needs `mixing_by`, the attributes " *
@@ -232,11 +236,11 @@ function _group_assignment(pop::GroupedPopulation, rng::AbstractRNG, keys::Tuple
         )
     )
     labels = _group_tuples(pop.groups, length(pop.sizes), length(keys))
-    people = Tuple[]
+    people = eltype(labels)[]
     for (label, size) in zip(labels, pop.sizes)
         append!(people, fill(label, size))
     end
-    return _GroupAssignment(keys, shuffle(rng, people))
+    return _GroupAssignment(keys, people)
 end
 
 # The group of each size as a tuple of attribute values, one per `mixing_by`
@@ -249,7 +253,7 @@ function _group_tuples(::NoTypeLabels, n::Int, nkeys::Int)
     return [(i,) for i in 1:n]
 end
 function _group_tuples(groups, n::Int, nkeys::Int)
-    tuples = Tuple[g isa Tuple ? g : (g,) for g in groups]
+    tuples = [g isa Tuple ? g : (g,) for g in groups]
     all(t -> length(t) == nkeys, tuples) || throw(
         ArgumentError("each of the population's `groups` needs $nkeys values, one for each `mixing_by` attribute")
     )

@@ -9,13 +9,13 @@
 
 """
     NetworkInfections(contacts, infection_time, infectious_time, removal_time, is_index;
-                      obs_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing)
+                      community_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing)
 
 Network outbreak data for the pairwise likelihood: for each person, when they
 were infected, when their infectious period started and ended, and whether
 they were infected from outside the network. `contacts[i]` lists the people
 `i` can infect, as for [`NetworkProcess`](@ref), and a person's possible
-infectors are those who list them. The per-person vectors, `obs_end`,
+infectors are those who list them. The per-person vectors, `community_end`,
 `followup_end` and `host_times` are as described for [`InfectionLayer`](@ref).
 `seeded`, a mask like `is_index`, marks chosen initial cases, which the
 likelihood conditions on even when a community hazard explains every other
@@ -28,7 +28,7 @@ struct NetworkInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
     infectious_time::Vector{T}
     removal_time::Vector{T}
     is_index::Vector{Bool}
-    obs_end::T
+    community_end::T
     followup_end::T
     host_times::H
     seeded::Vector{Bool}
@@ -36,14 +36,14 @@ end
 
 function NetworkInfections(
         contacts::AbstractVector{<:AbstractVector{<:Integer}},
-        infection_time, infectious_time, removal_time, is_index; obs_end = Inf,
+        infection_time, infectious_time, removal_time, is_index; community_end = Inf,
         followup_end = Inf, host_times = (;), seeded = nothing
     )
     adj = contacts isa Vector{Vector{Int}} ? contacts :
         Vector{Int}[Int.(nbrs) for nbrs in contacts]
     fields = infection_layer_fields(
         length(adj), infection_time, infectious_time,
-        removal_time, is_index; obs_end, followup_end, host_times, seeded
+        removal_time, is_index; community_end, followup_end, host_times, seeded
     )
     return NetworkInfections(adj, fields...)
 end
@@ -56,7 +56,7 @@ seeded_hosts(d::NetworkInfections) = d.seeded
 
 """
     network_infections(state, model::ModelSpec{<:NetworkProcess};
-                       obs_end = model.process.obs_end, followup_end = Inf,
+                       community_end = model.process.community_end, followup_end = Inf,
                        host_times = ()) -> NetworkInfections
     network_infections(state, process::NetworkProcess) -> NetworkInfections
 
@@ -79,7 +79,7 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function network_infections(
         state::SimulationState,
-        model::ModelSpec{<:NetworkProcess}; obs_end = model.process.obs_end,
+        model::ModelSpec{<:NetworkProcess}; community_end = model.process.community_end,
         followup_end = Inf, host_times = ()
     )
     adjacency = model.process.adjacency
@@ -92,7 +92,7 @@ function network_infections(
     )
     columns = infection_layer_columns(state, model)
     return NetworkInfections(
-        adjacency, columns...; obs_end, followup_end,
+        adjacency, columns...; community_end, followup_end,
         host_times = layer_host_times(state, model, host_times),
         seeded = seeded_column(state)
     )

@@ -239,7 +239,9 @@ function _conditioned_on_recovery(contact_interval, from::Symbol, infectious_per
     return function (ind)
         open_t = from === :infection ? ind.infection_time : ind.state[:infectious_time]
         duration = ind.state[:recovered_time] - open_t
-        return truncated(get_generation_time(contact_interval, ind), 0.0, duration)
+        kernel = get_generation_time(contact_interval, ind)
+        kernel isa Distribution && cdf(kernel, duration) <= 0 && return Dirac(Inf)
+        return truncated(kernel, 0.0, duration)
     end
 end
 
