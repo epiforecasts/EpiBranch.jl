@@ -735,6 +735,8 @@ EpiBranch.group(r::ByStratum, host) = r.stratum[host]
 EpiBranch.pairwise_reduce(ByStratum(stratum, nstrata), kernel, data, layout)
 ```
 
+A sampler that moves one person's infection time at a time evaluates only the terms that change. [`pairwise_affected_hosts`](@ref)`(layout, j)` lists them: `j` and the susceptibles `j` could infect. [`pairwise_surv_loglik_hosts`](@ref)`(kernel, data, layout, hosts)` sums their share of the likelihood from the same layout. The change is the sum after the move minus the sum before, at a cost set by `j`'s contacts. A [`MassActionHazard`](@ref) is refused because every term then depends on every window.
+
 ### Seeding, community hazard and layer helpers
 
 These `EpiBranch` names are public but not exported (call them qualified, or import them). The network and household models use them, and a structure written outside the package can use the same ones: the test structure in `test/testutils/outside_structure.jl` reaches EpiBranch only through public names.
