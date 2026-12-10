@@ -27,31 +27,25 @@ An alternative changes an earlier decision and replays everything after it: the 
 
 ## The weight of an alternative at a threshold on a continuous time
 
-A comparison such as `nxt > dt` has no derivative along a run, and the indicator of it is not a Bernoulli draw with a known probability until the randomness of one side is integrated out. The rule is to split the comparison into a discrete draw and a continuous draw given its outcome.
+A comparison `T < c` of a time `T` with law `F(·; θ)` against a threshold `c` already realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation) is split into a discrete draw and a continuous draw. With `p = F(c; θ)`, which depends on `θ` through the law of `T` and through `c`:
 
-Take a time `T` with law `F(·; θ)` and a threshold `c` that has already been realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation). The decision is `T < c`. Write `p = F(c; θ)`, which depends on `θ` through the law of `T` and through `c` (a dual, or a triple). Then:
+1. Draw the decision `D ~ Bernoulli(p)`.
+2. Draw `T` given `D` by inverting the conditional CDF with a second uniform `V`: `T = Q(V p; θ)` if `D = 1`, and `T = Q(p + V (1 − p); θ)` if `D = 0`.
 
-1. Draw the decision `D ~ Bernoulli(p)`. This is the draw StochasticAD recognises.
-2. Draw `T` given the decision by inverting the conditional CDF with a second uniform `V`: `T = Q(V p; θ)` if `D = 1`, and `T = Q(p + V (1 − p); θ)` if `D = 0`. Both are differentiable in `θ` and in `c`.
-
-This is the exact decomposition `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
+Then `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
 
 ```
 d E[g] / dθ = p' (E[g | D = 1] − E[g | D = 0]) + p d E[g | D = 1] / dθ + (1 − p) d E[g | D = 0] / dθ.
 ```
 
-StochasticAD's Bernoulli gives the first term. With `p' > 0` only a realised `D = 0` carries an alternative, `D = 1`, with weight `p' / (1 − p)`. With `p' < 0` only a realised `D = 1` carries an alternative, `D = 0`, with weight `−p' / p`. The expected weight times the change in the output is then `p' (E[g | D = 1] − E[g | D = 0])` in both cases. The last two terms are the pathwise derivatives of the conditional draws, which the dual part of the triple carries. The total, and so the estimator, is unbiased. The step `p'` includes the movement of the threshold, because `p = F(c; θ)` and `c` carries its own derivative. No separate boundary term is added.
+StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` carries the alternative `D = 1` with weight `p' / (1 − p)`. With `p' < 0` a realised `D = 1` carries the alternative `D = 0` with weight `−p' / p`. The last two terms are the pathwise derivatives of the conditional draws, carried by the dual part of the triple. The estimator is unbiased, and `p'` includes the movement of the threshold, so no boundary term is added.
 
-Four consequences fix how this is written:
+- The alternative takes its continuous value from the same `V`, by the other branch of the inverse CDF. The pair `(U_D, V)` is keyed by the pair and the attempt.
+- The comparison belongs to the quantity realised later in the run. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A comparison of two quantities that are both already realised gives no alternative.
+- The law needs a `cdf` and a `quantile` that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
+- A time with an atom (a fixed delay compared with a fixed generation time) is not handled, and the engine should refuse it under StochasticAD.
 
-- The alternative takes its continuous value from the same `V`, by the other branch of the inverse CDF. The original run and the alternative then differ only in the decision. If the alternative drew a fresh `V`, the replay would add the variance of a second draw and the shared random numbers requirement above would not hold. The pair `(U_D, V)` is keyed by the pair and the attempt.
-- The comparison belongs to the quantity realised later in the run, which is conditioned on the one realised earlier. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A comparison of two quantities that are both already realised has no draw left and gives no alternative. Each comparison is counted once, so the terms of different decisions add and do not repeat.
-- The law needs a `cdf` and a `quantile` that are differentiable in the parameters. The exponential and Weibull laws have closed forms. A law without a differentiable quantile is not covered and errors, and it is not given a relaxation.
-- A time with an atom (a fixed delay compared with a fixed generation time) has a jump with positive probability, and the derivative of the expectation is not given by the weight above. Such ties are not handled and the engine should refuse them under StochasticAD.
-
-The weight grows as `p' / (1 − p)` when `p` is near 1 and as `−p' / p` when it is near 0, so the variance is large for decisions that are almost certain. The comparison with the score-function estimator and the finite difference below shows whether it is acceptable. A sigmoid relaxation, `σ((c − T) / h)`, is biased by an amount that depends on the bandwidth `h` and is only a benchmark.
-
-The first code change is checked on one decision with a known answer. A single seed on a `HomogeneousProcess` with an exponential contact law and a fixed-length infectious window of length `d` has `p = 1 − exp(−λ d)`, so the probability that the seed makes at least one contact has the exact derivative `d exp(−λ d)` with respect to `λ`. The estimator must match it within the Monte Carlo error, before the decision is used inside a longer run.
+The first code change is checked on one decision with a known answer. A single seed on a `HomogeneousProcess` with an exponential contact law and a fixed-length infectious window of length `d` makes at least one contact with probability `1 − exp(−λ d)`, which has derivative `d exp(−λ d)` with respect to `λ`. The estimator must match it within the Monte Carlo error.
 
 ## Check against an independent estimator
 
