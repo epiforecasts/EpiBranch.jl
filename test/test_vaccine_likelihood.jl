@@ -113,7 +113,6 @@ end
         expected_event = log(r * leaky_event + (1 - r) * plain_event)
         @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈ expected_event
 
-        # the two limits are the leaky and the unvaccinated computations.
         for d in (escaped, infected)
             @test pairwise_surv_loglik(
                 k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(1.0))
@@ -125,7 +124,6 @@ end
             ) ≈ pairwise_surv_loglik(k, d; susceptibility = nothing)
         end
 
-        # with waning, the responders' discount is `1 - e * waning(dt)`.
         waning = dt -> exp(-dt / 3)
         waned = VaccineEffect(efficacy = e, waning = waning, mode = LeakyOrNothingMode(r))
         leaky = VaccineEffect(efficacy = e, waning = waning, mode = LeakyMode())

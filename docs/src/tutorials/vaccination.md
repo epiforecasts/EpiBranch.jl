@@ -59,8 +59,8 @@ blocked with that probability. `mode = AllOrNothingMode()` instead makes that
 proportion of vaccinated people fully protected and leaves the rest
 unprotected. `mode = LeakyOrNothingMode(responding)` makes a proportion
 `responding` of vaccinated people respond, with leaky protection `efficacy`,
-and leaves the rest unprotected. In a branching process every exposure is a different person, and
-the modes give the same results on average. They differ in models where a
+and leaves the rest unprotected. In a branching process every exposure is a
+different person, and the modes give the same results on average. They differ in models where a
 person can be exposed more than once, such as households and networks.
 
 !!! note "A fitted leaky `efficacy` is a hazard ratio"

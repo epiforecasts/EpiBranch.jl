@@ -345,7 +345,6 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test all(x -> x == 0.0 || x == 0.8, draws)
         @test 0.55 < count(==(0.8), draws) / length(draws) < 0.65
 
-        # `responding = 1` is leaky and `responding = 0` protects nobody.
         for (responding, expected) in ((1.0, 0.8), (0.0, 0.0))
             rv = RingVaccination(efficacy = 0.8, mode = LeakyOrNothingMode(responding))
             contact = Individual(id = 1, parent_id = 0, infection_time = 10.0)
@@ -353,13 +352,11 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
             @test vaccine_efficacy(contact) == expected
         end
 
-        # waning is accepted and acts on a responder's protection.
         decay = dt -> exp(-dt / 30)
         @test VaccineEffect(
             efficacy = 0.5, waning = decay, mode = LeakyOrNothingMode(0.5)
         ) isa VaccineEffect
 
-        # A dose recorded beforehand is drawn too, including at efficacy 1.
         prior(eff) = Individual(
             id = 1,
             state = Dict{Symbol, Any}(

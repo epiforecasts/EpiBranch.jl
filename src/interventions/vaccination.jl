@@ -130,11 +130,8 @@ struct AllOrNothingMode <: AbstractEffectMode end
 
 Leaky-or-nothing vaccine: each vaccinated person responds with probability
 `responding`. A responder has each exposure prevented with probability
-`efficacy` from their immunity date on, and a non-responder is not protected
-against infection at all. `responding = 1` is [`LeakyMode`](@ref), and
-`efficacy = 1` is [`AllOrNothingMode`](@ref) with `efficacy = responding`.
-`waning` acts on the protection of responders. The dose's other effects, such
-as `severity_efficacy`, apply to everyone vaccinated.
+`efficacy`, and a non-responder is not protected against infection.
+`waning` acts on the responders' protection.
 """
 struct LeakyOrNothingMode{T <: Real} <: AbstractEffectMode
     responding::T
@@ -485,8 +482,7 @@ function realise_prior_dose!(mode::AbstractEffectMode, individual, label, state)
     return nothing
 end
 realise_prior_dose!(::LeakyMode, individual, label, state) = nothing
-# Whether a person responds does not depend on the recorded efficacy, so an
-# efficacy of 1 is drawn too.
+# Drawn even at efficacy 1, unlike the default.
 function realise_prior_dose!(mode::LeakyOrNothingMode, individual, label, state)
     key = _vaccine_efficacy_key(label)
     eff = get(individual.state, key, nothing)

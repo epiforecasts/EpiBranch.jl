@@ -719,7 +719,8 @@ For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
 `AllOrNothingMode` it is two: `efficacy => HazardScaling(τ, 0.0)` for someone
 the vaccine fully protects and `1 - efficacy => nothing` for someone it does
 not. Under `LeakyOrNothingMode(responding)` the weights are `responding` for
-the leaky scaling `1 - efficacy` and `1 - responding` for none. The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
+the leaky scaling `1 - efficacy` and `1 - responding` for none. The immunity
+time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
 `AbstractVaccination` returns its `VaccineEffect`'s answer, and an
 `InterventionWrapper` that of the intervention it wraps.
