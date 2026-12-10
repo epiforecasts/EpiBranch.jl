@@ -1,0 +1,1 @@
+In the `offspring` form of `transmission_timing`, a case that recovered before its kernel had any mass (for example a latent shift longer than the infectious period) no longer infects its contacts exactly at recovery. Such a case now infects no contacts, as with a `HazardKernel`.

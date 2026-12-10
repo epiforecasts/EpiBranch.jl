@@ -44,6 +44,7 @@ makedocs(;
                 "Analytical functions" => "tutorials/analytical.md",
                 "Inference" => "tutorials/inference.md",
                 "Screening and fitting large network models" => "tutorials/network-calibration.md",
+                "Large daily counts with a Kalman filter" => "tutorials/kalman-counts.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],
             "Extending EpiBranch" => [

@@ -924,7 +924,7 @@ function _abort_infection!(rv::RingVaccination, contact, vacc_t, rng)
     # abort anything must not draw: the draw would never succeed and would still
     # move every later draw in the run.
     post > 0.0 || return nothing
-    covered = action_draw!(contact, (rv, :abort, exposure)) do
+    covered = action_draw!(contact, _action_key(rv, :abort, exposure)) do
         _covers(post, contact, rng)
     end
     covered || return nothing
@@ -972,7 +972,7 @@ end
 function on_infection_settled!(rv::RingVaccination, ind, state, rng)
     vacc_t = _dose_time(dose_label(rv), ind)
     vacc_t === nothing && return nothing
-    window = action_draw!(ind, (rv, :eligibility_window)) do
+    window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
         sample_value(rv.eligibility_window, rng, ind)
     end
     if !_within_window(window, ind, vacc_t)
@@ -1284,6 +1284,20 @@ mutable struct _GroupOffers
     trigger::Dict{Any, Float64}
     queue::Dict{Any, Vector{Int}}
     seen::Dict{Any, Int}
+end
+
+# The intervention is model data, so a copied run keeps the same object. The
+# record is matched to its intervention by identity, and a deep-copied one
+# holding a vector (a `DiscreteNonParametric` delay, say) is not identical to
+# the model's, which would drop every group's trigger and queue.
+function Base.deepcopy_internal(rec::_GroupOffers, seen::IdDict)
+    haskey(seen, rec) && return seen[rec]::_GroupOffers
+    copied = _GroupOffers(
+        rec.gv, Base.deepcopy_internal(rec.trigger, seen),
+        Base.deepcopy_internal(rec.queue, seen), Base.deepcopy_internal(rec.seen, seen)
+    )
+    seen[rec] = copied
+    return copied
 end
 
 function _group_offers(gv::GroupVaccination, state)

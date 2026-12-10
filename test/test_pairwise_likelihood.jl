@@ -15,7 +15,7 @@ struct _GappedInfections{S} <: InfectionLayer
     infectious_time::Vector{Float64}
     removal_time::Vector{Float64}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
     followup_end::Float64
     host_times::NamedTuple
 end
@@ -30,16 +30,16 @@ struct _TestInfections{S} <: InfectionLayer
     infectious_time::Vector{Float64}
     removal_time::Vector{Float64}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
     followup_end::Float64
 end
 function _TestInfections(
-        structure, inf, infectious, removal, index; obs_end = Inf,
+        structure, inf, infectious, removal, index; community_end = Inf,
         followup_end = Inf
     )
     return _TestInfections(
         structure, Float64.(inf), Float64.(infectious),
-        Float64.(removal), Vector{Bool}(index), Float64(obs_end),
+        Float64.(removal), Vector{Bool}(index), Float64(community_end),
         Float64(followup_end)
     )
 end
@@ -52,7 +52,7 @@ struct _NoFollowup{S} <: InfectionLayer
     infectious_time::Vector{Float64}
     removal_time::Vector{Float64}
     is_index::Vector{Bool}
-    obs_end::Float64
+    community_end::Float64
 end
 EpiBranch.contact_structure(d::_NoFollowup) = d.structure
 
@@ -65,7 +65,7 @@ function _truncate(d::_TestInfections, tf)
     removal = _nan_where(min.(d.removal_time, tf), late)
     return _TestInfections(
         d.structure, inf, infectious, removal, d.is_index;
-        obs_end = min(d.obs_end, tf)
+        community_end = min(d.community_end, tf)
     )
 end
 _nan_where(x, mask) = [m ? NaN : v for (v, m) in zip(x, mask)]
@@ -180,12 +180,12 @@ end
     @testset "infection-layer fields share one number type" begin
         fields = EpiBranch.infection_layer_fields(
             2, [0, 1], [0.0f0, 1.0f0],
-            [2.0, Inf], [1, 0]; obs_end = 3, followup_end = Inf
+            [2.0, Inf], [1, 0]; community_end = 3, followup_end = Inf
         )
         @test fields == ([0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false], 3.0, Inf, (;), [false, false])
         onsets = EpiBranch.infection_layer_fields(
             2, [0.0, 1.0], [0.0, 1.0],
-            [2.0, Inf], [true, false]; obs_end = Inf, followup_end = Inf,
+            [2.0, Inf], [true, false]; community_end = Inf, followup_end = Inf,
             host_times = (onset_time = [1, NaN], trace_time = [missing, 2])
         )[end - 1]
         @test onsets.onset_time isa Vector{Float64}
@@ -194,16 +194,16 @@ end
         @test isequal(onsets.trace_time, [missing, 2.0])
         @test_throws ArgumentError EpiBranch.infection_layer_fields(
             2, [0.0, 1.0],
-            [0.0, 1.0], [2.0, Inf], [true, false]; obs_end = Inf, followup_end = Inf,
+            [0.0, 1.0], [2.0, Inf], [true, false]; community_end = Inf, followup_end = Inf,
             host_times = (onset_time = [1.0],)
         )
         @test EpiBranch.infection_layer_fields(
             2, [0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false];
-            obs_end = Inf, followup_end = Inf, seeded = [true, false]
+            community_end = Inf, followup_end = Inf, seeded = [true, false]
         )[end] == [true, false]
         @test_throws ArgumentError EpiBranch.infection_layer_fields(
             2, [0.0, 1.0], [0.0, 1.0], [2.0, Inf], [true, false];
-            obs_end = Inf, followup_end = Inf, seeded = [true]
+            community_end = Inf, followup_end = Inf, seeded = [true]
         )
         @test all(v -> eltype(v) == Float64, fields[1:3])
         @test fields[4] isa Vector{Bool}
@@ -212,13 +212,13 @@ end
             first(
                 EpiBranch.infection_layer_fields(
                     1, [dual], [0.0], [2.0],
-                    [true]; obs_end = Inf, followup_end = Inf
+                    [true]; community_end = Inf, followup_end = Inf
                 )
             )
         ) == typeof(dual)
         @test_throws ArgumentError EpiBranch.infection_layer_fields(
             2, [0.0], [0.0],
-            [1.0], [true]; obs_end = Inf, followup_end = Inf
+            [1.0], [true]; community_end = Inf, followup_end = Inf
         )
     end
 
@@ -267,10 +267,10 @@ end
         @test_throws DimensionMismatch EpiBranch._check_external(v, 4)
         @test EpiBranch._check_external(v, 3) === nothing
         for bad in (-5.0, NaN)
-            @test_throws ArgumentError EpiBranch._check_obs_end(bad)
+            @test_throws ArgumentError EpiBranch._check_community_end(bad)
         end
-        @test EpiBranch._check_obs_end(Inf) == Inf
-        @test EpiBranch._check_obs_end(0) === 0.0
+        @test EpiBranch._check_community_end(Inf) == Inf
+        @test EpiBranch._check_community_end(0) === 0.0
         # a person with no community hazard is never introduced, and the rest
         # draw as under a shared one
         @test EpiBranch._ext_draw(StableRNG(1), v, 2, 1.0) == Inf
@@ -451,8 +451,8 @@ end
             true, false, false, false,
         ]
         @test length(inf) == n
-        hh = _TestInfections(membership, inf, infectious, removal, is_index; obs_end = 10.0)
-        net = _TestInfections(adjacency, inf, infectious, removal, is_index; obs_end = 10.0)
+        hh = _TestInfections(membership, inf, infectious, removal, is_index; community_end = 10.0)
+        net = _TestInfections(adjacency, inf, infectious, removal, is_index; community_end = 10.0)
 
         for external in (false, true)
             Lh = compile_contact_pairs(hh; external_hazard = external ? 0.1 : 0.0)
@@ -472,17 +472,17 @@ end
         end
     end
 
-    @testset "a community hazard introduces cases only up to obs_end" begin
-        # 1 is a community case at 1; 2 is infected by 1 at 4, after obs_end = 3;
+    @testset "a community hazard introduces cases only up to community_end" begin
+        # 1 is a community case at 1; 2 is infected by 1 at 4, after community_end = 3;
         # 3 is never infected and can be reached by 1 and 2; 4 has no contacts
         contacts = [[2, 3], [3], [1], Int[]]
         data = _TestInfections(
             contacts, [1.0, 4.0, NaN, NaN], [1.0, 4.0, NaN, NaN],
-            [6.0, 8.0, Inf, Inf], [true, false, false, false]; obs_end = 3.0
+            [6.0, 8.0, Inf, Inf], [true, false, false, false]; community_end = 3.0
         )
         L = compile_contact_pairs(data; external_hazard = 0.1)
         k = Weibull(1.5, 3.0)
-        # community rows stop at the earlier of infection and obs_end, and 2 has no
+        # community rows stop at the earlier of infection and community_end, and 2 has no
         # community event; 3 is exposed to 1 over [1, 6] and to 2 over [4, 8]
         rows = PairwiseSurvivalData(
             [1, 2, 2, 3, 3, 3, 4],
@@ -517,11 +517,11 @@ end
     @testset "a community hazard can follow a calendar schedule" begin
         # two people in separate households, so every row is a community one;
         # 1 is a community case at 2.5, after the rate drops at day 2; 2
-        # escapes the community hazard to obs_end = 4
+        # escapes the community hazard to community_end = 4
         schedule = Steps([2.0], [0.2, 0.05])
         data = _TestInfections(
             [1, 2], [2.5, NaN], [2.5, NaN], [10.0, Inf], [true, false];
-            obs_end = 4.0
+            community_end = 4.0
         )
         L = compile_contact_pairs(data; external_hazard = 0.1)
         integrated(t) = 0.2 * min(t, 2.0) + 0.05 * max(t - 2.0, 0.0)
@@ -572,7 +572,7 @@ end
         # a single singleton case with nobody else to read I(t) off: without
         # conditioning this would score -Inf, because nothing is infectious
         # before the first case
-        data = _TestInfections([1], [0.0], [0.0], [3.0], [true]; obs_end = 5.0)
+        data = _TestInfections([1], [0.0], [0.0], [3.0], [true]; community_end = 5.0)
         mass_action = MassActionHazard(; transmission_rate = 0.6, population_size = 4)
         @test pairwise_surv_loglik(Exponential(1.0), data; external_hazard = mass_action) == 0.0
         L = compile_contact_pairs(data; external_hazard = mass_action)
@@ -592,7 +592,7 @@ end
         # Person 2 is never infected and is watched indefinitely. Once the only
         # case has recovered the hazard is zero and the tail adds nothing.
         data = _TestInfections(
-            [1, 2], [0.0, NaN], [0.0, NaN], [3.0, NaN], [true, false]; obs_end = Inf
+            [1, 2], [0.0, NaN], [0.0, NaN], [3.0, NaN], [true, false]; community_end = Inf
         )
         mass_action = MassActionHazard(; transmission_rate = 0.6, population_size = 4)
         s = EpiBranch.mass_action_schedule(mass_action, data.infectious_time, data.removal_time)
@@ -625,7 +625,7 @@ end
         @test_throws ArgumentError EpiBranch.prepare_community_hazard(total)
 
         # a lone index case is explained by the importation, not conditioned on
-        lone = _TestInfections([1], [0.0], [0.0], [3.0], [true]; obs_end = 5.0)
+        lone = _TestInfections([1], [0.0], [0.0], [3.0], [true]; community_end = 5.0)
         @test pairwise_surv_loglik(Exponential(1.0), lone; external_hazard = total) ≈ log(α)
         @test pairwise_surv_loglik(Exponential(1.0), lone; external_hazard = mass) == 0.0
         Lsum = compile_contact_pairs(lone; external_hazard = total)
@@ -635,7 +635,7 @@ end
         # mass action gives 1 and the importation 0.1, over a cumulative
         # hazard of 3·1 + 3·0.1 since 0
         community = _TestInfections(
-            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; obs_end = 5.0
+            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
         @test pairwise_surv_loglik(Exponential(1.0), community; external_hazard = total) ≈
             log(α) + log(1 + α) - 3.3
@@ -670,7 +670,7 @@ end
         @test SD.loghazard(zero_haz, 1.0) == -Inf
 
         community = _TestInfections(
-            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; obs_end = 5.0
+            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
         mass = MassActionHazard(; transmission_rate = 5.0, population_size = 5)
         prepared = EpiBranch.prepare_community_hazard(mass + 0.1 + 0.2, community)
@@ -687,13 +687,13 @@ end
         # source would score the same tie differently depending on which
         # explained it.
         household = _TestInfections(
-            [1, 1], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; obs_end = 5.0
+            [1, 1], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
         @test pairwise_surv_loglik(Exponential(1.0), household) ≈ -3.0
 
         N = 5
         community = _TestInfections(
-            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; obs_end = 5.0
+            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
         # β = N makes the force of infection β·I(t)/N equal to 1 whenever 1 is
         # infectious, matching the household kernel's constant hazard above
@@ -717,7 +717,7 @@ end
         β, N = 0.6, 3
         data = _TestInfections(
             [1, 1, 2], [0.0, NaN, 0.0], [0.0, NaN, 0.0],
-            [3.0, Inf, 3.0], [true, false, true]; obs_end = 5.0
+            [3.0, Inf, 3.0], [true, false, true]; community_end = 5.0
         )
         mass_action = MassActionHazard(; transmission_rate = β, population_size = N)
         L = compile_contact_pairs(data; external_hazard = mass_action)
@@ -725,7 +725,7 @@ end
 
         r = β / N
         # 1 and 3 are conditioned on; 2 escapes the community hazard (I(t) = 2
-        # on (0, 3], both 1 and 3 infectious) to obs_end and the household
+        # on (0, 3], both 1 and 3 infectious) to community_end and the household
         # kernel over 1's infectious window
         expected = -2r * 3.0 - 3 / 2
         @test pairwise_surv_loglik(k, data, L; external_hazard = mass_action) ≈ expected
@@ -737,7 +737,7 @@ end
         # infectious over [0, 3] and 2 is never infected
         data = _TestInfections(
             [1, 1, 2], [0.0, NaN, 0.0], [0.0, NaN, 0.0],
-            [3.0, Inf, 3.0], [true, false, true]; obs_end = 5.0
+            [3.0, Inf, 3.0], [true, false, true]; community_end = 5.0
         )
         L = compile_contact_pairs(data; external_hazard = 0.1)
         k = Exponential(2.0)
@@ -772,7 +772,7 @@ end
             @test pairwise_surv_loglik(k, data) ≈ expected
         end
 
-        # with a community hazard 0.1 up to obs_end = 4: 1 is a community case at
+        # with a community hazard 0.1 up to community_end = 4: 1 is a community case at
         # 0.5, infectious over [0.5, 3], and after 4 only 1 could infect 2
         for (t, expected) in (
                 (3.5, 2 * log(0.1) - 0.05 - 0.35 - 2.5 / 2),
@@ -780,7 +780,7 @@ end
             )
             data = _TestInfections(
                 [1, 1], [0.5, t], [0.5, t], [3.0, t + 3.0],
-                [false, false]; obs_end = 4.0
+                [false, false]; community_end = 4.0
             )
             @test pairwise_surv_loglik(k, data; external_hazard = 0.1) ≈ expected
         end
@@ -813,7 +813,7 @@ end
         k = Exponential(2.0)
         ongoing = _TestInfections(
             contacts, [0.0, 1.0, NaN], [0.0, 1.0, NaN],
-            [2.0, Inf, NaN], [true, false, false]; obs_end = 5.0, followup_end = 5.0
+            [2.0, Inf, NaN], [true, false, false]; community_end = 5.0, followup_end = 5.0
         )
         @test pairwise_surv_loglik(k, ongoing) ≈ log(1 / 2) - 1 / 2 - 4 / 2
         # 3 is also exposed to the community until 5
@@ -822,7 +822,7 @@ end
         # without a follow-up time 3 is exposed to 2 for ever
         unbounded = _TestInfections(
             contacts, [0.0, 1.0, NaN], [0.0, 1.0, NaN],
-            [2.0, Inf, NaN], [true, false, false]; obs_end = 5.0
+            [2.0, Inf, NaN], [true, false, false]; community_end = 5.0
         )
         @test pairwise_surv_loglik(k, unbounded) == -Inf
 
@@ -839,11 +839,11 @@ end
             true, false, false, false,
         ]
         wk = Weibull(1.5, 3.0)
-        for structure in (membership, adjacency), obs_end in (3.0, 10.0)
+        for structure in (membership, adjacency), community_end in (3.0, 10.0)
 
             full = _TestInfections(
                 structure, inf, infectious, removal, index;
-                obs_end, followup_end = 6.0
+                community_end, followup_end = 6.0
             )
             cut = _truncate(full, 6.0)
             @test isfinite(pairwise_surv_loglik(wk, full))
@@ -860,7 +860,7 @@ end
         # the gradient in the kernel and community hazard matches finite differences
         full = _TestInfections(
             adjacency, inf, infectious, removal, index;
-            obs_end = 10.0, followup_end = 6.0
+            community_end = 10.0, followup_end = 6.0
         )
         L = compile_contact_pairs(full; external_hazard = 0.1)
         f(θ) = pairwise_surv_loglik(
@@ -894,7 +894,7 @@ end
                 wk,
                 _TestInfections(
                     adjacency, inf, infectious, closed, index;
-                    obs_end = 10.0
+                    community_end = 10.0
                 ); external_hazard = α
             )
         end
@@ -910,7 +910,7 @@ end
         # a layer without the field holds no extra host times
         plain = _TestInfections(
             contacts, [0.0, 1.0, NaN], [0.0, 1.0, NaN],
-            [2.0, Inf, NaN], [true, false, false]; obs_end = 5.0
+            [2.0, Inf, NaN], [true, false, false]; community_end = 5.0
         )
         @test EpiBranch.host_times(plain) == (;)
 
@@ -932,7 +932,7 @@ end
     @testset "an impossible configuration has a zero gradient" begin
         # Two components. In {1, 2} host 1 is a community case at 0 and infects 2
         # at 1.0, which the parameters do move. In {3, 4} host 4 is infected at
-        # 8.0, after obs_end and before its only possible infector is infectious,
+        # 8.0, after community_end and before its only possible infector is infectious,
         # so nothing can explain it. Whether a configuration is possible at all
         # depends on the times alone, which makes the density -Inf over a whole
         # neighbourhood of the parameters. The derivative must then be exactly
@@ -943,7 +943,7 @@ end
         membership = [1, 1, 2, 2]
         adjacency = [[2], [1], [4], [3]]
         for structure in (membership, adjacency)
-            data = _TestInfections(structure, inf, inf, removal, index; obs_end = 5.0)
+            data = _TestInfections(structure, inf, inf, removal, index; community_end = 5.0)
             L = compile_contact_pairs(data; external_hazard = 0.1)
             f(θ) = pairwise_surv_loglik(
                 Exponential(exp(θ[1])), data;
@@ -970,7 +970,7 @@ end
             # artefact of a flat likelihood
             ok = _TestInfections(
                 structure, [0.0, 1.0, NaN, NaN], [0.0, 1.0, NaN, NaN],
-                [5.0, 6.0, Inf, Inf], index; obs_end = 5.0
+                [5.0, 6.0, Inf, Inf], index; community_end = 5.0
             )
             okL = compile_contact_pairs(ok; external_hazard = 0.1)
             h(θ) = pairwise_surv_loglik(
@@ -987,7 +987,7 @@ end
         inf = [0.0, 1.2, NaN, 0.0, 2.1, 3.5, NaN, 0.0, NaN, 0.0, 0.7, NaN, 4.2]
         data = _TestInfections(
             adjacency, inf, inf, inf .+ 4.0,
-            .!isnan.(inf) .& (inf .== 0.0); obs_end = 10.0
+            .!isnan.(inf) .& (inf .== 0.0); community_end = 10.0
         )
         L = compile_contact_pairs(data)
         f(θ) = pairwise_surv_loglik(Weibull(exp(θ[1]), exp(θ[2])), data, L)
@@ -1031,8 +1031,8 @@ end
             true, false, false, true, false, false, false, true, false,
             true, false, false, false,
         ]
-        hh = _TestInfections(membership, inf, infectious, removal, is_index; obs_end = 10.0)
-        net = _TestInfections(adjacency, inf, infectious, removal, is_index; obs_end = 10.0)
+        hh = _TestInfections(membership, inf, infectious, removal, is_index; community_end = 10.0)
+        net = _TestInfections(adjacency, inf, infectious, removal, is_index; community_end = 10.0)
         for external in (false, true)
             Lh = compile_contact_pairs(hh; external_hazard = external ? 0.1 : 0.0)
             Ln = compile_contact_pairs(net; external_hazard = external ? 0.1 : 0.0)
@@ -1060,7 +1060,7 @@ end
         inf2 = [0.0, 1.0, 10.0, 8.0]
         removal2 = [5.0, 6.0, 12.0, 13.0]
         index2 = [true, false, true, false]
-        data = _TestInfections(structure, inf2, inf2, removal2, index2; obs_end = 5.0)
+        data = _TestInfections(structure, inf2, inf2, removal2, index2; community_end = 5.0)
         L = compile_contact_pairs(data; external_hazard = 0.1)
         k = Exponential(3.0)
         α = 0.1
@@ -1074,7 +1074,7 @@ end
         # the finite household's contribution matches evaluating it on its own
         solo = _TestInfections(
             [1, 1], [0.0, 1.0], [0.0, 1.0], [5.0, 6.0], [true, false];
-            obs_end = 5.0
+            community_end = 5.0
         )
         @test by_component[ok_household] ≈
             pairwise_surv_loglik(k, solo; external_hazard = α)
@@ -1089,7 +1089,7 @@ end
         inf = [0.0, 1.2, NaN, 0.0, 2.1, 3.5, NaN, 0.0, NaN, 0.0, 0.7, NaN, 4.2]
         data = _TestInfections(
             adjacency, inf, inf, inf .+ 4.0,
-            .!isnan.(inf) .& (inf .== 0.0); obs_end = 10.0
+            .!isnan.(inf) .& (inf .== 0.0); community_end = 10.0
         )
         L = compile_contact_pairs(data)
         first_inf = L.infector[findfirst(!, L.is_ext)]
@@ -1119,7 +1119,7 @@ end
             true, false, false, true, false, false, false, true, false,
             true, false, false, false,
         ]
-        hh = _TestInfections(membership, inf, infectious, removal, is_index; obs_end = 10.0)
+        hh = _TestInfections(membership, inf, infectious, removal, is_index; community_end = 10.0)
         L = compile_contact_pairs(hh; external_hazard = 0.1)
         k = Exponential(2.5)
 
@@ -1421,8 +1421,8 @@ end
     isidx = [true, false, false, false]
     k = Gamma(2.0, 3.0)
     window = RouteWindow(:only; until = (:recovered,), kernel = k, reach = adj)
-    routed = RoutedInfections([:only], [adj], [open_t], [close_t], inf, isidx; obs_end = 10.0)
-    single = _TestInfections(adj, inf, open_t, close_t, isidx; obs_end = 10.0)
+    routed = RoutedInfections([:only], [adj], [open_t], [close_t], inf, isidx; community_end = 10.0)
+    single = _TestInfections(adj, inf, open_t, close_t, isidx; community_end = 10.0)
     @test pairwise_surv_loglik([window], routed) ≈ pairwise_surv_loglik(k, single)
     @test_throws ArgumentError EpiBranch.contact_structure(routed)
 
@@ -1466,7 +1466,7 @@ end
     data = RoutedInfections(
         [:household, :community], [hh, comm],
         [[0.0, 1.0, NaN], [0.0, NaN, NaN]], [[5.0, 5.0, Inf], [5.0, Inf, Inf]],
-        [0.0, 1.0, 3.0], [true, false, false]; obs_end = 10.0
+        [0.0, 1.0, 3.0], [true, false, false]; community_end = 10.0
     )
     # Host 2 is infected at 1 by host 1 on the household route; host 3 at 3 by
     # host 1 on either route or host 2 on the household route.
@@ -1501,7 +1501,7 @@ end
     vaxed = RoutedInfections(
         [:household, :community], [hh, comm],
         data.infectious_time, data.removal_time, data.infection_time, data.is_index;
-        obs_end = 10.0, host_times = (immunity_time = zeros(3),)
+        community_end = 10.0, host_times = (immunity_time = zeros(3),)
     )
     @test pairwise_surv_loglik(
         exps, vaxed; susceptibility = VaccineEffect(efficacy = 0.5)
@@ -1534,7 +1534,7 @@ end
         [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
         [0.0, 3.0], [true, false],
     )
-    data = RoutedInfections(args...; obs_end = 5.0)
+    data = RoutedInfections(args...; community_end = 5.0)
     bare = MassActionHazard(; transmission_rate = 1.0, population_size = 5)
     @test_throws ArgumentError pairwise_surv_loglik(windows, data; external_hazard = bare)
     hazard = RoutedMassActionHazard(
@@ -1548,7 +1548,7 @@ end
         )
     )
 
-    seeded = RoutedInfections(args...; obs_end = 5.0, seeded = [false, true])
+    seeded = RoutedInfections(args...; community_end = 5.0, seeded = [false, true])
     @test !any(EpiBranch.seeded_hosts(data))
     @test EpiBranch.seeded_hosts(seeded) == [false, true]
     @test pairwise_surv_loglik(windows, seeded; external_hazard = hazard) >

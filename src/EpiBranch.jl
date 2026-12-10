@@ -219,7 +219,7 @@ export OnSymptomOnset, OnLabConfirmation, OnIsolation, TraceEveryone, TraceNobod
 export PreviouslyTraced
 export AnyOf, AllOf, NoneOf
 export TraceRate, ConstantRate
-export TraceAction, Quarantine, FlagOnly
+export TraceAction, Quarantine, FlagOnly, RecordOnly
 export AbstractVaccination, VaccineEffect, RingVaccination, MassVaccination,
     GroupVaccination, AbstractDosing, RandomDosing,
     SusceptibleDosing, FavourVaccinated
@@ -256,7 +256,7 @@ export individual_type, set_isolated!, clear_isolated!
 
 # Exports — distributions
 export NegBin, scale_distribution, incubation_linked_generation_time, HazardKernel,
-    Conditional
+    ProfileKernel, Conditional
 # Parent type of every chain-size law, so a user-defined one gets
 # `loglikelihood(::ChainSizes, ...)` for free by subtyping it.
 export ChainSizeLaw
@@ -322,7 +322,7 @@ export serial_interval
 export NetworkProcess, RoutedNetwork
 export NetworkInfections, network_infections
 export RoutedNetworkInfections, routed_network_infections
-export HouseholdProcess, household_sizes, household_members, external_hazard, obs_end
+export HouseholdProcess, household_sizes, household_members, external_hazard, community_end
 export HouseholdInfections, household_infections
 export HouseholdPairsLayout, compile_household_pairs
 export HouseholdOffspring, household_offspring, household_offspring_law

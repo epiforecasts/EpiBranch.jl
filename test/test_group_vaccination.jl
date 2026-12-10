@@ -616,3 +616,19 @@ EpiBranch.trigger_time(::_CountedEligibility, infector, state) = infector.infect
     @test all(is_vaccinated, members)
     @test all(m -> m.state[:vaccination_time] == 1.0, members)
 end
+
+@testset "A copied person keeps the action cache entries of an intervention holding a vector" begin
+    gv = GroupVaccination(
+        efficacy = 0.9, eligibility = OnLabConfirmation(),
+        dose_delay = DiscreteNonParametric([1.0, 2.0, 3.0], [0.2, 0.3, 0.5])
+    )
+    ind = _group_member(gv, 1, :A)
+    draw = EpiBranch.action_draw!(() -> 2.0, ind, EpiBranch._action_key(gv, :delay))
+    EpiBranch.action_cache(ind)[EpiBranch._trigger_cache_key(gv)] = 4.0
+
+    for copied in (deepcopy(ind), deepcopy([ind])[1])
+        cache = EpiBranch.action_cache(copied)
+        @test get(cache, EpiBranch._trigger_cache_key(gv), nothing) == 4.0
+        @test EpiBranch.action_draw!(() -> 9.0, copied, EpiBranch._action_key(gv, :delay)) == draw
+    end
+end

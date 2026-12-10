@@ -113,7 +113,15 @@ function MixingProcess(;
 end
 
 population(m::MixingProcess) = m.population
+
+_time_type(m::MixingProcess) = _rate_time_type(m.rate)
 population_size(m::MixingProcess) = total_size(m.population)
+
+supports_initial_cases(::MixingProcess) = true
+
+function validate_initial_cases(model::MixingProcess, opts::SimOpts)
+    return validate_initial_case_ids(opts, population_size(model))
+end
 
 function Base.show(io::IO, m::MixingProcess)
     groups = isempty(m.mixing_by) ? "()" : string(m.mixing_by)

@@ -110,11 +110,11 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         shared = ModelSpec(
-            RoutedNetwork(windows; external_hazard = 0.01, obs_end = 20.0);
+            RoutedNetwork(windows; external_hazard = 0.01, community_end = 20.0);
             progression = _sir(8.0)
         )
         per_node = ModelSpec(
-            RoutedNetwork(windows; external_hazard = fill(0.01, 120), obs_end = 20.0);
+            RoutedNetwork(windows; external_hazard = fill(0.01, 120), community_end = 20.0);
             progression = _sir(8.0)
         )
         a = simulate(shared; rng = StableRNG(4))
@@ -128,7 +128,7 @@ end
         @test pairwise_surv_loglik(windows, data; external_hazard = silent) !=
             loglikelihood(data, shared)
         @test_throws DimensionMismatch RoutedNetwork(
-            windows; external_hazard = fill(0.01, 119), obs_end = 20.0
+            windows; external_hazard = fill(0.01, 119), community_end = 20.0
         )
     end
 
@@ -242,7 +242,7 @@ end
         stripped = RoutedNetworkInfections(
             data.route_names, data.contacts, data.infectious_time, data.removal_time,
             data.infection_time, data.is_index;
-            obs_end = data.obs_end, followup_end = data.followup_end,
+            community_end = data.community_end, followup_end = data.followup_end,
             host_times = Base.structdiff(data.host_times, NamedTuple{(LEAKY,)}((nothing,)))
         )
         @test !haskey(stripped.host_times, LEAKY)
@@ -293,7 +293,7 @@ end
         data = RoutedNetworkInfections(
             [:household, :community], [empty_contacts, empty_contacts],
             [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
-            [0.0, 3.0], [true, false]; obs_end = 5.0
+            [0.0, 3.0], [true, false]; community_end = 5.0
         )
 
         bare = MassActionHazard(; transmission_rate = 1.0, population_size = 5)
@@ -324,8 +324,8 @@ end
             [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
             [0.0, 3.0], [true, false],
         )
-        plain = RoutedNetworkInfections(args...; obs_end = 5.0)
-        seeded = RoutedNetworkInfections(args...; obs_end = 5.0, seeded = [false, true])
+        plain = RoutedNetworkInfections(args...; community_end = 5.0)
+        seeded = RoutedNetworkInfections(args...; community_end = 5.0, seeded = [false, true])
         @test !any(EpiBranch.seeded_hosts(plain))
         @test EpiBranch.seeded_hosts(seeded) == [false, true]
         hazard = RoutedMassActionHazard(
@@ -352,7 +352,7 @@ end
             :community, MassActionHazard(; transmission_rate = 1.0, population_size = 5)
         )
         m = ModelSpec(
-            RoutedNetwork(windows; external_hazard = routed, obs_end = 10.0);
+            RoutedNetwork(windows; external_hazard = routed, community_end = 10.0);
             progression = _sir(8.0)
         )
         @test_throws ArgumentError simulate(m; rng = StableRNG(1))
@@ -390,7 +390,7 @@ end
         data = RoutedNetworkInfections(
             [:household, :community], [empty_contacts, empty_contacts],
             [[0.0, NaN], [0.0, NaN]], [[10.0, Inf], [1.0, Inf]],
-            [0.0, 5.0], [true, false]; obs_end = 10.0
+            [0.0, 5.0], [true, false]; community_end = 10.0
         )
         N = 5
         routed = RoutedMassActionHazard(
@@ -470,7 +470,7 @@ end
             plain_data = NetworkInfections(
                 adj, routed_data.infection_time, routed_data.infectious_time[1],
                 routed_data.removal_time[1], routed_data.is_index;
-                obs_end = routed_data.obs_end, followup_end = routed_data.followup_end,
+                community_end = routed_data.community_end, followup_end = routed_data.followup_end,
                 host_times = routed_data.host_times
             )
             @test loglikelihood(routed_data, routed_m) ≈ loglikelihood(plain_data, plain_m)
@@ -532,7 +532,7 @@ end
                 test_sensitivity = 1.0, duration = 7.0
             )
             rv = RingVaccination(efficacy = 0.5, mode = LeakyMode())
-            process3 = RoutedNetwork(windows3; external_hazard = 0.02, obs_end = 20.0)
+            process3 = RoutedNetwork(windows3; external_hazard = 0.02, community_end = 20.0)
             m = ModelSpec(
                 process3; progression = _sir(10.0), attributes = clinical,
                 interventions = [ct, rv, iso]
@@ -618,7 +618,7 @@ end
         )
         rv = RingVaccination(efficacy = 0.5, mode = LeakyMode())
         m = ModelSpec(
-            RoutedNetwork(ws; external_hazard = 0.02, obs_end = 20.0);
+            RoutedNetwork(ws; external_hazard = 0.02, community_end = 20.0);
             progression = _sir(10.0), attributes = clinical, interventions = [ct, rv, iso]
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(10))
