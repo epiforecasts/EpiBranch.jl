@@ -671,6 +671,52 @@ quantile(mean_interval, [0.025, 0.5, 0.975])
 
 The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. As in the example with observed infection times, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
+Turing's `Gibbs` evaluates the whole model for every update, which is slow when each update moves one case. [`pairwise_surv_loglik_change`](@ref) gives the change in log-likelihood from moving one case's infection time, re-evaluating only that case's household. Metropolis-within-Gibbs over the infection times then takes a short loop without Turing. A proposal for case `j` moves their infection time and shifts their removal time with it, and the loop rebuilds the layout when it accepts one, because under `EarliestInfected()` the move can change which housemate is conditioned on. The contact rate is updated once per sweep from the full likelihood:
+
+```@example households
+using Random
+
+function household_gibbs(rng, data, onset, infected, log_rate, nsweeps)
+    incubation = LogNormal(1.5, 0.5)
+    rule = EarliestInfected()
+    layout = compile_household_pairs(data; condition_on = rule)
+    draws = Float64[]
+    for sweep in 1:nsweeps
+        kernel = Exponential(exp(-log_rate))
+        for j in shuffle(rng, infected)
+            proposal = data.infection_time[j] + 0.5 * randn(rng)
+            onset[j] > proposal || continue
+            change = pairwise_surv_loglik_change(
+                kernel, data, layout, j, proposal; condition_on = rule
+            )
+            log_prior_ratio = logpdf(incubation, onset[j] - proposal) -
+                logpdf(incubation, onset[j] - data.infection_time[j])
+            if log(rand(rng)) < change + log_prior_ratio
+                data.infection_time[j] = proposal
+                data.removal_time[j] = proposal + 6.0
+                layout = compile_household_pairs(data; condition_on = rule)
+            end
+        end
+        proposal = log_rate + 0.2 * randn(rng)
+        change = pairwise_surv_loglik(Exponential(exp(-proposal)), data, layout) -
+            pairwise_surv_loglik(kernel, data, layout)
+        prior_ratio = logpdf(Normal(-1, 1), proposal) - logpdf(Normal(-1, 1), log_rate)
+        log(rand(rng)) < change + prior_ratio && (log_rate = proposal)
+        push!(draws, exp(-log_rate))
+    end
+    return draws
+end
+
+gibbs_start = augmented_infections(
+    household_of, onset, is_index, infected,
+    starting_delays(StableRNG(1), household_of, onset, infected, LogNormal(1.5, 0.5), 6.0)
+)
+gibbs_draws = household_gibbs(StableRNG(7), gibbs_start, onset, infected, -1.0, 1000)
+quantile(gibbs_draws[201:end], [0.025, 0.5, 0.975])
+```
+
+This runs in a few seconds on the same data, without Turing; the slice sampler above remains the route when the model is written in Turing.
+
 ### Fitting a community hazard
 
 `external_hazard` is the rate, per person per day, of infection from the

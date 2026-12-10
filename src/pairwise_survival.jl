@@ -2678,6 +2678,88 @@ function pairwise_surv_loglik_hosts(
     )
 end
 
+"""
+    pairwise_surv_loglik_change(kernel, data::InfectionLayer, layout::ContactPairsLayout,
+                                j::Integer, time::Real; condition_on = RecruitedIndex(),
+                                external_hazard = 0.0, susceptibility = nothing) -> Real
+
+The change in [`pairwise_surv_loglik`](@ref) when person `j`'s infection time
+moves to `time`, from re-evaluating only the terms that move affects (those of
+[`pairwise_affected_hosts`](@ref)`(layout, j)`). `j`'s infectious and removal
+times shift by the same amount; times in `data.host_times` stay. `data` is
+left as it was. The result is `-Inf` when the move makes the data impossible
+and `Inf` when it makes impossible data possible.
+
+`layout` is the one built for `data` before the move, with the same
+`condition_on` and `external_hazard`. For a rule such as
+[`EarliestInfected`](@ref), a move can change which person in `j`'s group is
+conditioned on. The group is then evaluated afresh under a layout built for the
+moved data, and `layout` is out of date once the move is accepted: rebuild it
+with [`compile_contact_pairs`](@ref). The other arguments are as in
+[`pairwise_surv_loglik_hosts`](@ref).
+"""
+function pairwise_surv_loglik_change(
+        kernel, data::InfectionLayer, layout::ContactPairsLayout, j::Integer, time::Real;
+        condition_on::ConditionOn = RecruitedIndex(), external_hazard = 0.0,
+        susceptibility = nothing
+    )
+    1 <= j <= layout.nhosts ||
+        throw(ArgumentError("host $j is outside the $(layout.nhosts) hosts of the layout"))
+    old = data.infection_time[j]
+    (isnan(old) || !isfinite(time)) && throw(
+        ArgumentError("person $j needs an infection time and a finite new time")
+    )
+    original = (old, data.infectious_time[j], data.removal_time[j])
+    δ = time - old
+    shifted = (time, original[2] + δ, original[3] + δ)
+    function set!(times)
+        data.infection_time[j], data.infectious_time[j], data.removal_time[j] = times
+        return nothing
+    end
+    evaluate(lay, hosts) = pairwise_surv_loglik_hosts(
+        kernel, data, lay, hosts; external_hazard, susceptibility
+    )
+    local before, after
+    try
+        members = condition_on isa RecruitedIndex ? Int[] :
+            findall(==(layout.component[j]), layout.component)
+        conditioned_after = _conditioned_members(condition_on, data, members, shifted, set!)
+        set!(original)
+        moved = !isempty(members) &&
+            _conditioned_members(condition_on, data, members, original, set!) != conditioned_after
+        before = evaluate(layout, moved ? members : pairwise_affected_hosts(layout, j))
+        set!(shifted)
+        after = if moved
+            evaluate(compile_contact_pairs(data; external_hazard, condition_on), members)
+        else
+            evaluate(layout, pairwise_affected_hosts(layout, j))
+        end
+    finally
+        set!(original)
+    end
+    return after == -Inf ? oftype(after - before, -Inf) : after - before
+end
+
+# The members of a group that `rule` conditions on, for the infection times
+# `times` of person `j`'s block. `EarliestInfected` is read from the group
+# alone, so that a move costs the size of the group rather than the population.
+function _conditioned_members(rule::ConditionOn, data, members, times, set!)
+    set!(times)
+    return members[condition_mask(rule, data)[members]]
+end
+
+function _conditioned_members(::EarliestInfected, data, members, times, set!)
+    set!(times)
+    best, host = Inf, 0
+    for i in members
+        t = data.infection_time[i]
+        if !isnan(t) && (host == 0 || t < best)
+            best, host = t, i
+        end
+    end
+    return [host]
+end
+
 function _pairwise_surv_loglik_hosts(
         kernel, extsrc, data, layout, tfollow, hosts, ::Type{T}, mixtures
     ) where {T}
