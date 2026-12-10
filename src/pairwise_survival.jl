@@ -640,7 +640,7 @@ function infection_likelihood_compatible(w::Union{CapacityConstrained, HeldCapac
     return infection_likelihood_compatible(w.intervention)
 end
 # A schedule that can close again lifts a removal (isolation, quarantine) for
-# which the infection layer records no stretch. The likelihood would then score
+# which the infection layer records no stretch. The likelihood would then evaluate
 # the people it isolated as if they had never been removed.
 function infection_likelihood_compatible(s::Scheduled)
     s.can_lapse && binding_release(s.intervention) && return false
@@ -864,7 +864,7 @@ blocking removals (merged into one column) and `EpiBranch.LEAKY_REMOVAL_STRETCHE
 for the leaky ones (merged into another, apart, so the likelihood can tell them
 apart; see [`removal_block_probability`](@ref EpiBranch.removal_block_probability)).
 A host removed by either of two removals of the same kind is removed, so each
-merge is a union. A layer built without these columns is scored as if nothing
+merge is a union. A layer built without these columns is evaluated as if nothing
 were ever removed, so a structure whose layer holds host times passes them on
 under those keys. Calls [`validate_removal_gap_keys`](@ref
 EpiBranch.validate_removal_gap_keys) first.
@@ -901,7 +901,7 @@ end
 
 Throw an `ArgumentError` unless the attributes, progression and every
 intervention of `model` declare [`infection_likelihood_compatible`](@ref). A
-`loglikelihood` method for an [`InfectionLayer`](@ref) calls it before scoring,
+`loglikelihood` method for an [`InfectionLayer`](@ref) calls it before evaluating,
 since the likelihood would otherwise take no account of an effect it cannot
 represent.
 """

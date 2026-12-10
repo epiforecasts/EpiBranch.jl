@@ -606,7 +606,7 @@ if nothing intervened.
 pairwise_surv_loglik
 PairwiseSurvivalData
 InfectionLayer
-score_gradient
+score_function_gradient
 compile_contact_pairs
 ConditionOn
 RecruitedIndex

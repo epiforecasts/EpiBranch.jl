@@ -203,7 +203,7 @@ function Distributions.loglikelihood(
     return logpdf(d, data)
 end
 
-# A single cluster length is scored as a one-element data vector. The
+# A single cluster length is evaluated as a one-element data vector. The
 # analytical chain-size laws (`Borel`, `HittingTimeChainSize`) take
 # one value at a time.
 Distributions.logpdf(d::_ChainLengthLaw, x::Integer) = logpdf(d, [x])

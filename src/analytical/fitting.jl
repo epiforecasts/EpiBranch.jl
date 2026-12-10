@@ -350,7 +350,7 @@ seeds rather than against single-seed ones. `prob_concluded`, when given, is
 the real-time per-cluster mixture `π_i · P(X = x_i) + (1 − π_i) · P(X ≥ x_i)`
 taken against the simulated clusters' empirical distribution.
 
-Sizes in the sparse upper tail of the simulated draws are pooled and scored
+Sizes in the sparse upper tail of the simulated draws are pooled and evaluated
 with a geometric tail fitted to them, so an observed size that no simulation
 reached still carries information about the parameters. The estimate is still
 approximate: a geometric tail is lighter than the true chain-size tail near
@@ -592,11 +592,11 @@ end
 """Empirical log-likelihood with Laplace smoothing, a parametric tail and
 right-censoring.
 
-Simulated sizes below a tail threshold `x0` are scored by their smoothed
+Simulated sizes below a tail threshold `x0` are evaluated by their smoothed
 frequencies. At and above `x0`, where simulated counts are too sparse to rank
 observed sizes, the pooled tail mass is spread by a geometric law fitted to the
 simulated sizes above `x0`. This keeps an observed size that no simulation
-reached scoring according to the parameter, instead of at a fixed pseudo-count.
+reached evaluation according to the parameter, instead of at a fixed pseudo-count.
 `x0` is the `_TAIL_MIN_COUNT`-th largest simulated size, so the tail pools at
 least that many draws.
 
@@ -610,7 +610,7 @@ product-limit (Kaplan-Meier) estimator. A censored run informs the hazard at
 every value up to its censoring point, and its mass moves to the larger values.
 From the `_TAIL_MIN_COUNT`-th largest uncensored value upwards the hazard is
 held at a constant, the geometric tail of the uncensored case, fitted to the
-events and exposure there. A value that no run reached is then scored by the
+events and exposure there. A value that no run reached is then evaluated by the
 fitted tail. This needs at least `_TAIL_MIN_COUNT` uncensored runs.
 
 `prob_concluded`, when given (one value per observation, in `[0, 1]`), mixes
@@ -731,7 +731,7 @@ function _empirical_ll_censored_at_value(
     hazard = (counts .+ 1) ./ (at_risk .+ 2)
     # Tail start: the value of the `_TAIL_MIN_COUNT`-th largest uncensored run,
     # as for the uncensored path. Above it the product-limit hazards rest on a
-    # handful of events, and values no run reached would score at the smoothing
+    # handful of events, and values no run reached would be evaluated at the smoothing
     # prior alone. A constant hazard, the geometric tail, replaces them. Each
     # run adds exposure at every value from the tail start up to its own value,
     # and an event only if it is uncensored. With fewer uncensored runs there

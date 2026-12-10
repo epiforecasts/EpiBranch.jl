@@ -85,7 +85,7 @@ An assay that maps the value in a sample to a reading and to a result.
   `(rng, value) -> Bool` gives a result that can be probabilistic, for example a
   detection probability that rises with the value. Use
   [`DetectionProbability`](@ref) for a result that
-  [`progression_loglik`](@ref) can score.
+  [`progression_loglik`](@ref) can evaluate.
 - `noise`: `nothing` for a reading that is exactly `value(v)`, or a
   `Distribution` of the measurement error added to it.
 
