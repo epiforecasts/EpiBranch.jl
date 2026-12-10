@@ -16,7 +16,7 @@ The race makes four discrete decisions:
 Write each decision so that StochasticAD sees it, and let `propagate` replay the rest of the run under the alternative:
 
 - Probability risks (decision 3) become a `rand(Bernoulli(p))` draw.
-- Window and timing comparisons (decisions 1 and 2) are comparisons of a differentiable time with another. They are written as a Bernoulli draw of the indicator of the comparison. The weight StochasticAD gives an alternative for a threshold on a continuous variable is to be settled when the first comparison is written.
+- Window and timing comparisons (decisions 1 and 2) are comparisons of a differentiable time with another. They are written as a Bernoulli draw whose probability is the conditional probability of the comparison, as set out in the next section, and the continuous value is then drawn from its law given the outcome.
 - The event queue holds `(time, member, ref)` and compares times. Its entries become the `StochasticTriple` of StochasticAD, ordered on the original value.
 - Radix heap use is limited to `Float64` times (`_radix_capable`), so triples stay on the binary heap, as dual numbers do.
 
@@ -24,6 +24,28 @@ An alternative changes an earlier decision and replays everything after it: the 
 
 - Shared random numbers. The original run and each alternative must use the same uniforms, so that the difference between them is due to the changed decision alone. The contact draws go through `CommonRandomNumbers` `stream`, keyed by the pair and the number of the proposal, instead of `rand(rng)` in `_draw_below` and the risk evaluations.
 - A bounded replay. The replay starts from the decision that flipped and re-processes only the members whose earliest proposal it changes. The pairwise likelihood work (#1373) has the same dependency structure and can share the set of affected members.
+
+## The weight of an alternative at a threshold on a continuous time
+
+A comparison `T < c` of a time `T` with law `F(·; θ)` against a threshold `c` already realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation) is split into a discrete draw and a continuous draw. With `p = F(c; θ)`, a function of `θ` through both the law of `T` and `c`:
+
+1. Draw the decision `D ~ Bernoulli(p)`.
+2. Draw `T` given `D` by inverting the conditional CDF with a second uniform `V`: `T = Q(V p; θ)` if `D = 1`, and `T = Q(p + V (1 − p); θ)` if `D = 0`.
+
+Then `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
+
+```
+d E[g] / dθ = p' (E[g | D = 1] − E[g | D = 0]) + p d E[g | D = 1] / dθ + (1 − p) d E[g | D = 0] / dθ.
+```
+
+StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` has the alternative `D = 1` with weight `p' / (1 − p)`. With `p' < 0` a realised `D = 1` has the alternative `D = 0` with weight `−p' / p`. The last two terms are the pathwise derivatives of the conditional draws, held in the dual part of the triple. The estimator is unbiased. Because `p'` includes the movement of the threshold, no boundary term is added.
+
+- The alternative takes its continuous value from the same `V`, by the other branch of the inverse CDF. The pair `(U_D, V)` is keyed by the pair and the attempt.
+- The comparison belongs to the quantity realised later in the run. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A comparison of two quantities that are both already realised gives no alternative.
+- The law needs a `cdf` and a `quantile` that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
+- A time with an atom (a fixed delay compared with a fixed generation time) is not handled. The engine should refuse it under StochasticAD.
+
+The first code change is checked on one decision with a known answer. On a `HomogeneousProcess` with an exponential contact law and a fixed infectious window of length `d`, a single seed makes at least one contact with probability `1 − exp(−λ d)`. The derivative of this with respect to `λ` is `d exp(−λ d)`. The estimator must match it within the Monte Carlo error.
 
 ## Check against an independent estimator
 
