@@ -1,1 +1,1 @@
-A developer page sets out the design for unbiased gradients through the discrete decisions of the race with StochasticAD: how each decision is written, what the event queue and shared random numbers need, and how to check the estimates.
+A developer page describes the design for unbiased gradients through the discrete decisions of the race with StochasticAD. It covers the form of each decision, the requirements on the event queue and shared random numbers, and checks of the estimates.
