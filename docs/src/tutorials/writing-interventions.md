@@ -327,9 +327,7 @@ it was used, and does nothing when none is.
 A tracing rule is a subtype of `TraceRate` with a method of
 [`traces`](@ref EpiBranch.traces). The method returns the draw, zero for a
 contact that is not traced and nonzero for one that is, and the engine tests it
-with `iszero` and does not compare it. A `Bool` still works. A rule that draws
-against a probability keeps the draw as the value it returns, so that an
-estimator that differentiates through the draw can follow it.
+with `iszero`. A `Bool` still works.
 
 A tracer of another shape works with the built-in ones through three public
 functions. To have a [`CapacityConstrained`](@ref) or [`HeldCapacity`](@ref)

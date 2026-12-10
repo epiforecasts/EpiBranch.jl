@@ -851,7 +851,6 @@ end
 end
 
 @testset "A trace rule may return an integer draw" begin
-    # Same stream as `ConstantRate`, with the draw returned as `0` or `1`.
     struct IntegerDrawRate <: EpiBranch.TraceRate
         p::Float64
     end

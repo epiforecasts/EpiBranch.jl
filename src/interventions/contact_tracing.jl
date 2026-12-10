@@ -335,14 +335,10 @@ abstract type TraceRate end
 
 The draw for whether this eligible contact is successfully traced (randomly,
 using `rng`): zero when it is not and nonzero when it is. A `Bool` is accepted.
-The draw is returned, and not compared, so that a gradient estimator can keep
-it as a value; the engine tests it only with `iszero`.
 """
 traces(::TraceRate, infector, contact, state, rng) = false
 
-# The draw behind a probability trace rule. The default is the plain
-# comparison. An extension overloads it for a differentiable `p` to return an
-# integer draw that a gradient estimator can follow.
+# The draw behind a probability trace rule; extensions may overload it.
 _draw_traced(rng, p) = rand(rng) < p
 
 """Each eligible contact is traced with probability `p`, given as a number, a
