@@ -1,0 +1,1 @@
+`LeakyOrNothingMode(responding)` is a built-in vaccine effect mode: a share `responding` of vaccinated people get leaky protection `efficacy` and the rest none. It supports `waning`, which acts on the responders' protection. The pairwise likelihoods score it as a mixture over responder status.
