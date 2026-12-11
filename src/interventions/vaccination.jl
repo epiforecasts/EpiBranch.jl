@@ -769,9 +769,11 @@ in the meantime, so counts of later doses are counts of doses scheduled.
 In network and household models, infectors settle in order of infection, not
 of isolation, so a contact can be traced late from one infector and later
 traced earlier still from a second infector whose own isolation came first. A
-contact not yet settled has their dose moved to the earliest trace found
-rather than staying at the first; a settled contact's dose, and a dose
-another vaccination already gave, keep their date.
+contact has their dose moved to the earliest trace found rather than
+staying at the first, and a contact settled before any dose gets one from a
+later trace. A dose given to a settled contact does not change their
+infection, onset or onward transmission. A dose another vaccination already
+gave keeps its date.
 
 `waning` scales `efficacy`, `post_exposure_efficacy` and `onward_efficacy` by
 the time since this contact became immune. Post-exposure protection acts the

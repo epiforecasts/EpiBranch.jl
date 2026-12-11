@@ -370,6 +370,10 @@ function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
             person.state[_immunity_time_key(label)] = at +
                 sample_value(delay_to_immunity(v), state.rng, person)
             _note_capacity_use!(state, _vaccinated_key(label), person)
+        elseif is_settled(state, person)
+            # The infection is already fixed, so the dose cannot abort it.
+            _record_vaccination!(v, person, at, state.rng)
+            _note_capacity_use!(state, _vaccinated_key(label), person)
         else
             record_dose!(v, person, at, state)
         end
@@ -413,7 +417,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         # candidate must therefore retake the genuine first-dose branch
         # below, not be read as already having one.
         if applied
-            if _maybe_positive(rv.post_exposure_efficacy)
+            if _maybe_positive(rv.post_exposure_efficacy) && !is_settled(state, ind)
                 # Reconsider protection at this exposure without recording a new dose.
                 effect! = (person, at, st) -> _abort_infection!(
                     rv, person, person.state[_vaccination_time_key(label)], st.rng
@@ -615,8 +619,16 @@ function action_candidates(
     return candidates
 end
 
+# A ring dose follows a person's earliest trace, so a traced contact that has
+# already settled is offered it too.
+function action_candidates(
+        rv::RingVaccination, state, current, traced, is_pending, members, contacts
+    )
+    return _reached_candidates(state, current, traced, is_pending, contacts, true)
+end
+
 # `current` and the contacts it can still reach.
-function _reached_candidates(state, current, traced, is_pending, contacts)
+function _reached_candidates(state, current, traced, is_pending, contacts, settled = false)
     candidates = [current]
     # The walk's own reach where there was one: a ring of depth above 1 grows
     # past `current`'s neighbours, and those members are the ones it traced.
@@ -625,7 +637,7 @@ function _reached_candidates(state, current, traced, is_pending, contacts)
         traced = (c isa Tuple ? c[1] : c for c in contacts(current.id, state))
     end
     for cid in traced
-        is_pending(cid) || continue
+        (settled || is_pending(cid)) || continue
         push!(candidates, individuals(state)[cid])
     end
     return candidates

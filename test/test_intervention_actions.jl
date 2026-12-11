@@ -640,3 +640,23 @@ end
     @test index.state[:seen_max_infection_time] == 5.0
     @test index.state[:followed_up]
 end
+
+@testset "A settled traced contact's ring dose follows their earliest trace" begin
+    model = ModelSpec(
+        HouseholdProcess([3], Exponential(0.001));
+        attributes = [clinical_presentation(incubation_period = 0.0)],
+        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
+        interventions = [
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+            RingVaccination(; efficacy = 0.0, dose_delay = 1.0),
+        ],
+    )
+    people = individuals(simulate(model; rng = StableRNG(1)))
+    for p in people
+        @test get(p.state, :vaccination_time, Inf) ≈ p.state[:trace_time] + 1.0
+    end
+end
