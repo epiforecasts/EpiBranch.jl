@@ -65,9 +65,17 @@ function score_function_gradient(
     model = build(θ)
     model isa ModelSpec || throw(ArgumentError("build(θ) must return a ModelSpec"))
     for j in eachindex(θ)
+        step = 1.0e-3 * max(abs(θ[j]), 1.0)
         θj = copy(θ)
-        θj[j] += 1.0e-3 * max(abs(θ[j]), 1.0)
-        _same_fields(build(θj).interventions, model.interventions) || throw(
+        θj[j] += step
+        # Step the other way if `θ[j]` sits at the upper edge of its domain.
+        perturbed = try
+            build(θj)
+        catch
+            θj[j] = θ[j] - step
+            build(θj)
+        end
+        _same_fields(perturbed.interventions, model.interventions) || throw(
             ArgumentError(
                 "parameter $j enters an intervention, whose density the likelihood " *
                     "of the infection record does not include"
