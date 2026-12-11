@@ -894,3 +894,14 @@ end
         end
     end
 end
+
+@testset "a Dirac delay in an intervention sets the state number type" begin
+    ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(2.0), Isolate())
+    state = EpiBranch.new_state(
+        BranchingProcess(Dirac(1), Dirac(0.01)), AbstractClinicalTransition[],
+        clinical_presentation(incubation_period = Dirac(1.0), prob_asymptomatic = 0.0),
+        StableRNG(1); interventions = AbstractIntervention[ct]
+    )
+    @test state isa EpiBranch.SimulationState
+    @test EpiBranch._param_time_type(Dirac(2.0)) === Float64
+end

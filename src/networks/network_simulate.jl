@@ -36,7 +36,7 @@ function simulate_once(
     Tobs = model.community_end
     n_initial = sim_opts.n_initial
 
-    state = new_state(model, progression, attributes, rng)
+    state = new_state(model, progression, attributes, rng; interventions)
     n = length(model.adjacency)
     lazily_populate!(state, n, interventions)
 

@@ -748,21 +748,43 @@ function _time_type(m::BranchingProcess)
     )
 end
 
+_param_time_type(x::Real) = typeof(float(x))
+_param_time_type(d::Distribution) = _param_time_type(Distributions.params(d))
+# `Dirac` defines no `params`.
+_param_time_type(d::Distributions.Dirac) = _param_time_type(d.value)
+_param_time_type(x::Union{Tuple, AbstractArray}) = mapreduce(_param_time_type, promote_type, x; init = Float64)
+function _param_time_type(
+        x::Union{
+            AbstractIntervention, TraceRate, TraceAction, TraceEligibility,
+            IsolationTrigger, IsolationEligibility,
+        }
+    )
+    # Unrolled over the fields so the types are known at compile time. The
+    # default `initialise_state` runs this for every simulation.
+    return reduce(
+        promote_type,
+        ntuple(i -> _param_time_type(getfield(x, i)), Val(fieldcount(typeof(x))));
+        init = Float64
+    )
+end
+_param_time_type(::Any) = Float64
+
 """
-    new_state(model, transitions, attributes, rng) -> SimulationState
+    new_state(model, transitions, attributes, rng; interventions = ()) -> SimulationState
 
 An empty outbreak for `model`, before anyone exists or is infected: a
 [`SimulationState`](@ref) at generation 0 holding the model's population
 size, the population characteristics (`attributes`) and the natural-history
 `transitions`. Used when writing a new transmission model: its
 `initialise_state` starts from this and adds people with
-[`add_individuals!`](@ref) and index cases with [`seed!`](@ref).
+[`add_individuals!`](@ref) and index cases with [`seed!`](@ref). The number type
+of the state is promoted to match the parameters of `interventions`.
 """
 function new_state(
         model::TransmissionModel, transitions, attributes,
-        rng::AbstractRNG
+        rng::AbstractRNG; interventions = ()
     )
-    T = _time_type(model)
+    T = promote_type(_time_type(model), _param_time_type(interventions))
     return SimulationState(
         Individual{T}[], Int[], 0, rng, 0, false,
         population(model), zero(T), _fresh_attributes(attributes),
@@ -1004,7 +1026,7 @@ function initialise_state(
         interventions, transitions, attributes, rng::AbstractRNG
     )
     _check_population(model)
-    state = new_state(model, transitions, attributes, rng)
+    state = new_state(model, transitions, attributes, rng; interventions)
     # Every individual created here is an index case, so attributes that read
     # the infection time at creation must see the time of 0 they are seeded at.
     add_individuals!(
