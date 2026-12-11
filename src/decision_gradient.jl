@@ -46,8 +46,8 @@ test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter that reaches a time (a
 delay, a window, a duration) or a transmission rate or kernel raises an
 `ArgumentError`, because the race compares times on their values and would
-report a zero derivative; so does a model that runs on the count-level path, which draws
-outside the recorder. Pass `stopping_rules`, such as
+report a zero derivative. A model on the count-level path also raises one,
+because that path draws outside the recorder. Pass `stopping_rules`, such as
 `[MaxTime(20.0)]`, to run individuals.
 
 Returns a named tuple with `gradient`, its standard error `stderr`, the mean
