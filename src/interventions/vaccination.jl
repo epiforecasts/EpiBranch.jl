@@ -589,15 +589,13 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     label = dose_label(v)
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
-    responds = response(v) >= 1 || rand(rng, Bernoulli(response(v)))
+    responds = response(v) >= 1 || _draw_decision(rng, response(v))
     response(v) < 1 && (contact.state[_responded_key(label)] = responds)
     eff = sample_value(protection(v), rng, contact)
     responds && (eff = realised_efficacy(effect_mode(v), eff, rng))
     contact.state[_vaccine_efficacy_key(label)] = responds ? eff : zero(eff)
     contact.state[_immunity_time_key(label)] = vacc_t +
-        sample_value(
-        delay_to_immunity(v), rng, contact
-    )
+        _time_value(sample_value(delay_to_immunity(v), rng, contact))
     sev = sample_value(severity_efficacy(v), rng, contact)
     contact.state[_severity_efficacy_key(label)] = responds ? sev : zero(sev)
     _record_symptom_protection!(v, contact, label, rng, responds)
@@ -615,7 +613,7 @@ function _record_symptom_protection!(v::AbstractVaccination, contact, label, rng
     p = sample_value(symptom_efficacy(v), rng, contact)
     responds || (p = zero(p))
     contact.state[_symptom_efficacy_key(label)] = p
-    if p > 0 && rand(rng) < p
+    if p > 0 && _draw_below(rng, p)
         contact.state[_symptom_protection_key(label)] = contact.state[_immunity_time_key(label)]
     else
         delete!(contact.state, _symptom_protection_key(label))
@@ -1046,7 +1044,7 @@ function on_infection_settled!(rv::RingVaccination, ind, state, rng)
     vacc_t = _dose_time(dose_label(rv), ind)
     vacc_t === nothing && return nothing
     window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-        sample_value(rv.eligibility_window, rng, ind)
+        _time_value(sample_value(rv.eligibility_window, rng, ind))
     end
     if !_within_window(window, ind, vacc_t)
         _withdraw_dose!(rv, ind)
@@ -1077,8 +1075,8 @@ function _within_window(w, ind, vacc_t)
     return isnan(ind.infection_time) || vacc_t - ind.infection_time <= w
 end
 
-_covers(p::Real, ind, rng) = p >= 1.0 || rand(rng) < p
-_covers(p, ind, rng) = rand(rng) < sample_value(p, rng, ind)
+_covers(p::Real, ind, rng) = p >= 1.0 || _draw_below(rng, p)
+_covers(p, ind, rng) = _draw_below(rng, sample_value(p, rng, ind))
 
 # A dose that requires an earlier one is given only to contacts who
 # received it by the time this dose falls due, so `coverage` on the later

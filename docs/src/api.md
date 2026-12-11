@@ -606,6 +606,7 @@ pairwise_surv_loglik
 PairwiseSurvivalData
 InfectionLayer
 score_function_gradient
+decision_gradient
 compile_contact_pairs
 ConditionOn
 RecruitedIndex

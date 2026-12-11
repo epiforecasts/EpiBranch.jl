@@ -679,8 +679,8 @@ function _calendar_cumhazard(::PiecewiseConstantCalendar, k::_CalendarScaledKern
         if m != 0
             certain && calendar_lo - k.opening >= upper && return oftype(total, Inf)
             total += m * (
-                cumhazard(k.profile, calendar_hi - k.opening) -
-                    cumhazard(k.profile, calendar_lo - k.opening)
+                _cumhazard(k.profile, calendar_hi - k.opening) -
+                    _cumhazard(k.profile, calendar_lo - k.opening)
             )
         end
         calendar_lo = calendar_hi
@@ -706,9 +706,9 @@ function _calendar_invlogccdf(::PiecewiseConstantCalendar, k::_CalendarScaledKer
         m, calendar_hi = _calendar_segment(k, calendar_lo)
         if m > 0
             certain && t_lo >= upper && return t_lo
-            base = cumhazard(k.profile, t_lo)
+            base = _cumhazard(k.profile, t_lo)
             seg_cum = isfinite(calendar_hi) ?
-                m * (cumhazard(k.profile, calendar_hi - k.opening) - base) :
+                m * (_cumhazard(k.profile, calendar_hi - k.opening) - base) :
                 oftype(target, Inf)
             if acc + seg_cum >= target
                 want = base + (target - acc) / m

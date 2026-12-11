@@ -368,7 +368,7 @@ function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
             at < person.state[_vaccination_time_key(label)] || return nothing
             person.state[_vaccination_time_key(label)] = at
             person.state[_immunity_time_key(label)] = at +
-                sample_value(delay_to_immunity(v), state.rng, person)
+                _time_value(sample_value(delay_to_immunity(v), state.rng, person))
             _note_capacity_use!(state, _vaccinated_key(label), person)
         else
             record_dose!(v, person, at, state)
@@ -392,7 +392,7 @@ end
 
 # Acceptance is drawn once per person, the delay once per trigger.
 _dose_delay!(v, ind, state, trigger) =
-    action_draw!(() -> sample_value(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay, trigger))
+    action_draw!(() -> _time_value(sample_value(v.dose_delay, state.rng, ind)), ind, _action_key(v, :delay, trigger))
 
 _accepts!(v, ind, state) =
     action_draw!(ind, _action_key(v, :acceptance)) do
@@ -435,7 +435,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         isfinite(time) || continue
         _has_required_dose(rv, ind, time) || continue
         window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-            sample_value(rv.eligibility_window, state.rng, ind)
+            _time_value(sample_value(rv.eligibility_window, state.rng, ind))
         end
         _within_window(window, ind, time) || continue
         accepted = _accepts!(rv, ind, state)
@@ -503,7 +503,7 @@ function intervention_actions(mv::MassVaccination, state, candidates)
         get(ind.state, _vaccinated_key(label), false) && continue
         get(ind.state, _coverage_declined_key(label), false) && continue
         time = action_draw!(ind, _action_key(mv, :time)) do
-            sample_value(mv.eligibility_time, state.rng, ind)
+            _time_value(sample_value(mv.eligibility_time, state.rng, ind))
         end
         isfinite(time) || continue
         accepted = _accepts!(mv, ind, state)
