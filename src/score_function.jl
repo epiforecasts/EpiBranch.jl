@@ -13,7 +13,7 @@ function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
 end
 # Compares two values field by field, including inside structs defined in this
 # package. `==` does not do this for a struct without its own method. Types from
-# elsewhere, such as `Set`, are compared with `isequal`, as their internal
+# elsewhere, such as `Set`, are compared with `isequal` because their internal
 # fields hold undefined entries.
 _same_fields(a, b) = isequal(a, b)
 function _same_fields(a::T, b::T) where {T}
