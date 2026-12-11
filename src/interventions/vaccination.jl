@@ -771,8 +771,8 @@ of isolation, so a contact can be traced late from one infector and later
 traced earlier still from a second infector whose own isolation came first. A
 contact has their dose moved to the earliest trace found rather than
 staying at the first, and a contact settled before any dose gets one from a
-later trace. A dose given to a settled contact does not change their
-infection, onset or onward transmission. A dose another vaccination already
+later trace. A dose given to a settled contact leaves their
+infection, onset and onward transmission unchanged. A dose another vaccination already
 gave keeps its date.
 
 `waning` scales `efficacy`, `post_exposure_efficacy` and `onward_efficacy` by

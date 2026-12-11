@@ -579,9 +579,9 @@ settled. The default is `current` and the contacts it can still reach: those
 tracing reached from it where there was tracing, otherwise its direct
 contacts.
 [`GroupVaccination`](@ref) writes its own method, offering the members of
-`current`'s group instead. [`RingVaccination`](@ref) writes its own too: it
-also offers the traced contacts that have already settled, so that a later,
-earlier trace can move their dose.
+`current`'s group instead. [`RingVaccination`](@ref) has its own method as
+well, which also offers the traced contacts that have already settled, so that
+a trace found later but dated earlier can move their dose.
 
 `traced` is the set tracing reached, or `nothing` if there was no tracing. A
 ring wider than one step reaches people who are not `current`'s direct

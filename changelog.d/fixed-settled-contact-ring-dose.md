@@ -1,1 +1,1 @@
-A contact who had already settled when a later trace reached them now gets a `RingVaccination` dose at their earliest trace, instead of keeping the date of their first trace or going without. The dose is recorded without changing their infection, onset or onward transmission.
+A contact who had already settled when a later trace reached them now gets a `RingVaccination` dose at their earliest trace, instead of keeping the date of their first trace or going without. The dose leaves their infection, onset and onward transmission unchanged.
