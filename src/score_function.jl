@@ -27,8 +27,8 @@ log-likelihood of the simulated infection record.
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
-model. Throws an `ArgumentError` for a parameter the likelihood does not
-depend on. Needs `ForwardDiff` loaded.
+model. Throws an `ArgumentError` for a parameter whose score is zero in every
+run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -64,7 +64,9 @@ function score_function_gradient(
     for j in eachindex(θ)
         all(iszero, @view scores[:, j]) && throw(
             ArgumentError(
-                "the likelihood of the infection record does not depend on parameter $j"
+                "the score of parameter $j is zero in every run, so the likelihood of the " *
+                    "simulated infection records does not depend on it; " *
+                    "it may enter only through an intervention, or `n_runs` may be too small"
             )
         )
     end
