@@ -1573,3 +1573,29 @@ end
     @test pairwise_surv_loglik(windows, data) ≈ expected
     @test_throws ArgumentError pairwise_surv_loglik(reverse(windows), data)
 end
+
+@testset "Likelihood data types take any array type" begin
+    # An array wrapper such as Reactant's has to replace the arrays of the
+    # data types, so their fields are type parameters.
+    rng = StableRNG(11)
+    spec = ModelSpec(
+        HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
+        progression = [
+            Transition(
+                :recovered; from = :infection, delay = Gamma(6, 1.0),
+                terminal = true
+            ),
+        ]
+    )
+    data = household_infections(simulate(spec; rng = rng), spec)
+    @test data isa HouseholdInfections
+    @test !(fieldtype(typeof(data), :household_of) === Vector)
+    layout = EpiBranch.compile_contact_pairs(data)
+    @test layout isa EpiBranch.ContactPairsLayout
+    for f in fieldnames(typeof(data))
+        @test isconcretetype(fieldtype(typeof(data), f))
+    end
+    for f in fieldnames(typeof(layout))
+        @test isconcretetype(fieldtype(typeof(layout), f))
+    end
+end

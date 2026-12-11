@@ -23,18 +23,22 @@ for susceptible person `sus[r]`, and `event[r]` is true if they were infected
 at `stop[r]`. The rows record only exposure and infection, without who lives
 where or the order of infections.
 """
-struct PairwiseSurvivalData{T <: Real}
-    sus::Vector{Int}
-    start::Vector{T}
-    stop::Vector{T}
-    event::Vector{Bool}
+struct PairwiseSurvivalData{
+        T <: Real, VI <: AbstractVector, VT <: AbstractVector,
+        VB <: AbstractVector,
+    }
+    sus::VI
+    start::VT
+    stop::VT
+    event::VB
     function PairwiseSurvivalData{T}(sus, start, stop, event) where {T <: Real}
         n = length(sus)
         (length(start) == n && length(stop) == n && length(event) == n) ||
             throw(ArgumentError("sus, start, stop and event must be the same length"))
         all(start[r] <= stop[r] for r in 1:n) ||
             throw(ArgumentError("each row needs start ≤ stop"))
-        return new{T}(Int.(sus), Vector{T}(start), Vector{T}(stop), Bool.(event))
+        sus, start, stop, event = Int.(sus), Vector{T}(start), Vector{T}(stop), Bool.(event)
+        return new{T, typeof(sus), typeof(start), typeof(event)}(sus, start, stop, event)
     end
 end
 
@@ -949,24 +953,27 @@ household, or their connected part of a contact network), numbered
 the likelihood by group, for a sampler that updates infection times one group
 at a time.
 """
-struct ContactPairsLayout
-    sus::Vector{Int}                       # row r → susceptible host id
-    infector::Vector{Int}                  # row r → infector host id (0 = external)
-    contact_index::Vector{Int}             # row r → position of sus in the infector's contact list (0 = none)
-    is_ext::Vector{Bool}
-    sus_unique::Vector{Int}                # susceptibles that have ≥1 row
-    sus_row_ranges::Vector{UnitRange{Int}} # row indices in `sus_row_order`
-    sus_row_order::Vector{Int}             # row indices, susceptible-grouped
-    no_rows::Vector{Int}                   # hosts not conditioned on that have no row
+struct ContactPairsLayout{
+        VI <: AbstractVector, VB <: AbstractVector,
+        VR <: AbstractVector,
+    }
+    sus::VI                       # row r → susceptible host id
+    infector::VI                  # row r → infector host id (0 = external)
+    contact_index::VI             # row r → position of sus in the infector's contact list (0 = none)
+    is_ext::VB
+    sus_unique::VI                # susceptibles that have ≥1 row
+    sus_row_ranges::VR            # row indices in `sus_row_order`
+    sus_row_order::VI             # row indices, susceptible-grouped
+    no_rows::VI                   # hosts not conditioned on that have no row
     external::Bool
     explain_index::Bool                    # whether index cases got an external row too
     nhosts::Int                            # population the layout was compiled for
-    component::Vector{Int}                 # host → connected-component id (1:ncomponents)
+    component::VI                 # host → connected-component id (1:ncomponents)
     ncomponents::Int                       # number of connected components of the contact structure
-    route::Vector{Int}                     # row r → transmission route (always 1 with a single route)
-    sus_position::Vector{Int}              # host → index into `sus_unique` (0 = no rows)
-    infector_ptr::Vector{Int}              # infector i's rows: infector_rows[infector_ptr[i]:infector_ptr[i + 1] - 1]
-    infector_rows::Vector{Int}             # row indices, infector-grouped (external rows left out)
+    route::VI                     # row r → transmission route (always 1 with a single route)
+    sus_position::VI              # host → index into `sus_unique` (0 = no rows)
+    infector_ptr::VI              # infector i's rows: infector_rows[infector_ptr[i]:infector_ptr[i + 1] - 1]
+    infector_rows::VI             # row indices, infector-grouped (external rows left out)
 end
 
 Base.length(L::ContactPairsLayout) = length(L.sus)
