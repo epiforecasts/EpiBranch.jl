@@ -70,7 +70,7 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(build, [3.0], _final_size; n_runs = 3)
     end
 
-    @testset "a parameter the likelihood does not depend on is refused" begin
+    @testset "a parameter that enters only an intervention delay is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
         function build(θ)
             return ModelSpec(
@@ -78,8 +78,20 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
                 interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
             )
         end
-        @test_throws r"parameter 1" score_function_gradient(
+        @test_throws r"parameter 1 enters an intervention" score_function_gradient(
             build, [1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "a parameter with a zero score in every run is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        # θ[2] is not used by the model, so the intervention check passes and
+        # only the zero-score check can refuse it.
+        function build(θ)
+            return ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        end
+        @test_throws r"score of parameter 2 is zero" score_function_gradient(
+            build, [3.0, 1.0], _final_size; n_runs = 20, n_initial = 1
         )
     end
 
