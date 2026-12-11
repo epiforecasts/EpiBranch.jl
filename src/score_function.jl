@@ -11,15 +11,21 @@ _infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infection
 function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
-# Compares two values field by field, including inside structs defined in this
-# package. `==` does not do this for a struct without its own method. Types from
-# elsewhere, such as `Set`, are compared with `isequal` because their internal
-# fields hold undefined entries.
+# Compares two values field by field. `==` and `isequal` on a struct without its
+# own method compare array fields by identity, so two builds holding equal
+# arrays (a mixture's weights, say) would look different. Types with their own
+# equality, such as `Set`, strings and types, are leaves.
 _same_fields(a, b) = isequal(a, b)
 function _same_fields(a::T, b::T) where {T}
-    isstructtype(T) && !(a isa AbstractArray) && fieldcount(T) > 0 &&
-        parentmodule(T) === (@__MODULE__) || return isequal(a, b)
-    return all(_same_fields(getfield(a, k), getfield(b, k)) for k in 1:fieldcount(T))
+    (
+        isbitstype(T) || a isa Union{AbstractArray, AbstractSet, AbstractString, Type, Function} ||
+            !isstructtype(T) || fieldcount(T) == 0
+    ) && return isequal(a, b)
+    return all(
+        isdefined(a, k) == isdefined(b, k) &&
+            (!isdefined(a, k) || _same_fields(getfield(a, k), getfield(b, k)))
+            for k in 1:fieldcount(T)
+    )
 end
 function _same_fields(a::AbstractDict, b::AbstractDict)
     return length(a) == length(b) &&
