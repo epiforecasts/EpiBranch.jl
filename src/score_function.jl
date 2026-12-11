@@ -11,8 +11,8 @@ _infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infection
 function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
-# Whether two values hold the same fields, looking inside structs, which `==`
-# does not for a struct that defines no method.
+# Compares two values field by field, including inside structs. `==` does not
+# do this for a struct without its own method.
 _same_fields(a, b) = isequal(a, b)
 function _same_fields(a::T, b::T) where {T}
     isstructtype(T) && !(a isa AbstractArray) && fieldcount(T) > 0 || return isequal(a, b)
