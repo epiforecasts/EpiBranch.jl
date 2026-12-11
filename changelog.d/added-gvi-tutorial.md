@@ -1,0 +1,1 @@
+A tutorial fits a summary of a network simulation, the final size, by generalised variational inference with `score_function_gradient`, and checks the calibration of its intervals against ABC on the same network.

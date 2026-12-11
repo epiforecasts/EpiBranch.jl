@@ -12,5 +12,6 @@ The table gives, for each kind of data, a method shown in the tutorials and the 
 | Households: final statuses only | [`HouseholdFinalStatuses`](@ref) likelihood | Infection times are available but the likelihood ignores them | [Final statuses only, with no infection times](@ref) |
 | Daily counts, followed over time | Bootstrap particle filter, with a noisy log marginal likelihood because the number of particles is finite | Too few particles | [Filtering an outbreak over time](@ref) |
 | Networks | Pairwise survival likelihood, maximised over a grid of contact intervals | Removals depend on who infected whom, as with [`SourceTracing`](@ref) | [Fitting on a network](@ref) |
+| Networks: a summary of the outbreak, such as its final size | Generalised variational inference with [`score_function_gradient`](@ref), checked against ABC | The summary does not constrain the parameter, or the intervals are too narrow in the calibration check | [Fitting summaries of a network simulation](@ref) |
 
-Neural posterior estimation, history matching and ABC have no tutorial yet.
+Neural posterior estimation and history matching have no tutorial yet.
