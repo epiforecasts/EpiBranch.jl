@@ -238,12 +238,12 @@ Isolation(
 For extension authors: the case records `:isolated`, `:isolation_time`,
 `:isolation_release_time` and `:test_positive` in `ind.state`.
 """
-struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, U} <: AbstractIntervention
+struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, P <: Real, U} <: AbstractIntervention
     trigger::T
     eligibility::E
     delay::D
     test_sensitivity::S
-    post_isolation_transmission::Float64
+    post_isolation_transmission::P
     duration::U
     prevents_contact::Bool
 end
@@ -259,7 +259,7 @@ function Isolation(;
     )
     return Isolation(
         trigger, eligibility, delay, test_sensitivity,
-        Float64(post_isolation_transmission), duration, prevents_contact
+        float(post_isolation_transmission), duration, prevents_contact
     )
 end
 
@@ -315,9 +315,11 @@ end
 
 # When a test-positive case isolates itself: the trigger time plus the delay.
 function _self_isolation_time(iso::Isolation, individual, state)
-    delay = sample_value(
-        iso.delay,
-        stream(state.rng, individual.id, (:isolation, :delay)), individual
+    delay = _time_value(
+        sample_value(
+            iso.delay,
+            stream(state.rng, individual.id, (:isolation, :delay)), individual
+        )
     )
     return isolation_reference_time(iso.trigger, individual, state) + delay
 end
@@ -396,7 +398,7 @@ end
 # `test_sensitivity` as a probability: drawn once per case when the case is
 # created.
 function _draw_test_positive(sensitivity, rng, individual)
-    return rand(rng) < sample_value(sensitivity, rng, individual)
+    return _draw_below(rng, sample_value(sensitivity, rng, individual))
 end
 
 # `AtTestTime` marks a sensitivity that waits for the test time. A plain
@@ -411,7 +413,7 @@ function _read_test_positive!(s::AtTestTime, iso, individual, state)
     rng = stream(state.rng, individual.id, (:isolation, :test))
     individual.state[:test_positive] = isfinite(t) &&
         is_eligible_for_isolation(iso.eligibility, individual, state) &&
-        rand(rng) < s.f(rng, individual, t)
+        _draw_below(rng, s.f(rng, individual, t))
     return nothing
 end
 function resolve_individual!(iso::Isolation, individual, state)
