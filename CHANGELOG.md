@@ -7,10 +7,6 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-### Added
-
-- The inference tutorial's section on gradients of simulated outcomes now covers interventions: the gradient of the final size and the containment probability with respect to vaccine efficacy, isolation delay and tracing coverage, on a network and on a `RoutedNetwork`, each checked against a finite difference with common random numbers and, where `score_function_gradient` applies, against the score-function estimate.
-
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-07
