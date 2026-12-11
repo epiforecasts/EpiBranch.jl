@@ -902,3 +902,42 @@ end
         ) isa Any
     end
 end
+
+# A dual in an isolation or tracing parameter on a RoutedNetwork, whose own
+# timing is Float64, is carried through the run: the isolation times are
+# differentiated and agree with finite differences, and a tracing probability
+# leaves the infection history unchanged.
+@testset "AD through a RoutedNetwork's isolation and tracing parameters" begin
+    n = 8
+    reach = [[j for j in 1:n if j != i] for i in 1:n]
+    function run_routed(d, p)
+        model = ModelSpec(
+            RoutedNetwork(
+                [RouteWindow(:only; until = (:recovered,), kernel = Exponential(3.0), reach = reach)]
+            );
+            progression = [Transition(:recovered; delay = 6.0, terminal = true)],
+            attributes = clinical_presentation(
+                incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+            ),
+            interventions = [
+                Isolation(delay = Exponential(d), duration = Inf),
+                ContactTracing(probability = p, delay = Exponential(0.5), action = FlagOnly()),
+            ]
+        )
+        return individuals(simulate(model; initial_cases = [1], rng = StableRNG(1)))
+    end
+    function total_isolation_time(inds)
+        return sum(isolation_time(i) for i in inds if is_infected(i) && isfinite(isolation_time(i)))
+    end
+
+    d0, p0 = 1.0, 0.8
+    @test count(is_infected, run_routed(d0, p0)) > 1
+    grad = ForwardDiff.derivative(d -> total_isolation_time(run_routed(d, p0)), d0)
+    reference = FiniteDifferences.central_fdm(5, 1)(
+        d -> total_isolation_time(run_routed(d, p0)), d0
+    )
+    @test grad ≈ reference rtol = 1.0e-6
+
+    traced = ForwardDiff.derivative(p -> total_isolation_time(run_routed(d0, p)), p0)
+    @test traced == 0.0
+end
