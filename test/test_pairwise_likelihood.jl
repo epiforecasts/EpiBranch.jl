@@ -1504,7 +1504,7 @@ end
         community_end = 10.0, host_times = (immunity_time = zeros(3),)
     )
     @test pairwise_surv_loglik(
-        exps, vaxed; susceptibility = VaccineEffect(protection = 0.5)
+        exps, vaxed; susceptibility = VaccineEffect(per_exposure_efficacy = 0.5)
     ) ≈ pairwise_surv_loglik(halved, vaxed)
 end
 

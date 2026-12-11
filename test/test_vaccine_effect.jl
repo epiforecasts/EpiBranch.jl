@@ -34,13 +34,13 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 @testset "VaccineEffect" begin
     @testset "Waning is shared by built-in and custom vaccinations" begin
         decay = dt -> exp(-dt / 30)
-        effect = VaccineEffect(protection = 0.8, waning = decay)
+        effect = VaccineEffect(per_exposure_efficacy = 0.8, waning = decay)
         custom = _TestCampaignVaccination(effect, 0.0)
         @test EpiBranch.waning(custom) === decay
         for v in (
-                RingVaccination(protection = 0.8, waning = decay),
-                GroupVaccination(protection = 0.8, waning = decay),
-                MassVaccination(protection = 0.8, waning = decay, eligibility_time = 0.0),
+                RingVaccination(per_exposure_efficacy = 0.8, waning = decay),
+                GroupVaccination(per_exposure_efficacy = 0.8, waning = decay),
+                MassVaccination(per_exposure_efficacy = 0.8, waning = decay, eligibility_time = 0.0),
             )
             @test EpiBranch.vaccine_effect(v).waning === decay
             @test EpiBranch.waning(v) === v.waning === decay
@@ -49,13 +49,13 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 
     @testset "Keyword constructors build the shared effect" begin
         rv = RingVaccination(
-            protection = 0.7, delay_to_immunity = 14.0,
+            per_exposure_efficacy = 0.7, delay_to_immunity = 14.0,
             severity_efficacy = 0.3, mode = _TestThresholdMode(0.5), dose_label = :prime,
             coverage = 0.9, dose_delay = 2.0
         )
         effect = EpiBranch.vaccine_effect(rv)
         @test effect isa VaccineEffect
-        @test effect.protection == 0.7
+        @test effect.per_exposure_efficacy == 0.7
         @test effect.delay_to_immunity === 14.0
         @test EpiBranch.delay_to_immunity(rv) === 14.0
         @test effect.severity_efficacy == 0.3
@@ -66,52 +66,52 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         # A distribution or a function is held as given, for the draw made when
         # the dose is recorded.
         vary = RingVaccination(
-            protection = Beta(2, 2), delay_to_immunity = Uniform(7.0, 21.0),
+            per_exposure_efficacy = Beta(2, 2), delay_to_immunity = Uniform(7.0, 21.0),
             severity_efficacy = (rng, ind) -> 0.4
         )
-        @test vary.protection == Beta(2, 2)
+        @test vary.per_exposure_efficacy == Beta(2, 2)
         @test EpiBranch.delay_to_immunity(vary) == Uniform(7.0, 21.0)
         @test EpiBranch.severity_efficacy(vary)(nothing, nothing) == 0.4
 
-        mv = MassVaccination(protection = Beta(2, 2), eligibility_time = 5.0)
-        @test EpiBranch.vaccine_effect(mv) == VaccineEffect(protection = Beta(2, 2))
-        gv = GroupVaccination(protection = 0.6, delay_to_immunity = 3.0)
+        mv = MassVaccination(per_exposure_efficacy = Beta(2, 2), eligibility_time = 5.0)
+        @test EpiBranch.vaccine_effect(mv) == VaccineEffect(per_exposure_efficacy = Beta(2, 2))
+        gv = GroupVaccination(per_exposure_efficacy = 0.6, delay_to_immunity = 3.0)
         @test EpiBranch.vaccine_effect(gv) ==
-            VaccineEffect(protection = 0.6, delay_to_immunity = 3.0)
+            VaccineEffect(per_exposure_efficacy = 0.6, delay_to_immunity = 3.0)
     end
 
     @testset "Effect parameters read as properties of every vaccination" begin
         for v in (
-                RingVaccination(protection = 0.8, severity_efficacy = 0.2),
+                RingVaccination(per_exposure_efficacy = 0.8, severity_efficacy = 0.2),
                 MassVaccination(
-                    protection = 0.8, eligibility_time = 1.0,
+                    per_exposure_efficacy = 0.8, eligibility_time = 1.0,
                     severity_efficacy = 0.2
                 ),
-                GroupVaccination(protection = 0.8, severity_efficacy = 0.2),
+                GroupVaccination(per_exposure_efficacy = 0.8, severity_efficacy = 0.2),
             )
-            @test v.protection == EpiBranch.protection(v) == 0.8
+            @test v.per_exposure_efficacy == EpiBranch.per_exposure_efficacy(v) == 0.8
             @test v.severity_efficacy == EpiBranch.severity_efficacy(v) == 0.2
             @test v.delay_to_immunity == EpiBranch.delay_to_immunity(v) == 0.0
             @test v.mode === EpiBranch.effect_mode(v) === LeakyMode()
             @test v.dose_label === EpiBranch.dose_label(v) === :default
             @test issubset(fieldnames(VaccineEffect), propertynames(v))
-            @test (@inferred (x -> x.protection)(v)) == 0.8
+            @test (@inferred (x -> x.per_exposure_efficacy)(v)) == 0.8
         end
     end
 
     @testset "A misspelt keyword names the vaccination and its keywords" begin
         @test_throws UndefKeywordError RingVaccination()
-        @test_throws UndefKeywordError MassVaccination(protection = 0.5)
+        @test_throws UndefKeywordError MassVaccination(per_exposure_efficacy = 0.5)
         typos = [
-            () -> RingVaccination(protection = 0.5, dose_dely = 2.0),
-            () -> RingVaccination(protection = 0.5, coverge = 0.5),
-            () -> RingVaccination(protection = 0.5, requires_dse = :prime),
-            () -> RingVaccination(protection = 0.5, eligibilty_window = 3.0),
+            () -> RingVaccination(per_exposure_efficacy = 0.5, dose_dely = 2.0),
+            () -> RingVaccination(per_exposure_efficacy = 0.5, coverge = 0.5),
+            () -> RingVaccination(per_exposure_efficacy = 0.5, requires_dse = :prime),
+            () -> RingVaccination(per_exposure_efficacy = 0.5, eligibilty_window = 3.0),
             () -> MassVaccination(
-                protection = 0.5, eligibility_time = 1.0,
+                per_exposure_efficacy = 0.5, eligibility_time = 1.0,
                 group_key = :community
             ),
-            () -> GroupVaccination(protection = 0.5, eligibility_time = 1.0),
+            () -> GroupVaccination(per_exposure_efficacy = 0.5, eligibility_time = 1.0),
         ]
         for make in typos
             err = try
@@ -123,16 +123,16 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
             # The message names the type the caller wrote, not `VaccineEffect`,
             # and lists the keywords it does take.
             @test occursin("Vaccination has no keyword argument", err.msg)
-            @test occursin("`protection`", err.msg)
+            @test occursin("`per_exposure_efficacy`", err.msg)
             @test !occursin("VaccineEffect", err.msg)
         end
     end
 
     @testset "show prints the constructor keywords" begin
-        rv = RingVaccination(protection = 0.9, dose_label = :boost, requires_dose = :prime)
+        rv = RingVaccination(per_exposure_efficacy = 0.9, dose_label = :boost, requires_dose = :prime)
         @test repr(rv) ==
-            "RingVaccination(protection = 0.9, severity_efficacy = 0.0, " *
-            "symptom_efficacy = 0.0, delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(), response = 1, dose_label = :boost, " *
+            "RingVaccination(per_exposure_efficacy = 0.9, severity_efficacy = 0.0, " *
+            "symptom_efficacy = 0.0, delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(), take = 1, dose_label = :boost, " *
             "coverage = 1.0, dose_delay = 0.0, requires_dose = :prime, " *
             "eligibility_window = Inf, post_exposure_efficacy = 0.0, " *
             "onward_efficacy = 0.0)"
@@ -141,14 +141,14 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
             "delay_to_immunity = Uniform",
             repr(
                 MassVaccination(
-                    protection = 0.5, eligibility_time = 1.0,
+                    per_exposure_efficacy = 0.5, eligibility_time = 1.0,
                     delay_to_immunity = Uniform(7.0, 21.0)
                 )
             )
         )
         for v in (
-                rv, MassVaccination(protection = 0.5, eligibility_time = 3.0),
-                GroupVaccination(protection = 0.5, group_key = :community),
+                rv, MassVaccination(per_exposure_efficacy = 0.5, eligibility_time = 3.0),
+                GroupVaccination(per_exposure_efficacy = 0.5, group_key = :community),
             )
             @test eval(Meta.parse(repr(v))) == v
         end
@@ -157,7 +157,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
     @testset "A user-defined vaccination inherits the shared machinery" begin
         v = _TestCampaignVaccination(
             VaccineEffect(
-                protection = 1.0, severity_efficacy = 0.5,
+                per_exposure_efficacy = 1.0, severity_efficacy = 0.5,
                 delay_to_immunity = 2.0, dose_label = :campaign
             ),
             4.0
@@ -176,21 +176,21 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test risk.block_probability == 1.0
 
         # A ring dose can require the campaign dose once it is listed first.
-        boost = RingVaccination(protection = 0.5, requires_dose = :campaign)
+        boost = RingVaccination(per_exposure_efficacy = 0.5, requires_dose = :campaign)
         @test EpiBranch._validate_dose_schedule([v, boost]) === nothing
         @test_throws ArgumentError EpiBranch._validate_dose_schedule([boost, v])
 
         # Fully effective immunity from day 0 blocks every exposure.
         model = ModelSpec(
             BranchingProcess(Poisson(3.0), Exponential(5.0));
-            interventions = [_TestCampaignVaccination(VaccineEffect(protection = 1.0), 0.0)]
+            interventions = [_TestCampaignVaccination(VaccineEffect(per_exposure_efficacy = 1.0), 0.0)]
         )
         results = simulate(model, 20; max_cases = 100, rng = StableRNG(3))
         @test all(s -> s.cumulative_cases == 1, results)
     end
 
     @testset "A user-defined vaccination uses the public action protocol" begin
-        v = _TestCampaignVaccination(VaccineEffect(protection = 0.7), 5.0)
+        v = _TestCampaignVaccination(VaccineEffect(per_exposure_efficacy = 0.7), 5.0)
 
         # Without methods of its own it counts under its dose label.
         @test EpiBranch.capacity_key(v) == :vaccinated
@@ -217,7 +217,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         # A custom vaccination built on `intervention_actions` is admitted by
         # `CapacityConstrained` exactly as `MassVaccination` is.
         cc = CapacityConstrained(
-            _TestCampaignVaccination(VaccineEffect(protection = 0.7), 5.0);
+            _TestCampaignVaccination(VaccineEffect(per_exposure_efficacy = 0.7), 5.0);
             budget_per_period = 1.0
         )
         contacts = [Individual(id = i, parent_id = 1, infection_time = 10.0) for i in 1:3]
@@ -230,10 +230,10 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test count(is_vaccinated, contacts) == 1
     end
 
-    @testset "response = e with protection = 1 is an all-or-nothing vaccine" begin
+    @testset "take = e with per_exposure_efficacy = 1 is an all-or-nothing vaccine" begin
         # At response 1.0 every dose makes a responder: certain block from
         # immunity time on.
-        full = RingVaccination(response = 1.0, protection = 1.0)
+        full = RingVaccination(take = 1.0, per_exposure_efficacy = 1.0)
         responder = Individual(id = 2, parent_id = 1, infection_time = 10.0)
         EpiBranch._record_vaccination!(full, responder, 0.0, StableRNG(1))
         @test vaccine_efficacy(responder) == 1.0
@@ -242,7 +242,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 
         # At response 0.0 nobody responds: no risk is built at all, so a
         # non-responder is exposed exactly as an unvaccinated contact.
-        none = RingVaccination(response = 0.0, protection = 1.0)
+        none = RingVaccination(take = 0.0, per_exposure_efficacy = 1.0)
         non_responder = Individual(id = 3, parent_id = 1, infection_time = 10.0)
         EpiBranch._record_vaccination!(none, non_responder, 0.0, StableRNG(1))
         @test vaccine_efficacy(non_responder) == 0.0
@@ -251,7 +251,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 
         # At an intermediate response the stored value is always 0 or 1, and
         # responders occur with roughly that probability.
-        half = RingVaccination(response = 0.5, protection = 1.0)
+        half = RingVaccination(take = 0.5, per_exposure_efficacy = 1.0)
         draws = map(1:1000) do i
             contact = Individual(id = i, parent_id = 0, infection_time = 10.0)
             EpiBranch._record_vaccination!(half, contact, 0.0, StableRNG(i))
@@ -261,24 +261,24 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test 0.4 < count(==(1.0), draws) / length(draws) < 0.6
 
         # The stored value is the sampled protection itself, whatever it is.
-        leaky = RingVaccination(protection = 0.5, mode = LeakyMode())
+        leaky = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
         contact = Individual(id = 1, parent_id = 0, infection_time = 10.0)
         EpiBranch._record_vaccination!(leaky, contact, 0.0, StableRNG(1))
         @test vaccine_efficacy(contact) == 0.5
         # A leaky dose with waning, or with protection below 1, is not declared
         # standing: a later exposure could get a smaller block.
-        @test !EpiBranch.standing_block(RingVaccination(protection = 0.9))
+        @test !EpiBranch.standing_block(RingVaccination(per_exposure_efficacy = 0.9))
         @test !EpiBranch.standing_block(
-            RingVaccination(response = 0.5, protection = 1.0, waning = dt -> exp(-dt / 30))
+            RingVaccination(take = 0.5, per_exposure_efficacy = 1.0, waning = dt -> exp(-dt / 30))
         )
         # Without waning, protection 1 is a certain, constant block for a responder.
-        @test EpiBranch.standing_block(RingVaccination(protection = 1.0, mode = LeakyMode()))
-        @test EpiBranch.standing_block(RingVaccination(response = 0.5, protection = 1.0))
+        @test EpiBranch.standing_block(RingVaccination(per_exposure_efficacy = 1.0, mode = LeakyMode()))
+        @test EpiBranch.standing_block(RingVaccination(take = 0.5, per_exposure_efficacy = 1.0))
     end
 
-    @testset "A responder's protection with response = e wanes" begin
+    @testset "A responder's protection with take = e wanes" begin
         decay = dt -> exp(-dt / 30)
-        rv = RingVaccination(response = 0.5, protection = 1.0, waning = decay)
+        rv = RingVaccination(take = 0.5, per_exposure_efficacy = 1.0, waning = decay)
         # Read the block of a responder at day 40.
         draws = map(1:50) do i
             ind = Individual(id = i, parent_id = 1, infection_time = 40.0)
@@ -295,8 +295,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 
     @testset "A non-responder gets none of the dose's effects" begin
         rv = RingVaccination(
-            protection = 0.5, severity_efficacy = 0.6, symptom_efficacy = 1.0,
-            post_exposure_efficacy = 0.4, onward_efficacy = 0.3, response = 0.5
+            per_exposure_efficacy = 0.5, severity_efficacy = 0.6, symptom_efficacy = 1.0,
+            post_exposure_efficacy = 0.4, onward_efficacy = 0.3, take = 0.5
         )
         effects(ind) = (
             vaccine_efficacy(ind), severity_efficacy(ind),
@@ -320,8 +320,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
             )
         )
         none = RingVaccination(
-            protection = 0.5, severity_efficacy = 0.6, post_exposure_efficacy = 0.4,
-            onward_efficacy = 0.3, response = 0.0
+            per_exposure_efficacy = 0.5, severity_efficacy = 0.6, post_exposure_efficacy = 0.4,
+            onward_efficacy = 0.3, take = 0.0
         )
         ind = prior()
         EpiBranch.initialise_individual!(none, ind, (; rng = StableRNG(1)))
@@ -330,8 +330,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test EpiBranch._post_exposure_efficacy(none, ind) == 0.0
         @test EpiBranch._onward_efficacy(none, ind) == 0.0
         all_respond = RingVaccination(
-            protection = 0.5, severity_efficacy = 0.6, post_exposure_efficacy = 0.4,
-            onward_efficacy = 0.3, response = 1.0
+            per_exposure_efficacy = 0.5, severity_efficacy = 0.6, post_exposure_efficacy = 0.4,
+            onward_efficacy = 0.3, take = 1.0
         )
         ind = prior()
         EpiBranch.initialise_individual!(all_respond, ind, (; rng = StableRNG(1)))
@@ -341,12 +341,12 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
     end
 
     @testset "Custom AbstractEffectMode defined outside the package" begin
-        above = RingVaccination(protection = 0.6, mode = _TestThresholdMode(0.5))
+        above = RingVaccination(per_exposure_efficacy = 0.6, mode = _TestThresholdMode(0.5))
         responder = Individual(id = 2, parent_id = 1, infection_time = 10.0)
         EpiBranch._record_vaccination!(above, responder, 0.0, StableRNG(1))
         @test vaccine_efficacy(responder) == 1.0
 
-        below = RingVaccination(protection = 0.4, mode = _TestThresholdMode(0.5))
+        below = RingVaccination(per_exposure_efficacy = 0.4, mode = _TestThresholdMode(0.5))
         non_responder = Individual(id = 3, parent_id = 1, infection_time = 10.0)
         EpiBranch._record_vaccination!(below, non_responder, 0.0, StableRNG(1))
         @test vaccine_efficacy(non_responder) == 0.0
@@ -363,17 +363,17 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
     end
 
     @testset "response is the share of vaccinated people who respond" begin
-        @test_throws ArgumentError VaccineEffect(protection = 0.5, response = 1.2)
-        @test_throws ArgumentError VaccineEffect(protection = 0.5, response = -0.1)
-        @test VaccineEffect(protection = 0.5).response == 1
-        @test EpiBranch.response(RingVaccination(protection = 0.5, response = 0.3)) == 0.3
+        @test_throws ArgumentError VaccineEffect(per_exposure_efficacy = 0.5, take = 1.2)
+        @test_throws ArgumentError VaccineEffect(per_exposure_efficacy = 0.5, take = -0.1)
+        @test VaccineEffect(per_exposure_efficacy = 0.5).take == 1
+        @test EpiBranch.take(RingVaccination(per_exposure_efficacy = 0.5, take = 0.3)) == 0.3
         # waning acts on the responders' protection, so a mode that allows it
         # still does with `response < 1`.
         @test VaccineEffect(
-            protection = 0.5, waning = dt -> exp(-dt / 30), response = 0.5
+            per_exposure_efficacy = 0.5, waning = dt -> exp(-dt / 30), take = 0.5
         ) isa VaccineEffect
         @test_throws ArgumentError VaccineEffect(
-            protection = 0.5, waning = dt -> 1.0, mode = _TestBlockedMode(), response = 0.5
+            per_exposure_efficacy = 0.5, waning = dt -> 1.0, mode = _TestBlockedMode(), take = 0.5
         )
 
         record(rv, seed) = begin
@@ -382,31 +382,31 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
             vaccine_efficacy(contact)
         end
 
-        rv = RingVaccination(protection = 0.8, response = 0.6)
+        rv = RingVaccination(per_exposure_efficacy = 0.8, take = 0.6)
         draws = [record(rv, i) for i in 1:2000]
         @test all(x -> x == 0.0 || x == 0.8, draws)
         @test 0.55 < count(==(0.8), draws) / length(draws) < 0.65
 
         # With protection 1, only responders are protected.
-        aon = RingVaccination(protection = 1.0, response = 0.6)
+        aon = RingVaccination(per_exposure_efficacy = 1.0, take = 0.6)
         draws = [record(aon, i) for i in 1:4000]
         @test all(x -> x == 0.0 || x == 1.0, draws)
         @test 0.57 < count(==(1.0), draws) / length(draws) < 0.63
 
         # A custom mode gets primary vaccine failure without code of its own.
         custom = RingVaccination(
-            protection = 0.6, mode = _TestBlockedMode(), response = 0.5
+            per_exposure_efficacy = 0.6, mode = _TestBlockedMode(), take = 0.5
         )
         draws = [record(custom, i) for i in 1:1000]
         # Unprotected: a non-responder, or a responder the mode leaves unprotected.
         @test 0.65 < count(==(0.0), draws) / length(draws) < 0.75
 
-        # The limits: response = 1 is the mode alone, response = 0 protects nobody.
+        # The limits: take = 1 is the mode alone, take = 0 protects nobody.
         for mode in (LeakyMode(), _TestThresholdMode(0.5))
-            full = RingVaccination(protection = 0.8, mode = mode, response = 1)
-            alone = RingVaccination(protection = 0.8, mode = mode)
+            full = RingVaccination(per_exposure_efficacy = 0.8, mode = mode, take = 1)
+            alone = RingVaccination(per_exposure_efficacy = 0.8, mode = mode)
             @test [record(full, i) for i in 1:50] == [record(alone, i) for i in 1:50]
-            none = RingVaccination(protection = 0.8, mode = mode, response = 0)
+            none = RingVaccination(per_exposure_efficacy = 0.8, mode = mode, take = 0)
             @test all(i -> record(none, i) == 0.0, 1:50)
         end
 
@@ -417,7 +417,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
                 :vaccine_efficacy => eff
             )
         )
-        rv = RingVaccination(protection = 1.0, response = 0.5)
+        rv = RingVaccination(per_exposure_efficacy = 1.0, take = 0.5)
         prior_draws = map(1:1000) do i
             ind = prior(1.0)
             EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(i)))
@@ -426,7 +426,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test all(x -> x == 0.0 || x == 1.0, prior_draws)
         @test 0.4 < count(==(1.0), prior_draws) / length(prior_draws) < 0.6
         for (response, expected) in ((1.0, 0.8), (0.0, 0.0))
-            rv = RingVaccination(protection = 0.8, response = response)
+            rv = RingVaccination(per_exposure_efficacy = 0.8, take = response)
             ind = prior(0.8)
             EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(1)))
             @test vaccine_efficacy(ind) == expected
@@ -437,8 +437,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
 
         # Two vaccinations with the same label draw the response for a prior
         # dose once. The share of responders is therefore r.
-        rv1 = RingVaccination(protection = 1.0, response = 0.5)
-        rv2 = RingVaccination(protection = 1.0, response = 0.5)
+        rv1 = RingVaccination(per_exposure_efficacy = 1.0, take = 0.5)
+        rv2 = RingVaccination(per_exposure_efficacy = 1.0, take = 0.5)
         twice = map(1:2000) do i
             ind = prior(1.0)
             st = (; rng = StableRNG(i))
@@ -452,16 +452,16 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
     @testset "waning has no meaning with a mode that blocks for good" begin
         decay = dt -> exp(-dt / 30)
         @test_throws ArgumentError VaccineEffect(
-            protection = 0.5, waning = decay, mode = _TestBlockedMode()
+            per_exposure_efficacy = 0.5, waning = decay, mode = _TestBlockedMode()
         )
         @test_throws ArgumentError RingVaccination(
-            protection = 0.5, waning = decay, mode = _TestBlockedMode()
+            per_exposure_efficacy = 0.5, waning = decay, mode = _TestBlockedMode()
         )
         # Either on its own is fine, and so is waning with `response < 1`.
-        @test VaccineEffect(protection = 0.5, waning = decay, mode = LeakyMode()) isa
+        @test VaccineEffect(per_exposure_efficacy = 0.5, waning = decay, mode = LeakyMode()) isa
             VaccineEffect
-        @test VaccineEffect(response = 0.5, protection = 1.0) isa VaccineEffect
-        @test VaccineEffect(response = 0.5, protection = 1.0, waning = decay) isa
+        @test VaccineEffect(take = 0.5, per_exposure_efficacy = 1.0) isa VaccineEffect
+        @test VaccineEffect(take = 0.5, per_exposure_efficacy = 1.0, waning = decay) isa
             VaccineEffect
     end
 
@@ -471,17 +471,17 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         # A third-party mode rejects `waning` the same way, by declaring
         # itself through the trait rather than requiring a core-level edit.
         @test_throws ArgumentError VaccineEffect(
-            protection = 0.5, waning = decay, mode = _TestBlockedMode()
+            per_exposure_efficacy = 0.5, waning = decay, mode = _TestBlockedMode()
         )
-        @test VaccineEffect(protection = 0.5, mode = _TestBlockedMode()) isa VaccineEffect
+        @test VaccineEffect(per_exposure_efficacy = 0.5, mode = _TestBlockedMode()) isa VaccineEffect
 
         # The trait reaches the race too: a mode that disallows waning composes
         # a block that is certain for good, which is what `standing_block`
         # reports, rather than the race naming a mode by type.
-        blocked = RingVaccination(protection = 0.5, mode = _TestBlockedMode())
+        blocked = RingVaccination(per_exposure_efficacy = 0.5, mode = _TestBlockedMode())
         @test EpiBranch.standing_block(blocked)
-        @test EpiBranch.standing_block(RingVaccination(response = 1.0, protection = 1.0))
-        @test !EpiBranch.standing_block(RingVaccination(protection = 0.9))
+        @test EpiBranch.standing_block(RingVaccination(take = 1.0, per_exposure_efficacy = 1.0))
+        @test !EpiBranch.standing_block(RingVaccination(per_exposure_efficacy = 0.9))
 
         # The likelihood needs each mode's own decomposition, so a mode that
         # has not given one says so rather than raising a `MethodError` from
@@ -494,13 +494,13 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
     @testset "Branching process: leaky and all-or-nothing agree in distribution" begin
         # Every contact on a branching process is exposed exactly once, so the
         # marginal probability a vaccinated contact escapes infection is the
-        # same for a leaky vaccine with `protection = e` and an all-or-nothing
-        # one with `response = e`. Vaccinating everyone before the outbreak lets
+        # same for a leaky vaccine with `per_exposure_efficacy = e` and an all-or-nothing
+        # one with `take = e`. Vaccinating everyone before the outbreak lets
         # the dose act on every exposure, so both must change containment by
         # the same amount.
         function containment(response, protection, seed)
             mv = MassVaccination(
-                response = response, protection = protection, eligibility_time = 0.0
+                take = response, per_exposure_efficacy = protection, eligibility_time = 0.0
             )
             results = simulate(
                 ModelSpec(
@@ -534,7 +534,7 @@ end
         states = simulate(model, n; max_cases = 60, rng = StableRNG(7))
         return [i for s in states for i in individuals(s) if is_infected(i)]
     end
-    mass(; kw...) = MassVaccination(; protection = 0.0, eligibility_time = 0.0, kw...)
+    mass(; kw...) = MassVaccination(; per_exposure_efficacy = 0.0, eligibility_time = 0.0, kw...)
 
     @testset "A dose that prevents symptoms leaves its cases asymptomatic" begin
         cases = run_cases(mass(symptom_efficacy = 1.0))
@@ -562,7 +562,7 @@ end
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), Quarantine(duration = 7.0))
         model = ModelSpec(
             BranchingProcess(Poisson(2.0), Exponential(5.0));
-            interventions = [ct, RingVaccination(protection = 0.0, symptom_efficacy = 1.0)],
+            interventions = [ct, RingVaccination(per_exposure_efficacy = 0.0, symptom_efficacy = 1.0)],
             attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.3))
         )
         states = simulate(model, 20; max_cases = 60, rng = StableRNG(5))
@@ -598,7 +598,7 @@ end
                 action = RecordOnly(), depth = 1
             ),
             RingVaccination(;
-                protection = 0.0, dose_delay = by_tracer, delay_to_immunity = by_tracer
+                per_exposure_efficacy = 0.0, dose_delay = by_tracer, delay_to_immunity = by_tracer
             ),
         ],
     )
@@ -620,7 +620,7 @@ end
                 probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
                 action = RecordOnly(), depth = 1
             ),
-            RingVaccination(; protection = 0.0, dose_delay = by_tracer),
+            RingVaccination(; per_exposure_efficacy = 0.0, dose_delay = by_tracer),
         ],
     )
     p = individuals(simulate(model; rng = StableRNG(1)))[2].state
@@ -630,7 +630,7 @@ end
 
 @testset "A responder-only dose finishes where a case stays infectious for ever" begin
     # With no progression a case never recovers and its contacts keep coming.
-    # A dose of `response = e, protection = 1` composes a block that is certain
+    # A dose of `take = e, per_exposure_efficacy = 1` composes a block that is certain
     # and constant for a responder. It ends the contacts of the pair and the
     # run finishes.
     model = ModelSpec(
@@ -638,7 +638,7 @@ end
         attributes = clinical_presentation(incubation_period = Dirac(1.0)),
         interventions = [
             ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), Quarantine(duration = 7.0)),
-            RingVaccination(response = 0.5, protection = 1.0),
+            RingVaccination(take = 0.5, per_exposure_efficacy = 1.0),
         ]
     )
     state = simulate(model; rng = StableRNG(1))
@@ -649,7 +649,7 @@ end
 @testset "A non-responder reads zero from `dose_value`" begin
     # A per-dose effect a vaccination type writes itself, outside the package.
     key(label) = EpiBranch._labelled_key(:custom_effect, label)
-    v = RingVaccination(response = 0.5, protection = 1.0)
+    v = RingVaccination(take = 0.5, per_exposure_efficacy = 1.0)
     reads = map(1:400) do i
         ind = Individual(id = i, parent_id = 0, infection_time = 10.0)
         EpiBranch._record_vaccination!(v, ind, 0.0, StableRNG(i))
@@ -674,15 +674,15 @@ end
         e
     end
     @test err isa ArgumentError
-    @test occursin("protection", err.msg)
+    @test occursin("per_exposure_efficacy", err.msg)
     @test_throws ArgumentError RingVaccination(efficacy = 0.5)
     @test_throws UndefKeywordError VaccineEffect()
     err = try
-        VaccineEffect(protection = 0.5, response = Beta(2, 2))
+        VaccineEffect(per_exposure_efficacy = 0.5, take = Beta(2, 2))
     catch e
         e
     end
     @test err isa ArgumentError
-    @test occursin("response", err.msg)
-    @test_throws ArgumentError VaccineEffect(protection = 0.5, response = (rng, ind) -> 0.5)
+    @test occursin("take", err.msg)
+    @test_throws ArgumentError VaccineEffect(per_exposure_efficacy = 0.5, take = (rng, ind) -> 0.5)
 end

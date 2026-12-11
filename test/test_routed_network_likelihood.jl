@@ -412,7 +412,7 @@ end
         clinical = clinical_presentation(incubation_period = Dirac(0.0))
 
         @testset "the structured likelihood matches an explicit vaccine effect" begin
-            rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+            rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
             m = ModelSpec(
                 process; progression = _sir(8.0), attributes = clinical,
                 interventions = [ct, rv]
@@ -434,7 +434,7 @@ end
         end
 
         @testset "A response below 1 round-trips through the structured likelihood too" begin
-            rv = RingVaccination(response = 0.4, protection = 1.0)
+            rv = RingVaccination(take = 0.4, per_exposure_efficacy = 1.0)
             m = ModelSpec(
                 process; progression = _sir(8.0), attributes = clinical,
                 interventions = [ct, rv]
@@ -455,7 +455,7 @@ end
             # effect, regardless of how each simulator arrived at it.
             adj = ring_adjacency(80)
             k = Exponential(2.0)
-            rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+            rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
             routed_m = ModelSpec(
                 RoutedNetwork([RouteWindow(:all; until = (:recovered,), kernel = k, reach = adj)]);
                 progression = _sir(8.0), attributes = clinical, interventions = [ct, rv]
@@ -477,7 +477,7 @@ end
         end
 
         @testset "an onward or post-exposure effect is still refused" begin
-            rv = RingVaccination(protection = 0.5, onward_efficacy = 0.3)
+            rv = RingVaccination(per_exposure_efficacy = 0.5, onward_efficacy = 0.3)
             m = ModelSpec(
                 process; progression = _sir(8.0), attributes = clinical,
                 interventions = [ct, rv]
@@ -494,7 +494,7 @@ end
                 RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh2),
                 RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm2),
             ]
-            rv = RingVaccination(protection = true_efficacy, mode = LeakyMode())
+            rv = RingVaccination(per_exposure_efficacy = true_efficacy, mode = LeakyMode())
             m = ModelSpec(
                 RoutedNetwork(windows2); progression = _sir(8.0), attributes = clinical,
                 interventions = [ct, rv]
@@ -507,7 +507,7 @@ end
             invlogit(x) = 1 / (1 + exp(-x))
             g(x) = pairwise_surv_loglik(
                 windows2, data;
-                susceptibility = VaccineEffect(protection = invlogit(x), mode = LeakyMode())
+                susceptibility = VaccineEffect(per_exposure_efficacy = invlogit(x), mode = LeakyMode())
             )
             θ = logit(true_efficacy)
             θhat, se = _newton_mle(g, θ)
@@ -531,7 +531,7 @@ end
                 delay = Exponential(1.5),
                 test_sensitivity = 1.0, duration = 7.0
             )
-            rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+            rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
             process3 = RoutedNetwork(windows3; external_hazard = 0.02, community_end = 20.0)
             m = ModelSpec(
                 process3; progression = _sir(10.0), attributes = clinical,
@@ -578,7 +578,7 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(exp(θ[2])), reach = comm),
         ]
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
-        rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+        rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
         clinical = clinical_presentation(incubation_period = Dirac(0.0))
         m = ModelSpec(
             RoutedNetwork(windows([log(3.0), log(10.0)])); progression = _sir(8.0),
@@ -616,7 +616,7 @@ end
             delay = Exponential(1.5),
             test_sensitivity = 1.0, duration = 7.0
         )
-        rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+        rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
         m = ModelSpec(
             RoutedNetwork(ws; external_hazard = 0.02, community_end = 20.0);
             progression = _sir(10.0), attributes = clinical, interventions = [ct, rv, iso]

@@ -10,7 +10,7 @@ end
 @testset "Group vaccination" begin
     @testset "Reaches every member of a triggered group and nobody outside it" begin
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 2.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -35,7 +35,7 @@ end
 
     @testset "Vaccination time is the trigger time plus the delay" begin
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 3.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -57,7 +57,7 @@ end
 
     @testset "A distributional delay is drawn once per member" begin
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = Uniform(1.0, 4.0), delay_to_immunity = Uniform(5.0, 10.0)
         )
         state = empty_state(; rng = StableRNG(1))
@@ -81,7 +81,7 @@ end
 
     @testset "Records severity protection and immunity time on every member" begin
         gv = GroupVaccination(
-            protection = 0.0, severity_efficacy = 0.4,
+            per_exposure_efficacy = 0.0, severity_efficacy = 0.4,
             delay_to_immunity = 5.0, dose_delay = 1.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -98,13 +98,13 @@ end
             @test severity_efficacy(ind) == 0.4
             @test immunity_time(ind) == 8.0
         end
-        @test GroupVaccination(protection = 0.9).severity_efficacy == 0.0
+        @test GroupVaccination(per_exposure_efficacy = 0.9).severity_efficacy == 0.0
     end
 
     @testset "Waning decays protection against infection but not severity protection" begin
         decay(dt) = exp(-dt / 10.0)
         gv = GroupVaccination(
-            protection = 0.9, severity_efficacy = 0.4,
+            per_exposure_efficacy = 0.9, severity_efficacy = 0.4,
             delay_to_immunity = 5.0, dose_delay = 1.0, waning = decay
         )
         state = empty_state(; rng = StableRNG(1))
@@ -132,7 +132,7 @@ end
 
     @testset "Members created after the trigger are still reached" begin
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 1.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -162,7 +162,7 @@ end
         # candidates, so `intervention_actions` must keep that member's date
         # on its own.
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 1.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -193,7 +193,7 @@ end
         # first trigger found must still move earlier for a member that has
         # not yet settled, once the group's true earliest trigger is known.
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 1.0, delay_to_immunity = 3.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -241,7 +241,7 @@ end
         )
         iso = Isolation(delay = Exponential(0.5), duration = Inf)
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 1.0
         )
         state = simulate(
@@ -263,7 +263,7 @@ end
         # contacts it made already ran and found nothing to trigger on; the
         # per-case offer made once it has settled must still reach the group.
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 1.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -290,7 +290,7 @@ end
     end
 
     @testset "No triggering case leaves the group unvaccinated" begin
-        gv = GroupVaccination(protection = 0.9, eligibility = OnLabConfirmation())
+        gv = GroupVaccination(per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation())
         state = empty_state(; rng = StableRNG(1))
 
         members = [_group_member(gv, i, :A, test_positive = false) for i in 1:3]
@@ -304,9 +304,9 @@ end
         # `competing_risk` is inherited from `AbstractVaccination`'s
         # susceptibility risk, so the event time it reports is what actually
         # gates transmission: an exposure timed before it goes unblocked, one
-        # timed after (or at) it is blocked with probability `protection`.
+        # timed after (or at) it is blocked with probability `per_exposure_efficacy`.
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             dose_delay = 2.0, delay_to_immunity = 5.0
         )
         state = empty_state(; rng = StableRNG(1))
@@ -325,13 +325,13 @@ end
     end
 
     @testset "Required fields include the group key and the eligibility's own fields" begin
-        gv = GroupVaccination(protection = 0.9, eligibility = OnLabConfirmation())
+        gv = GroupVaccination(per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation())
         fields = EpiBranch.required_fields(gv)
         @test :group in fields
         @test :test_positive in fields
 
         custom = GroupVaccination(
-            protection = 0.9, eligibility = OnSymptomOnset(),
+            per_exposure_efficacy = 0.9, eligibility = OnSymptomOnset(),
             group_key = :community
         )
         fields2 = EpiBranch.required_fields(custom)
@@ -353,7 +353,7 @@ end
         n_ring_doses = 0
         for seed in 1:10
             attrs = [clinical, groups(3)]
-            gv = GroupVaccination(protection = 0.9, eligibility = OnLabConfirmation())
+            gv = GroupVaccination(per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation())
             state_group = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(2.0), Exponential(5.0));
@@ -363,7 +363,7 @@ end
             )
             n_group_doses += count(is_vaccinated, individuals(state_group))
 
-            rv = RingVaccination(protection = 0.9)
+            rv = RingVaccination(per_exposure_efficacy = 0.9)
             state_ring = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(2.0), Exponential(5.0));
@@ -389,8 +389,8 @@ end
             probability = 0.3, delay = Exponential(0.5),
             action = Quarantine(duration = Inf)
         )
-        rv = RingVaccination(protection = 0.9)
-        gv = GroupVaccination(protection = 0.9, eligibility = OnLabConfirmation())
+        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        gv = GroupVaccination(per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation())
         attrs = [clinical, groups(2)]
 
         n_vaccinated = 0
@@ -418,7 +418,7 @@ end
 
     @testset "Coverage is drawn once per member, however often the group returns" begin
         gv = GroupVaccination(
-            protection = 0.9, eligibility = OnLabConfirmation(),
+            per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
             coverage = 0.5
         )
         state = empty_state(; rng = StableRNG(2))
@@ -450,7 +450,7 @@ end
     delay = DiscreteNonParametric(visit_times, first_reached ./ campaign_reach)
     willingness = (rng, ind) -> (ind.state[:willing] = rand(rng) < 0.9)
     gv = GroupVaccination(
-        protection = 0.8, delay_to_immunity = 2.0,
+        per_exposure_efficacy = 0.8, delay_to_immunity = 2.0,
         coverage = (rng, ind) -> ind.state[:willing] ? campaign_reach : 0.0,
         dose_delay = delay
     )
@@ -507,7 +507,7 @@ end
     @test isequal(outcomes(state), original)
 
     # Another labelled dose can have different willingness without altering this one.
-    boost = GroupVaccination(protection = 0.8, dose_label = :boost, dose_delay = Dirac(21.0))
+    boost = GroupVaccination(per_exposure_efficacy = 0.8, dose_label = :boost, dose_delay = Dirac(21.0))
     for ind in individuals(state)
         EpiBranch.initialise_individual!(boost, ind, state)
     end
@@ -551,7 +551,7 @@ end
     model = BranchingProcess(Poisson(2.0), Gamma(2.5, 2.0))
     clinical = clinical_presentation(incubation_period = LogNormal(1.4, 0.4))
     attributes = (rng, ind) -> (clinical(rng, ind); groups(1)(rng, ind))
-    gv = GroupVaccination(protection = 1.0, eligibility = OnSymptomOnset(), dose_delay = 0.0)
+    gv = GroupVaccination(per_exposure_efficacy = 1.0, eligibility = OnSymptomOnset(), dose_delay = 0.0)
     spec(ivs) = ModelSpec(model; interventions = ivs, attributes)
     @test contained(spec([gv])) > contained(spec(AbstractIntervention[])) + 0.5
 end
@@ -563,7 +563,7 @@ end
         groups(1), clinical_presentation(incubation_period = Gamma(2.0, 2.0)),
         transmission_traits(susceptibility = 0.3),
     ]
-    gv = GroupVaccination(protection = 0.5, eligibility = OnSymptomOnset(), dose_delay = 0.0)
+    gv = GroupVaccination(per_exposure_efficacy = 0.5, eligibility = OnSymptomOnset(), dose_delay = 0.0)
     model = BranchingProcess(Poisson(4.0), Gamma(2.0, 2.0))
     early = 0
     dosed = 0
@@ -598,7 +598,7 @@ EpiBranch.trigger_time(::_CountedEligibility, infector, state) = infector.infect
 @testset "Group vaccination costs time in the new members, not the group size" begin
     n = 400
     counter = _CountedEligibility(Ref(0))
-    gv = GroupVaccination(protection = 0.9, eligibility = counter, dose_delay = 0.0)
+    gv = GroupVaccination(per_exposure_efficacy = 0.9, eligibility = counter, dose_delay = 0.0)
     state = empty_state(; rng = StableRNG(1))
     members = [_group_member(gv, i, :A) for i in 1:n]
     for (i, m) in enumerate(members)
@@ -619,7 +619,7 @@ end
 
 @testset "A copied person keeps the action cache entries of an intervention holding a vector" begin
     gv = GroupVaccination(
-        protection = 0.9, eligibility = OnLabConfirmation(),
+        per_exposure_efficacy = 0.9, eligibility = OnLabConfirmation(),
         dose_delay = DiscreteNonParametric([1.0, 2.0, 3.0], [0.2, 0.3, 0.5])
     )
     ind = _group_member(gv, 1, :A)

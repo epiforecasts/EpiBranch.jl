@@ -622,7 +622,7 @@ function infection_likelihood_compatible(ct::ContactTracing)
     return infection_likelihood_compatible(ct.action)
 end
 infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
-# A vaccination's susceptibility risk (`protection`) reaches the likelihood
+# A vaccination's susceptibility risk (`per_exposure_efficacy`) reaches the likelihood
 # through `susceptibility_components`. A labelled dose belongs to a schedule
 # whose doses block exposures as separate competing risks, which one effect per
 # host does not combine. Any other hazard effect a vaccination has is not
@@ -677,7 +677,7 @@ function _check_scaling_factor(factor::Union{AbstractFloat, Integer, Rational})
 end
 # An AD number at zero compares by the sign of its derivative, so `factor < 0`
 # would reject a factor of exactly zero that is being differentiated, such as
-# `1 - protection` at protection 1. A threshold just below zero tests the value alone.
+# `1 - per_exposure_efficacy` at per_exposure_efficacy 1. A threshold just below zero tests the value alone.
 function _check_scaling_factor(factor::Real)
     factor < -floatmin(Float64) && _negative_scaling_factor(factor)
     return nothing
@@ -714,11 +714,11 @@ exposure shares; several describe an unobserved state drawn once per person
 that then governs all their exposures together.
 
 For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
-`1 => HazardScaling(τ, 1 - protection)` from the person's immunity time `τ`
-(with `waning`, the factor is `dt -> 1 - protection * waning(dt)`). With
-`response < 1`, every weight is multiplied by `response` and a component
-`1 - response => nothing` is added: a non-responder is not protected. With
-`protection = 1` and `response = e` this is an all-or-nothing vaccine: weight `e`
+`1 => HazardScaling(τ, 1 - per_exposure_efficacy)` from the person's immunity time `τ`
+(with `waning`, the factor is `dt -> 1 - per_exposure_efficacy * waning(dt)`). With
+`take < 1`, every weight is multiplied by `take` and a component
+`1 - take => nothing` is added: a person the dose did not take in is not protected. With
+`per_exposure_efficacy = 1` and `take = e` this is an all-or-nothing vaccine: weight `e`
 on full protection and `1 - e` on none.
 The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
@@ -751,26 +751,26 @@ function susceptibility_components(components::Union{Tuple, AbstractVector}, hos
 end
 
 function susceptibility_components(effect::VaccineEffect, host)
-    protection = _fitted_efficacy(effect.protection)
+    per_exposure_efficacy = _fitted_efficacy(effect.per_exposure_efficacy)
     τ = get(host.state, _immunity_time_key(effect.dose_label), Inf)
     isfinite(τ) || return nothing
-    components = _dose_components(effect.mode, protection, effect.waning, τ)
-    return _with_response(components, effect.response)
+    components = _dose_components(effect.mode, per_exposure_efficacy, effect.waning, τ)
+    return _with_take(components, effect.take)
 end
 
-# Whether someone responds is drawn once per person, before the mode acts, and
+# Whether the vaccine takes is drawn once per person, before the mode acts, and
 # governs every exposure they face, so the escape from all infectors sits inside
-# the mixture. A non-responder has no protection whatever the mode gives a
-# responder.
-_with_response(components, response) = components
+# the mixture. A person the dose did not take in has no protection whatever the mode gives a
+# person it took in.
+_with_take(components, take) = components
 # A plain 1 leaves the components as they are. An AD number at 1 still carries a
-# derivative with respect to the response, so it gets its weights.
+# derivative with respect to the take, so it gets its weights.
 _is_one(r::Union{AbstractFloat, Integer, Rational}) = r == 1
 _is_one(r) = false
-function _with_response(components, response::Real)
-    _is_one(response) && return components
-    weighted = map(c -> (response * first(c)) => last(c), components)
-    return (weighted..., (1 - response) => nothing)
+function _with_take(components, take::Real)
+    _is_one(take) && return components
+    weighted = map(c -> (take * first(c)) => last(c), components)
+    return (weighted..., (1 - take) => nothing)
 end
 
 function susceptibility_components(v::AbstractVaccination, host)
@@ -780,34 +780,34 @@ end
 # The likelihood evaluates one population-level protection. A `Distribution` or
 # function draws a value per vaccinated individual in simulation, and the
 # likelihood has no per-host draw to read it from.
-function _fitted_efficacy(protection::Union{AbstractFloat, Integer, Rational})
-    0 <= protection <= 1 || _efficacy_out_of_range(protection)
-    return protection
+function _fitted_efficacy(per_exposure_efficacy::Union{AbstractFloat, Integer, Rational})
+    0 <= per_exposure_efficacy <= 1 || _efficacy_out_of_range(per_exposure_efficacy)
+    return per_exposure_efficacy
 end
 # An AD number at a bound compares by the sign of its derivative, as for a
 # scaling factor, so thresholds just outside [0, 1] test the value alone.
-function _fitted_efficacy(protection::Real)
-    (protection < -floatmin(Float64) || protection > 1 + eps(Float64)) &&
-        _efficacy_out_of_range(protection)
-    return protection
+function _fitted_efficacy(per_exposure_efficacy::Real)
+    (per_exposure_efficacy < -floatmin(Float64) || per_exposure_efficacy > 1 + eps(Float64)) &&
+        _efficacy_out_of_range(per_exposure_efficacy)
+    return per_exposure_efficacy
 end
-function _efficacy_out_of_range(protection)
-    throw(ArgumentError("a vaccine's protection must lie in [0, 1], got $protection"))
+function _efficacy_out_of_range(per_exposure_efficacy)
+    throw(ArgumentError("a vaccine's per_exposure_efficacy must lie in [0, 1], got $per_exposure_efficacy"))
 end
-function _fitted_efficacy(protection)
+function _fitted_efficacy(per_exposure_efficacy)
     throw(
         ArgumentError(
-            "a vaccine's protection must be a Real for the likelihood; a Distribution " *
+            "a vaccine's per_exposure_efficacy must be a Real for the likelihood; a Distribution " *
                 "or Function describes a simulation draw, not a fitted value"
         )
     )
 end
 
-# Each mode says how a responder's dose decomposes into mixture components.
+# Each mode says how the dose of a person it took in decomposes into mixture components.
 # There is no generic answer: a mode of a user's own differs from the leaky
 # default in kind, so one that reaches the likelihood without a method is a
 # missing contract rather than a bad value.
-function _dose_components(mode::AbstractEffectMode, protection, waning, τ)
+function _dose_components(mode::AbstractEffectMode, per_exposure_efficacy, waning, τ)
     throw(
         ArgumentError(
             "a dose under $(nameof(typeof(mode))) has no decomposition into " *
@@ -818,11 +818,11 @@ function _dose_components(mode::AbstractEffectMode, protection, waning, τ)
     )
 end
 
-function _dose_components(::LeakyMode, protection, ::Nothing, τ)
-    return (one(protection) => HazardScaling(τ, 1 - protection),)
+function _dose_components(::LeakyMode, per_exposure_efficacy, ::Nothing, τ)
+    return (one(per_exposure_efficacy) => HazardScaling(τ, 1 - per_exposure_efficacy),)
 end
-function _dose_components(::LeakyMode, protection, waning, τ)
-    return (one(protection) => HazardScaling(τ, dt -> 1 - protection * waning(dt)),)
+function _dose_components(::LeakyMode, per_exposure_efficacy, waning, τ)
+    return (one(per_exposure_efficacy) => HazardScaling(τ, dt -> 1 - per_exposure_efficacy * waning(dt)),)
 end
 
 """
@@ -2145,12 +2145,12 @@ and from outside alike. A `VaccineEffect` reads each person's immunity time
 from the record's `host_times`, which `household_infections` and
 `network_infections` record for a model
 with vaccination; its
-`protection` must be a number. Under [`LeakyMode`](@ref), a responder's
-hazards from their immunity time on are multiplied by `1 - protection`, or by
-`1 - protection * waning(dt)` with `waning`. With `response < 1` on the effect,
-a person's contribution is the mixture `response * Lʳ + (1 - response) * Lᵘ`,
+`per_exposure_efficacy` must be a number. Under [`LeakyMode`](@ref), the
+hazards of a person the vaccine took in, from their immunity time on, are multiplied by `1 - per_exposure_efficacy`, or by
+`1 - per_exposure_efficacy * waning(dt)` with `waning`. With `take < 1` on the effect,
+a person's contribution is the mixture `take * Lʳ + (1 - take) * Lᵘ`,
 with `Lʳ` the likelihood of their escapes and infection under that scaling and
-`Lᵘ` the likelihood if unprotected. With `protection = 1`, `Lʳ` is the likelihood
+`Lᵘ` the likelihood if unprotected. With `per_exposure_efficacy = 1`, `Lʳ` is the likelihood
 if fully protected from their immunity time on (zero if they were infected
 after it), an all-or-nothing vaccine. Whether the vaccine protects someone is
 decided once per person and holds for all their exposures, so the escape from

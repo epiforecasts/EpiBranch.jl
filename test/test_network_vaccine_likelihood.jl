@@ -21,7 +21,7 @@ end
     adj = _vax_random_graph(300, 900, StableRNG(41))
 
     @testset "the structured likelihood matches an explicit vaccine effect" begin
-        rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+        rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(42))
@@ -46,7 +46,7 @@ end
     end
 
     @testset "A response below 1 round-trips through the structured likelihood too" begin
-        rv = RingVaccination(response = 0.4, protection = 1.0)
+        rv = RingVaccination(take = 0.4, per_exposure_efficacy = 1.0)
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(43))
@@ -61,7 +61,7 @@ end
     end
 
     @testset "a vaccination with an onward or post-exposure effect is rejected" begin
-        rv = RingVaccination(protection = 0.5, onward_efficacy = 0.3)
+        rv = RingVaccination(per_exposure_efficacy = 0.5, onward_efficacy = 0.3)
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(44))

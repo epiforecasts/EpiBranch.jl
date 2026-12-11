@@ -40,7 +40,7 @@
         # Every contact's immunity is in place by their transmission
         # time, so the engine blocks every secondary transmission.
         mv = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0
         )
         for seed in 1:5
@@ -60,7 +60,7 @@
         # A dose recorded directly on `ind.state` by an attributes function
         # (e.g. a campaign that ran before the simulation starts) must not be
         # discarded when the engine initialises the vaccination's own state.
-        mv = MassVaccination(protection = 0.0, eligibility_time = Inf)
+        mv = MassVaccination(per_exposure_efficacy = 0.0, eligibility_time = Inf)
         ind = Individual(
             id = 1,
             state = Dict{Symbol, Any}(
@@ -84,7 +84,7 @@
             ind.state[:vaccination_time] = -500.0
             ind.state[:vaccine_efficacy] = 1.0
         end
-        mv = MassVaccination(protection = 0.0, eligibility_time = Inf)
+        mv = MassVaccination(per_exposure_efficacy = 0.0, eligibility_time = Inf)
         for seed in 1:5
             state = simulate(
                 ModelSpec(
@@ -104,7 +104,7 @@
         # exposed, so `waning` must see that true elapsed time rather than
         # whatever `initialise_individual!` would otherwise reset it to.
         mv = MassVaccination(
-            protection = 0.0, eligibility_time = Inf,
+            per_exposure_efficacy = 0.0, eligibility_time = Inf,
             waning = dt -> dt >= 500.0 ? 0.4 : 1.0
         )
         parent = Individual(id = 1)
@@ -127,7 +127,7 @@
         # block probability of zero throughout, so the run should be
         # indistinguishable from having no vaccination at all.
         mv = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, waning = dt -> 0.0
         )
         for seed in 1:5
@@ -153,7 +153,7 @@
         # `waning = _ -> 1.0` should reproduce the un-waned, constant-protection
         # behaviour: immunity in place at every transmission blocks it outright.
         mv = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, waning = dt -> 1.0
         )
         for seed in 1:5
@@ -173,7 +173,7 @@
         # transmission should land after eligibility + delay, so the
         # outbreak should proceed unaffected.
         mv = MassVaccination(
-            protection = 1.0, eligibility_time = 1.0e6,
+            per_exposure_efficacy = 1.0, eligibility_time = 1.0e6,
             delay_to_immunity = 0.0
         )
         state = simulate(
@@ -196,11 +196,11 @@
 
     @testset "MassVaccination per-individual eligibility function" begin
         # Age-conditional rollout: 65+ become eligible at t=0, younger
-        # at t=1e6. With protection=1 and delay=0, only 65+ contacts
+        # at t=1e6. With per_exposure_efficacy=1 and delay=0, only 65+ contacts
         # should have transmissions blocked.
         attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
         mv = MassVaccination(
-            protection = 1.0,
+            per_exposure_efficacy = 1.0,
             eligibility_time = (rng, ind) -> ind.state[:age] >= 65 ? 0.0 : 1.0e6,
             delay_to_immunity = 0.0
         )
@@ -226,7 +226,7 @@
         # eligibility so vaccination doesn't actually block any contacts
         # — we just want to check the per-contact sampling mechanism.
         mv = MassVaccination(
-            protection = Beta(8, 2),
+            per_exposure_efficacy = Beta(8, 2),
             eligibility_time = 1.0e6, delay_to_immunity = 0.0
         )
         state = simulate(
@@ -253,7 +253,7 @@
         # Immunity delay drawn from Uniform(7, 21) per individual, a
         # vaccine that takes one to three weeks to protect.
         mv = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = Uniform(7.0, 21.0)
         )
         state = simulate(
@@ -280,7 +280,7 @@
         # Age-conditional protection: high in <65, low in 65+.
         attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
         mv = MassVaccination(
-            protection = (rng, ind) -> ind.state[:age] >= 65 ? 0.3 : 0.95,
+            per_exposure_efficacy = (rng, ind) -> ind.state[:age] >= 65 ? 0.3 : 0.95,
             eligibility_time = 0.0, delay_to_immunity = 0.0
         )
         state = simulate(
@@ -302,11 +302,11 @@
         # Two doses with different state namespaces. State keys are
         # suffixed; both doses contribute independent competing risks.
         prime = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, dose_label = :prime
         )
         boost = MassVaccination(
-            protection = 1.0, eligibility_time = 0.0,
+            per_exposure_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, dose_label = :boost
         )
         state = simulate(

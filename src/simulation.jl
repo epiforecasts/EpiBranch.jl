@@ -2109,7 +2109,7 @@ Each community's coverage is Beta-distributed around a mean of 60%:
 ```julia
 attributes = [groups(20),
     vaccine_acceptance(propensity = Beta(6, 4))]
-gv = GroupVaccination(protection = 0.8,
+gv = GroupVaccination(per_exposure_efficacy = 0.8,
     coverage = (rng, ind) -> ind.state[:vaccine_acceptance])
 ```
 

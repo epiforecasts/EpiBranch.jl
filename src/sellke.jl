@@ -50,11 +50,6 @@ end
 # continuation needs finite remaining integrated hazard, so an opaque risk that
 # could reject contacts forever is refused.
 #
-# A single exposure with nothing to follow it, such as a contact a branching
-# process drew or one a model names through `contacts_of`, is a transmission
-# lost: a protection of 0.5 halves those, and for a kernel pair it leaves
-# `1 - exp(-∫h/2)` of them.
-#
 # Thinning keeps the contact process of a pair in the family the pairwise
 # likelihood is written in, with its hazard scaled. A susceptibility in force
 # throughout therefore stays representable wherever that family is closed under
@@ -385,7 +380,7 @@ standing_block(::HostImmunity) = true
 # A mode that disallows `waning` draws its block once at vaccination and it
 # never fades, so once immunity has developed the block it composes is certain
 # for good, which is what `supports_waning` reports. A `LeakyMode` dose without
-# `waning` and with a scalar `protection` of 1 is also standing: a responder's
+# `waning` and with a scalar `per_exposure_efficacy` of 1 is also standing: a person's
 # block is certain and constant (an all-or-nothing vaccine), and the pair check
 # `_standing_risk` still requires the resolved block to be 1. With `waning`, or
 # a protection other than the scalar 1, a later exposure could get a smaller
@@ -393,7 +388,7 @@ standing_block(::HostImmunity) = true
 function standing_block(v::AbstractVaccination)
     supports_waning(effect_mode(v)) || return true
     return effect_mode(v) isa LeakyMode && waning(v) === nothing &&
-        protection(v) isa Real && protection(v) == 1
+        per_exposure_efficacy(v) isa Real && per_exposure_efficacy(v) == 1
 end
 
 """

@@ -1320,7 +1320,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
 
             rng1 = StableRNG(42)
-            rv = RingVaccination(protection = 0.9, mode = LeakyMode())
+            rv = RingVaccination(per_exposure_efficacy = 0.9, mode = LeakyMode())
             results_vacc = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1348,7 +1348,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
-            rv = RingVaccination(response = 0.8, protection = 1.0)
+            rv = RingVaccination(take = 0.8, per_exposure_efficacy = 1.0)
 
             state = simulate(
                 ModelSpec(
@@ -1375,7 +1375,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
 
             rng1 = StableRNG(42)
-            rv_instant = RingVaccination(protection = 0.9, delay_to_immunity = 0.0)
+            rv_instant = RingVaccination(per_exposure_efficacy = 0.9, delay_to_immunity = 0.0)
             results_instant = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1385,7 +1385,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
 
             rng2 = StableRNG(42)
-            rv_delayed = RingVaccination(protection = 0.9, delay_to_immunity = 14.0)
+            rv_delayed = RingVaccination(per_exposure_efficacy = 0.9, delay_to_immunity = 14.0)
             results_delayed = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1432,7 +1432,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     [
                         iso, ct,
                         RingVaccination(
-                            protection = 0.0, post_exposure_efficacy = 0.8,
+                            per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.8,
                             waning = dt -> 0.0
                         ),
                     ]
@@ -1444,7 +1444,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # increasing times since immunity onset (`delay_to_immunity = 0`,
             # so immunity onset coincides with vaccination).
             decay(dt) = exp(-dt / 10.0)
-            rv = RingVaccination(protection = 0.9, waning = decay)
+            rv = RingVaccination(per_exposure_efficacy = 0.9, waning = decay)
             contact = Individual(id = 2)
             EpiBranch._record_vaccination!(rv, contact, 0.0, StableRNG(1))
 
@@ -1462,7 +1462,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             @test allunique(probs)
 
             @testset "Fully decayed waning blocks nothing" begin
-                rv0 = RingVaccination(protection = 0.9, waning = dt -> 0.0)
+                rv0 = RingVaccination(per_exposure_efficacy = 0.9, waning = dt -> 0.0)
                 contact0 = Individual(id = 3)
                 EpiBranch._record_vaccination!(rv0, contact0, 0.0, StableRNG(1))
                 contact0.infection_time = 50.0
@@ -1473,7 +1473,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Waning at full strength matches the constant-protection risk" begin
-                rv1 = RingVaccination(protection = 0.9, waning = dt -> 1.0)
+                rv1 = RingVaccination(per_exposure_efficacy = 0.9, waning = dt -> 1.0)
                 contact1 = Individual(id = 4)
                 EpiBranch._record_vaccination!(rv1, contact1, 0.0, StableRNG(1))
                 contact1.infection_time = 30.0
@@ -1484,7 +1484,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Onward-infectiousness risk also wanes" begin
-                rv2 = RingVaccination(protection = 0.0, onward_efficacy = 0.8, waning = decay)
+                rv2 = RingVaccination(per_exposure_efficacy = 0.0, onward_efficacy = 0.8, waning = decay)
                 parent = Individual(id = 5)
                 parent.state[:vaccinated] = true
                 parent.state[:vaccination_time] = 0.0
@@ -1507,7 +1507,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             # The post-exposure block for a dose already in place at exposure
-            # wanes with the same factor as `protection`.
+            # wanes with the same factor as `per_exposure_efficacy`.
             function contact_block(rv; exposure)
                 c = Individual(id = 7)
                 EpiBranch._record_vaccination!(rv, c, 0.0, StableRNG(1))
@@ -1520,7 +1520,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "A fully waned post-exposure dose blocks nothing" begin
                 rv3 = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 0.8,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.8,
                     waning = dt -> 0.0
                 )
                 @test contact_block(rv3; exposure = 100.0) == 0.0
@@ -1528,7 +1528,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "A partially waned post-exposure dose blocks less" begin
                 rv4 = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 0.8,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.8,
                     waning = decay
                 )
                 @test contact_block(rv4; exposure = 0.0) ≈ 0.8
@@ -1537,7 +1537,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "Waning takes the combined block below post-exposure protection" begin
                 rv5 = RingVaccination(
-                    protection = 0.5, post_exposure_efficacy = 0.8,
+                    per_exposure_efficacy = 0.5, post_exposure_efficacy = 0.8,
                     waning = decay
                 )
                 @test contact_block(rv5; exposure = 0.0) ≈ 1 - 0.5 * 0.2
@@ -1552,26 +1552,26 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 c.state[:incubation_period] = 6.0
                 c.state[:onset_time] = 16.0
                 rv6 = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 1.0,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 1.0,
                     waning = dt -> dt == 0.0 ? 0.0 : 1.0
                 )
                 EpiBranch._abort_infection!(rv6, c, 12.0, StableRNG(1))
                 @test !haskey(c.state, :infection_aborted_time)
 
                 rv7 = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 1.0,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 1.0,
                     waning = dt -> 1.0
                 )
                 EpiBranch._abort_infection!(rv7, c, 12.0, StableRNG(1))
                 @test c.state[:infection_aborted_time] == 12.0
 
                 @testset "Waning scales the value each individual was given" begin
-                    # `protection`, `post_exposure_efficacy` and `onward_efficacy`
+                    # `per_exposure_efficacy`, `post_exposure_efficacy` and `onward_efficacy`
                     # drawn per individual, and an immunity time drawn with them:
                     # waning scales each contact's own draw, on the clock that
                     # starts at that contact's own immunity onset.
                     rv8 = RingVaccination(
-                        protection = Uniform(0.3, 0.9),
+                        per_exposure_efficacy = Uniform(0.3, 0.9),
                         post_exposure_efficacy = (rng, ind) -> 0.6,
                         onward_efficacy = Uniform(0.2, 0.8),
                         delay_to_immunity = Uniform(7.0, 21.0), waning = decay
@@ -1617,7 +1617,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
-            rv = RingVaccination(protection = 0.9, delay_to_immunity = Uniform(7.0, 21.0))
+            rv = RingVaccination(per_exposure_efficacy = 0.9, delay_to_immunity = Uniform(7.0, 21.0))
             state = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1653,7 +1653,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
             attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
             rv = RingVaccination(
-                protection = 0.9,
+                per_exposure_efficacy = 0.9,
                 delay_to_immunity = (rng, ind) -> ind.state[:age] >= 50 ? 1.0 : 30.0
             )
             state = simulate(
@@ -1679,7 +1679,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             )
 
             # Coverage = 0 means nobody gets vaccinated, even though traced.
-            rv_zero = RingVaccination(protection = 0.9, coverage = 0.0)
+            rv_zero = RingVaccination(per_exposure_efficacy = 0.9, coverage = 0.0)
             state = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1692,7 +1692,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             # Coverage = 1 reproduces the previous behaviour: every eligible
             # traced contact is vaccinated.
-            rv_full = RingVaccination(protection = 0.9, coverage = 1.0)
+            rv_full = RingVaccination(per_exposure_efficacy = 0.9, coverage = 1.0)
             state_full = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1705,7 +1705,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             # Partial coverage gives strictly fewer vaccinations than full
             # coverage (over enough simulations).
-            rv_partial = RingVaccination(protection = 0.9, coverage = 0.3)
+            rv_partial = RingVaccination(per_exposure_efficacy = 0.9, coverage = 0.3)
             n_vacc_partial = sum(
                 count(is_vaccinated, individuals(s))
                     for s in simulate(
@@ -1738,7 +1738,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(
-                protection = 0.9,
+                per_exposure_efficacy = 0.9,
                 coverage = (rng, ind) -> ind.state[:age] >= 50 ? 1.0 : 0.0
             )
             state = simulate(
@@ -1763,7 +1763,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 action = Quarantine(duration = Inf)
             )
 
-            rv_inf = RingVaccination(protection = 0.9, eligibility_window = Inf)
+            rv_inf = RingVaccination(per_exposure_efficacy = 0.9, eligibility_window = Inf)
             n_inf = sum(
                 count(is_vaccinated, individuals(s))
                     for s in simulate(
@@ -1775,7 +1775,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     )
             )
 
-            rv_narrow = RingVaccination(protection = 0.9, eligibility_window = 1.0)
+            rv_narrow = RingVaccination(per_exposure_efficacy = 0.9, eligibility_window = 1.0)
             states_narrow = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -1811,7 +1811,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # exposed as though the window were open (see the previous
             # testset), then learns the contact's real infection time once
             # the race settles it.
-            rv = RingVaccination(protection = 0.9, eligibility_window = 2.0)
+            rv = RingVaccination(per_exposure_efficacy = 0.9, eligibility_window = 2.0)
             state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(1))
             ind = Individual(
                 id = 1, infection_time = NaN,
@@ -1833,7 +1833,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         end
 
         @testset "A dose the settled exposure still covers stands" begin
-            rv = RingVaccination(protection = 0.9, eligibility_window = 2.0)
+            rv = RingVaccination(per_exposure_efficacy = 0.9, eligibility_window = 2.0)
             state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(1))
             ind = Individual(
                 id = 1, infection_time = NaN,
@@ -1859,7 +1859,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     delay = Exponential(1.0),
                     action = quarantine ? Quarantine(duration = Inf) : FlagOnly()
                 )
-                rv = RingVaccination(protection = 0.9)
+                rv = RingVaccination(per_exposure_efficacy = 0.9)
                 state = simulate(
                     ModelSpec(
                         BranchingProcess(Poisson(2.0), Exponential(5.0));
@@ -1891,7 +1891,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 delay = Exponential(1.0),
                 action = FlagOnly()
             )
-            rv = RingVaccination(protection = 0.9)
+            rv = RingVaccination(per_exposure_efficacy = 0.9)
 
             state = simulate(
                 ModelSpec(
@@ -1915,14 +1915,14 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 delay = Exponential(1.0), action = Quarantine(duration = Inf)
             )
             prime = RingVaccination(
-                protection = 0.6, delay_to_immunity = 21.0,
+                per_exposure_efficacy = 0.6, delay_to_immunity = 21.0,
                 dose_label = :prime
             )
             process = BranchingProcess(Poisson(2.0), Exponential(5.0))
 
             @testset "Given dose_delay days after the prime" begin
                 boost = RingVaccination(
-                    protection = 0.5, dose_delay = 28.0,
+                    per_exposure_efficacy = 0.5, dose_delay = 28.0,
                     delay_to_immunity = 14.0, requires_dose = :prime,
                     dose_label = :boost
                 )
@@ -1946,11 +1946,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             @testset "A distributional dose_delay is judged on its support" begin
                 spec(ivs) = ModelSpec(process; interventions = ivs, attributes = clinical)
                 prime_delayed = RingVaccination(
-                    protection = 0.6,
+                    per_exposure_efficacy = 0.6,
                     delay_to_immunity = 21.0, dose_delay = 30.0, dose_label = :prime
                 )
                 boost(delay) = RingVaccination(
-                    protection = 0.5, dose_delay = delay,
+                    per_exposure_efficacy = 0.5, dose_delay = delay,
                     delay_to_immunity = 14.0, requires_dose = :prime, dose_label = :boost
                 )
 
@@ -2004,7 +2004,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "dose_delay accepts a function" begin
                 boost = RingVaccination(
-                    protection = 0.5,
+                    per_exposure_efficacy = 0.5,
                     dose_delay = (rng, ind) -> iseven(ind.id) ? 10.0 : 20.0,
                     requires_dose = :prime, dose_label = :boost
                 )
@@ -2029,7 +2029,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "An unreachable contact draws no dose_delay" begin
-                rv = RingVaccination(protection = 0.5, dose_delay = Uniform(1.0, 2.0))
+                rv = RingVaccination(per_exposure_efficacy = 0.5, dose_delay = Uniform(1.0, 2.0))
                 state = EpiBranch.new_state(
                     process,
                     EpiBranch.AbstractClinicalTransition[], NoAttributes(), StableRNG(7)
@@ -2044,33 +2044,33 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "A delay reporting no support goes unchecked" begin
                 spec(ivs) = ModelSpec(process; interventions = ivs, attributes = clinical)
-                lone = RingVaccination(protection = 0.5, dose_delay = _UnboundedDelay())
+                lone = RingVaccination(per_exposure_efficacy = 0.5, dose_delay = _UnboundedDelay())
                 @test (@test_logs spec([iso, ct, lone])) isa ModelSpec
                 boost = RingVaccination(
-                    protection = 0.5, dose_delay = _UnboundedDelay(),
+                    per_exposure_efficacy = 0.5, dose_delay = _UnboundedDelay(),
                     requires_dose = :prime, dose_label = :boost
                 )
                 @test (@test_logs spec([iso, ct, prime, boost])) isa ModelSpec
                 # An unreadable support leaves an protection possibly positive, so
                 # the fields it needs are still required.
                 unreadable = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     post_exposure_efficacy = _UnboundedDelay()
                 )
                 @test :incubation_period in EpiBranch.required_fields(unreadable)
                 # A distribution that can only be zero aborts nothing.
-                never = RingVaccination(protection = 0.0, post_exposure_efficacy = Dirac(0.0))
+                never = RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = Dirac(0.0))
                 @test :incubation_period ∉ EpiBranch.required_fields(never)
             end
 
             @testset "requires_dose gates the boost on the prime" begin
                 # Nobody is primed, so nobody can be boosted.
                 prime_none = RingVaccination(
-                    protection = 0.6, coverage = 0.0,
+                    per_exposure_efficacy = 0.6, coverage = 0.0,
                     dose_label = :prime
                 )
                 boost = RingVaccination(
-                    protection = 0.5, requires_dose = :prime,
+                    per_exposure_efficacy = 0.5, requires_dose = :prime,
                     dose_label = :boost
                 )
                 state = simulate(
@@ -2091,11 +2091,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             @testset "a dispatched prerequisite is met by either prime" begin
                 rule = _EitherDose(:prime_a, :prime_b)
                 boost = RingVaccination(
-                    protection = 0.5, requires_dose = rule, dose_label = :boost
+                    per_exposure_efficacy = 0.5, requires_dose = rule, dose_label = :boost
                 )
                 @test EpiBranch.required_dose(boost) === rule
                 make_prime(label, coverage) = RingVaccination(
-                    protection = 0.6, coverage = coverage, dose_label = label
+                    per_exposure_efficacy = 0.6, coverage = coverage, dose_label = label
                 )
                 run(a, b) = simulate(
                     ModelSpec(
@@ -2127,7 +2127,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     interventions = [
                         iso, ct,
                         RingVaccination(
-                            protection = 0.5, requires_dose = _UnlabelledRule(),
+                            per_exposure_efficacy = 0.5, requires_dose = _UnlabelledRule(),
                             dose_label = :boost
                         ),
                     ],
@@ -2140,11 +2140,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # boosts a strict subset. Each run is checked on its own,
                 # because the coverage draws shift the rng stream between runs.
                 full = RingVaccination(
-                    protection = 0.5, requires_dose = :prime,
+                    per_exposure_efficacy = 0.5, requires_dose = :prime,
                     dose_label = :boost
                 )
                 partial = RingVaccination(
-                    protection = 0.5, coverage = 0.5,
+                    per_exposure_efficacy = 0.5, coverage = 0.5,
                     requires_dose = :prime, dose_label = :boost
                 )
                 for (boost, boosts_everyone) in ((full, true), (partial, false))
@@ -2181,11 +2181,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 n_early = 0
                 for eligibility_time in (60.0, 20.0)
                     mass_prime = MassVaccination(
-                        protection = 0.6,
+                        per_exposure_efficacy = 0.6,
                         eligibility_time = eligibility_time, dose_label = :prime
                     )
                     boost = RingVaccination(
-                        protection = 0.5, dose_delay = 7.0,
+                        per_exposure_efficacy = 0.5, dose_delay = 7.0,
                         requires_dose = :prime, dose_label = :boost
                     )
                     states = simulate(
@@ -2211,11 +2211,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # List order is right, but the boost arrives at the trace while
                 # the prime does not arrive until 28 days later.
                 late_prime = RingVaccination(
-                    protection = 0.6, dose_delay = 28.0,
+                    per_exposure_efficacy = 0.6, dose_delay = 28.0,
                     dose_label = :prime
                 )
                 early_boost = RingVaccination(
-                    protection = 0.5, dose_delay = 0.0,
+                    per_exposure_efficacy = 0.5, dose_delay = 0.0,
                     requires_dose = :prime, dose_label = :boost
                 )
                 @test_throws ArgumentError ModelSpec(
@@ -2225,7 +2225,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
                 # Same instant is allowed: both doses are given at the trace.
                 same_instant = RingVaccination(
-                    protection = 0.5,
+                    per_exposure_efficacy = 0.5,
                     requires_dose = :prime, dose_label = :boost
                 )
                 @test ModelSpec(
@@ -2237,7 +2237,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "A dose listed before the one it requires is rejected" begin
                 boost = RingVaccination(
-                    protection = 0.5, requires_dose = :prime,
+                    per_exposure_efficacy = 0.5, requires_dose = :prime,
                     dose_label = :boost
                 )
                 @test_throws ArgumentError ModelSpec(
@@ -2273,7 +2273,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 interventions = iv, attributes = attrs
             )
             post_only(; kwargs...) = RingVaccination(
-                protection = 0.0,
+                per_exposure_efficacy = 0.0,
                 post_exposure_efficacy = 0.9; kwargs...
             )
 
@@ -2282,7 +2282,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # result (see `_record_vaccination!`), rather than
                 # resampling on every exposure or onward transmission.
                 rv = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     post_exposure_efficacy = Beta(8, 2), onward_efficacy = Beta(8, 2)
                 )
                 state = simulate(
@@ -2310,7 +2310,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # Even ids always abort, odd ids never, so the draw each contact
                 # kept shows in whether its infection ended.
                 rv = RingVaccination(
-                    protection = 0.0, delay_to_immunity = 2.0,
+                    per_exposure_efficacy = 0.0, delay_to_immunity = 2.0,
                     post_exposure_efficacy = (rng, ind) -> iseven(ind.id) ? 1.0 : 0.0
                 )
                 rng = StableRNG(11)
@@ -2326,7 +2326,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "onward_efficacy is drawn once per dose" begin
                 rv = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     onward_efficacy = (rng, ind) -> ind.id == 1 ? 0.0 : rand(rng)
                 )
                 contact = Individual(id = 3, parent_id = 2, infection_time = 6.0)
@@ -2336,11 +2336,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 @test EpiBranch.competing_risk(rv, parent, contact, nothing) === nothing
                 parent = Individual(id = 2, infection_time = 0.0)
                 EpiBranch._record_vaccination!(rv, parent, 4.0, StableRNG(12))
-                protection = parent.state[:onward_efficacy]
+                drawn = parent.state[:onward_efficacy]
                 for _ in 1:3
                     risk = EpiBranch.competing_risk(rv, parent, contact, nothing)
                     @test risk.event_time == 4.0
-                    @test risk.block_probability == protection
+                    @test risk.block_probability == drawn
                 end
             end
 
@@ -2348,7 +2348,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # A scalar is read off the intervention, so the line list gains
                 # no column for it.
                 rv = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 0.5,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.5,
                     onward_efficacy = 0.5
                 )
                 state = simulate(
@@ -2384,7 +2384,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                             eligibility, ConstantRate(1.0),
                             Dirac(0.0), FlagOnly()
                         ),
-                        RingVaccination(protection = 0.0, post_exposure_efficacy = 1.0),
+                        RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 1.0),
                     ],
                     attributes = clinical_presentation(incubation_period = Dirac(5.0)),
                     progression = [Recovery(delay = Dirac(3.0))]
@@ -2540,12 +2540,12 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Protects contacts a pre-exposure dose cannot reach" begin
-                # `protection` needs immunity before the exposure, which a dose
+                # `per_exposure_efficacy` needs immunity before the exposure, which a dose
                 # given at the trace never achieves here; `post_exposure_efficacy`
                 # needs immunity before onset, which it often achieves.
                 base = simulate(scen([iso, ct]), 400; max_cases = 200, rng = StableRNG(42))
                 pre = simulate(
-                    scen([iso, ct, RingVaccination(protection = 0.9)]),
+                    scen([iso, ct, RingVaccination(per_exposure_efficacy = 0.9)]),
                     400; max_cases = 200, rng = StableRNG(42)
                 )
                 post = simulate(
@@ -2571,7 +2571,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     ).proportion
                         for seed in 1:5
                 )
-                onward = containment(RingVaccination(protection = 0.0, onward_efficacy = 0.9))
+                onward = containment(RingVaccination(per_exposure_efficacy = 0.0, onward_efficacy = 0.9))
                 @test containment(post_only()) < onward + 0.05
             end
 
@@ -2580,7 +2580,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 # days after the trace never arrives before an onset, and the
                 # run should match one without the parameter draw for draw.
                 slow(post) = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     post_exposure_efficacy = post, delay_to_immunity = 100.0
                 )
                 fingerprint(states) = [
@@ -2610,7 +2610,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             @testset "The abort races immunity against onset" begin
                 rv = RingVaccination(
-                    protection = 0.0, post_exposure_efficacy = 1.0,
+                    per_exposure_efficacy = 0.0, post_exposure_efficacy = 1.0,
                     delay_to_immunity = 2.0
                 )
                 function contact_with(incubation)
@@ -2651,7 +2651,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
                 # Only a dose that can matter draws from the rng.
                 partial = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     post_exposure_efficacy = 0.5, delay_to_immunity = 2.0
                 )
                 r1, r2 = StableRNG(9), StableRNG(9)
@@ -2660,8 +2660,8 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Setting both efficacies warns" begin
-                both = RingVaccination(protection = 0.9, post_exposure_efficacy = 0.9)
-                @test_logs (:warn, r"both `protection` and `post_exposure_efficacy`") ModelSpec(
+                both = RingVaccination(per_exposure_efficacy = 0.9, post_exposure_efficacy = 0.9)
+                @test_logs (:warn, r"both `per_exposure_efficacy` and `post_exposure_efficacy`") ModelSpec(
                     process; interventions = [iso, ct, both], attributes = clinical
                 )
                 # Either alone is silent.
@@ -2671,7 +2671,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
                 @test_logs ModelSpec(
                     process;
-                    interventions = [iso, ct, RingVaccination(protection = 0.9)],
+                    interventions = [iso, ct, RingVaccination(per_exposure_efficacy = 0.9)],
                     attributes = clinical
                 )
             end
@@ -2683,17 +2683,17 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     for (ind, dosed) in ((contact, contact_dosed), (parent, parent_dosed))
                         ind.state[:vaccinated] = dosed
                         ind.state[:vaccination_time] = dosed ? 2.0 : Inf
-                        ind.state[:vaccine_efficacy] = rv.protection
+                        ind.state[:vaccine_efficacy] = rv.per_exposure_efficacy
                     end
                     r = EpiBranch.competing_risk(rv, parent, contact, nothing)
                     r === nothing ? 0 : (r isa EpiBranch.Risk ? 1 : length(r))
                 end
 
-                susceptibility_only = RingVaccination(protection = 0.5)
+                susceptibility_only = RingVaccination(per_exposure_efficacy = 0.5)
                 post = post_only()
-                onward_only = RingVaccination(protection = 0.0, onward_efficacy = 0.5)
+                onward_only = RingVaccination(per_exposure_efficacy = 0.0, onward_efficacy = 0.5)
                 post_onward = RingVaccination(
-                    protection = 0.0,
+                    per_exposure_efficacy = 0.0,
                     post_exposure_efficacy = 0.5, onward_efficacy = 0.5
                 )
 
@@ -2701,12 +2701,12 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 @test risks(post) == 1
                 @test risks(post; contact_dosed = false) == 0
                 @test risks(onward_only; contact_dosed = false) == 1
-                @test risks(RingVaccination(protection = 0.5, onward_efficacy = 0.5)) == 2
+                @test risks(RingVaccination(per_exposure_efficacy = 0.5, onward_efficacy = 0.5)) == 2
                 @test risks(post_onward) == 2
                 @test risks(post_onward; contact_dosed = false) == 1
                 # Efficacy and post-exposure protection share one contact-side
                 # block at the same immunity time.
-                both = RingVaccination(protection = 0.5, post_exposure_efficacy = 0.5)
+                both = RingVaccination(per_exposure_efficacy = 0.5, post_exposure_efficacy = 0.5)
                 @test risks(both) == 1
                 @test risks(post_onward; contact_dosed = false, parent_dosed = false) == 0
             end
@@ -2756,7 +2756,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             @testset "Requires an incubation period" begin
                 @test :incubation_period in EpiBranch.required_fields(post_only())
                 @test :incubation_period ∉
-                    EpiBranch.required_fields(RingVaccination(protection = 0.9))
+                    EpiBranch.required_fields(RingVaccination(per_exposure_efficacy = 0.9))
             end
         end
 
@@ -2773,7 +2773,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(
-                protection = 0.0, onward_efficacy = 1.0,
+                per_exposure_efficacy = 0.0, onward_efficacy = 1.0,
                 delay_to_immunity = 0.0
             )
 
@@ -2812,7 +2812,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
-            rv = RingVaccination(protection = 0.9)  # default onward_efficacy
+            rv = RingVaccination(per_exposure_efficacy = 0.9)  # default onward_efficacy
 
             rng1 = StableRNG(42)
             results_default = simulate(
@@ -2825,7 +2825,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
             # Explicit onward_efficacy = 0.0 should reproduce the same
             # outcome with the same seed (no extra rng draws).
-            rv_explicit = RingVaccination(protection = 0.9, onward_efficacy = 0.0)
+            rv_explicit = RingVaccination(per_exposure_efficacy = 0.9, onward_efficacy = 0.0)
             rng2 = StableRNG(42)
             results_explicit = simulate(
                 ModelSpec(
@@ -2844,7 +2844,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @testset "Severity protection" begin
             @testset "Recorded alongside the other per-dose state" begin
                 rv = RingVaccination(
-                    protection = 0.0, severity_efficacy = 0.4,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 0.4,
                     delay_to_immunity = 5.0
                 )
                 contact = Individual(id = 2, parent_id = 1, infection_time = 10.0)
@@ -2861,7 +2861,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Lowers deaths without changing case counts" begin
-                # A vaccine with protection = 0.0 leaves transmission untouched;
+                # A vaccine with per_exposure_efficacy = 0.0 leaves transmission untouched;
                 # severity_efficacy = 1.0 fully protects anyone whose immunity
                 # has developed by their own onset from the (otherwise
                 # certain) death drawn below. That death comes at onset, so
@@ -2890,7 +2890,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 died(ind) = get(ind.state, :outcome, nothing) === :died
 
                 rv_protected = RingVaccination(
-                    protection = 0.0, severity_efficacy = 1.0,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 1.0,
                     delay_to_immunity = 0.0
                 )
                 results_protected = simulate(
@@ -2899,7 +2899,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
 
                 rv_unprotected = RingVaccination(
-                    protection = 0.0, severity_efficacy = 0.0,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 0.0,
                     delay_to_immunity = 0.0
                 )
                 results_unprotected = simulate(
@@ -2964,7 +2964,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 died(ind) = get(ind.state, :outcome, nothing) === :died
 
                 rv_late = RingVaccination(
-                    protection = 0.0, severity_efficacy = 1.0,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 1.0,
                     delay_to_immunity = 1.0e6
                 )
                 results_late = simulate(
@@ -2973,7 +2973,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
 
                 rv_none = RingVaccination(
-                    protection = 0.0, severity_efficacy = 0.0,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 0.0,
                     delay_to_immunity = 1.0e6
                 )
                 results_none = simulate(
@@ -2995,7 +2995,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             @testset "Composes with a per-individual base probability" begin
                 # severity_efficacy multiplies whatever base probability the
                 # Death transition's `probability` computes, so it composes
-                # with age-conditional CFR the same way `protection` composes
+                # with age-conditional CFR the same way `per_exposure_efficacy` composes
                 # with any other per-individual heterogeneity.
                 ind_high = Individual(
                     id = 1, infection_time = 0.0,
@@ -3006,7 +3006,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     state = Dict{Symbol, Any}(:onset_time => 5.0, :age => 20)
                 )
                 rv = RingVaccination(
-                    protection = 0.0, severity_efficacy = 0.5,
+                    per_exposure_efficacy = 0.0, severity_efficacy = 0.5,
                     delay_to_immunity = 0.0
                 )
                 for ind in (ind_high, ind_low)
@@ -3061,7 +3061,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             probability = 1.0,
             delay = Exponential(0.5), action = FlagOnly()
         )
-        rv = RingVaccination(protection = 0.8)
+        rv = RingVaccination(per_exposure_efficacy = 0.8)
         state = simulate(
             ModelSpec(
                 BranchingProcess(Poisson(3.0), Exponential(5.0));
@@ -3779,7 +3779,7 @@ end
     end
     bp = BranchingProcess(Poisson(4.0), Exponential(3.0))
     late() = Scheduled(
-        MassVaccination(protection = 0.5, eligibility_time = 0.0); start_time = 1000.0
+        MassVaccination(per_exposure_efficacy = 0.5, eligibility_time = 0.0); start_time = 1000.0
     )
     for iv in (late(), _PassThrough(late()), OnRoutes(late(), (:transmission,)))
         st = simulate(

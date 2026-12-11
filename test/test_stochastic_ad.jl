@@ -121,10 +121,10 @@ end
     # A responder has protection 1, a severity efficacy of 0.5 and a
     # post-exposure efficacy of 0.6, a non-responder none of them. Each is
     # multiplied by the draw, so the mean of their sum has derivative
-    # 1 + 0.5 + 0.6 = 2.1 in `response`.
+    # 1 + 0.5 + 0.6 = 2.1 in `take`.
     function recorded(r)
         v = RingVaccination(
-            response = r, protection = 1.0, severity_efficacy = 0.5,
+            take = r, per_exposure_efficacy = 1.0, severity_efficacy = 0.5,
             post_exposure_efficacy = 0.6
         )
         ind = EpiBranch.Individual(id = 1, parent_id = 0, infection_time = 10.0)

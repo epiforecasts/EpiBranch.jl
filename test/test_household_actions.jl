@@ -12,7 +12,7 @@ test_continuous_vaccine_actions(k -> HouseholdProcess([4], k))
         probability = 1.0, delay = Dirac(0.0),
         action = FlagOnly()
     )
-    rv = RingVaccination(protection = 0.0, dose_delay = 2.0)
+    rv = RingVaccination(per_exposure_efficacy = 0.0, dose_delay = 2.0)
     build(p, v) = ModelSpec(
         p; attributes = clinical,
         progression = [Transition(:recovered; delay = 10.0, terminal = true)],

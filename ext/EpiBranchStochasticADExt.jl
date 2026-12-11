@@ -47,11 +47,11 @@ function EpiBranch._draw_decision(rec::_Recorder, p::Real)
     return forced === nothing ? hit : forced == 1
 end
 
-# Whether a person responds to a vaccine is also a decision of the run. The
-# recorder keeps the draw as a decision, so a parameter of the response is
+# Whether a vaccine takes in a person is also a decision of the run. The
+# recorder keeps the draw as a decision, so a parameter of the take is
 # differentiated through it. A plain run through the generator gets a draw
 # that it multiplies by.
-EpiBranch._response_draw(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
+EpiBranch._take_draw(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 
 # Every draw against a probability, whichever intervention or attribute makes
 # it, is a decision of the run.

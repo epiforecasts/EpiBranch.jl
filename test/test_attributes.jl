@@ -409,7 +409,7 @@ end
         end
 
         @testset "clusters GroupVaccination coverage inside the group" begin
-            gv = GroupVaccination(protection = 0.9, coverage = read_acceptance)
+            gv = GroupVaccination(per_exposure_efficacy = 0.9, coverage = read_acceptance)
             # Communities 1 and 2 accept and decline as blocks; which is which
             # follows from the group label, so the test does not depend on
             # the order the propensities are drawn in.
@@ -453,7 +453,7 @@ end
                     propensity = (rng, ind) -> Float64(rand(rng, Bernoulli(p)))
                 ),
             ]
-            rv = RingVaccination(protection = 0.9, coverage = read_acceptance)
+            rv = RingVaccination(per_exposure_efficacy = 0.9, coverage = read_acceptance)
             states = simulate(
                 ModelSpec(
                     BranchingProcess(Poisson(3.0), Exponential(5.0));

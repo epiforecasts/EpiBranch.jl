@@ -769,12 +769,12 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
 
     @testset "vaccination doses reach the susceptibles each day" begin
         model = BranchingProcess(Poisson(2.5), gt; population = Population(1000))
-        spec(budget; protection = 1.0, response = 1.0, period = 1.0) = ModelSpec(
+        spec(budget; per_exposure_efficacy = 1.0, take = 1.0, period = 1.0) = ModelSpec(
             model;
             interventions = [
                 CapacityConstrained(
                     GroupVaccination(
-                        protection = protection, response = response, group_key = :type
+                        per_exposure_efficacy = per_exposure_efficacy, take = take, group_key = :type
                     );
                     budget_per_period = budget, period = period
                 ),
@@ -795,21 +795,21 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test mean(only(s.susceptibles) + s.cumulative_cases for s in half) ≈ 1000 - 497 * 995 / 1000 atol = 15
         unvaccinated = run(model; n = 100)
         @test mean(s.cumulative_cases for s in half) < mean(s.cumulative_cases for s in unvaccinated)
-        # A dose that protects with probability `protection` removes that share.
-        partial = run(spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); protection = 0.5); n = 100)
+        # A dose that protects with probability `per_exposure_efficacy` removes that share.
+        partial = run(spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); per_exposure_efficacy = 0.5); n = 100)
         @test mean(only(s.susceptibles) + s.cumulative_cases for s in partial) ≈ 1000 - 200 * 0.995 atol = 15
-        # `response` and `protection` multiply: a dose protects `response * protection`
+        # `take` and `per_exposure_efficacy` multiply: a dose protects `take * per_exposure_efficacy`
         # of those it reaches, whichever of the two is below one.
         for (r, e) in ((0.5, 1.0), (1.0, 0.5))
             shared = run(
-                spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); response = r, protection = e);
+                spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); take = r, per_exposure_efficacy = e);
                 n = 100
             )
             @test mean(only(s.susceptibles) + s.cumulative_cases for s in shared) ≈ 1000 - 200 * 0.995 atol = 15
         end
         # A campaign that counts cannot apply runs as individuals.
         @test EpiBranch.count_rule(
-            ModelSpec(model; interventions = [GroupVaccination(protection = 1.0, group_key = :type)])
+            ModelSpec(model; interventions = [GroupVaccination(per_exposure_efficacy = 1.0, group_key = :type)])
         ) === nothing
         @test EpiBranch.count_rule(
             ModelSpec(BranchingProcess(Poisson(2.5), gt); interventions = spec(10.0).interventions)
@@ -821,7 +821,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             interventions = [
                 Scheduled(
                     CapacityConstrained(
-                        GroupVaccination(protection = 1.0, group_key = :type);
+                        GroupVaccination(per_exposure_efficacy = 1.0, group_key = :type);
                         budget_per_period = 1.0e6, period = 1.0
                     ); kw...
                 ),
@@ -841,7 +841,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             two;
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(protection = 1.0, group_key = :type);
+                    GroupVaccination(per_exposure_efficacy = 1.0, group_key = :type);
                     budget_per_period = PerGroup(1 => Steps([-0.5, 0.5], [0.0, 1.0e6, 0.0]), 2 => 0.0),
                     period = 1.0
                 ),
@@ -860,7 +860,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             two;
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(protection = 1.0, group_key = :type);
+                    GroupVaccination(per_exposure_efficacy = 1.0, group_key = :type);
                     budget_per_period = Steps([-0.5, 0.5], [0.0, 500.0, 0.0]), period = 1.0
                 ),
             ]
@@ -878,7 +878,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
                 model;
                 interventions = [
                     CapacityConstrained(
-                        GroupVaccination(protection = 1.0, group_key = :type);
+                        GroupVaccination(per_exposure_efficacy = 1.0, group_key = :type);
                         budget_per_period = PerGroup(1 => 10.0, 2 => 10.0), period = 1.0
                     ),
                 ]

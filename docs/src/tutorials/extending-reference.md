@@ -83,7 +83,7 @@ underscore are internal.
 | `:vaccinated[_<label>]` | `Bool` | `false` | `AbstractVaccination` | Creation / when a dose is admitted |
 | `:vaccination_time[_<label>]` | `Float64` | `Inf` | `AbstractVaccination` | When a dose is admitted |
 | `:vaccine_efficacy[_<label>]` | `Float64` | — | `AbstractVaccination` | Creation / when a dose is admitted |
-| `:vaccine_responded[_<label>]` | `Bool` | — (absent reads as responded) | `AbstractVaccination` (only when `response < 1`) | Creation (a dose given before the run) / when a dose is admitted. `dose_value` multiplies by it, so a non-responder reads 0 |
+| `:vaccine_responded[_<label>]` | `Bool` | — (absent reads as taken) | `AbstractVaccination` (only when `take < 1`) | Creation (a dose given before the run) / when a dose is admitted. `dose_value` multiplies by it, so a person the vaccine did not take in reads 0 |
 | `:post_exposure_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `post_exposure_efficacy`) | When a dose is admitted |
 | `:onward_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `onward_efficacy`) | When a dose is admitted |
 | `:immunity_time[_<label>]` | `Float64` | — | `AbstractVaccination` | When a dose is admitted |
@@ -129,10 +129,10 @@ writes `:vaccinated_boost` and so on. Doses of a multi-dose schedule then do
 not overwrite each other.
 
 `:vaccine_efficacy` holds the protection the person's dose gives against
-infection, drawn once from the dose's `protection` and passed through the mode's
+infection, drawn once from the dose's `per_exposure_efficacy` and passed through the mode's
 `realised_efficacy`. A dose recorded by a population characteristic before the
-run has its protection turned into that draw at creation. With `response < 1`,
-whether the person responds to the dose is drawn first, and a person who does not
+run has its protection turned into that draw at creation. With `take < 1`,
+whether the vaccine takes in the person is drawn first, and a person it does not take in
 has `0.0` here whatever the mode, and no severity, symptom, post-exposure or
 onward protection either. `:immunity_time` (the vaccination time plus a draw
 from `delay_to_immunity`), `:post_exposure_efficacy` and `:onward_efficacy`
@@ -462,8 +462,8 @@ compatible with these likelihoods. The built-in parts declare:
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
 | `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
-| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `protection` |
-| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `protection`, and no `onward_efficacy` or `post_exposure_efficacy` |
+| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `per_exposure_efficacy` |
+| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `per_exposure_efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
 | Interventions and transitions of your own | no, unless declared |
 
@@ -510,13 +510,13 @@ rate of infection the person faces by a factor from a given time on, or
 `nothing` for no change. The person's contribution to the likelihood is the
 mixture over these components, with the escape from all of their possible
 infectors inside each one. A property drawn once per person and never observed,
-such as whether a vaccinee responded, then applies to all of that person's
+such as whether the vaccine took in a vaccinee, then applies to all of that person's
 exposures together.
 
 `VaccineEffect` gives one component under `LeakyMode`, starting at the person's
-immunity time. With `response < 1` each weight is multiplied by `response` and a
-component `1 - response => nothing` is added. `response = e` with
-`protection = 1` is then an all-or-nothing vaccine. Every
+immunity time. With `take < 1` each weight is multiplied by `take` and a
+component `1 - take => nothing` is added. `take = e` with
+`per_exposure_efficacy = 1` is then an all-or-nothing vaccine. Every
 `AbstractVaccination` answers with its `VaccineEffect`. An intervention of your
 own declares its effect the same way, next to the `competing_risk` that applies
 it in simulation, and names the per-person times it reads with

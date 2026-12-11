@@ -137,7 +137,7 @@ function _give_period!(l::_MassLedger, state, t0, t1, dated)
     for g in eachindex(by_type)
         susceptibles = max(l.sizes[g] - cases[g] - protected[g], 0)
         protected[g] += protected_by_doses(
-            c.dosing, state.rng, by_type[g], c.protection, susceptibles,
+            c.dosing, state.rng, by_type[g], c.per_exposure_efficacy, susceptibles,
             protected[g], l.sizes[g]
         )
     end

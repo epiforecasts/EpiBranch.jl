@@ -23,7 +23,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
     progression = [Transition(:recovered; delay = 15.0, terminal = true)]
 
     @testset "the structured likelihood matches an explicit vaccine effect" begin
-        rv = RingVaccination(protection = 0.5, mode = LeakyMode())
+        rv = RingVaccination(per_exposure_efficacy = 0.5, mode = LeakyMode())
         process = HouseholdProcess(fill(6, 200), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(31))
@@ -54,7 +54,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
     end
 
     @testset "A response below 1 round-trips through the structured likelihood too" begin
-        rv = RingVaccination(response = 0.4, protection = 1.0)
+        rv = RingVaccination(take = 0.4, per_exposure_efficacy = 1.0)
         process = HouseholdProcess(fill(6, 200), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(32))
@@ -69,7 +69,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
     end
 
     @testset "a vaccination with an onward or post-exposure effect is rejected" begin
-        rv = RingVaccination(protection = 0.5, onward_efficacy = 0.3)
+        rv = RingVaccination(per_exposure_efficacy = 0.5, onward_efficacy = 0.3)
         process = HouseholdProcess(fill(6, 20), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(33))

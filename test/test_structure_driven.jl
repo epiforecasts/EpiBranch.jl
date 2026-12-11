@@ -153,7 +153,7 @@ EpiBranch.transmission_risks(m::AbortPoolModel) = (RingRisk(m.p),)
                 delay = Exponential(0.5),
                 action = FlagOnly()
             ),
-            RingVaccination(protection = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.5),
         ],
         attributes = CLINICAL
     )
@@ -201,7 +201,7 @@ end
         interventions = [
             Isolation(delay = Exponential(1.0), test_sensitivity = 0.0, duration = Inf),
             ContactTracing(OnSymptomOnset(), 1.0, Exponential(0.5), FlagOnly()),
-            RingVaccination(protection = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.5),
         ],
         attributes = CLINICAL
     )
@@ -263,7 +263,7 @@ end
                 delay = Exponential(0.5),
                 action = FlagOnly()
             ),
-            RingVaccination(protection = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.5),
             ExposureGenerations(),
         ],
         attributes = CLINICAL

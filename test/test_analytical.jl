@@ -2542,7 +2542,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
         @testset "A campaign complete before the simulation starts thins R" begin
             c, e = 0.8, 0.6
             mv = MassVaccination(
-                protection = e, eligibility_time = -100.0, delay_to_immunity = 10.0,
+                per_exposure_efficacy = e, eligibility_time = -100.0, delay_to_immunity = 10.0,
                 coverage = c
             )
 
@@ -2557,7 +2557,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
         end
 
         @testset "A fully effective, fully delivered campaign gives R = 0" begin
-            mv = MassVaccination(protection = 1.0, eligibility_time = -100.0, coverage = 1.0)
+            mv = MassVaccination(per_exposure_efficacy = 1.0, eligibility_time = -100.0, coverage = 1.0)
             poisson_spec = ModelSpec(BranchingProcess(Poisson(2.0)); interventions = [mv])
             @test reproduction_number(poisson_spec) == 0.0
             @test extinction_probability(poisson_spec) == 1.0
@@ -2567,14 +2567,14 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
         end
 
         @testset "A rollout still under way during the simulation has no closed form" begin
-            mv = MassVaccination(protection = 0.6, eligibility_time = 30.0, coverage = 0.8)
+            mv = MassVaccination(per_exposure_efficacy = 0.6, eligibility_time = 30.0, coverage = 0.8)
             spec = ModelSpec(BranchingProcess(NegBin(2.5, 0.5)); interventions = [mv])
             @test_throws ArgumentError extinction_probability(spec)
         end
 
         @testset "Waning protection has no closed form" begin
             mv = MassVaccination(
-                protection = 0.6, eligibility_time = -100.0, coverage = 0.8,
+                per_exposure_efficacy = 0.6, eligibility_time = -100.0, coverage = 0.8,
                 waning = dt -> exp(-dt / 100)
             )
             spec = ModelSpec(BranchingProcess(NegBin(2.5, 0.5)); interventions = [mv])
@@ -2583,7 +2583,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
 
         @testset "A coverage or protection drawn per person has no closed form" begin
             draws = MassVaccination(
-                protection = 0.6, eligibility_time = -100.0, coverage = Beta(2, 2)
+                per_exposure_efficacy = 0.6, eligibility_time = -100.0, coverage = Beta(2, 2)
             )
             spec = ModelSpec(BranchingProcess(NegBin(2.5, 0.5)); interventions = [draws])
             @test_throws ArgumentError extinction_probability(spec)
