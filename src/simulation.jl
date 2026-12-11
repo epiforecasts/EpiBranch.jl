@@ -750,6 +750,8 @@ end
 
 _param_time_type(x::Real) = typeof(float(x))
 _param_time_type(d::Distribution) = _param_time_type(Distributions.params(d))
+# `Dirac` defines no `params`.
+_param_time_type(d::Distributions.Dirac) = _param_time_type(d.value)
 _param_time_type(x::Union{Tuple, AbstractArray}) = mapreduce(_param_time_type, promote_type, x; init = Float64)
 function _param_time_type(
         x::Union{
