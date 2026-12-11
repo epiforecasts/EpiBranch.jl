@@ -434,8 +434,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(1)))
         @test vaccine_efficacy(ind) == 0.0
 
-        # Two vaccinations sharing a label draw a prior dose once, so the share
-        # of responders is r and not r^2.
+        # Two vaccinations with the same label draw the response for a prior
+        # dose once. The share of responders is therefore r.
         rv1 = RingVaccination(protection = 1.0, response = 0.5)
         rv2 = RingVaccination(protection = 1.0, response = 0.5)
         twice = map(1:2000) do i
