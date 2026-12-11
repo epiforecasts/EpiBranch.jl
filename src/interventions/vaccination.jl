@@ -199,9 +199,23 @@ _in_unit_interval(x::Union{AbstractFloat, Integer, Rational}) = 0 <= x <= 1
 _in_unit_interval(x::Real) = -floatmin(Float64) <= x <= 1 + eps(Float64)
 
 function VaccineEffect(;
-        protection, severity_efficacy = 0.0, symptom_efficacy = 0.0,
-        delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(),
-        response = 1, dose_label = :default
+        efficacy = nothing, protection = nothing, severity_efficacy = 0.0,
+        symptom_efficacy = 0.0, delay_to_immunity = 0.0, waning = nothing,
+        mode = LeakyMode(), response = 1, dose_label = :default
+    )
+    efficacy === nothing || throw(
+        ArgumentError(
+            "`efficacy` is now `protection`, the reduction in the hazard of each " *
+                "exposure for a responder. For an all-or-nothing vaccine with share " *
+                "`e`, use `response = e, protection = 1`."
+        )
+    )
+    protection === nothing && throw(UndefKeywordError(:protection))
+    response isa Real || throw(
+        ArgumentError(
+            "`response` must be a number in [0, 1], got $(typeof(response)); " *
+                "a distribution or function is not supported"
+        )
     )
     _in_unit_interval(response) || throw(
         ArgumentError("`response` must lie in [0, 1], got $response")
@@ -252,8 +266,9 @@ number, a distribution or a function. A distribution or function is drawn once
 per person when the dose is given."""
 delay_to_immunity(v::AbstractVaccination) = vaccine_effect(v).delay_to_immunity
 
-"""Whether the vaccination is leaky or all-or-nothing (its
-[`AbstractEffectMode`](@ref))."""
+"""What a responder to the vaccination gets (its
+[`AbstractEffectMode`](@ref)): leaky by default. Non-response is set by
+`response`, not by the mode."""
 effect_mode(v::AbstractVaccination) = vaccine_effect(v).mode
 
 """Share of vaccinated people who respond to the dose, as given to
@@ -421,9 +436,13 @@ and that stored draw is read back here. `key(label)` names the per-contact
 state the varying branch reads, e.g. [`RingVaccination`](@ref)'s
 `post_exposure_efficacy` and `onward_efficacy`. For an effect only some
 vaccinations have, call this from a [`record_effect_draws!`](@ref) method.
+
+A person who did not respond to dose `label` (see `response` on
+[`VaccineEffect`](@ref)) reads 0, so an effect written outside the package
+needs no check of its own.
 """
-dose_value(x::Real, key, label, ind) = x
-dose_value(x, key, label, ind) = get(ind.state, key(label), 0.0)
+dose_value(x::Real, key, label, ind) = x * _responded(label, ind)
+dose_value(x, key, label, ind) = get(ind.state, key(label), 0.0) * _responded(label, ind)
 
 """
     store_draw!(x, key, label, ind, rng)
@@ -527,9 +546,12 @@ function _make_non_responder!(ind, label)
     return nothing
 end
 
-# Whether the person responded to dose `label`. Only a dose with
-# `response < 1` records the draw, and everyone else responds.
-_responded(label, ind) = get(ind.state, _responded_key(label), true)::Bool
+# Whether the person responded to dose `label`, as a number to multiply by: 1
+# or `true` for a responder, 0 or `false` otherwise. Only a dose with
+# `response < 1` records the draw, and everyone else responds. The draw is
+# multiplied in rather than branched on so that a StochasticAD pass, which
+# cannot branch on it, still carries its derivative.
+_responded(label, ind) = get(ind.state, _responded_key(label), true)
 
 """Susceptibility-side risk: blocks the parent → contact transmission
 iff this dose has been administered to the contact and the contact's
@@ -586,26 +608,38 @@ realised_efficacy(::LeakyMode, eff, rng) = eff
 # vaccination object, which it never sees.
 #
 # Whether the person responds is drawn first, and a non-responder gets none of
-# the dose's effects. The `rand(rng, Bernoulli(response))` draw is what a
-# StochasticAD pass differentiates without bias, so a continuous relaxation of
-# it would reintroduce leaky semantics.
+# the dose's effects. Each effect is multiplied by the draw, not branched on, so
+# that a StochasticAD pass differentiates the draw itself, without a continuous
+# relaxation of it that would reintroduce leaky semantics.
 function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     label = dose_label(v)
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
-    responds = response(v) >= 1 || _draw_decision(rng, response(v))
+    responds = response(v) >= 1 || _response_draw(rng, response(v))
     response(v) < 1 && (contact.state[_responded_key(label)] = responds)
-    eff = sample_value(protection(v), rng, contact)
-    responds && (eff = realised_efficacy(effect_mode(v), eff, rng))
-    contact.state[_vaccine_efficacy_key(label)] = responds ? eff : zero(eff)
+    eff = _realised_for(
+        effect_mode(v), sample_value(protection(v), rng, contact), rng, responds
+    )
+    contact.state[_vaccine_efficacy_key(label)] = eff * responds
     contact.state[_immunity_time_key(label)] = vacc_t +
         _time_value(sample_value(delay_to_immunity(v), rng, contact))
     sev = sample_value(severity_efficacy(v), rng, contact)
-    contact.state[_severity_efficacy_key(label)] = responds ? sev : zero(sev)
+    contact.state[_severity_efficacy_key(label)] = sev * responds
     _record_symptom_protection!(v, contact, label, rng, responds)
     record_effect_draws!(v, contact, label, rng)
     return nothing
 end
+
+# A draw that is a plain Bool lets a non-responder skip `realised_efficacy`,
+# which is called only for a responder. A number that cannot be branched on (a
+# StochasticAD triple) calls it for everyone and is multiplied by the draw.
+_realised_for(mode, eff, rng, responds::Bool) =
+    responds ? realised_efficacy(mode, eff, rng) : eff
+_realised_for(mode, eff, rng, responds) = realised_efficacy(mode, eff, rng)
+
+# Whether a person responds: a Bernoulli draw. The StochasticAD extension
+# records it as a decision of the run.
+_response_draw(rng, p) = rand(rng, Bernoulli(p))
 
 # Draws the dose's effect on symptoms once, when the dose is given, and keeps
 # the day from which it prevents them. Whether it applies to a case is
@@ -615,7 +649,7 @@ end
 # random stream of existing runs unchanged.
 function _record_symptom_protection!(v::AbstractVaccination, contact, label, rng, responds)
     p = sample_value(symptom_efficacy(v), rng, contact)
-    responds || (p = zero(p))
+    p = p * responds
     contact.state[_symptom_efficacy_key(label)] = p
     if p > 0 && _draw_below(rng, p)
         contact.state[_symptom_protection_key(label)] = contact.state[_immunity_time_key(label)]
@@ -894,14 +928,12 @@ required_dose(rv::RingVaccination) = rv.requires_dose
 # contact with no dose of this vaccination has no draw stored and reads zero,
 # and so does a non-responder.
 function _post_exposure_efficacy(rv::RingVaccination, ind)
-    _responded(dose_label(rv), ind) || return 0.0
     return dose_value(
         rv.post_exposure_efficacy, _post_exposure_efficacy_key,
         dose_label(rv), ind
     )
 end
 function _onward_efficacy(rv::RingVaccination, ind)
-    _responded(dose_label(rv), ind) || return 0.0
     return dose_value(rv.onward_efficacy, _onward_efficacy_key, dose_label(rv), ind)
 end
 
@@ -1431,7 +1463,8 @@ abstract type AbstractDosing end
     RandomDosing()
 
 The default [`AbstractDosing`](@ref): each dose goes to a person picked at
-random, and protects with probability `protection` times the susceptible share.
+random, and protects with probability `response * protection` times the
+susceptible share.
 The number protected comes from one binomial draw, whose cost is independent of
 the number of doses.
 """
@@ -1442,7 +1475,8 @@ struct RandomDosing <: AbstractDosing end
 
 How many of a group's `susceptibles`, out of `size` people, a batch of
 `doses` protects under the dosing `rule`, each dose protecting a susceptible it
-reaches with probability `protection`. `vaccinated` is the number of people the
+reaches with probability `protection`, the share a dose protects (`response * protection`
+of the campaign). `vaccinated` is the number of people the
 group's campaigns have already protected. The caller removes the protected from
 the susceptibles and adds them to `vaccinated`. A new [`AbstractDosing`](@ref)
 defines this method.

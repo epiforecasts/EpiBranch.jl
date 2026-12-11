@@ -269,7 +269,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         # standing: a later exposure could get a smaller block.
         @test !EpiBranch.standing_block(RingVaccination(protection = 0.9))
         @test !EpiBranch.standing_block(
-            RingVaccination(response = 0.5, protection = 1.0, waning = dt -> exp(-dt / 30)))
+            RingVaccination(response = 0.5, protection = 1.0, waning = dt -> exp(-dt / 30))
+        )
         # Without waning, protection 1 is a certain, constant block for a responder.
         @test EpiBranch.standing_block(RingVaccination(protection = 1.0, mode = LeakyMode()))
         @test EpiBranch.standing_block(RingVaccination(response = 0.5, protection = 1.0))
@@ -625,4 +626,63 @@ end
     p = individuals(simulate(model; rng = StableRNG(1)))[2].state
     @test p[:traced_by] == 3
     @test p[:vaccination_time] < p[:trace_time] + 30.0
+end
+
+@testset "A responder-only dose finishes where a case stays infectious for ever" begin
+    # No progression: a case never recovers, so its contacts keep coming. A
+    # dose of `response = e, protection = 1` composes a block that is certain
+    # and constant for a responder, which ends the pair's contacts, so the
+    # run finishes.
+    model = ModelSpec(
+        HouseholdProcess(fill(6, 100), Exponential(0.5));
+        attributes = clinical_presentation(incubation_period = Dirac(1.0)),
+        interventions = [
+            ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), Quarantine(duration = 7.0)),
+            RingVaccination(response = 0.5, protection = 1.0),
+        ]
+    )
+    state = simulate(model; rng = StableRNG(1))
+    @test count(is_infected, individuals(state)) <= 600
+    @test count(is_vaccinated, individuals(state)) > 0
+end
+
+@testset "A non-responder reads zero from `dose_value`" begin
+    # A per-dose effect a vaccination type writes itself, outside the package.
+    key(label) = EpiBranch._labelled_key(:custom_effect, label)
+    v = RingVaccination(response = 0.5, protection = 1.0)
+    reads = map(1:400) do i
+        ind = Individual(id = i, parent_id = 0, infection_time = 10.0)
+        EpiBranch._record_vaccination!(v, ind, 0.0, StableRNG(i))
+        ind.state[key(:default)] = 0.7
+        (
+            vaccine_efficacy(ind),
+            EpiBranch.dose_value(0.3, key, :default, ind),
+            EpiBranch.dose_value(Beta(2, 2), key, :default, ind),
+        )
+    end
+    @test all(r -> r[2] == (r[1] == 1.0 ? 0.3 : 0.0), reads)
+    @test all(r -> r[3] == (r[1] == 1.0 ? 0.7 : 0.0), reads)
+    # A person with no dose, or a full-response dose, reads the value itself.
+    bare = Individual(id = 1, parent_id = 0, infection_time = 10.0)
+    @test EpiBranch.dose_value(0.3, key, :default, bare) == 0.3
+end
+
+@testset "VaccineEffect refuses what it cannot take, with a message" begin
+    err = try
+        VaccineEffect(efficacy = 0.5)
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("protection", err.msg)
+    @test_throws ArgumentError RingVaccination(efficacy = 0.5)
+    @test_throws UndefKeywordError VaccineEffect()
+    err = try
+        VaccineEffect(protection = 0.5, response = Beta(2, 2))
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("response", err.msg)
+    @test_throws ArgumentError VaccineEffect(protection = 0.5, response = (rng, ind) -> 0.5)
 end

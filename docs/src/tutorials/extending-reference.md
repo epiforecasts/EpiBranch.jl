@@ -83,6 +83,7 @@ underscore are internal.
 | `:vaccinated[_<label>]` | `Bool` | `false` | `AbstractVaccination` | Creation / when a dose is admitted |
 | `:vaccination_time[_<label>]` | `Float64` | `Inf` | `AbstractVaccination` | When a dose is admitted |
 | `:vaccine_efficacy[_<label>]` | `Float64` | — | `AbstractVaccination` | Creation / when a dose is admitted |
+| `:vaccine_responded[_<label>]` | `Bool` | — (absent reads as responded) | `AbstractVaccination` (only when `response < 1`) | Creation (a dose given before the run) / when a dose is admitted. `dose_value` multiplies by it, so a non-responder reads 0 |
 | `:post_exposure_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `post_exposure_efficacy`) | When a dose is admitted |
 | `:onward_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `onward_efficacy`) | When a dose is admitted |
 | `:immunity_time[_<label>]` | `Float64` | — | `AbstractVaccination` | When a dose is admitted |

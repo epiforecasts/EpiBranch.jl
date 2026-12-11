@@ -203,7 +203,7 @@ Death(delay = LogNormal(2.5, 0.4),
 ```
 """
 function severity_efficacy(ind::Individual; dose_label::Symbol = :default)
-    return get(ind.state, _severity_efficacy_key(dose_label), 0.0)::Float64
+    return get(ind.state, _severity_efficacy_key(dose_label), 0.0)::Real
 end
 
 """
@@ -217,7 +217,7 @@ effect). Drawn once per vaccinated person from the `symptom_efficacy` of the
 [`is_asymptomatic`](@ref) and [`onset_time`](@ref); this reads the drawn
 value. `dose_label` names the dose to read, as in [`is_vaccinated`](@ref)."""
 function symptom_efficacy(ind::Individual; dose_label::Symbol = :default)
-    return get(ind.state, _symptom_efficacy_key(dose_label), 0.0)::Float64
+    return get(ind.state, _symptom_efficacy_key(dose_label), 0.0)::Real
 end
 
 """Whether the case never develops symptoms, because it was drawn as
