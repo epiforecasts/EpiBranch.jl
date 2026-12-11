@@ -1,7 +1,7 @@
 using Distributions
-using ForwardDiff
 using Random
 using Statistics
+using StochasticAD
 
 # A leaky vaccine with efficacy as a parameter: every exposure from time zero
 # is blocked with probability `efficacy`.
@@ -57,7 +57,7 @@ end
             progression = _recovery(2.0), interventions = [_LeakyDose(θ[1])]
         )
         θ = [0.4]
-        r = decision_gradient(build, θ, _infected; n_runs = 3000, replays = 3, seed, n_initial = 2)
+        r = decision_gradient(build, θ, _infected; n_runs = 8000, seed, n_initial = 2)
         fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 12000, seed = 500, n_initial = 2)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -73,7 +73,7 @@ end
                 ]
             )
             θ = [0.4]
-            r = decision_gradient(build, θ, _infected; n_runs = 6000, replays = 3, seed, n_initial = 1)
+            r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
             s = score_function_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
             fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 20000, seed = 500, n_initial = 1)
             @test r.gradient[1] < 0
@@ -93,7 +93,7 @@ end
             ]
         )
         θ = [0.3, 0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 6000, replays = 3, seed)
+        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed)
         for (j, h) in ((1, 0.05), (2, 0.05))
             fd = _fd_mean(build, θ, _infected, j, h; n_runs = 16000, seed = 500)
             @test abs(r.gradient[j] - fd) < 4 * r.stderr[j] + 0.05 * abs(fd)
@@ -111,7 +111,7 @@ end
             ]
         )
         θ = [0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 6000, replays = 2, seed, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
         fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 30000, seed = 500, n_initial = 1)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -133,8 +133,10 @@ end
             progression = _recovery(2.0), interventions = [_LeakyDose(θ[1])]
         )
         @test_throws ArgumentError decision_gradient(build, [0.3], _infected; n_runs = 1)
-        @test_throws ArgumentError decision_gradient(build, [0.3], _infected; n_runs = 10, replays = 0)
         @test_throws ArgumentError decision_gradient(θ -> 1.0, [0.3], _infected; n_runs = 10)
-        @test_throws ArgumentError EpiBranch._dual_vector(0.3)
+        # The fallback that runs when StochasticAD is not loaded.
+        @test_throws ArgumentError invoke(
+            EpiBranch._decision_run, Tuple{Any, Any, Any, Any}, build, [0.3], _infected, 1
+        )
     end
 end
