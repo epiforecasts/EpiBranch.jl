@@ -561,8 +561,9 @@ up to isolation.
     `loglikelihood(data, model)` with the vaccination in `model`. A fitted
     leaky `protection` `e` is a hazard ratio: it multiplies the hazard per
     contact by `1 - e`. A person whose risk of infection would be `1 - S`
-    then has risk `1 - S^(1 - e)`. A published efficacy against the attack rate is
-    a different quantity.
+    then has risk `1 - S^(1 - e)`, or `1 - r S^(1 - e) - (1 - r) S` when only a
+    share `r` of the vaccinated respond (`response = r`). A published efficacy
+    against the attack rate is a different quantity.
 
 !!! warning "Removals must not depend on who infected whom"
     The likelihood takes each person's removal time and vaccination dates as

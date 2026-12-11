@@ -469,7 +469,9 @@ The estimate is close to the 4 days the outbreak was simulated with.
     includes the vaccination, allows for a vaccine's efficacy against
     infection. A fitted leaky `protection` `e` is a hazard ratio: it
     multiplies the hazard per contact by `1 - e`. A person whose risk of
-    infection would be `1 - S` then has risk `1 - S^(1 - e)`. The fall in the
+    infection would be `1 - S` then has risk `1 - S^(1 - e)`, or
+    `1 - r S^(1 - e) - (1 - r) S` when only a share `r` of the vaccinated
+    respond (`response = r`). The fall in the
     household secondary attack rate is smaller than `e`. A published
     efficacy against the attack rate is a different quantity. Isolation or quarantine that stops all transmission is
     recorded in the data, and the likelihood allows for it. Isolation that
