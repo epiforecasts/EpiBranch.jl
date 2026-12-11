@@ -108,7 +108,7 @@ end
 coverage(12)    # GVI first, then ABC
 ```
 
-Read the two coverages against 0.9, allowing for the binomial noise of so few replicates (a standard error of about 0.09). Compare the widths of the two methods as well. A coverage clearly below 0.9 means that method is not calibrated by this check at the settings used, which for GVI include `h = 0.1`. A fit used for inference needs many more replicates and a bandwidth `h` chosen so that coverage is right: a smaller `h` narrows the intervals and a larger one widens them.
+Read the two coverages against 0.9, allowing for the binomial noise of so few replicates (a standard error of about 0.09). Compare the widths of the two methods as well. A coverage clearly below 0.9 means that method is not calibrated by this check at the settings used (for GVI, `h = 0.1` among them). A fit used for inference needs many more replicates and a bandwidth `h` chosen to give the right coverage. A smaller `h` narrows the intervals and a larger one widens them.
 
 !!! warning "What this method does not do"
-    The result depends on the summary and on `h`, and different summaries constrain different parameters: the final size alone says little about a parameter that does not change it. `score_function_gradient` supports `NetworkProcess` and `HouseholdProcess` models whose likelihood [`EpiBranch.infection_likelihood_compatible`](@ref) accepts. It does not apply under [`SourceTracing`](@ref) or contact tracing.
+    The result depends on the summary and on `h`. Different summaries constrain different parameters: the final size alone says little about a parameter that does not change it. `score_function_gradient` supports `NetworkProcess` and `HouseholdProcess` models with a likelihood that [`EpiBranch.infection_likelihood_compatible`](@ref) accepts. It does not apply under [`SourceTracing`](@ref) or contact tracing.
