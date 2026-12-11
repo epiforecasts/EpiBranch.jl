@@ -771,17 +771,15 @@ contact not yet settled has their dose moved to the earliest trace found
 rather than staying at the first; a settled contact's dose, and a dose
 another vaccination already gave, keep their date.
 
-A person traced only after their own infection has settled is not given a dose,
-and a dose is not brought forward for one already settled. Their infection,
-onset and onward transmission are not revised, so `post_exposure_efficacy` and
-`onward_efficacy` understate the effect of the dose for them. On a random
-network of 300 nodes with a mean of six contacts, with `ContactTracing`
-(`depth = 2`) from symptom onset, `post_exposure_efficacy = 0.8` and
-`onward_efficacy = 0.8`, this concerned 2% of cases when 90% of contacts were
-traced and 11% when 50% were; at most 3% of cases were infected by them after
-a dose could have taken effect, so the final size is overstated by at most that
-share of cases times `onward_efficacy`. The error grows with how late and how
-patchy tracing is.
+A person traced only after their own infection has settled is given no dose,
+or no earlier dose, and their infection, onset and onward transmission are not
+revised, so `post_exposure_efficacy` and `onward_efficacy` understate the effect
+of the dose for them. On a random network of 300 nodes with a mean of six
+contacts, `ContactTracing` (`depth = 2`) from symptom onset and both
+efficacies 0.8, this concerned 2% of cases with 90% of contacts traced and 11%
+with 50% traced. At most 3% of cases were infected by them after a dose could
+have taken effect, so the final size is overstated by at most that share times
+`onward_efficacy`.
 
 `waning` scales `efficacy`, `post_exposure_efficacy` and `onward_efficacy` by
 the time since this contact became immune. Post-exposure protection acts the

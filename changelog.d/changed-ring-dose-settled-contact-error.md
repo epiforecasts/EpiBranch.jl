@@ -1,1 +1,1 @@
-The `RingVaccination` docstring states that a contact traced after their own infection has settled gets no dose, or no earlier dose, so `post_exposure_efficacy` and `onward_efficacy` understate the effect for them, and gives the size of the error in a network example.
+The `RingVaccination` docstring states that a contact traced after their own infection has settled gets no dose, or no earlier dose, and gives the size of the error in a network example.
