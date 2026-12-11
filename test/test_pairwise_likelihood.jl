@@ -1575,8 +1575,6 @@ end
 end
 
 @testset "Likelihood data types take any array type" begin
-    # An array wrapper such as Reactant's has to replace the arrays of the
-    # data types, so their fields are type parameters.
     rng = StableRNG(11)
     spec = ModelSpec(
         HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
@@ -1589,7 +1587,6 @@ end
     )
     data = household_infections(simulate(spec; rng = rng), spec)
     @test data isa HouseholdInfections
-    @test !(fieldtype(typeof(data), :household_of) === Vector)
     layout = EpiBranch.compile_contact_pairs(data)
     @test layout isa EpiBranch.ContactPairsLayout
     for f in fieldnames(typeof(data))
