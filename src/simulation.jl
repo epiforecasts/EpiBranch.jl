@@ -749,7 +749,7 @@ function _time_type(m::BranchingProcess)
 end
 
 _param_time_type(x::Real) = typeof(float(x))
-_param_time_type(d::Distribution) = _kernel_time_type(d)
+_param_time_type(d::Distribution) = _param_time_type(Distributions.params(d))
 _param_time_type(x::Union{Tuple, AbstractArray}) = mapreduce(_param_time_type, promote_type, x; init = Float64)
 function _param_time_type(
         x::Union{

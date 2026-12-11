@@ -51,6 +51,10 @@ end
 # it, is a decision of the run.
 EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 
+# A triple stays out of the number type of the state: it enters probabilities
+# only, and a state of triples has no placeholder time to start from.
+EpiBranch._param_time_type(::StochasticTriple) = Float64
+
 # A parameter that reaches a time would be compared in the race on its value
 # alone, which reports a zero derivative without an error.
 EpiBranch._time_value(x::StochasticTriple) = throw(
