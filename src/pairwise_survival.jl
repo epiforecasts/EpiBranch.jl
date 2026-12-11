@@ -24,12 +24,12 @@ at `stop[r]`. The rows record only exposure and infection, without who lives
 where or the order of infections.
 """
 struct PairwiseSurvivalData{
-        T <: Real, VI <: AbstractVector, VT <: AbstractVector,
-        VB <: AbstractVector,
+        T <: Real, VI <: AbstractVector, VS <: AbstractVector,
+        VP <: AbstractVector, VB <: AbstractVector,
     }
     sus::VI
-    start::VT
-    stop::VT
+    start::VS
+    stop::VP
     event::VB
     function PairwiseSurvivalData{T}(sus, start, stop, event) where {T <: Real}
         n = length(sus)
@@ -38,7 +38,7 @@ struct PairwiseSurvivalData{
         all(start[r] <= stop[r] for r in 1:n) ||
             throw(ArgumentError("each row needs start ≤ stop"))
         sus, start, stop, event = Int.(sus), Vector{T}(start), Vector{T}(stop), Bool.(event)
-        return new{T, typeof(sus), typeof(start), typeof(event)}(sus, start, stop, event)
+        return new{T, typeof(sus), typeof(start), typeof(stop), typeof(event)}(sus, start, stop, event)
     end
 end
 
@@ -954,26 +954,37 @@ the likelihood by group, for a sampler that updates infection times one group
 at a time.
 """
 struct ContactPairsLayout{
-        VI <: AbstractVector, VB <: AbstractVector,
-        VR <: AbstractVector,
+        V_is_ext <: AbstractVector,
+        V_sus_row_ranges <: AbstractVector,
+        V_sus <: AbstractVector,
+        V_infector <: AbstractVector,
+        V_contact_index <: AbstractVector,
+        V_sus_unique <: AbstractVector,
+        V_sus_row_order <: AbstractVector,
+        V_no_rows <: AbstractVector,
+        V_component <: AbstractVector,
+        V_route <: AbstractVector,
+        V_sus_position <: AbstractVector,
+        V_infector_ptr <: AbstractVector,
+        V_infector_rows <: AbstractVector,
     }
-    sus::VI                       # row r → susceptible host id
-    infector::VI                  # row r → infector host id (0 = external)
-    contact_index::VI             # row r → position of sus in the infector's contact list (0 = none)
-    is_ext::VB
-    sus_unique::VI                # susceptibles that have ≥1 row
-    sus_row_ranges::VR            # row indices in `sus_row_order`
-    sus_row_order::VI             # row indices, susceptible-grouped
-    no_rows::VI                   # hosts not conditioned on that have no row
+    sus::V_sus                       # row r → susceptible host id
+    infector::V_infector                  # row r → infector host id (0 = external)
+    contact_index::V_contact_index             # row r → position of sus in the infector's contact list (0 = none)
+    is_ext::V_is_ext
+    sus_unique::V_sus_unique                # susceptibles that have ≥1 row
+    sus_row_ranges::V_sus_row_ranges            # row indices in `sus_row_order`
+    sus_row_order::V_sus_row_order             # row indices, susceptible-grouped
+    no_rows::V_no_rows                   # hosts not conditioned on that have no row
     external::Bool
     explain_index::Bool                    # whether index cases got an external row too
     nhosts::Int                            # population the layout was compiled for
-    component::VI                 # host → connected-component id (1:ncomponents)
+    component::V_component                 # host → connected-component id (1:ncomponents)
     ncomponents::Int                       # number of connected components of the contact structure
-    route::VI                     # row r → transmission route (always 1 with a single route)
-    sus_position::VI              # host → index into `sus_unique` (0 = no rows)
-    infector_ptr::VI              # infector i's rows: infector_rows[infector_ptr[i]:infector_ptr[i + 1] - 1]
-    infector_rows::VI             # row indices, infector-grouped (external rows left out)
+    route::V_route                     # row r → transmission route (always 1 with a single route)
+    sus_position::V_sus_position              # host → index into `sus_unique` (0 = no rows)
+    infector_ptr::V_infector_ptr              # infector i's rows: infector_rows[infector_ptr[i]:infector_ptr[i + 1] - 1]
+    infector_rows::V_infector_rows             # row indices, infector-grouped (external rows left out)
 end
 
 Base.length(L::ContactPairsLayout) = length(L.sus)

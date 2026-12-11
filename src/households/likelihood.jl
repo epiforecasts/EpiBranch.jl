@@ -26,17 +26,18 @@ infection times in inference.
 """
 struct HouseholdInfections{
         T <: Real, H <: NamedTuple, VI <: AbstractVector,
-        VT <: AbstractVector, VB <: AbstractVector,
+        VT <: AbstractVector, VF <: AbstractVector, VR <: AbstractVector,
+        VB <: AbstractVector, VS <: AbstractVector,
     } <: InfectionLayer
     household_of::VI
     infection_time::VT
-    infectious_time::VT
-    removal_time::VT
+    infectious_time::VF
+    removal_time::VR
     is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::VB
+    seeded::VS
 end
 
 function HouseholdInfections(

@@ -1603,3 +1603,38 @@ end
     vlayout = EpiBranch.compile_contact_pairs(vdata)
     @test pairwise_surv_loglik(kernel, vdata, vlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
 end
+
+@testset "Likelihood data types take a different array type per field" begin
+    rng = StableRNG(11)
+    spec = ModelSpec(
+        HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
+        progression = [
+            Transition(
+                :recovered; from = :infection, delay = Gamma(6, 1.0),
+                terminal = true
+            ),
+        ]
+    )
+    data = household_infections(simulate(spec; rng = rng), spec)
+    mixed = HouseholdInfections(
+        data.household_of, view(data.infection_time, :), data.infectious_time,
+        data.removal_time, BitVector(data.is_index), data.community_end,
+        data.followup_end, data.host_times, Vector{Bool}(data.seeded)
+    )
+    @test mixed.infection_time isa SubArray
+    @test mixed.removal_time isa Vector
+    @test mixed.is_index isa BitVector
+    @test mixed.seeded isa Vector{Bool}
+    kernel = Weibull(1.5, 5.0)
+    @test pairwise_surv_loglik(kernel, mixed) ≈ pairwise_surv_loglik(kernel, data)
+    layout = EpiBranch.compile_contact_pairs(data)
+    mlayout = EpiBranch.ContactPairsLayout(
+        (
+            n === :sus ? view(getfield(layout, n), :) : getfield(layout, n)
+        for n in fieldnames(EpiBranch.ContactPairsLayout)
+        )...
+    )
+    @test mlayout.sus isa SubArray
+    @test mlayout.infector isa Vector
+    @test pairwise_surv_loglik(kernel, data, mlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
+end

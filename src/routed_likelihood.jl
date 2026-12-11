@@ -25,19 +25,19 @@ when a community hazard explains every other infection.
 struct RoutedInfections{
         T <: Real, H <: NamedTuple, N <: AbstractVector,
         C <: AbstractVector{<:AbstractVector{<:AbstractVector}},
-        VV <: AbstractVector{<:AbstractVector}, VT <: AbstractVector,
-        VB <: AbstractVector,
+        VF <: AbstractVector{<:AbstractVector}, VR <: AbstractVector{<:AbstractVector},
+        VT <: AbstractVector, VB <: AbstractVector, VS <: AbstractVector,
     } <: InfectionLayer
     route_names::N
     contacts::C
-    infectious_time::VV
-    removal_time::VV
+    infectious_time::VF
+    removal_time::VR
     infection_time::VT
     is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::VB
+    seeded::VS
 end
 
 function RoutedInfections(
