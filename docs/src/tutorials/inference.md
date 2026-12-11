@@ -565,7 +565,7 @@ println("d(# surviving)/dp ≈ $(round(block_grad, digits = 1)) (exact: $(-n_con
 
 ### Under interventions
 
-The gradient of the expected outcome with respect to the parameters of an intervention (vaccine efficacy, isolation delay, share of contacts traced) comes from [`score_function_gradient`](@ref) where it applies. That needs `ForwardDiff` loaded and interventions that declare [`infection_likelihood_compatible`](@ref). Otherwise it comes from a finite difference of the mean outcome. The finite difference uses the same seeds at both ends of the step.
+The gradient of the expected outcome with respect to the parameters of an intervention (vaccine efficacy, isolation delay, share of contacts traced) comes from [`score_function_gradient`](@ref) where it applies. That needs `ForwardDiff` loaded and interventions that declare [`infection_likelihood_compatible`](@ref EpiBranch.infection_likelihood_compatible). Otherwise it comes from a finite difference of the mean outcome. The finite difference uses the same seeds at both ends of the step.
 
 The model is a 200-person small-world network with isolation after a delay with mean `θ[1]` days and a vaccine of efficacy `θ[2]` that reaches 60% of people before the outbreak. The outcomes are the final size and the probability that an outbreak from one case stays below 20 cases.
 
