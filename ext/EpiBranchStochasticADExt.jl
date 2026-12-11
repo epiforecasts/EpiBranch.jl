@@ -6,7 +6,7 @@ module EpiBranchStochasticADExt
 # the seed with that decision forced, and `propagate` supplies the weights and
 # the choice of which alternative to evaluate.
 
-using EpiBranch: EpiBranch, ModelSpec, simulate
+using EpiBranch: EpiBranch, simulate
 using Distributions: Bernoulli
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
