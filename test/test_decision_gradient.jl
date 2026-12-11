@@ -132,6 +132,21 @@ end
         )
     end
 
+    @testset "a parameter in a transmission rate is refused" begin
+        adj = [[2], [1, 3], [2]]
+        rate(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(1 / θ[1])); progression = _recovery(5.0)
+        )
+        err = try
+            decision_gradient(rate, [0.1], _infected; n_runs = 5, seed, n_initial = 1)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("transmission rate", err.msg)
+    end
+
     @testset "a model on the count-level path is refused" begin
         build(θ) = ModelSpec(
             BranchingProcess(

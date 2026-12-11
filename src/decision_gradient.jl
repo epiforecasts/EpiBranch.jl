@@ -26,8 +26,7 @@ _decision_check(build, θ, seed; kwargs...) = nothing
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
 for a `θ` that enters through the probability of a discrete decision: the
 efficacy of a leaky or all-or-nothing vaccine, the leak of isolation, a tracing
-coverage. A parameter that also moves a time or a rate gets only the part of
-its derivative that goes through the probabilities.
+coverage.
 
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
 stochastic triples. Each probability the race draws against then has a
@@ -37,16 +36,17 @@ not the run `simulate(build(θ); rng = Xoshiro(seed + i))` gives. A run is
 simulated once with the triples, then once with plain numbers to find its
 alternatives, and replayed from the same seed under the alternative of one of
 its decisions, which `StochasticAD.propagate` picks in proportion to its
-weight. Each run therefore costs three simulations. The global generator of
+weight. Each run therefore costs three simulations for each parameter in `θ`:
+a run with two parameters simulates six times. The global generator of
 `StochasticAD`, which draws the alternatives, is seeded for each run and its
 state restored afterwards. Needs `StochasticAD` loaded.
 
 Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter that reaches a time (a
-delay, a window, a duration) raises an `ArgumentError`,
-because the race compares times on their values and would report a zero
-derivative; so does a model that runs on the count-level path, which draws
+delay, a window, a duration) or a transmission rate or kernel raises an
+`ArgumentError`, because the race compares times on their values and would
+report a zero derivative; so does a model that runs on the count-level path, which draws
 outside the recorder. Pass `stopping_rules`, such as
 `[MaxTime(20.0)]`, to run individuals.
 

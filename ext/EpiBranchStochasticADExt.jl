@@ -61,6 +61,19 @@ EpiBranch._time_value(x::StochasticTriple) = throw(
     )
 )
 
+# A parameter in a transmission rate or kernel makes the process carry
+# triples as its time type, which the race cannot compare on their values.
+function _check_rate(spec)
+    EpiBranch._time_type(spec.process) <: StochasticTriple && throw(
+        ArgumentError(
+            "decision_gradient differentiates probabilities only, but a parameter " *
+                "reaches a transmission rate or kernel. Keep it out of the process " *
+                "in `build` until timed comparisons are supported."
+        )
+    )
+    return spec
+end
+
 # The count-level path draws binomial counts from a separate stream the recorder
 # does not see.
 function _check_state(state)
@@ -92,7 +105,7 @@ function EpiBranch._decision_run(
     plain_model = build(θ)
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
-        base = float(outcome(_check_state(simulate(build(ϑ); rng = rec, kwargs...))))
+        base = float(outcome(_check_state(simulate(_check_rate(build(ϑ)); rng = rec, kwargs...))))
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
         indices = rec.indices
