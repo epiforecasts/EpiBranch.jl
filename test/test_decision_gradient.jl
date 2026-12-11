@@ -198,9 +198,6 @@ end
     end
 
     @testset "containment probability and final size against tracing coverage and vaccine efficacy" begin
-        # Both outcomes jump with the outbreak structure, so a pathwise
-        # derivative of either is zero. An outbreak counts as contained when
-        # it dies out before `cap` cases.
         cap = 12
         contained(state) = containment_probability([state]; max_cases = cap).proportion
         ring = [
