@@ -83,6 +83,16 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         )
     end
 
+    @testset "a vaccine efficacy, which the likelihood reads, is not refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        build(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(2.0)); progression = _sir(4.0),
+            interventions = [MassVaccination(efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        r = score_function_gradient(build, [0.4], _final_size; n_runs = 100, n_initial = 1)
+        @test isfinite(r.gradient[1])
+    end
+
     @testset "a parameter with a zero score in every run is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
         # The model does not use θ[2]. It passes the intervention check, so

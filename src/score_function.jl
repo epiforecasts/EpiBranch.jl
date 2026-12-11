@@ -29,6 +29,10 @@ function _same_fields(a::AbstractArray, b::AbstractArray)
     return size(a) == size(b) && all(_same_fields(x, y) for (x, y) in zip(a, b))
 end
 
+# Vaccinations are left out: the likelihood reads them through their
+# susceptibility components, so a parameter in one has a score.
+_unseen_interventions(model) = filter(!Base.Fix2(isa, AbstractVaccination), model.interventions)
+
 function _infection_record(state, model::ModelSpec)
     throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
 end
@@ -45,8 +49,8 @@ log-likelihood of the simulated infection record.
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
-model. Throws an `ArgumentError` for a parameter that enters an intervention, such
-as its delay, and for a parameter whose score is zero in every run. Needs `ForwardDiff` loaded.
+model. Throws an `ArgumentError` for a parameter that enters an intervention other than
+a vaccination, such as its delay, and for a parameter whose score is zero in every run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -82,7 +86,7 @@ function score_function_gradient(
             θj[j] = θ[j] - step
             build(θj)
         end
-        _same_fields(perturbed.interventions, model.interventions) || throw(
+        _same_fields(_unseen_interventions(perturbed), _unseen_interventions(model)) || throw(
             ArgumentError(
                 "parameter $j enters an intervention, whose density the likelihood " *
                     "of the infection record does not include"
