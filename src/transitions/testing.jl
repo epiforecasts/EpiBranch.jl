@@ -114,7 +114,7 @@ probability `probability(v)`.
 struct DetectionProbability{F}
     probability::F
 end
-(d::DetectionProbability)(rng, value) = rand(rng) < d.probability(value)
+(d::DetectionProbability)(rng, value) = _draw_below(rng, d.probability(value))
 
 _detected(limit::Real, rng, value) = value >= limit
 _detected(rule, rng, value) = rule(rng, value)::Bool
