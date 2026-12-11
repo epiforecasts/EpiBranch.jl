@@ -1045,10 +1045,10 @@ is the shared `VaccineEffect`, with its own `per_exposure_efficacy` and
 fully protected `full_delay` days after the dose. The hook
 `EpiBranch.record_effect_draws!` draws whether the full part took and stores
 when it holds. `EpiBranch.competing_risk` returns one [`Risk`](@ref) for each
-part, which is what the simulation reads at each exposure. For a likelihood,
+part, and the simulation reads these at each exposure. For a likelihood,
 `EpiBranch.susceptibility_components` gives the same two parts as a mixture
-over whether the full part took, and
-`EpiBranch.susceptibility_host_times` names the times it reads:
+over whether the full part took. `EpiBranch.susceptibility_host_times` names
+the times it reads:
 
 ```julia
 struct TwoPartVaccination{V <: VaccineEffect} <: AbstractVaccination
