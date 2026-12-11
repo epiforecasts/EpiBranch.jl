@@ -83,6 +83,19 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         )
     end
 
+    @testset "a parameter shared with an intervention delay is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        function build(θ)
+            return ModelSpec(
+                NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0),
+                interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+            )
+        end
+        @test_throws r"parameter 1 enters an intervention" score_function_gradient(
+            build, [1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
     @testset "keywords that censor the record are refused" begin
         adj = [[2], [1, 3], [2]]
         build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))

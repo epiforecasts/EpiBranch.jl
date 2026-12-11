@@ -11,6 +11,17 @@ _infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infection
 function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
+# Whether two values hold the same fields, looking inside structs, which `==`
+# does not for a struct that defines no method.
+_same_fields(a, b) = a == b
+function _same_fields(a::T, b::T) where {T}
+    isstructtype(T) && !(a isa AbstractArray) && fieldcount(T) > 0 || return a == b
+    return all(_same_fields(getfield(a, k), getfield(b, k)) for k in 1:fieldcount(T))
+end
+function _same_fields(a::AbstractArray, b::AbstractArray)
+    return size(a) == size(b) && all(_same_fields(x, y) for (x, y) in zip(a, b))
+end
+
 function _infection_record(state, model::ModelSpec)
     throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
 end
@@ -27,8 +38,8 @@ log-likelihood of the simulated infection record.
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
-model. Throws an `ArgumentError` for a parameter whose score is zero in every
-run. Needs `ForwardDiff` loaded.
+model. Throws an `ArgumentError` for a parameter that enters an intervention, such
+as its delay, and for a parameter whose score is zero in every run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -53,6 +64,16 @@ function score_function_gradient(
     θ = float.(θ)
     model = build(θ)
     model isa ModelSpec || throw(ArgumentError("build(θ) must return a ModelSpec"))
+    for j in eachindex(θ)
+        θj = copy(θ)
+        θj[j] += 1.0e-3 * max(abs(θ[j]), 1.0)
+        _same_fields(build(θj).interventions, model.interventions) || throw(
+            ArgumentError(
+                "parameter $j enters an intervention, whose density the likelihood " *
+                    "of the infection record does not include"
+            )
+        )
+    end
     outcomes = Vector{Float64}(undef, n_runs)
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
