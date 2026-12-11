@@ -1744,7 +1744,9 @@ function (clinical::ClinicalPresentation)(rng, ind)
     # symptomatic for the builders that read the flag later.
     is_asymp = _draw_below(rng, pa) & !(get(ind.state, :asymptomatic, true) === false)
     ind.state[:asymptomatic] = is_asymp
-    ind.state[:incubation_period] = sample_value(clinical.incubation_period, rng, ind)
+    ind.state[:incubation_period] = _time_value(
+        sample_value(clinical.incubation_period, rng, ind)
+    )
     return _set_onset_from_incubation!(ind)
 end
 

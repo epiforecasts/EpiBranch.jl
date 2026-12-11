@@ -115,6 +115,14 @@ end
         @test_throws ArgumentError decision_gradient(
             isolation_delay, [2.0], _infected; n_runs = 5, seed, n_initial = 1
         )
+        incubation(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Exponential(θ[1])),
+            interventions = [Isolation(delay = 0.0, duration = Inf)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            incubation, [2.0], _infected; n_runs = 5, seed, n_initial = 1
+        )
         late_dose(θ) = ModelSpec(
             NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
             interventions = [_TimedRisk(θ[1])]
