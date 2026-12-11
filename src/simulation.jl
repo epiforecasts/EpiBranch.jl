@@ -757,7 +757,7 @@ function _param_time_type(
             IsolationTrigger, IsolationEligibility,
         }
     )
-    # Unrolled over the fields so that the types are known at compile time: the
+    # Unrolled over the fields so the types are known at compile time. The
     # default `initialise_state` runs this for every simulation.
     return reduce(
         promote_type,
