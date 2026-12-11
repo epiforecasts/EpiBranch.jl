@@ -371,7 +371,6 @@ function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
                 sample_value(delay_to_immunity(v), state.rng, person)
             _note_capacity_use!(state, _vaccinated_key(label), person)
         elseif is_settled(state, person)
-            # The infection is already fixed, so the dose cannot abort it.
             _record_vaccination!(v, person, at, state.rng)
             _note_capacity_use!(state, _vaccinated_key(label), person)
         else
@@ -619,8 +618,6 @@ function action_candidates(
     return candidates
 end
 
-# A ring dose follows a person's earliest trace, so a traced contact that has
-# already settled is offered it too.
 function action_candidates(
         rv::RingVaccination, state, current, traced, is_pending, members, contacts
     )
