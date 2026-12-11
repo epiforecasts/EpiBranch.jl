@@ -265,10 +265,14 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         contact = Individual(id = 1, parent_id = 0, infection_time = 10.0)
         EpiBranch._record_vaccination!(leaky, contact, 0.0, StableRNG(1))
         @test vaccine_efficacy(contact) == 0.5
-        # A leaky dose is not declared standing even at protection 1.0: a
-        # waning value could still give a smaller block to a later exposure.
-        @test !EpiBranch.standing_block(RingVaccination(protection = 1.0, mode = LeakyMode()))
-        @test !EpiBranch.standing_block(RingVaccination(response = 0.5, protection = 1.0))
+        # A leaky dose with waning, or with protection below 1, is not declared
+        # standing: a later exposure could get a smaller block.
+        @test !EpiBranch.standing_block(RingVaccination(protection = 0.9))
+        @test !EpiBranch.standing_block(
+            RingVaccination(response = 0.5, protection = 1.0, waning = dt -> exp(-dt / 30)))
+        # Without waning, protection 1 is a certain, constant block for a responder.
+        @test EpiBranch.standing_block(RingVaccination(protection = 1.0, mode = LeakyMode()))
+        @test EpiBranch.standing_block(RingVaccination(response = 0.5, protection = 1.0))
     end
 
     @testset "A responder's protection with response = e wanes" begin
@@ -462,8 +466,8 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         # reports, rather than the race naming a mode by type.
         blocked = RingVaccination(protection = 0.5, mode = _TestBlockedMode())
         @test EpiBranch.standing_block(blocked)
-        @test !EpiBranch.standing_block(RingVaccination(response = 1.0, protection = 1.0))
-        @test !EpiBranch.standing_block(RingVaccination(protection = 1.0))
+        @test EpiBranch.standing_block(RingVaccination(response = 1.0, protection = 1.0))
+        @test !EpiBranch.standing_block(RingVaccination(protection = 0.9))
 
         # The likelihood needs each mode's own decomposition, so a mode that
         # has not given one says so rather than raising a `MethodError` from
