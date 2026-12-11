@@ -1,54 +1,65 @@
 # Neural posterior estimation
 
-Neural posterior estimation trains a network on simulated studies to return the posterior of the parameters for any new data set. Once trained, one network gives a posterior for any new data set at any study size within its training range, without further simulation or sampling. It is useful when the likelihood cannot be written down or evaluated, as with under-reported onsets, or when many data sets must be analysed with one model.
+Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate, as with under-reported onsets. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second, which makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking, and on this page it is checked in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
 
-This page simulates household studies with EpiBranch, trains a posterior estimator on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks it by simulation-based calibration. EpiBranch provides the simulator and NeuralEstimators.jl does the rest. The code on this page is not run when the documentation is built; `test/npe/run.jl` runs a small version of it by hand and is not part of the automated tests.
+The page simulates household studies with EpiBranch, trains posterior estimators on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks them. The code is not run when the documentation is built, because training at the size shown takes hours. The results quoted come from running it at that size. `test/npe/run.jl` runs a small version of the code.
 
 ```julia
-using EpiBranch, Distributions, StableRNGs, DataFrames, Dates
-using NeuralEstimators, Flux, Random, Statistics
+using EpiBranch, Distributions, StableRNGs, Random, Statistics
+using NeuralEstimators, Flux, CairoMakie
+using Turing, SliceSampling, MCMCDiagnosticTools
 ```
 
 Start Julia with several threads (`julia -t 4`) so that the simulations run in parallel.
 
 ## The model and the data
 
-A study is a set of households, each of two to five people, with one index case each. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale, and each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and unreported onsets are lost. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability, and each gets a uniform prior. The latent period to symptom onset is known. The study records, for each household, its size, the number of reported onsets, and the days from the first reported onset in the household to each later one. Infection times, who infected whom, the infectious periods and the unreported onsets are not observed. Because onsets are lost at random, these records have no closed-form likelihood, so the estimator is trained on simulations.
+A study recruits households of two to five people, each with one index case. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale. Each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and a household enters the study only if its index case's onset is reported. The incubation period, from infection to onset, is log-normal and known. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability. Each has a uniform prior: 2 to 10 days, 3 to 10 days and 0.3 to 1.
 
-`household_study` simulates one study and returns these records as a matrix with one column per household. It takes its own RNG. A household with no reported onsets keeps zeros in the onset rows.
+The study records, for each household, its size, the number of reported onsets after the index case's, and the time of each from the index case's onset. Infection times, who infected whom, the infectious periods and the unreported onsets are not observed. With onsets missing at random, the likelihood of these records has no closed form, and the estimator is trained on simulations instead.
+
+`household_study` simulates one study of `n_households` recruited households and returns its records as a matrix with one column per household. It takes its own RNG. `clinical_presentation` gives every case an onset; the reporting is applied to the onsets afterwards.
 
 ```julia
 const MAX_SIZE = 5
 
 function household_study(rng, θ, n_households)
-    sizes = rand(rng, 2:MAX_SIZE, n_households)
-    model = ModelSpec(HouseholdProcess(sizes, Weibull(1.5, θ[1]));
-        progression = [
-            Transition(:onset; from = :infection, delay = LogNormal(1.2, 0.4)),
-            Transition(:recovered; from = :infection, delay = Gamma(6, θ[2] / 6),
-                terminal = true)])
-    df = linelist(simulate(model; rng = rng))
-    Z = zeros(Float32, MAX_SIZE + 2, n_households)
-    Z[1, :] = sizes
-    for g in groupby(df, :household)
-        days = Dates.value.(collect(skipmissing(g.date_onset)))
-        days = sort!(days[rand(rng, length(days)) .< θ[3]])
-        isempty(days) && continue
-        Z[2, g.household[1]] = length(days)
-        Z[3:(2 + length(days)), g.household[1]] = days .- first(days)
+    Z = zeros(Float32, MAX_SIZE + 1, n_households)
+    recruited = 0
+    while recruited < n_households
+        batch = n_households - recruited
+        sizes = rand(rng, 2:MAX_SIZE, batch)
+        model = ModelSpec(HouseholdProcess(sizes, Weibull(1.5, θ[1]));
+            progression = [Transition(:recovered; from = :infection,
+                delay = Gamma(6, θ[2] / 6), terminal = true)],
+            attributes = clinical_presentation(incubation_period = LogNormal(1.2, 0.4)))
+        data = household_infections(simulate(model; rng = rng), model;
+            host_times = (:onset_time,))
+        onset = data.host_times.onset_time
+        for h in 1:batch
+            members = findall(==(h), data.household_of)
+            index = only(filter(i -> data.is_index[i], members))
+            rand(rng) < θ[3] || continue
+            recruited += 1
+            secondary = [onset[i] - onset[index] for i in members
+                if i != index && !isnan(onset[i]) && rand(rng) < θ[3]]
+            sort!(secondary)
+            Z[1, recruited] = sizes[h]
+            Z[2, recruited] = length(secondary)
+            Z[3:(2 + length(secondary)), recruited] = secondary
+        end
     end
     return Z
 end
 ```
 
-NeuralEstimators.jl asks for a `sampler` that draws parameters from the prior and a `simulator` that turns a matrix of parameters, one column each, into a vector of data sets. The simulator draws a seed and a study size for each column on the main thread, and then simulates the studies with `Threads.@threads`.
+NeuralEstimators.jl asks for a `sampler` that draws parameters from the prior, one column each, and a `simulator` that turns them into a vector of data sets. The simulator draws a seed and a study size for each column on the main thread, and then simulates the studies with `Threads.@threads`.
 
 Train on study sizes a little beyond the largest one you will fit. Here the estimator is used for studies of 10 to 160 households and trained on 10 to 200.
 
 ```julia
-sampler(K) = NamedMatrix(scale = 2 .+ 8 .* rand(Float32, K),
-    infectious = 3 .+ 7 .* rand(Float32, K),
-    reporting = 0.3 .+ 0.7 .* rand(Float32, K))
+sampler(K) = vcat((2 .+ 8 .* rand(Float32, K))', (3 .+ 7 .* rand(Float32, K))',
+    (0.3 .+ 0.7 .* rand(Float32, K))')
 
 function simulator(θ::AbstractMatrix; sizes = 10:200)
     seeds = rand(UInt, size(θ, 2))
@@ -63,68 +74,237 @@ end
 
 ## The estimator
 
-A study is a set of exchangeable households, a structure suited to a [DeepSet](https://doi.org/10.1080/00031305.2023.2249522): the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `lower` and `upper` keep the posterior draws inside the range of the prior.
+A study is a set of exchangeable households, a structure suited to a DeepSet ([Zaheer et al., 2017](https://arxiv.org/abs/1703.06114); for parameter estimation, [Sainsbury-Dale et al., 2024](https://arxiv.org/abs/2208.12942)): the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `PosteriorEstimator` puts a normalising flow on top, standardises the data, and keeps the posterior draws inside `lower` and `upper`. `make_estimator(d)` builds one for the first `d` parameters.
 
 ```julia
-ψ = Chain(Dense(MAX_SIZE + 2, 64, relu), Dense(64, 64, relu))
-network = DeepSet(ψ; latent_dim = 64, output_dim = 64, condition_on_sample_size = true)
-estimator = PosteriorEstimator(3, network; num_summaries = 64,
-    lower = [2, 3, 0.3], upper = [10, 10, 1])
+function make_estimator(d)
+    ψ = Chain(Dense(MAX_SIZE + 1, 64, relu), Dense(64, 64, relu))
+    network = DeepSet(ψ; latent_dim = 64, output_dim = 64, condition_on_sample_size = true)
+    return PosteriorEstimator(d, network; num_summaries = 64,
+        lower = [2, 3, 0.3][1:d], upper = [10, 10, 1][1:d])
+end
 ```
 
 ## Training
 
-Simulate a fixed training set and a smaller validation set, then train. Training stops when the validation risk has not improved for `stopping_epochs` epochs.
+Each estimator is trained on 100,000 simulated studies, with 10,000 more for validation. Training stops when the validation risk has not improved for `stopping_epochs` epochs, or after 100 epochs. `train` returns the estimator with the best validation risk and, with `savepath`, stores it, so that `loadestimator(make_estimator(d), savepath)` restores it in a later session.
+
+Approximate posteriors from neural estimators are often too narrow ([Hermans et al., 2022](https://arxiv.org/abs/2110.06581)), and averaging the posteriors of several networks trained separately is one of the remedies they found. `train_estimator` trains one network; three trained with different seeds make an ensemble. For `d = 2` the reporting probability is fixed at 1, which is used in the comparison below.
 
 ```julia
-Random.seed!(1)
-K = 100_000
-θ_train, θ_val = sampler(K), sampler(K ÷ 10)
-Z_train, Z_val = simulator(θ_train), simulator(θ_val)
-estimator = train(estimator, θ_train, θ_val, Z_train, Z_val;
-    batchsize = 1024, stopping_epochs = 20, optimiser = Adam(1e-3))
+function train_estimator(seed, d; K = 100_000)
+    Random.seed!(seed)
+    prior(K) = sampler(K)[1:d, :]
+    studies(θ) = simulator(d == 3 ? θ : vcat(θ, ones(Float32, 1, size(θ, 2))))
+    θ_train, θ_val = prior(K), prior(K ÷ 10)
+    Z_train, Z_val = studies(θ_train), studies(θ_val)
+    return train(make_estimator(d), θ_train, θ_val, Z_train, Z_val;
+        batchsize = 1024, stopping_epochs = 20, optimiser = Adam(1e-3),
+        savepath = "npe_estimator_$(d)_$(seed)")
+end
+
+members = [train_estimator(seed, 3) for seed in 1:3]
 ```
 
-`train` returns the estimator with the best validation risk. Keep its return value. `saveestimator` and `loadestimator` store and restore it between sessions.
+Simulating the 110,000 studies takes about a minute on 12 threads. Training dominates: on a CPU with 3 threads, each network took about 5.5 hours and stopped early after 54 to 68 epochs. A smaller network, fewer studies or a GPU would reduce this.
 
 ## Using the estimator
 
-`sampleposterior` returns draws for one data set or for a vector of them, as an array of parameters by draws by data sets.
+`sampleposterior` returns draws for one data set or for a vector of them, as an array of parameters by draws by data sets. The ensemble posterior pools equal numbers of draws from each member.
 
 ```julia
+pooled(members, Z, N) =
+    cat((sampleposterior(e, Z; N = N ÷ length(members)) for e in members)...; dims = 2)
+
 θ_true = sampler(1)
 Z = simulator(θ_true; sizes = 80:80)
-draws = sampleposterior(estimator, Z; N = 1000)[:, :, 1]
-(truth = θ_true[:, 1], mean = mean(draws; dims = 2)[:, 1],
+draws = pooled(members, Z, 999)[:, :, 1]
+(truth = θ_true[:, 1], median = median.(eachrow(draws)),
     lower = quantile.(eachrow(draws), 0.05), upper = quantile.(eachrow(draws), 0.95))
 ```
 
-To analyse real data, put it in the same layout as `Z` above, a matrix with one column per household.
+To analyse real data, put it in the same layout as `Z`, a matrix with one column per household. The checks below hold only for data that look like the training simulations ([Schmitt et al., 2023](https://arxiv.org/abs/2112.08866); section 2.8 of [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). On data the model cannot produce, a neural estimator still returns a posterior, with no warning. Before trusting it, check that the number of households is within the training range and that summaries of the data, such as the share of households with a reported secondary case and the spread of onset times, fall within the range of the simulated studies.
 
 ## Checking by simulation-based calibration
 
-Simulation-based calibration checks the estimator: draw parameters from the prior, simulate a study, and find the rank of the true value among the posterior draws. If the posterior is calibrated, the ranks are uniform. This check uses 1,000 new studies at each of several sizes, a χ² test of the ranks in 20 bins for each parameter, and the coverage of the 90% credible interval.
+Simulation-based calibration ([Talts et al., 2018](https://arxiv.org/abs/1804.06788)) draws parameters from the prior, simulates a study from each, and finds the rank of each true value among the posterior draws. If the posterior is calibrated, the ranks are uniform. `sbc` checks 1,000 studies of `n` households. It also returns the coverage of the 90% interval and the posterior standard deviation over the prior's, averaged over the studies.
 
 ```julia
-N, bins, K_sbc = 1000, 20, 1000
+prior_sd = Float32[8, 7, 0.7] ./ sqrt(12)
 
-function sbc(estimator, n)
+function sbc(members, n; K_sbc = 1000, N = 999)
     θ = sampler(K_sbc)
-    draws = sampleposterior(estimator, simulator(θ; sizes = n:n); N = N)
+    draws = pooled(members, simulator(θ; sizes = n:n), N)
     ranks = [count(<(θ[i, k]), draws[i, :, k]) for i in 1:3, k in 1:K_sbc]
-    pvalue = map(1:3) do i
-        counts = [count(r -> fld(r * bins, N + 1) == b, ranks[i, :]) for b in 0:(bins - 1)]
-        expected = K_sbc / bins
-        ccdf(Chisq(bins - 1), sum((counts .- expected) .^ 2 ./ expected))
-    end
     coverage = [mean(quantile(draws[i, :, k], 0.05) < θ[i, k] < quantile(draws[i, :, k], 0.95)
         for k in 1:K_sbc) for i in 1:3]
-    return (; n, pvalue, coverage)
+    contraction = [mean(std(draws[i, :, k]) for k in 1:K_sbc) / prior_sd[i] for i in 1:3]
+    return (; n, ranks = ranks ./ (size(draws, 2) + 1), coverage, contraction)
 end
 
-foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))
+results = [sbc(members, n) for n in (10, 20, 40, 80, 160)]
 ```
 
-Each line gives the study size, the χ² p-value for each parameter and the coverage of the 90% interval for each parameter. With 15 cells (3 parameters at 5 sizes), one or two small p-values are expected by chance at the 5% level. Small p-values at every size, or coverage far from 0.9, indicate a problem.
+Uniformity is easiest to judge from the difference between the empirical distribution function of the ranks and that of a uniform distribution, with a band that a uniform sample stays inside with probability 0.95 over the whole range ([Säilynoja et al., 2022](https://arxiv.org/abs/2103.10522)). The band is found by simulation: pointwise intervals are widened until 95% of uniform samples of the same size lie inside them everywhere.
 
-If the estimator fails the check, train on more studies, train for longer (a larger `stopping_epochs`), or widen the range of study sizes, and check again.
+```julia
+grid = range(0, 1; length = 101)[2:(end - 1)]
+ecdf_difference(r) = [mean(r .<= z) - z for z in grid]
+uniform = [ecdf_difference(rand(1000)) for _ in 1:4000]
+function band(level)
+    columns = [getindex.(uniform, j) for j in eachindex(grid)]
+    return quantile.(columns, level / 2), quantile.(columns, 1 - level / 2)
+end
+level = 0.05
+while (b = band(level); mean(all(b[1] .<= u .<= b[2]) for u in uniform)) < 0.95
+    global level /= 1.25
+end
+lower, upper = band(level)
+
+fig = Figure(size = (1150, 340))
+labels = ["contact-interval scale", "mean infectious period", "reporting probability"]
+for i in 1:3
+    ax = Axis(fig[1, i]; title = labels[i], xlabel = "fractional rank")
+    band!(ax, collect(grid), lower, upper; color = (:grey, 0.3))
+    for r in results
+        lines!(ax, collect(grid), ecdf_difference(r.ranks[i, :]); label = "$(r.n) households")
+    end
+end
+Legend(fig[1, 4], content(fig[1, 1]); framevisible = false)
+fig
+```
+
+![Difference between the empirical distribution function of the ranks and the uniform one, for each parameter at five study sizes, with a simultaneous 95% band](../assets/tutorials/npe-sbc-ecdf.png)
+
+The curves stay near the band for the reporting probability at every size. For the mean infectious period they are below zero at every size, and at 160 households the curve leaves the band. A curve below zero means true values rank high among the draws: the posterior of the infectious period sits slightly too low. The contact-interval scale leaves the band at 80 households. The bias is small next to the width of the posterior, but it is systematic, and more training data or longer training are the first things to try.
+
+Coverage of the 90% interval, with a Monte Carlo standard error of about 0.01 for 1,000 studies:
+
+| Households | Scale | Infectious period | Reporting |
+|-----------:|------:|------------------:|----------:|
+| 10         | 0.88  | 0.90              | 0.89      |
+| 20         | 0.90  | 0.90              | 0.90      |
+| 40         | 0.89  | 0.89              | 0.91      |
+| 80         | 0.90  | 0.92              | 0.89      |
+| 160        | 0.92  | 0.92              | 0.90      |
+
+A calibration check passes for the prior itself, because the prior is calibrated by construction ([Modrák et al., 2023](https://arxiv.org/abs/2211.02383)), and coverage cannot tell an estimator that learnt little from one that learnt a lot. The posterior standard deviation over the prior's shows how much the data narrow the posterior:
+
+| Households | Scale | Infectious period | Reporting |
+|-----------:|------:|------------------:|----------:|
+| 10         | 0.59  | 0.80              | 0.59      |
+| 20         | 0.49  | 0.71              | 0.49      |
+| 40         | 0.38  | 0.60              | 0.38      |
+| 80         | 0.29  | 0.49              | 0.29      |
+| 160        | 0.23  | 0.42              | 0.23      |
+
+The posterior narrows as the study grows, least for the infectious period. A single network gave nearly the same results, except at 10 households, where its coverage for the scale was 0.85: too narrow, in the direction Hermans et al. warn of. The ensemble brought it to 0.88.
+
+## Comparison with a likelihood-based fit
+
+Calibration over the prior can hide a posterior that is wrong for particular data sets. Where a likelihood exists, the posterior can be compared with one from MCMC. With every onset reported, the records are the onsets of all cases, and the household pairwise likelihood (see [Households](households.md)) gives the posterior when the infection times and infectious periods are sampled along with the parameters. The comparison uses an estimator trained with the reporting probability fixed at 1, against a slice sampler on that likelihood.
+
+`reported_study` simulates a fully reported study and returns the household of each person, the onset times and the index cases. `records` turns these into the layout the estimator takes.
+
+```julia
+function reported_study(rng, θ, n_households)
+    sizes = rand(rng, 2:MAX_SIZE, n_households)
+    model = ModelSpec(HouseholdProcess(sizes, Weibull(1.5, θ[1]));
+        progression = [Transition(:recovered; from = :infection,
+            delay = Gamma(6, θ[2] / 6), terminal = true)],
+        attributes = clinical_presentation(incubation_period = LogNormal(1.2, 0.4)))
+    data = household_infections(simulate(model; rng = rng), model;
+        host_times = (:onset_time,))
+    return data.household_of, data.host_times.onset_time, data.is_index
+end
+
+function records(household_of, onset, is_index)
+    n = maximum(household_of)
+    Z = zeros(Float32, MAX_SIZE + 1, n)
+    for h in 1:n
+        members = findall(==(h), household_of)
+        index = only(filter(i -> is_index[i], members))
+        secondary = sort([onset[i] - onset[index] for i in members
+            if i != index && !isnan(onset[i])])
+        Z[1, h] = length(members)
+        Z[2, h] = length(secondary)
+        Z[3:(2 + length(secondary)), h] = secondary
+    end
+    return Z
+end
+```
+
+The Turing model samples the delay from infection to onset and the infectious period of each case, and adds the pairwise log-likelihood of the infection times. Starting values must give every case a possible infector, or the likelihood is zero: `starting_delays` places each household's later infections between the first infection and their own onsets.
+
+```julia
+@model function household_reference(household_of, onset, is_index, infected)
+    scale ~ Uniform(2, 10)
+    infectious ~ Uniform(3, 10)
+    delay ~ filldist(LogNormal(1.2, 0.4), length(infected))
+    period ~ filldist(Gamma(6, 1 / 6), length(infected))
+    T = promote_type(eltype(delay), typeof(infectious))
+    infection_time = fill(T(NaN), length(household_of))
+    removal_time = fill(T(NaN), length(household_of))
+    infection_time[infected] .= onset[infected] .- delay
+    removal_time[infected] .= infection_time[infected] .+ infectious .* period
+    data = HouseholdInfections(household_of, infection_time, infection_time, removal_time,
+        is_index)
+    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    Turing.@addlogprob! pairwise_surv_loglik(Weibull(1.5, scale), data, layout)
+end
+
+function starting_delays(rng, household_of, onset, infected; window = 9.0)
+    delay = zeros(length(infected))
+    for h in unique(household_of[infected])
+        cases = filter(k -> household_of[infected[k]] == h, eachindex(infected))
+        sort!(cases; by = k -> onset[infected[k]])
+        first_infection = onset[infected[cases[1]]] - rand(rng, LogNormal(1.2, 0.4))
+        delay[cases[1]] = onset[infected[cases[1]]] - first_infection
+        for k in cases[2:end]
+            latest = min(first_infection + window, onset[infected[k]])
+            delay[k] = onset[infected[k]] -
+                       (first_infection + rand(rng) * (latest - first_infection))
+        end
+    end
+    return delay
+end
+
+function reference_chain(rng, household_of, onset, is_index; draws = 4000, burnin = 1000)
+    infected = findall(!isnan, onset)
+    start = InitFromParams((; scale = 6.0, infectious = 9.5,
+        delay = starting_delays(rng, household_of, onset, infected),
+        period = ones(length(infected))))
+    chain = sample(rng, household_reference(household_of, onset, is_index, infected),
+        externalsampler(RandPermGibbs(SliceSteppingOut(1.0))), draws;
+        initial_params = start, progress = false)
+    return hcat(vec(chain[:scale]), vec(chain[:infectious]))[(burnin + 1):end, :]
+end
+```
+
+Each of 10 data sets of 40 households gets two chains and 4,000 posterior draws from the two-parameter estimator.
+
+```julia
+reporting_estimator = train_estimator(1, 2)
+comparison = map(1:10) do r
+    rng = StableRNG(hash((:reference_data, r)))
+    θ = [2 + 8 * rand(rng), 3 + 7 * rand(rng)]
+    household_of, onset, is_index = reported_study(rng, [θ; 1.0], 40)
+    chains = [reference_chain(StableRNG(hash((:reference_chain, r, c))),
+        household_of, onset, is_index) for c in 1:2]
+    mcmc = cat(chains...; dims = 3)
+    npe = sampleposterior(reporting_estimator, [records(household_of, onset, is_index)];
+        N = 4000)[:, :, 1]
+    q = (0.05, 0.5, 0.95)
+    (; θ, rhat = rhat(permutedims(mcmc, (1, 3, 2))),
+        mcmc = [quantile(vec(mcmc[:, i, :]), q) for i in 1:2],
+        npe = [quantile(npe[i, :], q) for i in 1:2])
+end
+```
+
+![Posterior medians and 90% intervals from the slice sampler and the neural estimator for 10 fully reported data sets, with the true values](../assets/tutorials/npe-reference.png)
+
+The two agree closely. For the contact-interval scale the 5%, 50% and 95% quantiles differ by at most 0.4 days, and all but one by 0.2 days or less. For the infectious period the neural estimator's intervals are sometimes wider at the lower end, by up to 0.7 days. Both fits miss the true infectious period in data set 4 in the same way, which is what a correct posterior does in some data sets. The chains gave R-hat at most 1.05 and at least 80 effective draws per parameter, enough to compare quantiles to within a few tenths of a day. Each data set took 20 to 50 minutes for the two chains, against under a second for the neural estimator once trained.
+
+## If the checks fail
+
+If an estimator fails these checks, train on more studies, train for longer (a larger `stopping_epochs`), add members to the ensemble, or widen the range of study sizes, and check again. A check that passes says that the estimator is accurate for data from the model; it says nothing about whether the model fits the data.

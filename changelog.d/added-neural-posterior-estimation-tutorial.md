@@ -1,1 +1,1 @@
-A tutorial on neural posterior estimation with NeuralEstimators.jl: simulating under-reported household studies with threads and one RNG per study, training a DeepSet estimator and checking it by simulation-based calibration.
+A tutorial on neural posterior estimation with NeuralEstimators.jl: simulating under-reported household studies, training an ensemble of DeepSet estimators, checking them by simulation-based calibration with coverage and posterior narrowing, and comparing them with a slice sampler on the household pairwise likelihood.

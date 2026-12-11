@@ -15,15 +15,21 @@ page = read(
 )
 blocks = [m.captures[1] for m in eachmatch(r"```julia\n(.*?)```"s, page)]
 
-# Shrink the training set, the study sizes and the calibration so that it runs quickly.
+# Shrink the training sets, the study sizes, the checks and the reference chains so that it
+# runs quickly.
 shrink = [
     "K = 100_000" => "K = 500",
-    "sizes = 10:200" => "sizes = 5:10",
-    "N, bins, K_sbc = 1000, 20, 1000" => "N, bins, K_sbc = 100, 5, 20",
     "stopping_epochs = 20" => "stopping_epochs = 2",
-    "foreach(n -> println(sbc(estimator, n)), (10, 20, 40, 80, 160))" =>
-        "results = [sbc(estimator, n) for n in (5, 10)]",
+    "savepath = \"npe_estimator_\$(d)_\$(seed)\"" => "savepath = joinpath(mktempdir(), \"estimator\")",
+    "sizes = 10:200" => "sizes = 5:10",
     "sizes = 80:80" => "sizes = 8:8",
+    "results = [sbc(members, n) for n in (10, 20, 40, 80, 160)]" =>
+        "results = [sbc(members, n; K_sbc = 20, N = 99) for n in (5, 10)]",
+    "rand(1000)) for _ in 1:4000]" => "rand(20)) for _ in 1:200]",
+    "comparison = map(1:10)" => "comparison = map(1:1)",
+    "reported_study(rng, [θ; 1.0], 40)" => "reported_study(rng, [θ; 1.0], 5)",
+    "draws = 4000, burnin = 1000" => "draws = 60, burnin = 10",
+    "N = 4000)[:, :, 1]" => "N = 100)[:, :, 1]",
 ]
 function shrunk(blocks, shrink)
     code = join(blocks, "\n")
@@ -41,8 +47,11 @@ code = shrunk(blocks, shrink)
     Base.include_string(mod, code, "neural-posterior-estimation.md")
     results = Core.eval(mod, :results)
     @test length(results) == 2
-    @test all(r -> all(isfinite, r.pvalue) && all(0 .<= r.coverage .<= 1), results)
+    @test all(r -> all(0 .<= r.coverage .<= 1) && all(0 .<= r.ranks .< 1), results)
     draws = Core.eval(mod, :draws)
-    @test size(draws) == (3, 1000)
+    @test size(draws) == (3, 999)
     @test all(0.3 .<= draws[3, :] .<= 1)
+    comparison = Core.eval(mod, :comparison)
+    @test length(comparison) == 1
+    @test all(isfinite, comparison[1].rhat)
 end
