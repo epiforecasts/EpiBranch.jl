@@ -565,7 +565,7 @@ println("d(# surviving)/dp ≈ $(round(block_grad, digits = 1)) (exact: $(-n_con
 
 ### Under interventions
 
-The same question for an intervention is how the expected outcome moves with the intervention's own parameters: the vaccine's efficacy, the delay before isolation, the share of contacts traced. [`score_function_gradient`](@ref) estimates the gradient by simulating, and weighting each run's outcome by the gradient of the log-likelihood of its infection record. It needs `ForwardDiff` loaded and a network or household model whose interventions declare [`infection_likelihood_compatible`](@ref). `StochasticAD.derivative_estimate` does not run through `simulate` yet, so the estimates here come from the score function where it applies and otherwise from a finite difference of the mean outcome. The finite difference reuses the seeds at both ends of the step, so the runs share their random numbers and the difference is not swamped by simulation noise.
+The gradient of the expected outcome with respect to an intervention's parameters (vaccine efficacy, isolation delay, share of contacts traced) comes from [`score_function_gradient`](@ref) where it applies, which needs `ForwardDiff` loaded and interventions that declare [`infection_likelihood_compatible`](@ref), and otherwise from a finite difference of the mean outcome. The finite difference uses the same seeds at both ends of the step.
 
 The model is a 200-person small-world network with isolation after a delay with mean `θ[1]` days and a vaccine of efficacy `θ[2]` that reaches 60% of people before the outbreak. The outcomes are the final size and the probability that an outbreak from one case stays below 20 cases.
 
@@ -585,8 +585,6 @@ build(θ) = ModelSpec(NetworkProcess(ws, Exponential(16.0));
 final_size(state) = state.cumulative_cases
 contained(state) = state.cumulative_cases < 20 ? 1.0 : 0.0
 
-# Central difference in parameter j of the mean outcome; run i uses the seed
-# `seed + i` at both ends of the step
 function fd_gradient(build, θ, outcome, j, h; n_runs, seed = 1, kwargs...)
     mean_at(t) = mean(
         outcome(simulate(build(t); rng = Xoshiro(seed + i), kwargs...)) for i in 1:n_runs
@@ -606,9 +604,9 @@ for (name, outcome) in (("final size", final_size), ("containment", contained))
 end
 ```
 
-More effective vaccine means smaller outbreaks and more of them contained, and the two estimators agree within the score function's standard error.
+The two estimators agree within the score function's standard error.
 
-The delay before isolation is not in the score function's reach. The infection record holds the times people were removed, not the delay that produced them, so the log-likelihood does not depend on the delay and its score-function gradient is zero whatever the true slope. Only the finite difference sees it:
+The score-function gradient with respect to the isolation delay is zero, because the infection record holds removal times, not the delay behind them. Only the finite difference sees it:
 
 ```@example inference
 for (name, outcome) in (("final size", final_size), ("containment", contained))
@@ -619,9 +617,9 @@ for (name, outcome) in (("final size", final_size), ("containment", contained))
 end
 ```
 
-A longer delay gives larger outbreaks and less containment, which the finite difference shows and the score function misses.
+A longer delay gives larger outbreaks and less containment.
 
-On a [`RoutedNetwork`](@ref) the score function does not apply, and contact tracing is the other intervention the likelihood cannot stand in for, so the finite difference is the only check. Here household contacts go on transmitting when a case isolates and community contacts do not, and `θ[2]` is the probability that each of a case's contacts is traced and quarantined. Both outcomes come from one pass over the seeds:
+On a [`RoutedNetwork`](@ref) the score function does not apply, so only the finite difference is used. Household contacts go on transmitting when a case isolates and community contacts do not, and `θ[2]` is the probability that each of a case's contacts is traced and quarantined:
 
 ```@example inference
 nbrs(g) = [collect(neighbors(g, i)) for i in 1:nv(g)]
@@ -642,7 +640,6 @@ build_routed(θ) = ModelSpec(
     attributes = clinical_presentation(incubation_period = LogNormal(0.5, 0.3),
         prob_asymptomatic = 0.0))
 
-# size and containment (fewer than 30 cases) in one pass
 both(state) = [state.cumulative_cases, state.cumulative_cases < 30 ? 1.0 : 0.0]
 
 for (j, name, h) in ((1, "isolation delay", 0.5), (2, "tracing coverage", 0.1))
@@ -652,9 +649,9 @@ for (j, name, h) in ((1, "isolation delay", 0.5), (2, "tracing coverage", 0.1))
 end
 ```
 
-Faster isolation and more tracing both shrink the outbreak and raise the chance of containing it. Each estimate carries Monte Carlo error from the finite number of runs, which the shared seeds reduce but do not remove: compare a step's estimate with a second set of seeds before relying on it.
+Faster isolation and more tracing both shrink the outbreak and raise the chance of containing it.
 
-A gradient with respect to tracing coverage or isolation delay through the simulation itself, with ForwardDiff or StochasticAD, is not available: `simulate` on a `RoutedNetwork` with isolation and tracing stops with a `MethodError` when the delay or the tracing probability is a ForwardDiff dual number, so the finite difference above is the tool for these parameters until that changes. For a gradient-based sampler, use the likelihood functions with Enzyme or Mooncake.
+`simulate` on a `RoutedNetwork` with isolation and tracing raises a `MethodError` when the delay or the tracing probability is a ForwardDiff dual number. For a gradient-based sampler, use the likelihood functions with Enzyme or Mooncake.
 
 ## Clusters started by more than one case
 
