@@ -50,7 +50,6 @@ const TEST_GROUPS = (
     ],
     ad = [
         "test_ad.jl",
-        "test_score_function.jl",
     ],
     population = [
         "test_density_dependent.jl",
@@ -79,7 +78,6 @@ const TEST_GROUPS = (
         "test_household_external_hazard.jl",
     ],
     interventions = [
-        "test_decision_gradient.jl",
         "test_quality.jl",
         "test_interventions.jl",
         "test_case_hooks.jl",
@@ -120,6 +118,7 @@ const TEST_GROUPS = (
         "test_r_targets.jl",
         "test_seeding_helpers.jl",
         "test_examples.jl",
+        "test_decision_gradient.jl",
     ],
     inference = [
         "test_likelihood_dists.jl",
@@ -141,6 +140,7 @@ const TEST_GROUPS = (
         "test_household_final_status_likelihood.jl",
         "test_household_pair_kernels.jl",
         "test_profile_kernel.jl",
+        "test_score_function.jl",
     ],
 )
 
