@@ -197,6 +197,42 @@ end
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
 
+    @testset "containment probability and final size against tracing coverage and vaccine efficacy" begin
+        # Both outcomes jump with the outbreak structure, so a pathwise
+        # derivative of either is zero. An outbreak counts as contained when
+        # it dies out before `cap` cases.
+        cap = 12
+        contained(state) = containment_probability([state]; max_cases = cap).proportion
+        ring = [
+            sort(unique([mod1(i - 2, 40), mod1(i - 1, 40), mod1(i + 1, 40), mod1(i + 2, 40), mod1(i + 7, 40)]))
+                for i in 1:40
+        ]
+        vaccinated(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(3.0)); progression = _recovery(4.0),
+            interventions = [MassVaccination(efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        traced(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(delay = Exponential(4.0), duration = Inf),
+                ContactTracing(OnSymptomOnset(), θ[1], Dirac(0.0), Quarantine(duration = 20.0)),
+            ]
+        )
+        for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5])),
+                outcome in (contained, _infected)
+            r = decision_gradient(
+                build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
+            )
+            fd = _fd_mean(
+                build, θ, outcome, 1, 0.05; n_runs = 20000, seed = 500,
+                n_initial = 1, max_cases = cap
+            )
+            @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
+            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+        end
+    end
+
     @testset "a parameter that enters no probability has a zero gradient" begin
         build(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(1.0));
