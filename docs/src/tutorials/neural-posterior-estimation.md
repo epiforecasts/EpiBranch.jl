@@ -2,7 +2,7 @@
 
 Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate, as with under-reported onsets. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second, which makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking, and on this page it is checked in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
 
-The page simulates household studies with EpiBranch, trains posterior estimators on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks them. The code is not run when the documentation is built, because training at the size shown takes hours. The results quoted come from running it at that size. `test/npe/run.jl` runs a small version of the code.
+The page simulates household studies with EpiBranch, trains posterior estimators on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks them. The code is not run when the documentation is built, because training the four networks at the size shown takes over an hour. The results quoted come from running it at that size. `test/npe/run.jl` runs a small version of the code.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, Random, Statistics
@@ -106,7 +106,7 @@ end
 members = [train_estimator(seed, 3) for seed in 1:3]
 ```
 
-Simulating the 110,000 studies takes about a minute on 12 threads. Training dominates: on a CPU with 3 threads, each network took about 5.5 hours and stopped early after 54 to 68 epochs. A smaller network, fewer studies or a GPU would reduce this.
+Simulating the 110,000 studies takes about a minute on 12 threads. An epoch of training takes about 18 seconds on 12 threads, and the networks here stopped early after 54 to 68 epochs, about 20 minutes each. Train one network at a time with all the threads: four trained at once on 12 cores took about 17 times longer per epoch.
 
 ## Using the estimator
 
