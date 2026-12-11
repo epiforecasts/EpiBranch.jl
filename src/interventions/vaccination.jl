@@ -549,8 +549,8 @@ end
 # Whether the person responded to dose `label`, as a number to multiply by: 1
 # or `true` for a responder, 0 or `false` otherwise. Only a dose with
 # `response < 1` records the draw, and everyone else responds. The draw is
-# multiplied in rather than branched on so that a StochasticAD pass, which
-# cannot branch on it, still carries its derivative.
+# multiplied in rather than branched on, because a StochasticAD pass cannot
+# branch on it and must keep its derivative.
 _responded(label, ind) = get(ind.state, _responded_key(label), true)
 
 """Susceptibility-side risk: blocks the parent → contact transmission

@@ -629,9 +629,9 @@ end
 end
 
 @testset "A responder-only dose finishes where a case stays infectious for ever" begin
-    # No progression: a case never recovers, so its contacts keep coming. A
-    # dose of `response = e, protection = 1` composes a block that is certain
-    # and constant for a responder, which ends the pair's contacts, so the
+    # With no progression a case never recovers and its contacts keep coming.
+    # A dose of `response = e, protection = 1` composes a block that is certain
+    # and constant for a responder. It ends the contacts of the pair and the
     # run finishes.
     model = ModelSpec(
         HouseholdProcess(fill(6, 100), Exponential(0.5));
