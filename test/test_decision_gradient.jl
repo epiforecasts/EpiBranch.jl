@@ -147,6 +147,31 @@ end
         @test occursin("transmission rate", err.msg)
     end
 
+    @testset "a rate or kernel parameter on a routed network is refused" begin
+        adj = [[2], [1, 3], [2]]
+        kernel_rate(θ) = ModelSpec(
+            RoutedNetwork(
+                [
+                    RouteWindow(
+                        :c; until = (:recovered,), kernel = Exponential(1 / θ[1]), reach = adj
+                    ),
+                ]
+            );
+            progression = _recovery(5.0)
+        )
+        external(θ) = ModelSpec(
+            RoutedNetwork(
+                [RouteWindow(:c; until = (:recovered,), kernel = Exponential(2.0), reach = adj)];
+                external_hazard = θ[1]
+            ); progression = _recovery(5.0)
+        )
+        for build in (kernel_rate, external)
+            @test_throws ArgumentError decision_gradient(
+                build, [0.1], _infected; n_runs = 5, seed, n_initial = 1
+            )
+        end
+    end
+
     @testset "a model on the count-level path is refused" begin
         build(θ) = ModelSpec(
             BranchingProcess(
