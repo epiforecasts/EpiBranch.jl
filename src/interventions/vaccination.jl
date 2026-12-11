@@ -519,7 +519,7 @@ realised_efficacy(::AllOrNothingMode, eff, rng) = float(_draw_decision(rng, eff)
 # docstring); `rand(rng, Bernoulli(e))` there is what a StochasticAD pass
 # differentiates without bias, so a continuous relaxation of that draw would
 # reintroduce leaky semantics.
-function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
+function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng; symptoms = true)
     label = dose_label(v)
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
@@ -531,7 +531,7 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     contact.state[_severity_efficacy_key(label)] = sample_value(
         severity_efficacy(v), rng, contact
     )
-    _record_symptom_protection!(v, contact, label, rng)
+    symptoms && _record_symptom_protection!(v, contact, label, rng)
     record_effect_draws!(v, contact, label, rng)
     return nothing
 end
@@ -767,9 +767,11 @@ in the meantime, so counts of later doses are counts of doses scheduled.
 In network and household models, infectors settle in order of infection, not
 of isolation, so a contact can be traced late from one infector and later
 traced earlier still from a second infector whose own isolation came first. A
-contact not yet settled has their dose moved to the earliest trace found
-rather than staying at the first; a settled contact's dose, and a dose
-another vaccination already gave, keep their date.
+contact has their dose moved to the earliest trace found rather than
+staying at the first, and a contact settled before any dose gets one from a
+later trace. A dose given to a settled contact leaves their
+infection, onset and onward transmission unchanged. A dose another vaccination already
+gave keeps its date.
 
 `waning` scales `efficacy`, `post_exposure_efficacy` and `onward_efficacy` by
 the time since this contact became immune. Post-exposure protection acts the
