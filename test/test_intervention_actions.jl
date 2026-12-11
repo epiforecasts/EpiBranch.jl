@@ -660,3 +660,26 @@ end
         @test get(p.state, :vaccination_time, Inf) ≈ p.state[:trace_time] + 1.0
     end
 end
+
+@testset "A dose to a settled traced contact draws no symptom protection" begin
+    model = ModelSpec(
+        HouseholdProcess([3], Exponential(0.001));
+        attributes = [clinical_presentation(incubation_period = 0.0)],
+        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
+        interventions = [
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+            RingVaccination(; efficacy = 0.0, symptom_efficacy = 1.0, dose_delay = 1.0),
+        ],
+    )
+    people = individuals(simulate(model; rng = StableRNG(1)))
+    # Person 1 settled before any dose, so their dose draws no symptom
+    # efficacy and cannot remove the onset already acted on.
+    index = only(filter(p -> p.id == 1, people))
+    @test index.state[:vaccinated]
+    @test !haskey(index.state, :symptom_efficacy)
+    @test index.state[:onset_time] == 0.0
+end

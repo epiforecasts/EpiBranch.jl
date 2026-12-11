@@ -519,7 +519,7 @@ realised_efficacy(::AllOrNothingMode, eff, rng) = float(rand(rng, Bernoulli(eff)
 # docstring); `rand(rng, Bernoulli(e))` there is what a StochasticAD pass
 # differentiates without bias, so a continuous relaxation of that draw would
 # reintroduce leaky semantics.
-function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
+function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng; symptoms = true)
     label = dose_label(v)
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
@@ -533,7 +533,7 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     contact.state[_severity_efficacy_key(label)] = sample_value(
         severity_efficacy(v), rng, contact
     )
-    _record_symptom_protection!(v, contact, label, rng)
+    symptoms && _record_symptom_protection!(v, contact, label, rng)
     record_effect_draws!(v, contact, label, rng)
     return nothing
 end
