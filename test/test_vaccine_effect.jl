@@ -433,6 +433,19 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         ind = prior(0.0)
         EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(1)))
         @test vaccine_efficacy(ind) == 0.0
+
+        # Two vaccinations sharing a label draw a prior dose once, so the share
+        # of responders is r and not r^2.
+        rv1 = RingVaccination(protection = 1.0, response = 0.5)
+        rv2 = RingVaccination(protection = 1.0, response = 0.5)
+        twice = map(1:2000) do i
+            ind = prior(1.0)
+            st = (; rng = StableRNG(i))
+            EpiBranch.initialise_individual!(rv1, ind, st)
+            EpiBranch.initialise_individual!(rv2, ind, st)
+            vaccine_efficacy(ind)
+        end
+        @test 0.45 < count(==(1.0), twice) / length(twice) < 0.55
     end
 
     @testset "waning has no meaning with a mode that blocks for good" begin

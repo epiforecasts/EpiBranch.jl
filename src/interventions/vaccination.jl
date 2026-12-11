@@ -499,7 +499,11 @@ function _draw_prior_response!(v::AbstractVaccination, individual, label, state)
     r = response(v)
     r < 1 || return nothing
     get(individual.state, _vaccinated_key(label), false) || return nothing
-    rand(state.rng, Bernoulli(r)) && return nothing
+    haskey(individual.state, _responded_key(label)) && return nothing
+    if rand(state.rng, Bernoulli(r))
+        individual.state[_responded_key(label)] = true
+        return nothing
+    end
     _make_non_responder!(individual, label)
     return nothing
 end
