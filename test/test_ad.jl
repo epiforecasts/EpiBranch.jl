@@ -913,11 +913,13 @@ end
         ),
         "network" => process -> NetworkProcess(adjacency, Exponential(3.0)),
         "household" => process -> HouseholdProcess([4, 4], Exponential(3.0)),
+        "branching process" => process -> BranchingProcess(NegBin(2.0, 0.5), Exponential(3.0)),
     )
     opts = Dict(
         "routed network" => (; initial_cases = [1]),
         "network" => (; initial_cases = [1]),
         "household" => (; initial_cases = [1, 5]),
+        "branching process" => (; n_initial = 5, stopping_rules = [Extinction(), MaxGenerations(4)]),
     )
     for (name, build) in builders
         function run_model(d, p)

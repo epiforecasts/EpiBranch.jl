@@ -1021,7 +1021,7 @@ function initialise_state(
         interventions, transitions, attributes, rng::AbstractRNG
     )
     _check_population(model)
-    state = new_state(model, transitions, attributes, rng)
+    state = new_state(model, transitions, attributes, rng; interventions)
     # Every individual created here is an index case, so attributes that read
     # the infection time at creation must see the time of 0 they are seeded at.
     add_individuals!(
