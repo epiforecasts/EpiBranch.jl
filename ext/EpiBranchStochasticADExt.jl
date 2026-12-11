@@ -47,12 +47,44 @@ function EpiBranch._draw_decision(rec::_Recorder, p::Real)
     return forced === nothing ? hit : forced == 1
 end
 
-EpiBranch._draw_traced(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
+# Every draw against a probability, whichever intervention or attribute makes
+# it, is a decision of the run.
+EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
+
+# A parameter that reaches a time would be compared in the race on its value
+# alone, which reports a zero derivative without an error.
+EpiBranch._time_value(x::StochasticTriple) = throw(
+    ArgumentError(
+        "decision_gradient differentiates probabilities only, but a parameter " *
+            "reaches a time (a delay, a window or a duration). Keep it out of " *
+            "`build`'s times until timed comparisons are supported."
+    )
+)
+
+# The count-level path draws binomial counts from a separate stream the recorder
+# does not see.
+function _check_state(state)
+    state isa EpiBranch.CountSimulationState && throw(
+        ArgumentError(
+            "decision_gradient needs the individual race, but this model runs " *
+                "on the count-level path. Pass `stopping_rules`, such as " *
+                "`[MaxTime(20.0)]`, to run individuals."
+        )
+    )
+    return state
+end
 
 _value(x::StochasticTriple) = StochasticAD.value(x)
 _value(x::Real) = x
 _contribution(x::StochasticTriple) = StochasticAD.derivative_contribution(x)
 _contribution(::Real) = 0.0
+
+# One plain run before the first estimate, so that a model on the count-level
+# path is refused before triples reach it.
+function EpiBranch._decision_check(build, θ::AbstractVector{<:Real}, seed::Integer; kwargs...)
+    _check_state(simulate(build(θ); rng = _Recorder(Xoshiro(seed)), kwargs...))
+    return nothing
+end
 
 function EpiBranch._decision_run(
         build, θ::AbstractVector{<:Real}, outcome, seed::Integer; kwargs...
@@ -60,19 +92,30 @@ function EpiBranch._decision_run(
     plain_model = build(θ)
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
-        base = float(outcome(simulate(build(ϑ); rng = rec, kwargs...)))
+        base = float(outcome(_check_state(simulate(build(ϑ); rng = rec, kwargs...))))
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
         indices = rec.indices
+        original = StochasticAD.value.(draws)
         function replay(values)
-            forced = Dict(zip(indices, values))
+            # Only the decision that differs is forced. The others are drawn
+            # again from the same stream, which gives the original value until
+            # the run has diverged, and a draw of its own after that.
+            forced = Dict(i => v for (i, v, o) in zip(indices, values, original) if v != o)
             state = simulate(plain_model; rng = _Recorder(Xoshiro(seed), forced), kwargs...)
-            return float(outcome(state))
+            return float(outcome(_check_state(state)))
         end
         return StochasticAD.propagate(replay, draws)
     end
+    # StochasticAD draws the alternative values of its triples from one global
+    # generator. Seed it for the run and put its state back afterwards.
+    saved = copy(StochasticAD.RNG)
     Random.seed!(StochasticAD.RNG, seed)
-    estimates = StochasticAD.stochastic_triple(run, θ)
+    estimates = try
+        StochasticAD.stochastic_triple(run, θ)
+    finally
+        copy!(StochasticAD.RNG, saved)
+    end
     return _value(estimates[1]), map(_contribution, estimates)
 end
 

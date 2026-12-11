@@ -473,14 +473,14 @@ function transition_time(
     gate_rng = stream(rng, individual.id, (purpose, :selected))
     _transition_selected(gate_rng, individual, start_time, probability) || return nothing
     delay_rng = stream(rng, individual.id, (purpose, :delay))
-    return start_time + sample_value(delay, delay_rng, individual)
+    return start_time + _time_value(sample_value(delay, delay_rng, individual))
 end
 
 function _transition_selected(rng, individual, start_time, probability)
     isfinite(start_time) || return false
     probability === nothing && return true
     p = sample_value(probability, rng, individual)
-    return rand(rng) < p
+    return _draw_below(rng, p)
 end
 
 # The state-dict key a `from` name resolves to: `:onset` names the state
