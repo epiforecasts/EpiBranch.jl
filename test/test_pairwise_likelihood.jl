@@ -1631,7 +1631,7 @@ end
     mlayout = EpiBranch.ContactPairsLayout(
         (
             n === :sus ? view(getfield(layout, n), :) : getfield(layout, n)
-        for n in fieldnames(EpiBranch.ContactPairsLayout)
+                for n in fieldnames(EpiBranch.ContactPairsLayout)
         )...
     )
     @test mlayout.sus isa SubArray
