@@ -1032,9 +1032,77 @@ draws
 ```
 
 Every stored value is `1.0` (fully protected) or `0.2` (the lower level the
-mode gives the rest), unlike the `0.6` a leaky vaccine would store. A person who
-in whom the dose did not take, with `take < 1`, gets `0.0` whatever
-the mode.
+mode gives the rest), unlike the `0.6` a leaky vaccine would store. A person in
+whom the dose did not take, with `take < 1`, gets `0.0` whatever the mode.
+
+### A vaccine whose parts develop after different delays
+
+`take` and `per_exposure_efficacy` give a vaccine one immunity time. A vaccine
+whose leaky part and all-or-nothing part develop after different delays needs a
+vaccination type of its own, which uses only public names. Here the leaky part
+is the shared `VaccineEffect`, with its own `per_exposure_efficacy` and
+`delay_to_immunity`, and a share `full_share` of vaccinated people also become
+fully protected `full_delay` days after the dose. The hook
+`EpiBranch.record_effect_draws!` draws whether the full part took and stores
+when it holds. `EpiBranch.competing_risk` returns one [`Risk`](@ref) for each
+part, which is what the simulation reads at each exposure. For a likelihood,
+`EpiBranch.susceptibility_components` gives the same two parts as a mixture
+over whether the full part took, and
+`EpiBranch.susceptibility_host_times` names the times it reads:
+
+```julia
+struct TwoPartVaccination{V <: VaccineEffect} <: AbstractVaccination
+    effect::V
+    full_share::Float64
+    full_delay::Float64
+    campaign_time::Float64
+end
+
+function TwoPartVaccination(; full_share, full_delay, campaign_time, kwargs...)
+    return TwoPartVaccination(
+        VaccineEffect(; kwargs...), full_share, full_delay, campaign_time
+    )
+end
+
+EpiBranch.vaccine_effect(v::TwoPartVaccination) = v.effect
+
+function EpiBranch.intervention_actions(v::TwoPartVaccination, state, candidates)
+    return [EpiBranch.dose_action(v, ind, v.campaign_time) for ind in candidates]
+end
+
+function EpiBranch.record_effect_draws!(v::TwoPartVaccination, contact, label, rng)
+    took = rand(rng) < v.full_share
+    contact.state[:full_time] = took ? contact.state[:vaccination_time] + v.full_delay : Inf
+    return nothing
+end
+
+function EpiBranch.competing_risk(v::TwoPartVaccination, parent, contact, state)
+    eff = vaccine_efficacy(contact)
+    eff === nothing && return nothing
+    leaky = Risk(event_time = immunity_time(contact), block_probability = eff)
+    full = Risk(event_time = contact.state[:full_time], block_probability = 1.0)
+    return (leaky, full)
+end
+
+EpiBranch.susceptibility_host_times(::TwoPartVaccination) = (:immunity_time, :full_time)
+
+function EpiBranch.susceptibility_components(v::TwoPartVaccination, host)
+    τ = get(host.state, :immunity_time, Inf)
+    isfinite(τ) || return nothing
+    τfull = get(host.state, :full_time, Inf)
+    e, s = v.effect.per_exposure_efficacy, v.full_share
+    with_full = EpiBranch.HazardScaling(τ, dt -> τ + dt >= τfull ? 0.0 : 1 - e)
+    return (s => with_full, (1 - s) => EpiBranch.HazardScaling(τ, 1 - e))
+end
+
+vaccine = TwoPartVaccination(
+    full_share = 0.5, full_delay = 14.0, campaign_time = 0.0,
+    per_exposure_efficacy = 0.4, delay_to_immunity = 7.0
+)
+```
+
+A person whom the full part took in is blocked at every exposure from day 14,
+and everyone vaccinated is blocked with probability 0.4 from day 7.
 
 ## Intervention actions
 
