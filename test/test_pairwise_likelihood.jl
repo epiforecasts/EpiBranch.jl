@@ -1589,10 +1589,17 @@ end
     @test data isa HouseholdInfections
     layout = EpiBranch.compile_contact_pairs(data)
     @test layout isa EpiBranch.ContactPairsLayout
-    for f in fieldnames(typeof(data))
-        @test isconcretetype(fieldtype(typeof(data), f))
-    end
-    for f in fieldnames(typeof(layout))
-        @test isconcretetype(fieldtype(typeof(layout), f))
-    end
+    v(x) = view(x, eachindex(x))
+    vdata = HouseholdInfections(
+        v(data.household_of), v(data.infection_time), v(data.infectious_time),
+        v(data.removal_time), v(data.is_index), data.community_end,
+        data.followup_end, data.host_times, v(data.seeded)
+    )
+    @test vdata.household_of isa SubArray{Int}
+    @test vdata.infection_time isa SubArray{Float64}
+    @test vdata.is_index isa SubArray{Bool}
+    kernel = Weibull(1.5, 5.0)
+    @test pairwise_surv_loglik(kernel, vdata) ≈ pairwise_surv_loglik(kernel, data)
+    vlayout = EpiBranch.compile_contact_pairs(vdata)
+    @test pairwise_surv_loglik(kernel, vdata, vlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
 end
