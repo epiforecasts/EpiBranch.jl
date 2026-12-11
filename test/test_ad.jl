@@ -903,10 +903,6 @@ end
     end
 end
 
-# A dual in an isolation or tracing parameter on a RoutedNetwork, whose own
-# timing is Float64, is carried through the run: the isolation times are
-# differentiated and agree with finite differences, and a tracing probability
-# leaves the infection history unchanged.
 @testset "AD through a RoutedNetwork's isolation and tracing parameters" begin
     n = 8
     reach = [[j for j in 1:n if j != i] for i in 1:n]

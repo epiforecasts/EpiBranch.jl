@@ -748,8 +748,6 @@ function _time_type(m::BranchingProcess)
     )
 end
 
-# The real type of the numbers in an intervention's parameters, so a dual
-# number in a delay or probability is carried through the run as well.
 _param_time_type(x::Real) = typeof(float(x))
 _param_time_type(d::Distribution) = _kernel_time_type(d)
 _param_time_type(x::Union{Tuple, AbstractArray}) = mapreduce(_param_time_type, promote_type, x; init = Float64)
@@ -774,9 +772,8 @@ An empty outbreak for `model`, before anyone exists or is infected: a
 size, the population characteristics (`attributes`) and the natural-history
 `transitions`. Used when writing a new transmission model: its
 `initialise_state` starts from this and adds people with
-[`add_individuals!`](@ref) and index cases with [`seed!`](@ref). Passing the
-simulation's `interventions` makes the state carry their parameters' number
-type, such as a `ForwardDiff.Dual`.
+[`add_individuals!`](@ref) and index cases with [`seed!`](@ref). The state's
+number type is promoted with that of the `interventions`' parameters.
 """
 function new_state(
         model::TransmissionModel, transitions, attributes,
