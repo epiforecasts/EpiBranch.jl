@@ -208,7 +208,7 @@ function _initialise_observed(
     maximum(obs.inf) <= now_ || throw(
         ArgumentError("`now` ($now_) is before the latest infection in cases")
     )
-    state = new_state(process, progression, attributes, rng)
+    state = new_state(process, progression, attributes, rng; interventions)
     T = _timetype(state)
     generation, chain = _generations(obs.parent, obs.inf)
     for i in 1:n

@@ -45,7 +45,7 @@ function simulate_once(
 
     check_finite_community_end(model.external_hazard, Tobs)
 
-    state = new_state(model, progression, attributes, rng)
+    state = new_state(model, progression, attributes, rng; interventions)
     add_individuals!(
         state, length(model.household_of), interventions;
         assign = _GroupAssignment((:household,), [(h,) for h in model.household_of])

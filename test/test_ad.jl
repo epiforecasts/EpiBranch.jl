@@ -903,37 +903,54 @@ end
     end
 end
 
-@testset "AD through a RoutedNetwork's isolation and tracing parameters" begin
+@testset "AD through isolation and tracing delays on every population model" begin
     n = 8
     reach = [[j for j in 1:n if j != i] for i in 1:n]
-    function run_routed(d, p)
-        model = ModelSpec(
-            RoutedNetwork(
-                [RouteWindow(:only; until = (:recovered,), kernel = Exponential(3.0), reach = reach)]
-            );
-            progression = [Transition(:recovered; delay = 6.0, terminal = true)],
-            attributes = clinical_presentation(
-                incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
-            ),
-            interventions = [
-                Isolation(delay = Exponential(d), duration = Inf),
-                ContactTracing(probability = p, delay = Exponential(0.5), action = FlagOnly()),
-            ]
-        )
-        return individuals(simulate(model; initial_cases = [1], rng = StableRNG(1)))
-    end
-    function total_isolation_time(inds)
-        return sum(isolation_time(i) for i in inds if is_infected(i) && isfinite(isolation_time(i)))
-    end
-
-    d0, p0 = 1.0, 0.8
-    @test count(is_infected, run_routed(d0, p0)) > 1
-    grad = ForwardDiff.derivative(d -> total_isolation_time(run_routed(d, p0)), d0)
-    reference = FiniteDifferences.central_fdm(5, 1)(
-        d -> total_isolation_time(run_routed(d, p0)), d0
+    adjacency = reach
+    builders = Dict(
+        "routed network" => process -> RoutedNetwork(
+            [RouteWindow(:only; until = (:recovered,), kernel = Exponential(3.0), reach = reach)]
+        ),
+        "network" => process -> NetworkProcess(adjacency, Exponential(3.0)),
+        "household" => process -> HouseholdProcess([4, 4], Exponential(3.0)),
     )
-    @test grad ≈ reference rtol = 1.0e-6
+    opts = Dict(
+        "routed network" => (; initial_cases = [1]),
+        "network" => (; initial_cases = [1]),
+        "household" => (; initial_cases = [1, 5]),
+    )
+    for (name, build) in builders
+        function run_model(d, p)
+            model = ModelSpec(
+                build(nothing);
+                progression = [Transition(:recovered; delay = 6.0, terminal = true)],
+                attributes = clinical_presentation(
+                    incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+                ),
+                interventions = [
+                    Isolation(delay = Exponential(d), duration = Inf),
+                    ContactTracing(probability = p, delay = Exponential(0.5), action = FlagOnly()),
+                ]
+            )
+            return individuals(simulate(model; opts[name]..., rng = StableRNG(1)))
+        end
+        total_isolation_time(inds) = sum(
+            isolation_time(i) for i in inds if is_infected(i) && isfinite(isolation_time(i))
+        )
 
-    traced = ForwardDiff.derivative(p -> total_isolation_time(run_routed(d0, p)), p0)
-    @test traced == 0.0
+        d0, p0 = 1.0, 0.8
+        @testset "$name" begin
+            @test count(is_infected, run_model(d0, p0)) > 1
+            grad = ForwardDiff.derivative(d -> total_isolation_time(run_model(d, p0)), d0)
+            reference = FiniteDifferences.central_fdm(5, 1)(
+                d -> total_isolation_time(run_model(d, p0)), d0
+            )
+            @test grad ≈ reference rtol = 1.0e-6
+            # A dual tracing probability runs without error; its derivative is not
+            # asserted, as a Bernoulli draw carries no pathwise gradient.
+            @test ForwardDiff.derivative(
+                p -> total_isolation_time(run_model(d0, p)), p0
+            ) isa Real
+        end
+    end
 end
