@@ -757,8 +757,11 @@ function _param_time_type(
             IsolationTrigger, IsolationEligibility,
         }
     )
-    return mapreduce(
-        f -> _param_time_type(getfield(x, f)), promote_type, fieldnames(typeof(x));
+    # Unrolled over the fields so that the types are known at compile time: the
+    # default `initialise_state` runs this for every simulation.
+    return reduce(
+        promote_type,
+        ntuple(i -> _param_time_type(getfield(x, i)), Val(fieldcount(typeof(x))));
         init = Float64
     )
 end
