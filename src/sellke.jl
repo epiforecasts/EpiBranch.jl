@@ -393,7 +393,7 @@ standing_block(::HostImmunity) = true
 function standing_block(v::AbstractVaccination)
     supports_waning(effect_mode(v)) || return true
     return effect_mode(v) isa LeakyMode && waning(v) === nothing &&
-           protection(v) isa Real && protection(v) == 1
+        protection(v) isa Real && protection(v) == 1
 end
 
 """
