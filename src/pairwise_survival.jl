@@ -43,8 +43,8 @@ struct PairwiseSurvivalData{
     end
 end
 
-# Keep an array that already has the element type, so views and other array
-# types survive; convert otherwise.
+# An array with the right element type is kept as it is, including views and
+# other array types. Anything else is converted.
 _as_eltype(::Type{E}, x::AbstractVector{E}) where {E} = x
 _as_eltype(::Type{E}, x) where {E} = E.(x)
 
