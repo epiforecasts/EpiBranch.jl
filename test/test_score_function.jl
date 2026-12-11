@@ -85,7 +85,7 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
 
     @testset "a parameter with a zero score in every run is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
-        # θ[2] is not used by the model, so the intervention check passes and
+        # The model does not use θ[2]. It passes the intervention check, so
         # only the zero-score check can refuse it.
         function build(θ)
             return ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
