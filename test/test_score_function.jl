@@ -143,6 +143,13 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(θ -> 1.0, [2.0], _final_size; n_runs = 3)
     end
 
+    @testset "intervention state held in a Dict or Set is compared without error" begin
+        @test !EpiBranch._same_fields(Dict(:a => 1.0), Dict(:a => 2.0))
+        @test EpiBranch._same_fields(Dict(:a => [1.0]), Dict(:a => [1.0]))
+        @test !EpiBranch._same_fields(Dict(:a => 1.0), Dict(:b => 1.0))
+        @test EpiBranch._same_fields(Set([:a]), Set([:a]))
+    end
+
     @testset "the fallback asks for ForwardDiff" begin
         @test_throws ArgumentError EpiBranch._loglik_gradient(identity, 1.0)
     end
