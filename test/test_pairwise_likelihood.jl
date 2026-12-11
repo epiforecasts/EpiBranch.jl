@@ -1637,4 +1637,15 @@ end
     @test mlayout.sus isa SubArray
     @test mlayout.infector isa Vector
     @test pairwise_surv_loglik(kernel, data, mlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
+
+    v(x) = view(x, eachindex(x))
+    sus, start, stop, event = [1, 1, 2], [0.0, 1.0, 0.0], [1.0, 2.0, 3.0], [false, true, false]
+    sdata = EpiBranch.PairwiseSurvivalData(sus, start, stop, event)
+    vsdata = EpiBranch.PairwiseSurvivalData(v(sus), v(start), v(stop), v(event))
+    @test vsdata.sus isa SubArray{Int}
+    @test vsdata.start isa SubArray{Float64}
+    @test vsdata.stop isa SubArray{Float64}
+    @test vsdata.event isa SubArray{Bool}
+    @test sdata.sus isa Vector{Int}
+    @test pairwise_surv_loglik(kernel, vsdata) ≈ pairwise_surv_loglik(kernel, sdata)
 end

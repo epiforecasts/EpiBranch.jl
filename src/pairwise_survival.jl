@@ -37,10 +37,16 @@ struct PairwiseSurvivalData{
             throw(ArgumentError("sus, start, stop and event must be the same length"))
         all(start[r] <= stop[r] for r in 1:n) ||
             throw(ArgumentError("each row needs start ≤ stop"))
-        sus, start, stop, event = Int.(sus), Vector{T}(start), Vector{T}(stop), Bool.(event)
+        sus, start = _as_eltype(Int, sus), _as_eltype(T, start)
+        stop, event = _as_eltype(T, stop), _as_eltype(Bool, event)
         return new{T, typeof(sus), typeof(start), typeof(stop), typeof(event)}(sus, start, stop, event)
     end
 end
+
+# Keep an array that already has the element type, so views and other array
+# types survive; convert otherwise.
+_as_eltype(::Type{E}, x::AbstractVector{E}) where {E} = x
+_as_eltype(::Type{E}, x) where {E} = E.(x)
 
 # Promote the time type so callers don't have to spell it out; integer inputs
 # widen to Float64.
