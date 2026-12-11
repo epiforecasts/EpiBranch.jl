@@ -63,7 +63,7 @@ The split is written on the log-survival scale. With `ℓ = logccdf(F, c)`, so t
 
 ### Which comparisons belong to a draw
 
-The comparison belongs to the quantity realised later in the run, and the argument above holds for it conditional on everything realised before. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A timed risk compared with a contact time uses the CDF of the contact.
+The comparison belongs to the quantity realised later in the run. The argument above holds for it conditional on everything realised before. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A timed risk compared with a contact time uses the CDF of the contact.
 
 A comparison of two quantities that are both already realised has no draw to attach a weight to. When the outcome changes as one of two earlier draws crosses the other, the estimator misses that part of the derivative. The comparisons of this kind are:
 
@@ -71,17 +71,17 @@ A comparison of two quantities that are both already realised has no draw to att
 - A comparison of two times fixed by earlier draws, such as the start of an isolation against the end of a window set at the same step.
 - A comparison of a time with an atom, such as a fixed delay against a fixed generation time.
 
-The engine refuses these under StochasticAD with an error. The estimator is not called unbiased for a model that reaches one of them.
+The engine refuses these under StochasticAD with an error. We do not call the estimator unbiased for a model that reaches one of them.
 
 The law needs a `logccdf` and an `invlogccdf` (or a `cdf` and a `quantile`) that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
 
 ### One split for a proposal
 
-`_propose!` compares a proposal with both `dt` and `best`. The proposal is accepted when `T < dt` and `T < best`, which is the event `T < m` with `m = min(dt, best)`. The split is therefore one comparison against `m`, with one Bernoulli draw with `p = F(m; θ)` and one `V`. Which of `dt` and `best` is smaller is a comparison of two realised times, covered in the previous subsection.
+`_propose!` compares a proposal with both `dt` and `best`. The proposal is accepted when `T < dt` and `T < best`, which is the event `T < m` with `m = min(dt, best)`. The split is therefore one comparison against `m`, with one Bernoulli draw with `p = F(m; θ)` and one `V`. The comparison of `dt` with `best` is a comparison of two realised times, covered in the previous subsection.
 
 ### Checks with known answers
 
-Each check has a closed form and tests a different part of the estimator. All use exponential laws, and each estimate must match the exact value within the Monte Carlo error.
+Each check has a closed form and tests a different part of the estimator. All use exponential laws. Each estimate must match the exact value within the Monte Carlo error.
 
 - The Bernoulli term. On a `HomogeneousProcess` with a fixed infectious window of length `d`, a single seed makes at least one contact with probability `1 − exp(−λ d)`, with derivative `d exp(−λ d)` in `λ`.
 - The pathwise conditional terms. `E[min(T, d)] = (1 − exp(−λ d)) / λ`, with derivative `−(1 − exp(−λ d)) / λ² + d exp(−λ d) / λ` in `λ`.
