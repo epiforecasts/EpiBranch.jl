@@ -720,8 +720,7 @@ For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
 the vaccine fully protects and `1 - efficacy => nothing` for someone it does
 not. With `response < 1`, every weight is multiplied by `response` and a
 component `1 - response => nothing` is added: a non-responder is not protected.
-The immunity
-time is read from `:immunity_time` (`:immunity_time_<label>`
+The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
 `AbstractVaccination` returns its `VaccineEffect`'s answer, and an
 `InterventionWrapper` that of the intervention it wraps.
@@ -759,8 +758,8 @@ function susceptibility_components(effect::VaccineEffect, host)
     return _with_response(components, effect.response)
 end
 
-# Whether someone responds is drawn before the mode acts, so a non-responder
-# has no protection whatever the mode gives a responder.
+# Whether someone responds is drawn before the mode acts. A non-responder has
+# no protection whatever the mode gives a responder.
 _with_response(components, response) = components
 function _with_response(components, response::Real)
     response == 1 && return components
@@ -2152,8 +2151,8 @@ their contribution is the mixture `efficacy * Lᵖ + (1 - efficacy) * Lᵘ`: `L�
 the likelihood of their escapes and infection if fully protected from their
 immunity time on (zero if they were infected after it), and `Lᵘ` if
 unprotected. With `response < 1` on the effect, each of these mixture weights
-is multiplied by `response` and weight `1 - response` goes on `Lᵘ`, so a
-leaky vaccine gives `response * Lʳ + (1 - response) * Lᵘ`, with `Lʳ` the
+is multiplied by `response` and weight `1 - response` goes on `Lᵘ`. For a
+leaky vaccine the mixture is `response * Lʳ + (1 - response) * Lᵘ`, with `Lʳ` the
 likelihood under the leaky scaling above (with `waning` where given). Whether the vaccine protects
 someone is decided once per person and holds for all their exposures, so the
 escape from all their possible infectors sits inside the mixture.

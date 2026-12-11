@@ -111,8 +111,8 @@ abstract type AbstractVaccination <: AbstractIntervention end
 How a vaccine's `efficacy` acts: [`LeakyMode`](@ref) (each exposure is
 prevented with probability `efficacy`), or
 [`AllOrNothingMode`](@ref) (a share `efficacy` of vaccinated people are fully
-protected, the rest not at all). Primary vaccine failure, a share of vaccinated
-people who do not respond, is the `response` of [`VaccineEffect`](@ref) and
+protected, the rest not at all). Primary vaccine failure, where some vaccinated
+people do not respond, is set by the `response` of [`VaccineEffect`](@ref) and
 works with every mode.
 
 For extension authors: a new mode defines
@@ -458,7 +458,7 @@ _maybe_positive(x) = true
 `attributes` already gave them the dose (for example from a campaign before the
 simulation starts), in which case that dose and its date are kept.
 
-With `response < 1`, whether the person responded is drawn first and a
+With `response < 1`, whether the person responded is drawn first. A
 non-responder's recorded efficacy becomes 0.
 
 For an all-or-nothing vaccine, such an earlier dose's efficacy is turned into
