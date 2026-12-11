@@ -371,7 +371,7 @@ function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
                 sample_value(delay_to_immunity(v), state.rng, person)
             _note_capacity_use!(state, _vaccinated_key(label), person)
         elseif is_settled(state, person)
-            # No symptom-protection draw: it could remove an onset already acted on.
+            # Skip the symptom-protection draw, which could remove an onset already acted on.
             _record_vaccination!(v, person, at, state.rng; symptoms = false)
             _note_capacity_use!(state, _vaccinated_key(label), person)
         else

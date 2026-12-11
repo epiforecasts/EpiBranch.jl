@@ -676,8 +676,8 @@ end
         ],
     )
     people = individuals(simulate(model; rng = StableRNG(1)))
-    # Person 1 settled before any dose, so their dose draws no symptom
-    # efficacy and cannot remove the onset already acted on.
+    # Person 1 settled before any dose. Their dose draws no symptom efficacy,
+    # which could remove the onset already acted on.
     index = only(filter(p -> p.id == 1, people))
     @test index.state[:vaccinated]
     @test !haskey(index.state, :symptom_efficacy)
