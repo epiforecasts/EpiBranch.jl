@@ -98,7 +98,7 @@ A package extension, `EpiBranchStochasticADExt`, like the ForwardDiff and Enzyme
 
 ## Targets
 
-Derivatives of the containment probability and the final size with respect to the isolation delay, the tracing coverage and the vaccine efficacy, each compared as above. The tracing coverage and the vaccine efficacy are checked for both outcomes on a network. The isolation delay is not yet checked.
+Derivatives of the containment probability and the final size with respect to the isolation delay, the tracing coverage and the vaccine efficacy, each compared as above. The tests cover the tracing coverage and the vaccine efficacy for both outcomes on a network. The isolation delay is still untested.
 
 ## Not covered
 
