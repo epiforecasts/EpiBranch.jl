@@ -946,8 +946,8 @@ end
                 d -> total_isolation_time(run_model(d, p0)), d0
             )
             @test grad ≈ reference rtol = 1.0e-6
-            # A dual tracing probability runs without error; its derivative is not
-            # asserted, as a Bernoulli draw carries no pathwise gradient.
+            # A dual tracing probability runs without error. Its derivative is not
+            # asserted because a Bernoulli draw has no pathwise gradient.
             @test ForwardDiff.derivative(
                 p -> total_isolation_time(run_model(d0, p)), p0
             ) isa Real
