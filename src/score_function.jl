@@ -13,9 +13,9 @@ function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
 end
 # Whether two values hold the same fields, looking inside structs, which `==`
 # does not for a struct that defines no method.
-_same_fields(a, b) = a == b
+_same_fields(a, b) = isequal(a, b)
 function _same_fields(a::T, b::T) where {T}
-    isstructtype(T) && !(a isa AbstractArray) && fieldcount(T) > 0 || return a == b
+    isstructtype(T) && !(a isa AbstractArray) && fieldcount(T) > 0 || return isequal(a, b)
     return all(_same_fields(getfield(a, k), getfield(b, k)) for k in 1:fieldcount(T))
 end
 function _same_fields(a::AbstractArray, b::AbstractArray)
