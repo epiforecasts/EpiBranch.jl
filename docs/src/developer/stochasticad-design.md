@@ -52,14 +52,14 @@ StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` 
 
 ### The split on the log-survival scale
 
-The engine draws on the log-survival scale, and kernels given by a hazard and the calendar-scaled kernel implement only `logccdf` and `invlogccdf`. The split is written there. With `ℓ = logccdf(F, c)`, so that `1 − p = exp(ℓ)`:
+The split is written on the log-survival scale. With `ℓ = logccdf(F, c)`, so that `1 − p = exp(ℓ)`:
 
 - `D = 1` (the contact is before `c`) has probability `p = −expm1(ℓ)`, and `D = 0` has probability `exp(ℓ)`.
 - Given `D = 0`, `T = invlogccdf(F, ℓ + log V)`.
 - Given `D = 1`, `T = invlogccdf(F, log1p(V expm1(ℓ)))`.
 - The weights are `p' / (1 − p) = −ℓ'` for the alternative `D = 1`, and `−p' / p = ℓ' exp(ℓ) / (−expm1(ℓ))` for the alternative `D = 0`.
 
-The form `Q(p + V (1 − p))` loses precision as `p` approaches 1, because `1 − p` is then a difference of nearly equal numbers. `log1p` and `expm1` keep it. Both branches take `T` from the same `V`, so the alternative of a run reuses the uniform of the original. The pair `(U_D, V)` is keyed by the pair and the attempt.
+`log1p` and `expm1` keep the split precise as `p` approaches 1. Both branches take `T` from the same `V`, so the alternative of a run reuses the uniform of the original. The pair `(U_D, V)` is keyed by the pair and the attempt.
 
 ### Which comparisons belong to a draw
 
@@ -67,27 +67,27 @@ The comparison belongs to the quantity realised later in the run, and the argume
 
 A comparison of two quantities that are both already realised has no draw to attach a weight to. When the outcome changes as one of two earlier draws crosses the other, the estimator misses that part of the derivative. The comparisons of this kind are:
 
-- The order of events in the event queue, which is ordered on the original value of each time. If the run depends only on the earliest proposal of each member, the order in which unrelated events are handled does not matter, and each earliest proposal is the outcome of a comparison with `best`, which has a draw. Where the order in which two events are handled changes the run, the comparison between them has no draw. These places are a capacity wrapper that admits traces first come, first served, the offer and ring state of contact tracing (`_trace_offered`, `_ring_remaining`, `_ring_propagated`), and the `not_before` bound on a trace.
+- The order of events in the event queue, which is ordered on the original value of each time. Where the order in which two events are handled changes the run, the comparison between them has no draw. These places are a capacity wrapper that admits traces first come, first served, the offer and ring state of contact tracing (`_trace_offered`, `_ring_remaining`, `_ring_propagated`), and the `not_before` bound on a trace.
 - A comparison of two times fixed by earlier draws, such as the start of an isolation against the end of a window set at the same step.
 - A comparison of a time with an atom, such as a fixed delay against a fixed generation time.
 
-The engine refuses these under StochasticAD with an error. The estimator is not called unbiased for a model that reaches one of them, and a case brought under a draw is removed from this list in the same change. Until then the claim of unbiasedness is limited to runs that avoid them.
+The engine refuses these under StochasticAD with an error. The estimator is not called unbiased for a model that reaches one of them.
 
 The law needs a `logccdf` and an `invlogccdf` (or a `cdf` and a `quantile`) that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
 
 ### One split for a proposal
 
-`_propose!` compares a proposal with both `dt` and `best`. The proposal is accepted when `T < dt` and `T < best`, which is the event `T < m` with `m = min(dt, best)`. The split is therefore one comparison against `m`, with one Bernoulli draw with `p = F(m; θ)` and one `V`. Two independent splits of the same draw, one against `dt` and one against `best`, would use the same uniform twice and give the wrong weights. A second split of the law conditional on the first is not needed, because the outcome depends on `T` only through whether it is below `m`. The function `min` is continuous, so the pathwise derivative of `m` through whichever of `dt` and `best` is smaller needs no boundary term. Which of the two is smaller is a comparison of two realised times and is covered by the previous subsection.
+`_propose!` compares a proposal with both `dt` and `best`. The proposal is accepted when `T < dt` and `T < best`, which is the event `T < m` with `m = min(dt, best)`. The split is therefore one comparison against `m`, with one Bernoulli draw with `p = F(m; θ)` and one `V`. Which of `dt` and `best` is smaller is a comparison of two realised times, covered in the previous subsection.
 
 ### Checks with known answers
 
 Each check has a closed form and tests a different part of the estimator. All use exponential laws, and each estimate must match the exact value within the Monte Carlo error.
 
 - The Bernoulli term. On a `HomogeneousProcess` with a fixed infectious window of length `d`, a single seed makes at least one contact with probability `1 − exp(−λ d)`, with derivative `d exp(−λ d)` in `λ`.
-- The pathwise conditional terms. `E[min(T, d)] = (1 − exp(−λ d)) / λ`, with derivative `−(1 − exp(−λ d)) / λ² + d exp(−λ d) / λ` in `λ`. Here `g = T` given `D = 1` and `g = d` given `D = 0`, so the result depends on the derivative of the conditional draw as well as on the weight.
-- A threshold that moves with the parameter. With `d = θ`, the derivative of `E[min(T, θ)]` in `θ` is `exp(−λ θ)`. It tests that `p'` includes the movement of the threshold.
+- The pathwise conditional terms. `E[min(T, d)] = (1 − exp(−λ d)) / λ`, with derivative `−(1 − exp(−λ d)) / λ² + d exp(−λ d) / λ` in `λ`.
+- A threshold that moves with the parameter. With `d = θ`, the derivative of `E[min(T, θ)]` in `θ` is `exp(−λ θ)`.
 - The comparison with `best`. For an earlier proposal `T₂` with rate `λ₂` and a later proposal `T₁` with rate `λ₁`, `P(T₁ < T₂) = λ₁ / (λ₁ + λ₂)`, with derivatives `λ₂ / (λ₁ + λ₂)²` in `λ₁` and `−λ₁ / (λ₁ + λ₂)²` in `λ₂`.
-- The single split against `min(d, T₂)`. `P(T₁ < min(d, T₂)) = λ₁ / (λ₁ + λ₂) (1 − exp(−(λ₁ + λ₂) d))`. Two independent splits would not reproduce it.
+- The single split against `min(d, T₂)`. `P(T₁ < min(d, T₂)) = λ₁ / (λ₁ + λ₂) (1 − exp(−(λ₁ + λ₂) d))`.
 
 ## Check against an independent estimator
 
