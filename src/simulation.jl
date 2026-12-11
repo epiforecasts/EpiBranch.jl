@@ -772,8 +772,8 @@ An empty outbreak for `model`, before anyone exists or is infected: a
 size, the population characteristics (`attributes`) and the natural-history
 `transitions`. Used when writing a new transmission model: its
 `initialise_state` starts from this and adds people with
-[`add_individuals!`](@ref) and index cases with [`seed!`](@ref). The state's
-number type is promoted with that of the `interventions`' parameters.
+[`add_individuals!`](@ref) and index cases with [`seed!`](@ref). The number type
+of the state is promoted to match the parameters of `interventions`.
 """
 function new_state(
         model::TransmissionModel, transitions, attributes,
