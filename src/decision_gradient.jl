@@ -20,7 +20,7 @@ coverage. A parameter that also moves a time or a rate gets only the part of
 its derivative that goes through the probabilities.
 
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
-stochastic triples, so each probability the race draws against carries its
+stochastic triples. Each probability the race draws against then has a
 derivative. `outcome(state)` returns a real number; `kwargs` go to `simulate`.
 Run `i` uses `Xoshiro(seed + i)`. A run is simulated once and then replayed
 from the same seed under the alternative of one of its decisions, which

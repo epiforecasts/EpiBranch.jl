@@ -30,8 +30,8 @@ Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
     _Recorder(copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws))
 
-# The uniform is consumed whether or not the decision is forced, so a replay
-# stays on the stream of the original run.
+# The uniform is consumed whether or not the decision is forced. A replay
+# therefore stays on the stream of the original run.
 function EpiBranch._draw_decision(rec::_Recorder, p::StochasticTriple)
     rec.count += 1
     draw = rand(rec.rng, Bernoulli(p))
