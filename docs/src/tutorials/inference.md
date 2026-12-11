@@ -565,7 +565,7 @@ println("d(# surviving)/dp ≈ $(round(block_grad, digits = 1)) (exact: $(-n_con
 
 ### Under interventions
 
-The gradient of the expected outcome with respect to an intervention's parameters (vaccine efficacy, isolation delay, share of contacts traced) comes from [`score_function_gradient`](@ref) where it applies, which needs `ForwardDiff` loaded and interventions that declare [`infection_likelihood_compatible`](@ref), and otherwise from a finite difference of the mean outcome. The finite difference uses the same seeds at both ends of the step.
+The gradient of the expected outcome with respect to the parameters of an intervention (vaccine efficacy, isolation delay, share of contacts traced) comes from [`score_function_gradient`](@ref) where it applies. That needs `ForwardDiff` loaded and interventions that declare [`infection_likelihood_compatible`](@ref). Otherwise it comes from a finite difference of the mean outcome. The finite difference uses the same seeds at both ends of the step.
 
 The model is a 200-person small-world network with isolation after a delay with mean `θ[1]` days and a vaccine of efficacy `θ[2]` that reaches 60% of people before the outbreak. The outcomes are the final size and the probability that an outbreak from one case stays below 20 cases.
 
@@ -606,7 +606,7 @@ end
 
 The two estimators agree within the score function's standard error.
 
-The score-function gradient with respect to the isolation delay is zero, because the infection record holds removal times, not the delay behind them. Only the finite difference sees it:
+The score-function gradient with respect to the isolation delay is zero, because the infection record holds only removal times. Only the finite difference sees it:
 
 ```@example inference
 for (name, outcome) in (("final size", final_size), ("containment", contained))
@@ -619,7 +619,7 @@ end
 
 A longer delay gives larger outbreaks and less containment.
 
-On a [`RoutedNetwork`](@ref) the score function does not apply, so only the finite difference is used. Household contacts go on transmitting when a case isolates and community contacts do not, and `θ[2]` is the probability that each of a case's contacts is traced and quarantined:
+The score function does not apply on a [`RoutedNetwork`](@ref), so only the finite difference is used. Household contacts go on transmitting when a case isolates and community contacts do not, and `θ[2]` is the probability that each contact of a case is traced and quarantined:
 
 ```@example inference
 nbrs(g) = [collect(neighbors(g, i)) for i in 1:nv(g)]
