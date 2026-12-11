@@ -46,11 +46,11 @@ against that outcome among responders.
 `protection` is the reduction in the hazard of each exposure for a responder:
 each exposure of a responder is prevented with probability `protection`, from
 their immunity date on, and `waning` acts on it. A vaccine with `response = e`
-and `protection = 1` is therefore an all-or-nothing vaccine: a share `e` of
-vaccinated people are fully protected against every exposure and the rest not
-at all. With `protection < 1` and `response < 1` it is a leaky-or-nothing
-vaccine. `mode = LeakyMode()` is the default; a custom mode can replace what a
-responder gets (see [A custom effect mode](@ref)).
+and `protection = 1` is an all-or-nothing vaccine: a share `e` of vaccinated
+people are fully protected against every exposure and the rest not at all. With
+`protection < 1` and `response < 1` it is a leaky-or-nothing vaccine.
+`mode = LeakyMode()` is the default; a custom mode can replace what a responder
+gets (see [A custom effect mode](@ref)).
 
 !!! note "Leaky and all-or-nothing vaccines differ only with repeated exposure"
     In a branching process each contact is a separate person exposed once,
@@ -173,8 +173,8 @@ directly only when writing a new vaccination intervention (see
 
 The effect a trial measures is derived from `response` and `protection`, and
 under `LeakyMode` it also depends on whether it is measured from hazards or from
-attack rates. With leaky `protection`, the hazard ratio among the vaccinated is
-`1 - response * protection` at the start. An estimate from attack rates differs
+attack rates. With leaky `protection`, the hazard ratio among the vaccinated at
+the start is `1 - response * protection`. An estimate from attack rates differs
 from this and changes over follow-up.
 
 The first three each take a number, a distribution or a function

@@ -514,8 +514,8 @@ exposures together.
 
 `VaccineEffect` gives one component under `LeakyMode`, starting at the person's
 immunity time. With `response < 1` each weight is multiplied by `response` and a
-component `1 - response => nothing` is added, so `response = e` with
-`protection = 1` is an all-or-nothing vaccine. Every
+component `1 - response => nothing` is added. `response = e` with
+`protection = 1` is then an all-or-nothing vaccine. Every
 `AbstractVaccination` answers with its `VaccineEffect`. An intervention of your
 own declares its effect the same way, next to the `competing_risk` that applies
 it in simulation, and names the per-person times it reads with
