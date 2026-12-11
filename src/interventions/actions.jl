@@ -576,10 +576,12 @@ end
 
 The people to offer `intervention`'s actions to once `current`'s infection is
 settled. The default is `current` and the contacts it can still reach: those
-tracing reached from it where there was tracing, as for
-[`RingVaccination`](@ref), otherwise its direct contacts.
+tracing reached from it where there was tracing, otherwise its direct
+contacts.
 [`GroupVaccination`](@ref) writes its own method, offering the members of
-`current`'s group instead.
+`current`'s group instead. [`RingVaccination`](@ref) writes its own too: it
+also offers the traced contacts that have already settled, so that a later,
+earlier trace can move their dose.
 
 `traced` is the set tracing reached, or `nothing` if there was no tracing. A
 ring wider than one step reaches people who are not `current`'s direct
