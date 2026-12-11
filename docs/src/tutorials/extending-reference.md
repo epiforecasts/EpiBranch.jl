@@ -130,8 +130,8 @@ not overwrite each other.
 Under `AllOrNothingMode`, `:vaccine_efficacy` holds whether the person
 responded, `1.0` or `0.0`, drawn once from the dose's efficacy. A dose recorded
 by a population characteristic before the run has its efficacy turned into
-that response at creation. Under `LeakyOrNothingMode`, it holds `efficacy` for
-a responder and `0.0` otherwise. `:immunity_time` (the vaccination time plus a draw
+that response at creation. With `response < 1`, a person who does not respond
+to the dose has `0.0` here whatever the mode, drawn first. `:immunity_time` (the vaccination time plus a draw
 from `delay_to_immunity`), `:post_exposure_efficacy` and `:onward_efficacy`
 each hold one draw taken at vaccination, from a parameter that may be a number,
 a distribution or a function, so every exposure of a person is judged against
@@ -511,7 +511,9 @@ such as whether a vaccinee responded, then applies to all of that person's
 exposures together.
 
 `VaccineEffect` gives one component under `LeakyMode` and two under
-`AllOrNothingMode` and `LeakyOrNothingMode`, starting at the person's immunity time, and every
+`AllOrNothingMode`, starting at the person's immunity time. With `response < 1`
+each weight is multiplied by `response` and a component `1 - response => nothing`
+is added. Every
 `AbstractVaccination` answers with its `VaccineEffect`. An intervention of your
 own declares its effect the same way, next to the `competing_risk` that applies
 it in simulation, and names the per-person times it reads with

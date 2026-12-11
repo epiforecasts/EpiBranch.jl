@@ -224,7 +224,7 @@ export TraceAction, Quarantine, FlagOnly, RecordOnly
 export AbstractVaccination, VaccineEffect, RingVaccination, MassVaccination,
     GroupVaccination, AbstractDosing, RandomDosing,
     SusceptibleDosing, FavourVaccinated
-export AbstractEffectMode, LeakyMode, AllOrNothingMode, LeakyOrNothingMode
+export AbstractEffectMode, LeakyMode, AllOrNothingMode
 export Scheduled, Risk
 export AbstractTrigger, is_triggered!, trigger_can_lapse, required_transitions,
     Infections, ReportedCases, opened_at, After

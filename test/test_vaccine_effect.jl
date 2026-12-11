@@ -132,7 +132,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         rv = RingVaccination(efficacy = 0.9, dose_label = :boost, requires_dose = :prime)
         @test repr(rv) ==
             "RingVaccination(efficacy = 0.9, severity_efficacy = 0.0, " *
-            "symptom_efficacy = 0.0, delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(), dose_label = :boost, " *
+            "symptom_efficacy = 0.0, delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(), response = 1, dose_label = :boost, " *
             "coverage = 1.0, dose_delay = 0.0, requires_dose = :prime, " *
             "eligibility_window = Inf, post_exposure_efficacy = 0.0, " *
             "onward_efficacy = 0.0)"
@@ -328,34 +328,53 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         @test vaccine_efficacy(prior) == 1.0
     end
 
-    @testset "LeakyOrNothingMode gives a share leaky protection and the rest none" begin
-        @test_throws ArgumentError LeakyOrNothingMode(1.2)
-        @test_throws ArgumentError LeakyOrNothingMode(-0.1)
-        @test EpiBranch.supports_waning(LeakyOrNothingMode(0.5))
-        @test !EpiBranch.standing_block(
-            RingVaccination(efficacy = 1.0, mode = LeakyOrNothingMode(0.5))
+    @testset "response is the share of vaccinated people who respond" begin
+        @test_throws ArgumentError VaccineEffect(efficacy = 0.5, response = 1.2)
+        @test_throws ArgumentError VaccineEffect(efficacy = 0.5, response = -0.1)
+        @test VaccineEffect(efficacy = 0.5).response == 1
+        @test EpiBranch.response(RingVaccination(efficacy = 0.5, response = 0.3)) == 0.3
+        # waning acts on the responders' protection, so a mode that allows it
+        # still does with `response < 1`.
+        @test VaccineEffect(
+            efficacy = 0.5, waning = dt -> exp(-dt / 30), response = 0.5
+        ) isa VaccineEffect
+        @test_throws ArgumentError VaccineEffect(
+            efficacy = 0.5, waning = dt -> 1.0, mode = AllOrNothingMode(), response = 0.5
         )
 
-        rv = RingVaccination(efficacy = 0.8, mode = LeakyOrNothingMode(0.6))
-        draws = map(1:2000) do i
-            contact = Individual(id = i, parent_id = 0, infection_time = 10.0)
-            EpiBranch._record_vaccination!(rv, contact, 0.0, StableRNG(i))
+        record(rv, seed) = begin
+            contact = Individual(id = seed, parent_id = 0, infection_time = 10.0)
+            EpiBranch._record_vaccination!(rv, contact, 0.0, StableRNG(seed))
             vaccine_efficacy(contact)
         end
+
+        rv = RingVaccination(efficacy = 0.8, response = 0.6)
+        draws = [record(rv, i) for i in 1:2000]
         @test all(x -> x == 0.0 || x == 0.8, draws)
         @test 0.55 < count(==(0.8), draws) / length(draws) < 0.65
 
-        for (responding, expected) in ((1.0, 0.8), (0.0, 0.0))
-            rv = RingVaccination(efficacy = 0.8, mode = LeakyOrNothingMode(responding))
-            contact = Individual(id = 1, parent_id = 0, infection_time = 10.0)
-            EpiBranch._record_vaccination!(rv, contact, 0.0, StableRNG(1))
-            @test vaccine_efficacy(contact) == expected
-        end
+        # With all-or-nothing, only responders are drawn as protected.
+        aon = RingVaccination(efficacy = 0.5, mode = AllOrNothingMode(), response = 0.6)
+        draws = [record(aon, i) for i in 1:4000]
+        @test all(x -> x == 0.0 || x == 1.0, draws)
+        @test 0.27 < count(==(1.0), draws) / length(draws) < 0.33
 
-        decay = dt -> exp(-dt / 30)
-        @test VaccineEffect(
-            efficacy = 0.5, waning = decay, mode = LeakyOrNothingMode(0.5)
-        ) isa VaccineEffect
+        # A custom mode gets primary vaccine failure without code of its own.
+        custom = RingVaccination(
+            efficacy = 0.6, mode = _TestBlockedMode(), response = 0.5
+        )
+        draws = [record(custom, i) for i in 1:1000]
+        # Unprotected: a non-responder, or a responder the mode leaves unprotected.
+        @test 0.65 < count(==(0.0), draws) / length(draws) < 0.75
+
+        # The limits: response = 1 is the mode alone, response = 0 protects nobody.
+        for mode in (LeakyMode(), AllOrNothingMode())
+            full = RingVaccination(efficacy = 0.8, mode = mode, response = 1)
+            alone = RingVaccination(efficacy = 0.8, mode = mode)
+            @test [record(full, i) for i in 1:50] == [record(alone, i) for i in 1:50]
+            none = RingVaccination(efficacy = 0.8, mode = mode, response = 0)
+            @test all(i -> record(none, i) == 0.0, 1:50)
+        end
 
         prior(eff) = Individual(
             id = 1,
@@ -364,7 +383,7 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
                 :vaccine_efficacy => eff
             )
         )
-        rv = RingVaccination(efficacy = 1.0, mode = LeakyOrNothingMode(0.5))
+        rv = RingVaccination(efficacy = 1.0, response = 0.5)
         prior_draws = map(1:1000) do i
             ind = prior(1.0)
             EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(i)))
@@ -372,6 +391,12 @@ EpiBranch.realised_efficacy(::_TestBlockedMode, eff, rng) =
         end
         @test all(x -> x == 0.0 || x == 1.0, prior_draws)
         @test 0.4 < count(==(1.0), prior_draws) / length(prior_draws) < 0.6
+        for (response, expected) in ((1.0, 0.8), (0.0, 0.0))
+            rv = RingVaccination(efficacy = 0.8, response = response)
+            ind = prior(0.8)
+            EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(1)))
+            @test vaccine_efficacy(ind) == expected
+        end
         ind = prior(0.0)
         EpiBranch.initialise_individual!(rv, ind, (; rng = StableRNG(1)))
         @test vaccine_efficacy(ind) == 0.0

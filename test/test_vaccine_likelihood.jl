@@ -97,9 +97,9 @@ end
             pairwise_surv_loglik(k, early; susceptibility = nothing)
     end
 
-    @testset "LeakyOrNothingMode mixes a leaky discount over responder status" begin
+    @testset "response mixes the mode with no protection" begin
         e, r = 0.4, 0.7
-        vaccine = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(r))
+        vaccine = VaccineEffect(efficacy = e, response = r)
 
         escaped = data(NaN; followup_end = 5.0)
         leaky_escape = exp(-(cumh(τ) + (1 - e) * (cumh(5.0) - cumh(τ))))
@@ -113,20 +113,24 @@ end
         expected_event = log(r * leaky_event + (1 - r) * plain_event)
         @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈ expected_event
 
-        for d in (escaped, infected)
+        for mode in (LeakyMode(), AllOrNothingMode()), d in (escaped, infected)
+            alone = VaccineEffect(efficacy = e, mode = mode)
             @test pairwise_surv_loglik(
-                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(1.0))
-            ) ≈ pairwise_surv_loglik(
-                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyMode())
-            )
+                k, d; susceptibility = VaccineEffect(efficacy = e, mode = mode, response = 1)
+            ) ≈ pairwise_surv_loglik(k, d; susceptibility = alone)
             @test pairwise_surv_loglik(
-                k, d; susceptibility = VaccineEffect(efficacy = e, mode = LeakyOrNothingMode(0.0))
+                k, d; susceptibility = VaccineEffect(efficacy = e, mode = mode, response = 0)
             ) ≈ pairwise_surv_loglik(k, d; susceptibility = nothing)
         end
 
+        # All-or-nothing: protected with probability r * e, unprotected otherwise.
+        aon = VaccineEffect(efficacy = e, mode = AllOrNothingMode(), response = r)
+        @test pairwise_surv_loglik(k, escaped; susceptibility = aon) ≈
+            log(r * e * exp(-cumh(τ)) + (1 - r * e) * exp(-cumh(5.0)))
+
         waning = dt -> exp(-dt / 3)
-        waned = VaccineEffect(efficacy = e, waning = waning, mode = LeakyOrNothingMode(r))
-        leaky = VaccineEffect(efficacy = e, waning = waning, mode = LeakyMode())
+        waned = VaccineEffect(efficacy = e, waning = waning, response = r)
+        leaky = VaccineEffect(efficacy = e, waning = waning)
         leaky_ll = pairwise_surv_loglik(k, escaped; susceptibility = leaky)
         expected_waned = log(r * exp(leaky_ll) + (1 - r) * exp(-cumh(5.0)))
         @test pairwise_surv_loglik(k, escaped; susceptibility = waned) ≈ expected_waned

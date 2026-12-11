@@ -718,8 +718,9 @@ For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
 (with `waning`, the factor is `dt -> 1 - efficacy * waning(dt)`). Under
 `AllOrNothingMode` it is two: `efficacy => HazardScaling(τ, 0.0)` for someone
 the vaccine fully protects and `1 - efficacy => nothing` for someone it does
-not. Under `LeakyOrNothingMode(responding)` the weights are `responding` for
-the leaky scaling `1 - efficacy` and `1 - responding` for none. The immunity
+not. With `response < 1`, every weight is multiplied by `response` and a
+component `1 - response => nothing` is added: a non-responder is not protected.
+The immunity
 time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
 `AbstractVaccination` returns its `VaccineEffect`'s answer, and an
@@ -754,7 +755,17 @@ function susceptibility_components(effect::VaccineEffect, host)
     efficacy = _fitted_efficacy(effect.efficacy)
     τ = get(host.state, _immunity_time_key(effect.dose_label), Inf)
     isfinite(τ) || return nothing
-    return _dose_components(effect.mode, efficacy, effect.waning, τ)
+    components = _dose_components(effect.mode, efficacy, effect.waning, τ)
+    return _with_response(components, effect.response)
+end
+
+# Whether someone responds is drawn before the mode acts, so a non-responder
+# has no protection whatever the mode gives a responder.
+_with_response(components, response) = components
+function _with_response(components, response::Real)
+    response == 1 && return components
+    weighted = map(c -> (response * first(c)) => last(c), components)
+    return (weighted..., (1 - response) => nothing)
 end
 
 function susceptibility_components(v::AbstractVaccination, host)
@@ -812,14 +823,6 @@ end
 # exposure it faces, so the escape from all infectors sits inside the mixture.
 function _dose_components(::AllOrNothingMode, efficacy, waning, τ)
     return (efficacy => HazardScaling(τ, zero(efficacy)), (1 - efficacy) => nothing)
-end
-
-function _dose_components(mode::LeakyOrNothingMode, efficacy, waning, τ)
-    scaling = waning === nothing ? 1 - efficacy : dt -> 1 - efficacy * waning(dt)
-    return (
-        mode.responding => HazardScaling(τ, scaling),
-        (1 - mode.responding) => nothing,
-    )
 end
 
 """
@@ -2148,9 +2151,10 @@ hazards from their immunity time on are multiplied by `1 - efficacy`, or by
 their contribution is the mixture `efficacy * Lᵖ + (1 - efficacy) * Lᵘ`: `Lᵖ`
 the likelihood of their escapes and infection if fully protected from their
 immunity time on (zero if they were infected after it), and `Lᵘ` if
-unprotected. Under [`LeakyOrNothingMode`](@ref)`(responding)` the mixture is
-`responding * Lʳ + (1 - responding) * Lᵘ`, with `Lʳ` the likelihood under the
-leaky scaling above (with `waning` where given). Whether the vaccine protects
+unprotected. With `response < 1` on the effect, each of these mixture weights
+is multiplied by `response` and weight `1 - response` goes on `Lᵘ`, so a
+leaky vaccine gives `response * Lʳ + (1 - response) * Lᵘ`, with `Lʳ` the
+likelihood under the leaky scaling above (with `waning` where given). Whether the vaccine protects
 someone is decided once per person and holds for all their exposures, so the
 escape from all their possible infectors sits inside the mixture.
 

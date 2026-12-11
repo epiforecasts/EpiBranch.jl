@@ -57,11 +57,11 @@ default). It has up to five effects, each a probability; two of them,
 `efficacy` is leaky by default: each exposure after protection starts is
 blocked with that probability. `mode = AllOrNothingMode()` instead makes that
 proportion of vaccinated people fully protected and leaves the rest
-unprotected. `mode = LeakyOrNothingMode(responding)` makes a proportion
-`responding` of vaccinated people respond, with leaky protection `efficacy`,
-and leaves the rest unprotected. In a branching process every exposure is a
-different person, and the modes give the same results on average. They differ in models where a
+unprotected. In a branching process every exposure is a different person, and
+the two give the same results on average. They differ in models where a
 person can be exposed more than once, such as households and networks.
+
+`response` (default 1) is the share of vaccinated people who respond to the dose at all, drawn first and once per dose. A non-responder gets no protection against infection, and a responder gets what `mode` gives. `LeakyMode` with `response < 1` is a leaky-or-nothing vaccine, and any mode, a custom one included, gets primary vaccine failure this way. `efficacy` is then the protection of a responder, not what a trial measures. With `response` and leaky `efficacy`, the hazard ratio among the vaccinated is `1 - response * efficacy` at the start. An estimate from attack rates differs from this and changes over follow-up.
 
 !!! note "A fitted leaky `efficacy` is a hazard ratio"
     In households, on networks and in the other continuous-time models, a leaky `efficacy` `e` blocks each contact along a pair with probability `e`, which multiplies the hazard of infection by `1 - e`. A person whose risk of infection would be `1 - S` then has risk `1 - S^(1 - e)`. Fitting `efficacy` with `loglikelihood(data, model)` therefore estimates the reduction in the hazard per contact, a hazard ratio of `1 - e`. The reduction in the risk of infection, such as the household secondary attack rate, is smaller. A published efficacy against the attack rate `VE = 1 - (1 - S^(1 - e)) / (1 - S)` is a different quantity. To use it as `efficacy`, solve for `e = 1 - log(1 - (1 - VE)(1 - S)) / log(S)`, or compare the two on the risk scale.

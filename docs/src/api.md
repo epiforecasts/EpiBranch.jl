@@ -190,7 +190,6 @@ EpiBranch.has_required_dose
 EpiBranch.required_dose_labels
 LeakyMode
 AllOrNothingMode
-LeakyOrNothingMode
 ```
 
 ### Timing and limited resources
