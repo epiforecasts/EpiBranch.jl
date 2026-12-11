@@ -12,8 +12,8 @@ function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
 # Compares two values field by field. `==` and `isequal` on a struct without its
-# own method compare array fields by identity, so two builds holding equal
-# arrays (a mixture's weights, say) would look different. Types with their own
+# own method compare array fields by identity. Two builds holding equal arrays
+# (the weights of a mixture, say) would then look different. Types with their own
 # equality, such as `Set`, strings and types, are leaves.
 _same_fields(a, b) = isequal(a, b)
 function _same_fields(a::T, b::T) where {T}
