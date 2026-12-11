@@ -23,7 +23,7 @@ using EpiBranch, Distributions
 
 # Separate dose series for the under 5s and the over 5s
 vaccination = CapacityConstrained(
-    GroupVaccination(group_key = :age, efficacy = 0.9);
+    GroupVaccination(group_key = :age, protection = 0.9);
     budget_per_period = PerGroup(
         :under5 => 10.0, :over5 => Steps([7.0], [0.0, 50.0])
     ),

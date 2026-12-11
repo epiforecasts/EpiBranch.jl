@@ -48,23 +48,21 @@ default). It has up to five effects, each a probability; two of them,
 
 | Parameter | What it prevents | Acts if protection starts |
 |---|---|---|
-| `efficacy` | the vaccinated person being infected | before the exposure |
+| `protection` | the vaccinated person being infected | before the exposure |
 | `severity_efficacy` | a severe outcome, such as death, in a vaccinated person infected anyway | when the clinical step that reads it says so (before symptom onset in the example below) |
 | `symptom_efficacy` | symptoms in a vaccinated person infected anyway; onset-triggered isolation and tracing then see fewer cases | before symptom onset |
 | `onward_efficacy` | the vaccinated person infecting others | before each of their transmissions |
 | `post_exposure_efficacy` | an infection the person already has | before symptom onset (if before the exposure, it blocks the infection itself) |
 
-`efficacy` is leaky by default: each exposure after protection starts is
-blocked with that probability. `mode = AllOrNothingMode()` instead makes that
-proportion of vaccinated people fully protected and leaves the rest
-unprotected. In a branching process every exposure is a different person, and
-the two give the same results on average. They differ in models where a
+`protection` is the reduction in the hazard of each exposure for a responder, and it is leaky by default: each exposure after protection starts is
+blocked with that probability, and `waning` acts on it. An all-or-nothing vaccine is `response = e` with `protection = 1`: a share `e` of vaccinated people are fully protected and the rest unprotected, and that protection can wane too. In a branching process every exposure is a different person, and
+a leaky vaccine and an all-or-nothing one with the same measured effect give the same results on average. They differ in models where a
 person can be exposed more than once, such as households and networks.
 
-`response` (default 1) is the share of vaccinated people who respond to the dose at all, drawn first and once per dose. A non-responder gets no protection against infection, and a responder gets what `mode` gives. `LeakyMode` with `response < 1` is a leaky-or-nothing vaccine, and any mode, a custom one included, gets primary vaccine failure this way. `efficacy` is then the protection of a responder, which differs from the effect a trial measures. With `response` and leaky `efficacy`, the hazard ratio among the vaccinated is `1 - response * efficacy` at the start. An estimate from attack rates differs from this and changes over follow-up.
+`response` (default 1) is the share of vaccinated people who respond to the dose at all, drawn first and once per dose. A non-responder gets none of the dose's effects: no protection against infection, and no severity, symptom, post-exposure or onward protection either. `severity_efficacy`, `symptom_efficacy`, `onward_efficacy` and `post_exposure_efficacy` are each the protection against that outcome among responders. A responder gets what `mode` gives, `LeakyMode` by default. With `response < 1` and `protection < 1` the vaccine is leaky-or-nothing, and any mode, a custom one included, gets primary vaccine failure this way. The vaccine efficacy a trial measures is derived from `response` and `protection`, and differs from `protection` alone. With leaky `protection`, the hazard ratio among the vaccinated is `1 - response * protection` at the start. An estimate from attack rates differs from this and changes over follow-up.
 
-!!! note "A fitted leaky `efficacy` is a hazard ratio"
-    In households, on networks and in the other continuous-time models, a leaky `efficacy` `e` blocks each contact along a pair with probability `e`, which multiplies the hazard of infection by `1 - e`. A person whose risk of infection would be `1 - S` then has risk `1 - S^(1 - e)`. Fitting `efficacy` with `loglikelihood(data, model)` therefore estimates the reduction in the hazard per contact, a hazard ratio of `1 - e`. The reduction in the risk of infection, such as the household secondary attack rate, is smaller. A published efficacy against the attack rate `VE = 1 - (1 - S^(1 - e)) / (1 - S)` is a different quantity. To use it as `efficacy`, solve for `e = 1 - log(1 - (1 - VE)(1 - S)) / log(S)`, or compare the two on the risk scale.
+!!! note "A fitted leaky `protection` is a hazard ratio"
+    In households, on networks and in the other continuous-time models, a leaky `protection` `e` blocks each contact along a pair with probability `e`, which multiplies the hazard of infection by `1 - e`. A person whose risk of infection would be `1 - S` then has risk `1 - S^(1 - e)`. Fitting `protection` with `loglikelihood(data, model)` therefore estimates the reduction in the hazard per contact, a hazard ratio of `1 - e`. The reduction in the risk of infection, such as the household secondary attack rate, is smaller. A published efficacy against the attack rate `VE = 1 - (1 - S^(1 - e)) / (1 - S)` is a different quantity. To use it as `protection`, solve for `e = 1 - log(1 - (1 - VE)(1 - S)) / log(S)`, or compare the two on the risk scale.
 
 `severity_efficacy` is the one effect the model does not apply on its own. It
 reaches the outbreak only through a clinical step in the model's `progression`
@@ -93,7 +91,7 @@ Death(delay = LogNormal(2.5, 0.4),
 [`ContactTracing`](@ref) in the same scenario:
 
 ```@example vaccination
-rv = RingVaccination(efficacy = 0.8)
+rv = RingVaccination(protection = 0.8)
 
 rng = StableRNG(42)
 results = simulate(scenario([iso, ct]), 200; max_cases = 500, rng = rng)
@@ -108,9 +106,9 @@ println("Isolation + tracing + ring vaccination: $(round(containment_probability
     The two numbers are identical, by construction. Tracing starts after the
     infector is isolated, and isolation already stops any further exposure
     of their contacts. A dose that protects against future exposure
-    (`efficacy`) has nothing left to prevent, with or without quarantine.
+    (`protection`) has nothing left to prevent, with or without quarantine.
 
-    `efficacy` matters only where a contact can still be exposed after being
+    `protection` matters only where a contact can still be exposed after being
     traced: under leaky isolation (`post_isolation_transmission > 0`), with a
     finite isolation `duration` that releases the infector while the contact
     is still susceptible, when tracing starts before the infector is isolated
@@ -145,7 +143,7 @@ end
 A vaccine that takes time to protect can be too late. Here protection starts 7 days after the dose, and we compare it with no vaccination and with same-day protection over more outbreaks. [`containment_difference`](@ref) with `paired = true` runs each pair of models from the same random numbers and keeps only whether each run was contained. It reports the containment with each model and the difference with its Monte Carlo standard error (MCSE):
 
 ```@example vaccination
-rv_delayed = RingVaccination(efficacy = 0.8, delay_to_immunity = 7.0)
+rv_delayed = RingVaccination(protection = 0.8, delay_to_immunity = 7.0)
 
 n_delay = 4000
 base_delay = scenario([iso, ct_onset])
@@ -235,7 +233,7 @@ and containment across depths for your own setting.
 
 By the time a contact is traced under the default tracing, their infector is
 already isolated. The contact faces no new exposure from that infector, and
-whether they were infected before is already decided. `efficacy` then has
+whether they were infected before is already decided. `protection` then has
 nothing to block, but the dose can still act on an infection the contact
 already has:
 
@@ -273,11 +271,11 @@ traced_runs(interventions) = simulate(scenario(interventions), 400;
 
 for (label, vaccination) in [
     ("no vaccine", nothing),
-    ("efficacy = 0.9", RingVaccination(efficacy = 0.9)),
+    ("protection = 0.9", RingVaccination(protection = 0.9)),
     ("onward_efficacy = 0.9",
-        RingVaccination(efficacy = 0.0, onward_efficacy = 0.9)),
+        RingVaccination(protection = 0.0, onward_efficacy = 0.9)),
     ("post_exposure_efficacy = 0.9",
-        RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.9)),
+        RingVaccination(protection = 0.0, post_exposure_efficacy = 0.9)),
 ]
     interventions = vaccination === nothing ? [iso, ct_noquarantine] :
         [iso, ct_noquarantine, vaccination]
@@ -289,7 +287,7 @@ end
 ```
 
 `onward_efficacy` and `post_exposure_efficacy` both reduce the secondary cases
-per traced case, from 1.94 to 1.66 and 1.64, while `efficacy` changes nothing.
+per traced case, from 1.94 to 1.66 and 1.64, while `protection` changes nothing.
 Containment rises with them, from 0.15 to 0.232 and 0.218. At 400 outbreaks
 per scenario each containment estimate has a standard error of about 0.02, so
 these gains are three to four times the Monte Carlo error. The gap between
@@ -306,7 +304,7 @@ onset, and the incubation period here averages about five days:
 
 ```@example vaccination
 for days in [0.0, 2.0, 5.0, 21.0]
-    let pep = RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.9,
+    let pep = RingVaccination(protection = 0.0, post_exposure_efficacy = 0.9,
             delay_to_immunity = days)
         results = traced_runs([iso, ct_noquarantine, pep])
         cases = [ind for s in results for ind in individuals(s)
@@ -324,10 +322,10 @@ The share of infections stopped, and the reduction in secondary cases, fall
 quickly as the delay grows; with protection three weeks after the trace
 nothing is left.
 
-!!! warning "Do not set `efficacy` and `post_exposure_efficacy` together"
+!!! warning "Do not set `protection` and `post_exposure_efficacy` together"
     Where protection is already in place at the exposure,
     `post_exposure_efficacy` blocks the infection itself. It covers every
-    contact that `efficacy` would protect, and setting both counts that
+    contact that `protection` would protect, and setting both counts that
     protection twice. For an asymptomatic contact, who has no onset,
     blocking at exposure is all it can do. `post_exposure_efficacy` needs an
     incubation period, set by [`clinical_presentation`](@ref).
@@ -361,9 +359,9 @@ value:
 community = groups(20)  # 20 communities
 acceptance = vaccine_acceptance(propensity = Beta(2, 2))  # mean 0.5, varies by community
 
-rv_clustered = RingVaccination(efficacy = 0.8,
+rv_clustered = RingVaccination(protection = 0.8,
     coverage = (rng, ind) -> ind.state[:vaccine_acceptance])
-rv_independent = RingVaccination(efficacy = 0.8, coverage = 0.5)
+rv_independent = RingVaccination(protection = 0.8, coverage = 0.5)
 nothing # hide
 ```
 
@@ -426,9 +424,9 @@ transmission. Every scenario uses the same population characteristics
 in how they are set up:
 
 ```@example vaccination
-rv_clustered_onward = RingVaccination(efficacy = 0.8, onward_efficacy = 0.8,
+rv_clustered_onward = RingVaccination(protection = 0.8, onward_efficacy = 0.8,
     coverage = (rng, ind) -> ind.state[:vaccine_acceptance])
-rv_independent_onward = RingVaccination(efficacy = 0.8, onward_efficacy = 0.8,
+rv_independent_onward = RingVaccination(protection = 0.8, onward_efficacy = 0.8,
     coverage = 0.5)
 
 n_outbreaks = 10000
@@ -477,7 +475,7 @@ against an exposure only if both have passed by then. Here everyone becomes
 eligible on day 30 and protection starts 14 days later:
 
 ```@example vaccination
-mv = MassVaccination(efficacy = 0.85, eligibility_time = 30.0,
+mv = MassVaccination(protection = 0.85, eligibility_time = 30.0,
     delay_to_immunity = 14.0)
 
 rng = StableRNG(42)
@@ -498,7 +496,7 @@ For a gradual rollout in which each person becomes eligible at a random
 time, pass a distribution. `Exponential(60.0)` makes the mean wait 60 days:
 
 ```@example vaccination
-mv_random = MassVaccination(efficacy = 0.85,
+mv_random = MassVaccination(protection = 0.85,
     eligibility_time = Exponential(60.0),
     delay_to_immunity = 14.0)
 nothing # hide
@@ -511,7 +509,7 @@ otherwise day 90":
 
 ```@example vaccination
 mv_age = MassVaccination(
-    efficacy = 0.85,
+    protection = 0.85,
     eligibility_time = (rng, ind) -> ind.state[:age] >= 65 ? 30.0 : 90.0,
     delay_to_immunity = 14.0,
 )
@@ -531,14 +529,14 @@ under one standard error of the difference.
 
 ### Efficacy that varies between people
 
-`efficacy` can be one number for everyone, a distribution (people differ at
+`protection` can be one number for everyone, a distribution (people differ at
 random, with one draw per person, as for a varied immune response), or a
 function of the individual such as one that depends on age. Here older people
 respond less well:
 
 ```@example vaccination
 mv_heterogeneous = MassVaccination(
-    efficacy = (rng, ind) -> ind.state[:age] >= 65 ? 0.7 : 0.9,
+    protection = (rng, ind) -> ind.state[:age] >= 65 ? 0.7 : 0.9,
     eligibility_time = (rng, ind) -> ind.state[:age] >= 65 ? 30.0 : 90.0,
     delay_to_immunity = 14.0,
 )
@@ -548,7 +546,7 @@ nothing # hide
 ### A mass campaign with a dose budget
 
 Wrapped in [`CapacityConstrained`](@ref), a `MassVaccination` gives a number of doses to the population instead of vaccinating each person on their `eligibility_time`.
-Each dose goes to a person picked at random (the `dosing` rule, [`RandomDosing`](@ref) by default) and protects a susceptible it reaches with probability `efficacy`.
+Each dose goes to a person picked at random (the `dosing` rule, [`RandomDosing`](@ref) by default) and protects a susceptible it reaches with probability `protection`.
 [`SusceptibleDosing`](@ref) gives every dose to a susceptible. [`FavourVaccinated`](@ref)`(weight)` makes a person already protected `weight` times as likely as anyone else to receive each dose.
 Those it protects leave the susceptibles, as infected people do.
 A [`PerGroup`](@ref) budget gives one type of a model with several types its own doses.
@@ -557,7 +555,7 @@ This applies to a [`BranchingProcess`](@ref) with a [`Population`](@ref), on the
 ```julia
 model = BranchingProcess(Poisson(4.0), DiscreteNonParametric([14], [1.0]);
     population = Population(100_000; immune = 10_000))
-campaign = CapacityConstrained(MassVaccination(efficacy = 0.9, eligibility_time = 0.0);
+campaign = CapacityConstrained(MassVaccination(protection = 0.9, eligibility_time = 0.0);
     budget_per_period = Steps([14.0, 28.0], [0.0, 50_000.0, 0.0]), period = 14.0,
     unused_budget = ExpireUnused())
 state = simulate(ModelSpec(model; interventions = [campaign]);
@@ -572,9 +570,9 @@ against an exposure only if its protection has started by then. `:prime` and
 `:boost` are labels; the leading colon makes them Julia symbols.
 
 ```@example vaccination
-prime = MassVaccination(efficacy = 0.6, eligibility_time = 30.0,
+prime = MassVaccination(protection = 0.6, eligibility_time = 30.0,
     delay_to_immunity = 14.0, dose_label = :prime)
-boost = MassVaccination(efficacy = 0.5, eligibility_time = 60.0,
+boost = MassVaccination(protection = 0.5, eligibility_time = 60.0,
     delay_to_immunity = 14.0, dose_label = :boost)
 
 rng = StableRNG(42)
@@ -585,11 +583,11 @@ println("Two-dose rollout: $(round(containment_probability(results).proportion, 
 This is the baseline again, for the same reason: the prime protects from day
 44 and the boost from day 74, by which time the outbreak has reached the cap.
 
-!!! warning "Enter the efficacy each dose adds"
+!!! warning "Enter the protection each dose adds"
     Doses protect independently: an exposure is blocked unless every dose
-    whose protection has started fails to block it. With efficacies `e1` and
+    whose protection has started fails to block it. With protections `e1` and
     `e2`, overall protection is `1 - (1 - e1) * (1 - e2)`. The boost's
-    `efficacy` is therefore the protection it adds among people the prime
+    `protection` is therefore the protection it adds among people the prime
     left unprotected. For 60% protection after one dose and 80% after two,
     set the prime to 0.6 and the boost to `(0.8 - 0.6) / (1 - 0.6) = 0.5`,
     as above. Setting the boost to 0.8 would give 92% overall.
@@ -608,9 +606,9 @@ retained between doses. List each dose after the dose it requires; listing a
 boost before its prime is an error.
 
 ```@example vaccination
-prime_ring = RingVaccination(efficacy = 0.6, delay_to_immunity = 21.0,
+prime_ring = RingVaccination(protection = 0.6, delay_to_immunity = 21.0,
     coverage = 0.8, dose_label = :prime)
-boost_ring = RingVaccination(efficacy = 0.5, dose_delay = 28.0,
+boost_ring = RingVaccination(protection = 0.5, dose_delay = 28.0,
     delay_to_immunity = 14.0, coverage = 0.9,
     requires_dose = :prime, dose_label = :boost)
 
@@ -683,7 +681,7 @@ visit_delay = DiscreteNonParametric(visit_times, first_reached ./ campaign_reach
 # as :willing; it is separate from whether a visit reaches them.
 prob_willing = 0.9
 willingness = (rng, ind) -> (ind.state[:willing] = rand(rng) < prob_willing)
-repeated_campaign = GroupVaccination(efficacy = 0.8,
+repeated_campaign = GroupVaccination(protection = 0.8,
     coverage = (rng, ind) -> ind.state[:willing] ? campaign_reach : 0.0,
     dose_delay = visit_delay)
 

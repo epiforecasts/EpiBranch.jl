@@ -459,7 +459,7 @@ end
         ct = ContactTracing(
             OnSymptomOnset(), 1.0, Exponential(0.5), Quarantine(duration = Inf); depth = 2
         )
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         state = simulate(
             ModelSpec(
                 BranchingProcess(Dirac(4), Exponential(5.0));

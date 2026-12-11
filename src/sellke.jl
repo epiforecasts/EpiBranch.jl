@@ -52,7 +52,7 @@ end
 #
 # A single exposure with nothing to follow it, such as a contact a branching
 # process drew or one a model names through `contacts_of`, is a transmission
-# lost: an efficacy of 0.5 halves those, and for a kernel pair it leaves
+# lost: a protection of 0.5 halves those, and for a kernel pair it leaves
 # `1 - exp(-∫h/2)` of them.
 #
 # Thinning keeps the contact process of a pair in the family the pairwise
@@ -385,7 +385,7 @@ standing_block(::HostImmunity) = true
 # A mode that disallows `waning` draws its block once at vaccination and it
 # never fades, so once immunity has developed the block it composes is certain
 # for good — which is what `supports_waning` reports. A mode that allows
-# waning is not declared here even at `efficacy = 1.0`, because a later waning
+# waning is not declared here even at `protection = 1.0`, because a later waning
 # value could still give a smaller block to a later exposure.
 standing_block(v::AbstractVaccination) = !supports_waning(effect_mode(v))
 
@@ -643,7 +643,7 @@ end
 # these models have — the infectious window and the per-contact competing risk —
 # an intervention is honoured when its effect is a removal (perfect isolation
 # shortens the window), a per-contact block (leaky isolation, a vaccine's
-# efficacy), or per-individual state written as each individual is initialised or
+# protection), or per-individual state written as each individual is initialised or
 # as each case is resolved. That covers most of what an intervention does.
 # `Scheduled` delegates to its wrapped intervention. The loop exposes the running
 # clock and count (see `_settle_case!`), which its time and count gates read

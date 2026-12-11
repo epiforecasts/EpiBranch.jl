@@ -162,14 +162,14 @@ In practice:
   by the time it is found, but those not yet infected are blocked once it is
   quarantined.
 
-!!! warning "The same efficacy means different things on the two kinds of model"
+!!! warning "The same protection means different things on the two kinds of model"
     On a fixed-population model a pair that escapes infection keeps meeting, so
     blocking each contact with probability `p` multiplies the rate of infection
     by `1 - p`. A pair with a one-day mean contact interval and a two-day
     infectious period then infects `1 - exp(-1) = 0.63` of the time at
-    efficacy 0.5. On a branching process, or a model written against
+    protection 0.5. On a branching process, or a model written against
     `contacts_of`, a case's contacts are a fixed set of draws, so a blocked
-    contact is a transmission lost, and the same efficacy
+    contact is a transmission lost, and the same protection
     of 0.5 halves that pair's chance of transmission (0.43 in this example,
     against 0.63). The per-exposure reading on fixed-population models is what a
     leaky vaccine means there; check which one your scenario needs.
@@ -899,7 +899,7 @@ EpiBranch.required_fields(::MyIntervention) = [:onset_time, :asymptomatic]
 ## A custom vaccination
 
 A new vaccination differs from the built-in ones in whom it reaches and when.
-What a dose does once given (`efficacy`, `severity_efficacy`,
+What a dose does once given (`protection`, `severity_efficacy`,
 `delay_to_immunity`, `mode` and `dose_label`) is described by a
 [`VaccineEffect`](@ref), which every [`AbstractVaccination`](@ref) holds. A new
 vaccination type stores one and returns it from `EpiBranch.vaccine_effect`; the
@@ -939,7 +939,7 @@ dose. That is the same action protocol the built-in vaccinations use, so
 defines the two keys described in [Capacity limits](@ref). The simulation puts
 the actions through those limits itself. A dose
 admitted this way writes the per-dose values listed in [Individual state and
-reserved keys](@ref) and draws `efficacy`, `severity_efficacy` and
+reserved keys](@ref) and draws `protection`, `severity_efficacy` and
 `delay_to_immunity` for that person, whether they were given as numbers,
 distributions or functions.
 
@@ -973,7 +973,7 @@ function EpiBranch.intervention_actions(v::OlderAdultVaccination, state, candida
 end
 
 older = OlderAdultVaccination(min_age = 60, campaign_time = 10.0,
-    efficacy = 0.8, delay_to_immunity = 14.0)
+    protection = 0.8, delay_to_immunity = 14.0)
 older_model = ModelSpec(BranchingProcess(NegBin(2.5, 0.16), Exponential(5.0));
     interventions = [older], attributes = demographics())
 older_results = simulate(older_model, 50; max_cases = 200, rng = StableRNG(1))
@@ -1010,17 +1010,18 @@ stores the draw.
 
 ### A custom effect mode
 
-A vaccine is leaky (`LeakyMode`: every vaccinee's risk is reduced) or
-all-or-nothing (`AllOrNothingMode`: a proportion of vaccinees are fully
-protected and the rest not at all). A third kind subtypes
+A vaccine is leaky by default (`LeakyMode`: every responder's risk is reduced
+by `protection`). An all-or-nothing vaccine needs no mode of its own: with
+`response = e` and `protection = 1`, a share `e` of vaccinees are fully
+protected and the rest not at all. A mode of your own subtypes
 [`AbstractEffectMode`](@ref) and has a method of
-[`EpiBranch.realised_efficacy`](@ref), which turns the efficacy a dose was
-given into the value stored on the person. Nothing else in the vaccination code
+[`EpiBranch.realised_efficacy`](@ref), which turns the protection a dose was
+given into the value stored on a responder. Nothing else in the vaccination code
 needs to change.
 
-Here a "partial responder" mode gives a proportion `efficacy` of vaccinees full
-protection, as all-or-nothing does, but gives the rest a fixed lower level of
-leaky protection instead of none. The example records eight doses directly,
+Here a "partial responder" mode gives a proportion `protection` of responders full
+protection, as an all-or-nothing vaccine does, but gives the rest a fixed lower
+level of leaky protection instead of none. The example records eight doses directly,
 with the same dose functions the recipe above uses:
 
 ```@example interventions_dev
@@ -1033,7 +1034,7 @@ function EpiBranch.realised_efficacy(mode::PartialResponseMode, eff, rng)
     return mode.non_responder_efficacy
 end
 
-partial = RingVaccination(efficacy = 0.6, mode = PartialResponseMode(0.2))
+partial = RingVaccination(protection = 0.6, mode = PartialResponseMode(0.2))
 draws = map(1:8) do i
     contact = Individual(id = i, parent_id = 0, infection_time = 10.0)
     EpiBranch.record_dose!(partial, contact, 0.0, (; rng = StableRNG(i)))
@@ -1042,9 +1043,10 @@ end
 draws
 ```
 
-Every stored value is `1.0` (a responder) or `0.2` (the protection given to a
-non-responder), unlike the `0.6` a leaky vaccine would store or the `0.0` an
-all-or-nothing vaccine gives a non-responder.
+Every stored value is `1.0` (fully protected) or `0.2` (the lower level the
+mode gives the rest), unlike the `0.6` a leaky vaccine would store. A person who
+does not respond to the dose at all, with `response < 1`, gets `0.0` whatever
+the mode.
 
 ## Intervention actions
 
@@ -1063,7 +1065,7 @@ and both contacts can be vaccinated on day 10, while the campaign runs:
 using EpiBranch, Distributions, Random
 
 process = BranchingProcess(Dirac(2), Dirac(20.0))
-vaccine = MassVaccination(efficacy = 1.0, eligibility_time = 10.0)
+vaccine = MassVaccination(protection = 1.0, eligibility_time = 10.0)
 campaign = Scheduled(vaccine; start_time = 10.0, end_time = 10.0)
 model = ModelSpec(process; interventions = [campaign])
 state = simulate(model; max_generations = 1, rng = Xoshiro(42))

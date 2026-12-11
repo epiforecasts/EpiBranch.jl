@@ -654,7 +654,7 @@ end
     iso = Isolation(delay = 1.0, duration = Inf)
     function spec_with(se)
         mv = MassVaccination(
-            efficacy = 0.5, eligibility_time = 0.0, coverage = 0.6, symptom_efficacy = se
+            protection = 0.5, eligibility_time = 0.0, coverage = 0.6, symptom_efficacy = se
         )
         return ModelSpec(BranchingProcess(off, gt); interventions = [mv, iso], attributes = cp)
     end
@@ -684,9 +684,9 @@ EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
     cp = clinical_presentation(incubation_period = Gamma(2.0, 2.0), prob_asymptomatic = 0.3)
     iso = Isolation(delay = 1.0, duration = Inf)
     mv = MassVaccination(
-        efficacy = 0.5, eligibility_time = 0.0, coverage = 0.6, symptom_efficacy = 0.9
+        protection = 0.5, eligibility_time = 0.0, coverage = 0.6, symptom_efficacy = 0.9
     )
-    custom = _OnsetBlockingVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
+    custom = _OnsetBlockingVaccine(VaccineEffect(protection = 0.5, symptom_efficacy = 0.9))
     spec(ivs) = ModelSpec(BranchingProcess(off, gt); interventions = ivs, attributes = cp)
     @test_throws ArgumentError reproduction_number(spec([custom, iso]))
     @test_throws ArgumentError reproduction_number(
@@ -694,7 +694,7 @@ EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
     )
     @test isfinite(reproduction_number(spec([mv, iso])))
     # A vaccine that declares its share is accepted; inside a wrapper it is refused.
-    declared = _DeclaredOnsetVaccine(VaccineEffect(efficacy = 0.5, symptom_efficacy = 0.9))
+    declared = _DeclaredOnsetVaccine(VaccineEffect(protection = 0.5, symptom_efficacy = 0.9))
     # The declared 0.4 adds to the baseline asymptomatic share of 0.3.
     cp_equiv = clinical_presentation(
         incubation_period = Gamma(2.0, 2.0), prob_asymptomatic = 0.3 + 0.7 * 0.4

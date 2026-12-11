@@ -467,7 +467,7 @@ The estimate is close to the 4 days the outbreak was simulated with.
     `1 - p`. Fitting then estimates that lower rate instead of the rate the
     model was given. Fitting with `loglikelihood(data, model)`, where `model`
     includes the vaccination, allows for a vaccine's efficacy against
-    infection. A fitted leaky `efficacy` `e` is a hazard ratio: it
+    infection. A fitted leaky `protection` `e` is a hazard ratio: it
     multiplies the hazard per contact by `1 - e`. A person whose risk of
     infection would be `1 - S` then has risk `1 - S^(1 - e)`. The fall in the
     household secondary attack rate is smaller than `e`. A published

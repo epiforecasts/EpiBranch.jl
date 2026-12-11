@@ -11,7 +11,7 @@
 
 struct GroupDosing{E, M, C, D, I, W}
     group_key::Symbol
-    efficacy::E
+    protection::E
     mode::M
     coverage::C
     dose_delay::D
@@ -27,7 +27,8 @@ apply it. The default is `false`. An intervention that opts in defines
 `dose_group_key` and `dose_efficacy`, and may define the others:
 
   - `dose_group_key(iv) -> Symbol`: the attribute whose values are the groups.
-  - `dose_efficacy(iv)`: the efficacy of a dose, a number between 0 and 1.
+  - `dose_efficacy(iv)`: the share of people reached that a dose protects, a
+    number between 0 and 1. For a vaccination it is `response * protection`.
   - `dose_mode(iv)`: the [`AbstractEffectMode`](@ref) of a dose (default
     `LeakyMode()`).
   - `dose_coverage(iv)`: the share of a triggered group reached (default `1.0`).
@@ -50,8 +51,8 @@ function dose_group_key end
 """
     dose_efficacy(intervention)
 
-For extension authors: the efficacy of a dose of `intervention`, a number between
-0 and 1. No default; required when
+For extension authors: the share of the people a dose of `intervention` reaches
+that it protects, a number between 0 and 1. No default; required when
 [`gives_group_doses`](@ref EpiBranch.gives_group_doses) is `true`.
 """
 function dose_efficacy end
@@ -95,7 +96,13 @@ For extension authors: the waning of protection after a dose. Defaults to
 dose_waning(::AbstractIntervention) = nothing
 
 dose_group_key(gv::GroupVaccination) = gv.group_key
-dose_efficacy(gv::GroupVaccination) = efficacy(gv)
+dose_efficacy(gv::GroupVaccination) = _protected_share(protection(gv), response(gv))
+
+# A count of people protected by a dose draws each recipient's protection once,
+# so the share a dose protects is the share who respond times their protection.
+# A protection that is not a number is left for the engine to refuse.
+_protected_share(p::Real, r) = p * r
+_protected_share(p, r) = p
 dose_mode(gv::GroupVaccination) = effect_mode(gv)
 dose_coverage(gv::GroupVaccination) = gv.coverage
 dose_delay(gv::GroupVaccination) = gv.dose_delay
@@ -159,7 +166,7 @@ end
 # A vaccination campaign the count-level simulation can apply. `dosing` is
 # `nothing` for one dosing contacts.
 struct _Campaign{B, D}
-    efficacy::Float64
+    protection::Float64
     window::Tuple{Float64, Float64}
     budget::B
     dosing::D
@@ -168,7 +175,7 @@ end
 _count_dosing(leaf) = _group_dosing(leaf)
 function _count_dosing(mv::MassVaccination)
     return GroupDosing(
-        :type, efficacy(mv), effect_mode(mv), mv.coverage, 0.0, delay_to_immunity(mv),
+        :type, _protected_share(protection(mv), response(mv)), effect_mode(mv), mv.coverage, 0.0, delay_to_immunity(mv),
         waning(mv)
     )
 end
@@ -195,10 +202,10 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
                 "group_key = :type, not :$(dosing.group_key)"
         )
     )
-    dosing.efficacy isa Real || throw(
+    dosing.protection isa Real || throw(
         ArgumentError(
-            "$engine needs a numeric efficacy for $name, " *
-                "not $(typeof(dosing.efficacy))"
+            "$engine needs a numeric protection for $name, " *
+                "not $(typeof(dosing.protection))"
         )
     )
     for (what, value, none) in (
@@ -208,11 +215,11 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
         value === none || (value isa Real && none isa Real && value == none) || throw(
             ArgumentError(
                 "$engine cannot apply $(nameof(typeof(leaf))) with $what = " *
-                    "$value: a dose protects at once, with probability efficacy"
+                    "$value: a dose protects at once, with probability protection"
             )
         )
     end
-    return _Campaign(Float64(dosing.efficacy), window, budget, _dosing_rule(leaf))
+    return _Campaign(Float64(dosing.protection), window, budget, _dosing_rule(leaf))
 end
 
 # A budget per group becomes one budget for each type, in the order of the
@@ -223,7 +230,7 @@ _by_type(c::_Campaign, ::Any, population) = c
 function _by_type(c::_Campaign, pg::PerGroup, population)
     _group_budgets(pg, population)
     budgets = [_for_resource(c.budget, name) for name in _group_names(population)]
-    return _Campaign(c.efficacy, c.window, budgets, c.dosing)
+    return _Campaign(c.protection, c.window, budgets, c.dosing)
 end
 
 # The doses a campaign gives to each type between `t0` and `t1`. With

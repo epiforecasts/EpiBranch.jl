@@ -37,7 +37,7 @@ function test_structured_composition(make_process, extract)
         @test isfinite(loglikelihood(leaky_sample, leaky_spec))
         for bad in (
                 LikelihoodHazardChange(),
-                RingVaccination(efficacy = 0.6, onward_efficacy = 0.3),
+                RingVaccination(protection = 0.6, onward_efficacy = 0.3),
                 Scheduled(LikelihoodHazardChange(); start_time = 0.0),
             )
             @test_throws ArgumentError loglikelihood(

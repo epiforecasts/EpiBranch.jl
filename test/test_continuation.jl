@@ -395,8 +395,8 @@ end
         )
         infected(s) = count(is_infected, individuals(s))
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, efficacy = 1.0,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 20.0, response = 1.0,
+            protection = 1.0
         )
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         at_pause = infected(paused)
@@ -411,8 +411,8 @@ end
         # A leaky intervention added at the pause slows the outbreak.
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         leaky = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, efficacy = 0.9,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 20.0, response = 0.9,
+            protection = 1.0
         )
         slowed = simulate(spec([leaky]), paused; max_time = 60.0)
         @test at_pause < infected(slowed) < infected(plain)
@@ -425,8 +425,8 @@ end
         # kernel agrees with a run that had the intervention from the pause.
         sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 4.0, efficacy = 0.8,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 4.0, response = 0.8,
+            protection = 1.0
         )
         infected(s) = count(is_infected, individuals(s))
         function agree(process, seeds)
@@ -619,7 +619,7 @@ end
             interventions = [
                 Isolation(delay = 1.0, duration = Inf),
                 GroupVaccination(
-                    efficacy = 0.9, eligibility = OnSymptomOnset(),
+                    protection = 0.9, eligibility = OnSymptomOnset(),
                     dose_delay = DiscreteNonParametric([0.5, 1.0, 2.0], [0.3, 0.4, 0.3])
                 ),
             ],

@@ -118,8 +118,10 @@ end
     @testset "a susceptibility effect" begin
         clinical = clinical_presentation(incubation_period = Dirac(0.0))
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
-        for mode in (LeakyMode(), AllOrNothingMode())
-            rv = RingVaccination(efficacy = 0.5, mode = mode)
+        for rv in (
+                RingVaccination(protection = 0.5),
+                RingVaccination(response = 0.5, protection = 1.0),
+            )
             vm = ModelSpec(
                 NetworkProcess(adj, Exponential(3.0));
                 progression = [Transition(:recovered; delay = 15.0, terminal = true)],

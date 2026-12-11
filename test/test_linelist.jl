@@ -315,7 +315,7 @@ using Dates
                     delay = Exponential(1.0),
                     action = Quarantine(duration = Inf, prevents_contact = false)
                 ),
-                RingVaccination(efficacy = 0.9),
+                RingVaccination(protection = 0.9),
             ]
         )
         state = simulate(spec; n_initial = 3, rng = StableRNG(1), max_cases = 200)

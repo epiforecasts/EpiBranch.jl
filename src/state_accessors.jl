@@ -172,13 +172,12 @@ gives no protection."""
 immunity_time(ind::Individual{T}; dose_label::Symbol = :default) where {T} =
     _state_real(ind.state, _immunity_time_key(dose_label), T(Inf))
 
-"""The full-strength efficacy against infection drawn for this person's dose
+"""The full-strength protection against infection drawn for this person's dose
 named `dose_label`, as it was sampled when the dose was given: the probability
-that an exposure is blocked under `LeakyMode`, or `1.0` or `0.0` for whether
-they responded under `AllOrNothingMode`. It is `0.0` for someone who did not
+that an exposure is blocked, once immune. It is `0.0` for someone who did not
 respond to the dose (`response < 1`). `nothing` if no dose with that label
 was recorded, which is what tells a person with no such dose apart from one
-given a dose of `efficacy = 0.0`. [`severity_efficacy`](@ref) draws no such
+given a dose of `protection = 0.0`. [`severity_efficacy`](@ref) draws no such
 distinction: it returns `0.0` for a person who was never dosed."""
 function vaccine_efficacy(ind::Individual; dose_label::Symbol = :default)
     return get(ind.state, _vaccine_efficacy_key(dose_label), nothing)
@@ -190,7 +189,7 @@ end
 Vaccine efficacy against severe outcomes for this person: the
 proportional reduction in, for example, their probability of death once their
 immunity has developed (0 if not vaccinated, or if the dose has no effect on
-severity). Drawn once per vaccinated person, alongside `efficacy`, from the
+severity). Drawn once per vaccinated person, alongside `protection`, from the
 `severity_efficacy` of the dose's [`VaccineEffect`](@ref). `dose_label` names
 the dose to read, as in [`is_vaccinated`](@ref). Use it in the
 `probability` of a natural-history step, once [`immunity_time`](@ref) has

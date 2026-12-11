@@ -57,7 +57,7 @@ end
         @test EpiBranch.prevents_contact(Scheduled(iso; start_time = 3.0))
         @test !EpiBranch.prevents_contact(OnRoutes(home, (:household,)))
         @test !EpiBranch.prevents_contact(
-            MassVaccination(efficacy = 0.5, eligibility_time = 0.0)
+            MassVaccination(protection = 0.5, eligibility_time = 0.0)
         )
     end
 

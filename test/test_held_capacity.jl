@@ -45,7 +45,7 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
 
 @testset "DeferRefused under CapacityConstrained" begin
     function run_policy(policy)
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0, on_refusal = policy)
         state = empty_state()
         contacts = [_held_contact(rv, i, 0.5 * i) for i in 1:5]
@@ -58,7 +58,7 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
     @testset "The default drops what is refused" begin
         cc, state, contacts = run_policy(DropRefused())
         @test count(is_vaccinated, contacts) == 2
-        @test CapacityConstrained(RingVaccination(efficacy = 0.9); budget_per_period = 1.0).on_refusal isa DropRefused
+        @test CapacityConstrained(RingVaccination(protection = 0.9); budget_per_period = 1.0).on_refusal isa DropRefused
     end
 
     @testset "Deferral books refused people into later periods" begin
@@ -78,7 +78,7 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
     end
 
     @testset "Deferral needs a finite period and actions it can move" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         @test_throws ArgumentError CapacityConstrained(
             rv; budget_per_period = 1.0, on_refusal = DeferRefused()
         )
@@ -92,7 +92,7 @@ end
 
 @testset "HeldCapacity" begin
     @testset "Caps how many hold a place at once" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         hc = HeldCapacity(rv; capacity = 2, hold = 3.0)
         state = empty_state()
         contacts = [_held_contact(rv, i, Float64(i)) for i in 1:5]
@@ -112,7 +112,7 @@ end
     end
 
     @testset "The cap holds whatever order actions are admitted in" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         hc = HeldCapacity(rv; capacity = 1, hold = 2.0)
         state = empty_state()
         late = _held_contact(rv, 1, 3.0)
@@ -127,7 +127,7 @@ end
     end
 
     @testset "DeferRefused waits for the first place to free up" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         hc = HeldCapacity(rv; capacity = 1, hold = 4.0, on_refusal = DeferRefused())
         state = empty_state()
         contacts = [_held_contact(rv, i, Float64(i)) for i in 1:3]
@@ -163,7 +163,7 @@ end
     end
 
     @testset "release_capacity! shortens or withdraws a stay" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         hc = HeldCapacity(rv; capacity = 1)
         state = empty_state()
         a = _held_contact(rv, 1, 1.0)
@@ -289,7 +289,7 @@ end
     end
 
     @testset "A capacity schedule is checked across the whole stay" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         function run_schedule(capacity, days, hold; policy = DropRefused())
             hc = HeldCapacity(rv; capacity, hold, on_refusal = policy)
             state = empty_state()
@@ -381,7 +381,7 @@ end
         end
     end
     @testset "Each group follows its own capacity schedule" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         capacity = PerGroup(
             :a => Steps([5.0], [2.0, 1.0]),
             :b => Steps([5.0], [1.0, 3.0])
@@ -430,7 +430,7 @@ end
     end
 
     @testset "Constructor validates its arguments" begin
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(protection = 0.9)
         @test_throws ArgumentError HeldCapacity(rv; capacity = -1)
         @test_throws ArgumentError HeldCapacity(rv; capacity = 1, hold = -1.0) |>
             x -> EpiBranch.apply_actions!(x, empty_state(), [_held_contact(rv, 1, 1.0)])

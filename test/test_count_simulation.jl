@@ -769,11 +769,11 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
 
     @testset "vaccination doses reach the susceptibles each day" begin
         model = BranchingProcess(Poisson(2.5), gt; population = Population(1000))
-        spec(budget; efficacy = 1.0, period = 1.0) = ModelSpec(
+        spec(budget; protection = 1.0, period = 1.0) = ModelSpec(
             model;
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(efficacy = efficacy, group_key = :type);
+                    GroupVaccination(protection = protection, group_key = :type);
                     budget_per_period = budget, period = period
                 ),
             ]
@@ -786,19 +786,19 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         # nothing spreads beyond the index cases.
         none = run(spec(Steps([-0.5, 0.5], [0.0, 1.0e6, 0.0])))
         @test all(s.cumulative_cases == 5 for s in none)
-        # A budget of half the people, spent at once at efficacy one, removes
+        # A budget of half the people, spent at once at protection one, removes
         # about half of the susceptibles (995 * 0.5). The epidemic is smaller
         # than without it.
         half = run(spec(Steps([-0.5, 0.5], [0.0, 497.0, 0.0])); n = 100)
         @test mean(only(s.susceptibles) + s.cumulative_cases for s in half) ≈ 1000 - 497 * 995 / 1000 atol = 15
         unvaccinated = run(model; n = 100)
         @test mean(s.cumulative_cases for s in half) < mean(s.cumulative_cases for s in unvaccinated)
-        # A dose that protects with probability `efficacy` removes that share.
-        partial = run(spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); efficacy = 0.5); n = 100)
+        # A dose that protects with probability `protection` removes that share.
+        partial = run(spec(Steps([-0.5, 0.5], [0.0, 400.0, 0.0]); protection = 0.5); n = 100)
         @test mean(only(s.susceptibles) + s.cumulative_cases for s in partial) ≈ 1000 - 200 * 0.995 atol = 15
         # A campaign that counts cannot apply runs as individuals.
         @test EpiBranch.count_rule(
-            ModelSpec(model; interventions = [GroupVaccination(efficacy = 1.0, group_key = :type)])
+            ModelSpec(model; interventions = [GroupVaccination(protection = 1.0, group_key = :type)])
         ) === nothing
         @test EpiBranch.count_rule(
             ModelSpec(BranchingProcess(Poisson(2.5), gt); interventions = spec(10.0).interventions)
@@ -810,7 +810,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             interventions = [
                 Scheduled(
                     CapacityConstrained(
-                        GroupVaccination(efficacy = 1.0, group_key = :type);
+                        GroupVaccination(protection = 1.0, group_key = :type);
                         budget_per_period = 1.0e6, period = 1.0
                     ); kw...
                 ),
@@ -830,7 +830,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             two;
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(efficacy = 1.0, group_key = :type);
+                    GroupVaccination(protection = 1.0, group_key = :type);
                     budget_per_period = PerGroup(1 => Steps([-0.5, 0.5], [0.0, 1.0e6, 0.0]), 2 => 0.0),
                     period = 1.0
                 ),
@@ -849,7 +849,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
             two;
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(efficacy = 1.0, group_key = :type);
+                    GroupVaccination(protection = 1.0, group_key = :type);
                     budget_per_period = Steps([-0.5, 0.5], [0.0, 500.0, 0.0]), period = 1.0
                 ),
             ]
@@ -867,7 +867,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
                 model;
                 interventions = [
                     CapacityConstrained(
-                        GroupVaccination(efficacy = 1.0, group_key = :type);
+                        GroupVaccination(protection = 1.0, group_key = :type);
                         budget_per_period = PerGroup(1 => 10.0, 2 => 10.0), period = 1.0
                     ),
                 ]

@@ -106,11 +106,11 @@ struct _Bare <: EpiBranch.AbstractIntervention end
 
     @testset "time_aware" begin
         @test EpiBranch.time_aware(iso)
-        @test !EpiBranch.time_aware(RingVaccination(efficacy = 0.8))
+        @test !EpiBranch.time_aware(RingVaccination(protection = 0.8))
         # Read through a wrapper, in either order.
         @test EpiBranch.time_aware(Scheduled(iso; start_time = 1.0))
         @test !EpiBranch.time_aware(
-            Scheduled(RingVaccination(efficacy = 0.8); start_time = 1.0)
+            Scheduled(RingVaccination(protection = 0.8); start_time = 1.0)
         )
         # A declaration overrides the methods, and `Scheduled` follows it.
         fwd = _ForwardsTime(iso)
@@ -122,9 +122,9 @@ struct _Bare <: EpiBranch.AbstractIntervention end
     @testset "resolves_under_capacity" begin
         @test EpiBranch.resolves_under_capacity(iso)
         @test EpiBranch.resolves_under_capacity(Scheduled(iso; start_time = 1.0))
-        @test !EpiBranch.resolves_under_capacity(RingVaccination(efficacy = 0.8))
+        @test !EpiBranch.resolves_under_capacity(RingVaccination(protection = 0.8))
         @test !EpiBranch.resolves_under_capacity(
-            Scheduled(RingVaccination(efficacy = 0.8); start_time = 1.0)
+            Scheduled(RingVaccination(protection = 0.8); start_time = 1.0)
         )
         @test EpiBranch.resolves_under_capacity(_OwnsEffect())
         declared = _DeclaredOwnsEffect()
@@ -155,10 +155,10 @@ struct _Bare <: EpiBranch.AbstractIntervention end
         cap = CapacityConstrained(_ProposesNothing(); budget_per_period = 1.0)
         @test EpiBranch.proposes_actions(Scheduled(cap; start_time = 1.0))
         @test EpiBranch.proposes_actions(OnRoutes(cap, (:household,)))
-        mass = MassVaccination(efficacy = 0.8, coverage = 0.5, eligibility_time = 1.0)
+        mass = MassVaccination(protection = 0.8, coverage = 0.5, eligibility_time = 1.0)
         @test EpiBranch.discovers_actions(mass)
         @test !EpiBranch.proposes_actions(mass)
-        ring = RingVaccination(efficacy = 0.8)
+        ring = RingVaccination(protection = 0.8)
         @test EpiBranch.proposes_actions(ring)
         @test EpiBranch.proposes_actions(Scheduled(ring; start_time = 1.0))
         # Isolation is rationed through `resolve_individual!`, not the funnel.

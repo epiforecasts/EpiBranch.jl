@@ -6,11 +6,11 @@ who is vaccinated and when; the dose's effects are the same for all three and ar
 
 | Effect | What it does | Keyword |
 |:-------|:-------------|:--------|
-| Against infection | Probability that an exposure of a vaccinated person does not infect them, once immune | `efficacy` |
-| Against severe disease | Probability that a vaccinated person's own illness is milder, once immune | `severity_efficacy` |
+| Against infection | Reduction in the hazard of each exposure of a responder, once immune | `protection` |
+| Against severe disease | Probability that a responder's own illness is milder, once immune | `severity_efficacy` |
 | Delay | Days from vaccination to immunity | `delay_to_immunity` |
 | Waning | Fraction of protection left a given number of days after immunity | `waning` |
-| Leaky or all-or-nothing | How `efficacy` acts | `mode` |
+| Mode | What a responder gets from the dose | `mode` |
 | Response | Share of vaccinated people who respond to the dose at all | `response` |
 | Dose name | Tells doses of a multi-dose schedule apart | `dose_label` |
 
@@ -27,39 +27,39 @@ value in the `record_effect_draws!` hook.
 has: `post_exposure_efficacy` (stopping the infection) and `onward_efficacy`
 (reducing onward transmission).
 
-`efficacy`, `severity_efficacy` and `delay_to_immunity` each take a number, a
+`protection`, `severity_efficacy` and `delay_to_immunity` each take a number, a
 distribution or a function of the random number generator and the individual,
 `(rng, ind) -> ...`. A distribution or function is drawn once per vaccinated
-person when the dose is given, so the same person keeps the same efficacy and
+person when the dose is given, so the same person keeps the same protection and
 immunity delay against every exposure.
 
-# Leaky and all-or-nothing vaccines
-
-With `mode = LeakyMode()` (the default) every exposure of a vaccinated
-person is prevented with probability `efficacy`. With
-`mode = AllOrNothingMode()` a share `efficacy` of vaccinated people are fully
-protected against infection from their immunity date on and the rest get no
-protection against infection. The mode acts on `efficacy` alone:
-`severity_efficacy`, `post_exposure_efficacy` and `onward_efficacy` apply to
-everyone vaccinated. `AllOrNothingMode` cannot yet be combined with `waning`
-(this raises an error).
+# Response and protection
 
 `response` (default 1) is the share of vaccinated people who respond to the
-dose at all. Whether a person responds is drawn first, once per dose. A
-non-responder gets no protection against infection, and a responder gets what
-the mode gives. `mode = LeakyMode()` with `response < 1` is therefore a
-leaky-or-nothing vaccine: a share `response` of vaccinated people get leaky
-protection `efficacy` and the rest none. `waning` acts on the responders'
-protection.
+dose at all. Whether a person responds is drawn first, once per dose, and it
+applies to every effect of the dose: a non-responder gets no protection against
+infection, and no severity, symptom, post-exposure or onward protection either.
+The effects named `severity_efficacy`, `symptom_efficacy`,
+`post_exposure_efficacy` and `onward_efficacy` are each read as the protection
+against that outcome among responders.
 
-!!! note "The two modes differ only with repeated exposure"
+`protection` is the reduction in the hazard of each exposure for a responder:
+each exposure of a responder is prevented with probability `protection`, from
+their immunity date on, and `waning` acts on it. A vaccine with `response = e`
+and `protection = 1` is therefore an all-or-nothing vaccine: a share `e` of
+vaccinated people are fully protected against every exposure and the rest not
+at all. With `protection < 1` and `response < 1` it is a leaky-or-nothing
+vaccine. `mode = LeakyMode()` is the default; a custom mode can replace what a
+responder gets (see [A custom effect mode](@ref)).
+
+!!! note "Leaky and all-or-nothing vaccines differ only with repeated exposure"
     In a branching process each contact is a separate person exposed once,
-    so the two modes give the same infection probability per contact
-    (though not the same random draws). They differ in the mass-action,
-    household and network models, where a person can be exposed more than
-    once: under all-or-nothing a protected person stays protected against
-    every exposure, while a leaky vaccine is worn down by repeated
-    exposure.
+    so a leaky vaccine and an all-or-nothing one with the same measured effect
+    give the same infection probability per contact (though not the same random
+    draws). They differ in the mass-action, household and network models, where
+    a person can be exposed more than once: a fully protected responder stays
+    protected against every exposure, while a leaky vaccine is worn down by
+    repeated exposure.
 
 # Severity
 
@@ -86,9 +86,9 @@ asymptomatic stays so.
 
 `waning` is a function of the days `dt` since the person became immune,
 giving the fraction of protection left (`dt = 0` at immunity), or `nothing`
-(default) for constant protection. It multiplies `efficacy` (and, for
+(default) for constant protection. It multiplies `protection` (and, for
 [`RingVaccination`](@ref), `onward_efficacy` and `post_exposure_efficacy`)
-at each exposure, scaling each person's own drawn efficacy from their own
+at each exposure, scaling each person's own drawn protection from their own
 immunity date. It matters most when vaccination comes long before exposure.
 Post-exposure protection acts at the moment of immunity and so uses
 `waning(0)`. `waning` does not apply to `severity_efficacy`;
@@ -100,7 +100,7 @@ Give each dose its own `dose_label` (default `:default`), for example
 `:prime` and `:boost`. Each dose then has its own vaccination record and
 wanes from its own immunity date. The doses act independently, so an
 exposure gets through all of them with probability `prod(1 - eff_i * w_i)`,
-where `eff_i` is dose `i`'s efficacy and `w_i` the fraction it retains: a
+where `eff_i` is dose `i`'s protection and `w_i` the fraction it retains: a
 prime at 0.6 and a boost at 0.7, both at full strength, together prevent
 0.88 of exposures. [`is_vaccinated`](@ref) reports the dose with the default
 label; pass its `dose_label` keyword to check another.
@@ -108,12 +108,11 @@ label; pass its `dose_label` keyword to check another.
 abstract type AbstractVaccination <: AbstractIntervention end
 
 """
-How a vaccine's `efficacy` acts: [`LeakyMode`](@ref) (each exposure is
-prevented with probability `efficacy`), or
-[`AllOrNothingMode`](@ref) (a share `efficacy` of vaccinated people are fully
-protected, the rest not at all). Primary vaccine failure, where some vaccinated
-people do not respond, is set by the `response` of [`VaccineEffect`](@ref) and
-works with every mode.
+What a responder gets from a vaccine dose. [`LeakyMode`](@ref) (the default)
+gives the dose's `protection` at every exposure. Primary vaccine failure, where
+some vaccinated people do not respond, is set by the `response` of
+[`VaccineEffect`](@ref) and works with every mode; an all-or-nothing vaccine
+is `response = e, protection = 1`.
 
 For extension authors: a new mode defines
 [`EpiBranch.realised_efficacy`](@ref), and
@@ -122,31 +121,23 @@ simulation should be handled differently; see [A custom effect mode](@ref).
 """
 abstract type AbstractEffectMode end
 
-"""Leaky vaccine (the default): each exposure of a vaccinated person is
-prevented independently with probability `efficacy`."""
+"""Leaky vaccine (the default): each exposure of a responder is prevented
+independently with probability `protection`."""
 struct LeakyMode <: AbstractEffectMode end
-
-"""All-or-nothing vaccine: each vaccinated person is, with probability
-`efficacy`, fully protected against infection at every exposure from their
-immunity date on, and otherwise not protected against infection at all. The
-dose's other effects, such as `severity_efficacy`, apply to everyone
-vaccinated."""
-struct AllOrNothingMode <: AbstractEffectMode end
 
 """
     supports_waning(mode::AbstractEffectMode) -> Bool
 
 Whether `waning` can be used with this vaccine `mode`. Waning reduces the
-per-exposure protection of a leaky vaccine; an all-or-nothing vaccine has no
-such protection to reduce, so `AllOrNothingMode` returns `false` and
-[`VaccineEffect`](@ref) rejects `waning` with it. Default: `true`. A new
-all-or-nothing style mode returns `false` to get the same check.
+per-exposure protection of a leaky vaccine; a mode whose responders are blocked
+with certainty from immunity onward, not at a strength that fades, has no such
+protection to reduce and returns `false`, so that [`VaccineEffect`](@ref)
+rejects `waning` with it. Default: `true`.
 """
 supports_waning(::AbstractEffectMode) = true
-supports_waning(::AllOrNothingMode) = false
 
 """
-    VaccineEffect(; efficacy, severity_efficacy = 0.0, symptom_efficacy = 0.0,
+    VaccineEffect(; protection, severity_efficacy = 0.0, symptom_efficacy = 0.0,
         delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(),
         response = 1, dose_label = :default)
 
@@ -156,40 +147,42 @@ take these as keywords and build the `VaccineEffect` themselves; build one
 directly only when writing a new vaccination intervention (see
 [A custom vaccination](@ref)).
 
-- `efficacy`: for a leaky vaccine, the probability that each exposure is
-  prevented once immune; for an all-or-nothing vaccine, the probability of
-  being fully protected. With `response < 1` it is the protection of a
-  responder.
-- `severity_efficacy`: probability that the vaccinated person's own illness
-  is milder once immune (default 0).
-- `symptom_efficacy`: probability that a vaccinated person whose onset
-  would fall once immune, and who would have developed symptoms, stays
-  asymptomatic instead (default 0).
+- `protection`: the reduction in the hazard of each exposure for a responder:
+  the probability that each exposure is prevented once immune, which `waning`
+  acts on. With `protection = 1` and `response = e`, a share `e` of vaccinated
+  people are fully protected, an all-or-nothing vaccine.
+- `severity_efficacy`: probability that a responder's own illness is milder
+  once immune (default 0).
+- `symptom_efficacy`: probability that a responder whose onset would fall once
+  immune, and who would have developed symptoms, stays asymptomatic instead
+  (default 0).
 - `delay_to_immunity`: days from vaccination to immunity (default 0).
 - `waning`: a function of days since immunity giving the fraction of
-  protection left, or `nothing` (default) for constant protection. Not yet
-  available with `mode = AllOrNothingMode()`.
-- `mode`: [`LeakyMode`](@ref) (default) or [`AllOrNothingMode`](@ref).
+  protection left, or `nothing` (default) for constant protection.
+- `mode`: [`LeakyMode`](@ref) (default), or a mode of your own that replaces
+  what a responder gets.
 - `response`: the share of vaccinated people who respond to the dose, a number
   in [0, 1] (default 1). Whether a person responds is drawn first, once per
-  dose. A non-responder gets no protection against infection and a responder
-  gets what `mode` gives. In the pairwise likelihoods, weight `response` goes
-  on the components of the mode and weight `1 - response` on no protection.
+  dose, and applies to every effect of the dose: a non-responder gets no
+  protection against infection, no severity or symptom protection and, for
+  [`RingVaccination`](@ref), no post-exposure or onward protection. In the
+  pairwise likelihoods, weight `response` goes on the components of the mode and
+  weight `1 - response` on no protection.
 - `dose_label`: name of the dose, so several doses can be told apart
   (default `:default`).
 
-The effect a trial measures combines `efficacy` with `response`, and under
-`LeakyMode` it also depends on whether it is measured from hazards or from
-attack rates. With `response` and leaky `efficacy`, the hazard ratio among the
-vaccinated is `1 - response * efficacy` at the start. An estimate from attack
-rates differs from this and changes over follow-up.
+The effect a trial measures is derived from `response` and `protection`, and
+under `LeakyMode` it also depends on whether it is measured from hazards or from
+attack rates. With leaky `protection`, the hazard ratio among the vaccinated is
+`1 - response * protection` at the start. An estimate from attack rates differs
+from this and changes over follow-up.
 
-The first four each take a number, a distribution or a function
+The first three each take a number, a distribution or a function
 `(rng, ind) -> ...`, drawn once per vaccinated person when the dose is given.
 See [`AbstractVaccination`](@ref) for how the effects combine.
 """
 struct VaccineEffect{E, SV, SY, D, W, M <: AbstractEffectMode, R <: Real}
-    efficacy::E
+    protection::E
     severity_efficacy::SV
     symptom_efficacy::SY
     delay_to_immunity::D
@@ -199,12 +192,18 @@ struct VaccineEffect{E, SV, SY, D, W, M <: AbstractEffectMode, R <: Real}
     dose_label::Symbol
 end
 
+# An AD number at a bound compares by the sign of its derivative, so a bound is
+# tested on the value alone, with a margin below the smallest step it could
+# take outside the interval.
+_in_unit_interval(x::Union{AbstractFloat, Integer, Rational}) = 0 <= x <= 1
+_in_unit_interval(x::Real) = -floatmin(Float64) <= x <= 1 + eps(Float64)
+
 function VaccineEffect(;
-        efficacy, severity_efficacy = 0.0, symptom_efficacy = 0.0,
+        protection, severity_efficacy = 0.0, symptom_efficacy = 0.0,
         delay_to_immunity = 0.0, waning = nothing, mode = LeakyMode(),
         response = 1, dose_label = :default
     )
-    0 <= response <= 1 || throw(
+    _in_unit_interval(response) || throw(
         ArgumentError("`response` must lie in [0, 1], got $response")
     )
     # `waning` decays a per-exposure block, which a mode without one (a
@@ -220,7 +219,7 @@ function VaccineEffect(;
         )
     )
     return VaccineEffect(
-        efficacy, severity_efficacy, symptom_efficacy, delay_to_immunity, waning,
+        protection, severity_efficacy, symptom_efficacy, delay_to_immunity, waning,
         mode, response, dose_label
     )
 end
@@ -229,15 +228,14 @@ end
     vaccine_effect(v::AbstractVaccination) -> VaccineEffect
 
 The [`VaccineEffect`](@ref) of a vaccination: what its dose does. Every
-vaccination intervention defines this, and the package reads efficacy, delay,
+vaccination intervention defines this, and the package reads protection, delay,
 mode and dose label through it.
 """
 function vaccine_effect end
 
-"""Efficacy of a vaccine dose against infection, as given to
-[`VaccineEffect`](@ref): per exposure for a leaky vaccine, the probability of
-full protection for an all-or-nothing one."""
-efficacy(v::AbstractVaccination) = vaccine_effect(v).efficacy
+"""Protection of a responder to a vaccine dose against infection, as given to
+[`VaccineEffect`](@ref): the probability that each exposure is prevented."""
+protection(v::AbstractVaccination) = vaccine_effect(v).protection
 
 """Efficacy of the vaccination's dose against severe disease, as given to
 [`VaccineEffect`](@ref). The method for an individual returns the value drawn
@@ -311,7 +309,7 @@ default `:default` uses the plain keys (`:vaccinated`, `:vaccination_time`,
 dose_label(v::AbstractVaccination) = vaccine_effect(v).dose_label
 
 # The built-in vaccinations expose the effect parameters as properties
-# (`rv.efficacy`) next to their own fields, matching the keywords their
+# (`rv.protection`) next to their own fields, matching the keywords their
 # constructors take, and `show` prints those keywords. Both are derived from
 # the fields, so a parameter added to `VaccineEffect` or to one vaccination
 # type appears without further edits. The keyword constructors pass their
@@ -373,6 +371,7 @@ _onward_efficacy_key(label::Symbol) = _labelled_key(:onward_efficacy, label)
 _coverage_declined_key(label::Symbol) = _labelled_key(:coverage_declined, label)
 _immunity_time_key(label::Symbol) = _labelled_key(:immunity_time, label)
 _severity_efficacy_key(label::Symbol) = _labelled_key(:severity_efficacy, label)
+_responded_key(label::Symbol) = _labelled_key(:vaccine_responded, label)
 _symptom_efficacy_key(label::Symbol) = _labelled_key(:symptom_efficacy, label)
 _symptom_protection_key(label::Symbol) = _labelled_key(:symptom_protection_time, label)
 
@@ -383,12 +382,12 @@ function _dose_time(label::Symbol, ind)
     return isfinite(vacc_t) ? vacc_t : nothing
 end
 
-# Fraction of a dose's efficacy still in force `dt` after immunity develops.
+# Fraction of a dose's protection still in force `dt` after immunity develops.
 _retained(::Nothing, dt) = 1.0
 _retained(w, dt) = w(dt)
 
 # Block probability of a dose whose immunity develops at `imm_t`, given as
-# `block(retained)`, a function of the fraction of efficacy retained. Without
+# `block(retained)`, a function of the fraction of protection retained. Without
 # waning the fraction stays at 1 and the block is a fixed number. With waning it
 # is read at the exposure under evaluation: the engine sets
 # `contact.infection_time` to that transmission time before resolving competing
@@ -458,12 +457,14 @@ _maybe_positive(x) = true
 `attributes` already gave them the dose (for example from a campaign before the
 simulation starts), in which case that dose and its date are kept.
 
-With `response < 1`, whether the person responded is drawn first. A
-non-responder's recorded efficacy becomes 0.
+With `response < 1`, whether the person responded is drawn first, for every
+such earlier dose. A non-responder's recorded protection, severity and symptom
+protection become 0, and so do the post-exposure and onward protection of a
+[`RingVaccination`](@ref) dose.
 
-For an all-or-nothing vaccine, such an earlier dose's efficacy is turned into
-full or no protection here, once, as for a dose given during the simulation.
-A recorded efficacy of 0 or 1 is kept as it is."""
+For a mode of your own, such an earlier dose's protection is passed through
+[`realised_efficacy`](@ref EpiBranch.realised_efficacy) here, once, as for a dose
+given during the simulation. A recorded protection of 0 or 1 is kept as it is."""
 function initialise_individual!(v::AbstractVaccination, individual, state)
     label = dose_label(v)
     get!(individual.state, _vaccinated_key(label), false)
@@ -478,13 +479,12 @@ end
 
 For a dose the model's `attributes` gave a person before the simulation
 started, apply [`realised_efficacy`](@ref EpiBranch.realised_efficacy) to its
-recorded efficacy, so it gets the same per-person draw as a dose given during
+recorded protection, so it gets the same per-person draw as a dose given during
 the simulation. Changes `individual.state` in place.
 
 A new mode usually needs no method of its own: the default applies the mode's
-`realised_efficacy` to the recorded efficacy, which is what
-[`AllOrNothingMode`](@ref) needs. [`LeakyMode`](@ref) does nothing, since its
-recorded efficacy is already the value it uses.
+`realised_efficacy` to the recorded protection. [`LeakyMode`](@ref) does
+nothing, since its recorded protection is already the value it uses.
 """
 function realise_prior_dose!(mode::AbstractEffectMode, individual, label, state)
     key = _vaccine_efficacy_key(label)
@@ -495,16 +495,37 @@ function realise_prior_dose!(mode::AbstractEffectMode, individual, label, state)
 end
 realise_prior_dose!(::LeakyMode, individual, label, state) = nothing
 
-# A recorded efficacy of 0 is already no protection, so it needs no draw.
 function _draw_prior_response!(v::AbstractVaccination, individual, label, state)
     r = response(v)
     r < 1 || return nothing
-    key = _vaccine_efficacy_key(label)
-    eff = get(individual.state, key, nothing)
-    (eff isa Real && eff > 0) || return nothing
-    rand(state.rng, Bernoulli(r)) || (individual.state[key] = zero(eff))
+    get(individual.state, _vaccinated_key(label), false) || return nothing
+    rand(state.rng, Bernoulli(r)) && return nothing
+    _make_non_responder!(individual, label)
     return nothing
 end
+
+# A non-responder has none of the dose's effects. The state keys a dose
+# recorded before the run may not have are left absent, so a dose that gave no
+# such effect stays as it was.
+function _make_non_responder!(ind, label)
+    ind.state[_responded_key(label)] = false
+    for key in (
+            _vaccine_efficacy_key(label), _severity_efficacy_key(label),
+            _symptom_efficacy_key(label),
+        )
+        value = get(ind.state, key, nothing)
+        value isa Real && (ind.state[key] = zero(value))
+    end
+    if haskey(ind.state, _symptom_protection_key(label))
+        delete!(ind.state, _symptom_protection_key(label))
+        _refresh_symptom_protection!(ind)
+    end
+    return nothing
+end
+
+# Whether the person responded to dose `label`. Only a dose with
+# `response < 1` records the draw, and everyone else responds.
+_responded(label, ind) = get(ind.state, _responded_key(label), true)::Bool
 
 """Susceptibility-side risk: blocks the parent → contact transmission
 iff this dose has been administered to the contact and the contact's
@@ -524,9 +545,9 @@ function _susceptibility_risk(v::AbstractVaccination, contact)
     vacc_t === nothing && return nothing
     eff = vaccine_efficacy(contact; dose_label = dose_label(v))
     eff === nothing && return nothing
-    # A zero-efficacy dose can never block, and the engine skips such a risk.
+    # A zero-protection dose can never block, and the engine skips such a risk.
     # Returning nothing keeps it out of the returned tuple, so the recommended
-    # post-exposure-only setup (`efficacy = 0.0`) does not build and discard a
+    # post-exposure-only setup (`protection = 0.0`) does not build and discard a
     # risk for every contact.
     eff <= 0 && return nothing
     imm_t = _immunity_time(v, contact, vacc_t)
@@ -543,18 +564,16 @@ end
 """
     realised_efficacy(mode::AbstractEffectMode, eff, rng) -> Real
 
-Turn a vaccinated person's drawn efficacy `eff` into the probability that
+Turn a vaccinated person's drawn protection `eff` into the probability that
 each of their exposures is prevented once immune. Called once, when the dose
 is given; the result applies at every exposure. [`LeakyMode`](@ref) keeps
-`eff`. [`AllOrNothingMode`](@ref) draws once whether the person is protected,
-giving `1.0` (fully protected) with probability `eff` and `0.0` (no
-protection) otherwise. A new mode defines this method.
+`eff`. A new mode defines this method, for example to draw once from `rng`
+what a responder gets. It is called only for a responder.
 """
 realised_efficacy(::LeakyMode, eff, rng) = eff
-realised_efficacy(::AllOrNothingMode, eff, rng) = float(rand(rng, Bernoulli(eff)))
 
 # Helper for concrete subtypes: write per-dose state on a contact at
-# vaccination time. Samples efficacy, severity efficacy, and the
+# vaccination time. Samples protection, severity efficacy, and the
 # immunity delay via `sample_value` so scalar, distribution, and
 # function forms all work. The delay is drawn here, once, rather than
 # inside `competing_risk`, so a given individual's immunity time is the
@@ -562,25 +581,26 @@ realised_efficacy(::AllOrNothingMode, eff, rng) = float(rand(rng, Bernoulli(eff)
 # time also lets a clinical transition check it without reaching for the
 # vaccination object, which it never sees.
 #
-# `realised_efficacy` is where the two effect modes part ways (see its
-# docstring); `rand(rng, Bernoulli(e))` there is what a StochasticAD pass
-# differentiates without bias, so a continuous relaxation of that draw would
-# reintroduce leaky semantics.
+# Whether the person responds is drawn first, and a non-responder gets none of
+# the dose's effects. The `rand(rng, Bernoulli(response))` draw is what a
+# StochasticAD pass differentiates without bias, so a continuous relaxation of
+# it would reintroduce leaky semantics.
 function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     label = dose_label(v)
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
     responds = response(v) >= 1 || rand(rng, Bernoulli(response(v)))
-    eff = realised_efficacy(effect_mode(v), sample_value(efficacy(v), rng, contact), rng)
+    response(v) < 1 && (contact.state[_responded_key(label)] = responds)
+    eff = sample_value(protection(v), rng, contact)
+    responds && (eff = realised_efficacy(effect_mode(v), eff, rng))
     contact.state[_vaccine_efficacy_key(label)] = responds ? eff : zero(eff)
     contact.state[_immunity_time_key(label)] = vacc_t +
         sample_value(
         delay_to_immunity(v), rng, contact
     )
-    contact.state[_severity_efficacy_key(label)] = sample_value(
-        severity_efficacy(v), rng, contact
-    )
-    _record_symptom_protection!(v, contact, label, rng)
+    sev = sample_value(severity_efficacy(v), rng, contact)
+    contact.state[_severity_efficacy_key(label)] = responds ? sev : zero(sev)
+    _record_symptom_protection!(v, contact, label, rng, responds)
     record_effect_draws!(v, contact, label, rng)
     return nothing
 end
@@ -591,8 +611,9 @@ end
 # holds whichever of the dose, the person's attributes and the infection was
 # settled first. A dose with no such effect draws nothing, which leaves the
 # random stream of existing runs unchanged.
-function _record_symptom_protection!(v::AbstractVaccination, contact, label, rng)
+function _record_symptom_protection!(v::AbstractVaccination, contact, label, rng, responds)
     p = sample_value(symptom_efficacy(v), rng, contact)
+    responds || (p = zero(p))
     contact.state[_symptom_efficacy_key(label)] = p
     if p > 0 && rand(rng) < p
         contact.state[_symptom_protection_key(label)] = contact.state[_immunity_time_key(label)]
@@ -607,7 +628,7 @@ end
     record_effect_draws!(v::AbstractVaccination, contact, label, rng)
 
 Hook called by `_record_vaccination!` after it draws the shared effects
-(`efficacy`, `severity_efficacy`, `delay_to_immunity`) to draw and store any
+(`protection`, `severity_efficacy`, `delay_to_immunity`) to draw and store any
 further per-dose effect a vaccination type has of its own, such as
 [`RingVaccination`](@ref)'s `post_exposure_efficacy` and `onward_efficacy`. The
 default does nothing. A method typically calls [`store_draw!`](@ref) for each
@@ -618,7 +639,7 @@ record_effect_draws!(::AbstractVaccination, contact, label, rng) = nothing
 # ── RingVaccination ──────────────────────────────────────────────────
 
 """
-    RingVaccination(; efficacy, coverage = 1.0, delay_to_immunity = 0.0,
+    RingVaccination(; protection, coverage = 1.0, delay_to_immunity = 0.0,
                     post_exposure_efficacy = 0.0, onward_efficacy = 0.0,
                     severity_efficacy = 0.0, symptom_efficacy = 0.0,
                     eligibility_window = Inf,
@@ -634,15 +655,15 @@ among the interventions.
 ```julia
 # Ring vaccination of contacts and contacts of contacts
 [ContactTracing(OnSymptomOnset(), 0.8, Exponential(1.0), Quarantine(duration = 7.0); depth = 2),
- RingVaccination(efficacy = 0.9, delay_to_immunity = 10.0, coverage = 0.8)]
+ RingVaccination(protection = 0.9, delay_to_immunity = 10.0, coverage = 0.8)]
 
 # Post-exposure prophylaxis: a dose that takes effect before onset
 # stops the infection with probability 0.6
-RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.6)
+RingVaccination(protection = 0.0, post_exposure_efficacy = 0.6)
 ```
 
 # Arguments
-- `efficacy`: probability that each later exposure of the vaccinated contact
+- `protection`: probability that each later exposure of the vaccinated contact
   is prevented once immune (see [`AbstractVaccination`](@ref) for leaky and
   all-or-nothing vaccines).
 - `coverage`: probability that a traced contact is actually vaccinated
@@ -670,7 +691,7 @@ RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.6)
 - `waning`, `mode`, `dose_label`: see [`AbstractVaccination`](@ref).
 
 `delay_to_immunity`, `post_exposure_efficacy`, `onward_efficacy` and
-`severity_efficacy` take the same forms as `efficacy` (a number, a
+`severity_efficacy` take the same forms as `protection` (a number, a
 distribution or a function `(rng, ind) -> ...`), drawn once per contact when
 the dose is given. `dose_delay` is drawn when the dose is scheduled. A dose
 that moves to an earlier trace draws `dose_delay` and `delay_to_immunity` again.
@@ -707,7 +728,7 @@ and a `date_infection_aborted` column. Where immunity is already in place at
 the exposure, the dose instead prevents the infection with the same
 probability. That is all it does for a contact who never has symptoms, so such
 a contact exposed before immunity is not protected. `post_exposure_efficacy`
-therefore already covers every exposure `efficacy` would; set one or the
+therefore already covers every exposure `protection` would; set one or the
 other, since setting both counts the protection twice.
 
 `onward_efficacy` leaves the contact's infection and illness in place but
@@ -715,16 +736,16 @@ prevents each of their transmissions after immunity with this probability,
 whenever their onset is. It therefore also reduces onward cases from contacts
 already infected when vaccinated. `post_exposure_efficacy` and
 `onward_efficacy` act independently, giving a vaccine that stops some
-infections and reduces the infectiousness of the rest. Setting `efficacy` and
+infections and reduces the infectiousness of the rest. Setting `protection` and
 `onward_efficacy` to the same value gives a vaccine that acts equally on
 susceptibility and infectiousness.
 
-!!! warning "`efficacy` changes nothing when contacts are traced after their infector is isolated"
+!!! warning "`protection` changes nothing when contacts are traced after their infector is isolated"
     By default `ContactTracing` reaches a contact once its infector has
     been isolated, and perfect `Isolation` already prevents every later
-    transmission to that contact. A dose acting only through `efficacy`
+    transmission to that contact. A dose acting only through `protection`
     then leaves results unchanged, with or without quarantine
-    (`action = FlagOnly()`). `efficacy` has infections to prevent
+    (`action = FlagOnly()`). `protection` has infections to prevent
     only when a contact can still be infected after being traced: with
     leaky isolation (`post_isolation_transmission > 0`), when tracing
     starts before isolation (for example `eligibility = OnSymptomOnset()`),
@@ -783,9 +804,9 @@ schedule is two `RingVaccination`s:
 
 ```julia
 [
-    RingVaccination(efficacy = 0.6, delay_to_immunity = 21.0,
+    RingVaccination(protection = 0.6, delay_to_immunity = 21.0,
         coverage = 0.8, dose_label = :prime),
-    RingVaccination(efficacy = 0.5, dose_delay = Uniform(28.0, 42.0),
+    RingVaccination(protection = 0.5, dose_delay = Uniform(28.0, 42.0),
         delay_to_immunity = 14.0, coverage = 0.9,
         requires_dose = :prime, dose_label = :boost),
 ]
@@ -794,7 +815,7 @@ schedule is two `RingVaccination`s:
 The boost is given on average five weeks after the trace to 90% of those
 primed (the other 10% lost to follow-up) and protects 14 days later. Doses
 act independently, so reaching 80% protection in total from a 60% prime
-needs `efficacy = 0.5` on the boost (`(0.8 - 0.6) / (1 - 0.6)`), the
+needs `protection = 0.5` on the boost (`(0.8 - 0.6) / (1 - 0.6)`), the
 protection it adds among those the prime left unprotected.
 
 List a dose after the dose it requires: interventions are applied in order,
@@ -820,7 +841,7 @@ contact not yet settled has their dose moved to the earliest trace found
 rather than staying at the first; a settled contact's dose, and a dose
 another vaccination already gave, keep their date.
 
-`waning` scales `efficacy`, `post_exposure_efficacy` and `onward_efficacy` by
+`waning` scales `protection`, `post_exposure_efficacy` and `onward_efficacy` by
 the time since this contact became immune. Post-exposure protection acts the
 moment immunity arrives and uses `waning(0)`, so a `waning` that builds up
 first, such as `dt -> min(1, dt / 14)`, stops no infections.
@@ -868,14 +889,17 @@ required_dose(rv::RingVaccination) = rv.requires_dose
 
 # Full-strength post-exposure and onward efficacies of dose `rv` for `ind`: the
 # scalar off the intervention, or the draw stored when the dose was given. A
-# contact with no dose of this vaccination has no draw stored and reads zero.
+# contact with no dose of this vaccination has no draw stored and reads zero,
+# and so does a non-responder.
 function _post_exposure_efficacy(rv::RingVaccination, ind)
+    _responded(dose_label(rv), ind) || return 0.0
     return dose_value(
         rv.post_exposure_efficacy, _post_exposure_efficacy_key,
         dose_label(rv), ind
     )
 end
 function _onward_efficacy(rv::RingVaccination, ind)
+    _responded(dose_label(rv), ind) || return 0.0
     return dose_value(rv.onward_efficacy, _onward_efficacy_key, dose_label(rv), ind)
 end
 
@@ -909,7 +933,7 @@ function _onward_risk(rv::RingVaccination, parent, contact)
     )
 end
 
-# Contact-side risk. `efficacy` blocks an exposure that comes after immunity,
+# Contact-side risk. `protection` blocks an exposure that comes after immunity,
 # and so does `post_exposure_efficacy`: a dose whose immunity is already in
 # place when the contact is exposed prevents the infection outright, the limit
 # of aborting it the moment it starts. This is also all a dose can do for a
@@ -968,7 +992,7 @@ function _abort_infection!(rv::RingVaccination, contact, vacc_t, rng)
     # dose retains then: the block `_contact_risk` applies to an exposure
     # coinciding with immunity.
     post *= _retained(waning(rv), 0.0)
-    # Waning can take the retained efficacy to zero, and a dose that cannot
+    # Waning can take the retained protection to zero, and a dose that cannot
     # abort anything must not draw: the draw would never succeed and would still
     # move every later draw in the run.
     post > 0.0 || return nothing
@@ -994,6 +1018,7 @@ function _withdraw_dose!(rv::RingVaccination, ind)
     ind.state[_vaccinated_key(label)] = false
     ind.state[_vaccination_time_key(label)] = Inf
     delete!(ind.state, _vaccine_efficacy_key(label))
+    delete!(ind.state, _responded_key(label))
     delete!(ind.state, _immunity_time_key(label))
     delete!(ind.state, _severity_efficacy_key(label))
     delete!(ind.state, _symptom_efficacy_key(label))
@@ -1167,12 +1192,12 @@ end
 # vaccinated before its exposure. That is common once isolation is leaky,
 # because a contact's trace time comes from its infector's course and not from
 # its own. Only the scalar forms can be checked; a function or distribution
-# efficacy or post_exposure_efficacy is left alone.
+# protection or post_exposure_efficacy is left alone.
 _warn_double_counted_efficacy(::AbstractVaccination) = nothing
 function _warn_double_counted_efficacy(rv::RingVaccination)
     rv.post_exposure_efficacy isa Real && rv.post_exposure_efficacy > 0.0 || return nothing
-    efficacy(rv) isa Real && efficacy(rv) > 0.0 || return nothing
-    @warn "RingVaccination sets both `efficacy` and `post_exposure_efficacy`, " *
+    protection(rv) isa Real && protection(rv) > 0.0 || return nothing
+    @warn "RingVaccination sets both `protection` and `post_exposure_efficacy`, " *
         "which compose as independent risks and so over-protect any contact " *
         "vaccinated before its exposure. `post_exposure_efficacy` already " *
         "covers those contacts; set one or the other." dose_label = dose_label(rv) maxlog = 1
@@ -1188,7 +1213,7 @@ _dose_offset(rv::RingVaccination) = rv.dose_delay
 # ── GroupVaccination ─────────────────────────────────────────────────
 
 """
-    GroupVaccination(; efficacy, eligibility = OnLabConfirmation(),
+    GroupVaccination(; protection, eligibility = OnLabConfirmation(),
                      coverage = 1.0, dose_delay = 0.0, group_key = :group,
                      severity_efficacy = 0.0, symptom_efficacy = 0.0,
                      delay_to_immunity = 0.0,
@@ -1203,7 +1228,7 @@ population characteristic (stored under `group_key`, default `:group`).
 # Examples
 ```julia
 # Vaccinate the whole community 2 days after a case there is lab-confirmed
-GroupVaccination(efficacy = 0.7, eligibility = OnLabConfirmation(), dose_delay = 2.0)
+GroupVaccination(protection = 0.7, eligibility = OnLabConfirmation(), dose_delay = 2.0)
 ```
 
 # Arguments
@@ -1218,7 +1243,7 @@ GroupVaccination(efficacy = 0.7, eligibility = OnLabConfirmation(), dose_delay =
   function, drawn once per member, so members can be reached on different
   days. If the dose moves to an earlier trigger, `dose_delay` and
   `delay_to_immunity` are drawn again.
-- `coverage`, `efficacy`, `severity_efficacy`, `symptom_efficacy`, `delay_to_immunity`, `waning`,
+- `coverage`, `protection`, `severity_efficacy`, `symptom_efficacy`, `delay_to_immunity`, `waning`,
   `mode`, `dose_label`: as for [`RingVaccination`](@ref). Pairing `coverage`
   with [`vaccine_acceptance`](@ref) on the same `group_key` clusters refusal by
   group. `severity_efficacy` acts only through a clinical transition that
@@ -1240,8 +1265,8 @@ did not:
 
 ```julia
 [ContactTracing(OnLabConfirmation(), 0.7, Exponential(1.0), Quarantine(duration = 7.0)),
- RingVaccination(efficacy = 0.9),
- GroupVaccination(efficacy = 0.6)]
+ RingVaccination(protection = 0.9),
+ GroupVaccination(protection = 0.6)]
 ```
 
 Needs the group characteristic and whatever `eligibility` needs, such as the
@@ -1404,33 +1429,33 @@ abstract type AbstractDosing end
     RandomDosing()
 
 The default [`AbstractDosing`](@ref): each dose goes to a person picked at
-random, and protects with probability `efficacy` times the susceptible share.
+random, and protects with probability `protection` times the susceptible share.
 The number protected comes from one binomial draw, whose cost is independent of
 the number of doses.
 """
 struct RandomDosing <: AbstractDosing end
 
 """
-    EpiBranch.protected_by_doses(rule, rng, doses, efficacy, susceptibles, vaccinated, size) -> Int
+    EpiBranch.protected_by_doses(rule, rng, doses, protection, susceptibles, vaccinated, size) -> Int
 
 How many of a group's `susceptibles`, out of `size` people, a batch of
 `doses` protects under the dosing `rule`, each dose protecting a susceptible it
-reaches with probability `efficacy`. `vaccinated` is the number of people the
+reaches with probability `protection`. `vaccinated` is the number of people the
 group's campaigns have already protected. The caller removes the protected from
 the susceptibles and adds them to `vaccinated`. A new [`AbstractDosing`](@ref)
 defines this method.
 """
 function protected_by_doses(
-        ::RandomDosing, rng::AbstractRNG, doses::Integer, efficacy::Real,
+        ::RandomDosing, rng::AbstractRNG, doses::Integer, protection::Real,
         susceptibles::Integer, vaccinated::Integer, size::Integer
     )
-    return _protected_among(rng, doses, efficacy, susceptibles, size)
+    return _protected_among(rng, doses, protection, susceptibles, size)
 end
 
 # One binomial draw; `pool` is the weight of everyone a dose can reach.
-function _protected_among(rng, doses, efficacy, susceptibles, pool)
-    (doses > 0 && susceptibles > 0 && efficacy > 0) || return 0
-    p = -expm1(doses * log1p(-min(efficacy / pool, 1.0)))
+function _protected_among(rng, doses, protection, susceptibles, pool)
+    (doses > 0 && susceptibles > 0 && protection > 0) || return 0
+    p = -expm1(doses * log1p(-min(protection / pool, 1.0)))
     return rand(rng, Binomial(susceptibles, p))
 end
 
@@ -1443,10 +1468,10 @@ reaches an infected or already protected person.
 struct SusceptibleDosing <: AbstractDosing end
 
 function protected_by_doses(
-        ::SusceptibleDosing, rng::AbstractRNG, doses::Integer, efficacy::Real,
+        ::SusceptibleDosing, rng::AbstractRNG, doses::Integer, protection::Real,
         susceptibles::Integer, vaccinated::Integer, size::Integer
     )
-    return _protected_among(rng, doses, efficacy, susceptibles, susceptibles)
+    return _protected_among(rng, doses, protection, susceptibles, susceptibles)
 end
 
 """
@@ -1467,17 +1492,17 @@ struct FavourVaccinated <: AbstractDosing
 end
 
 function protected_by_doses(
-        rule::FavourVaccinated, rng::AbstractRNG, doses::Integer, efficacy::Real,
+        rule::FavourVaccinated, rng::AbstractRNG, doses::Integer, protection::Real,
         susceptibles::Integer, vaccinated::Integer, size::Integer
     )
     pool = size - vaccinated + rule.weight * vaccinated
-    return _protected_among(rng, doses, efficacy, susceptibles, pool)
+    return _protected_among(rng, doses, protection, susceptibles, pool)
 end
 
 # ── MassVaccination ──────────────────────────────────────────────────
 
 """
-    MassVaccination(; efficacy, eligibility_time, coverage = 1.0,
+    MassVaccination(; protection, eligibility_time, coverage = 1.0,
                     dosing = RandomDosing(),
                     severity_efficacy = 0.0, symptom_efficacy = 0.0,
                     delay_to_immunity = 0.0,
@@ -1501,8 +1526,8 @@ Vaccinate the population on a schedule, independently of contact tracing.
 - `dosing`: how a dose budget is spread, an [`AbstractDosing`](@ref)
   (default [`RandomDosing`](@ref)). Read only under
   [`CapacityConstrained`](@ref).
-- `efficacy`, `delay_to_immunity`, `severity_efficacy`, `symptom_efficacy`: take the same forms,
-  drawn once per vaccinated person, for example an age-dependent efficacy or
+- `protection`, `delay_to_immunity`, `severity_efficacy`, `symptom_efficacy`: take the same forms,
+  drawn once per vaccinated person, for example an age-dependent protection or
   immunity taking one to three weeks. See [`AbstractVaccination`](@ref).
 - `waning`: decline of protection against infection from the day of immunity
   (see [`AbstractVaccination`](@ref)); matters most when people are vaccinated
@@ -1541,10 +1566,11 @@ A campaign already complete before the simulation starts (`eligibility_time`
 a number with `eligibility_time + delay_to_immunity <= 0`) protects every
 case alike, so the effect on the offspring distribution has a closed form:
 each secondary case is prevented independently with probability
-`coverage * efficacy`, and a `NegativeBinomial(R, k)` offspring distribution
-becomes `NegativeBinomial(R * (1 - coverage * efficacy), k)` (a `Poisson`
+`coverage * response * protection`, and a `NegativeBinomial(R, k)` offspring
+distribution becomes
+`NegativeBinomial(R * (1 - coverage * response * protection), k)` (a `Poisson`
 likewise, on its mean). `extinction_probability`, `probability_contain` and
-the other analytical functions use this when `coverage`, `efficacy` and
+the other analytical functions use this when `coverage`, `protection` and
 `delay_to_immunity` are numbers and `waning === nothing`; a rollout still
 under way during the simulation changes each case's exposure to vaccinated
 contacts over time, which has no such form, and those functions raise an
@@ -1555,24 +1581,24 @@ error instead.
 Whole population eligible on day 30:
 
 ```julia
-MassVaccination(efficacy = 0.85, eligibility_time = 30.0)
+MassVaccination(protection = 0.85, eligibility_time = 30.0)
 ```
 
 Per-individual rollout draws from a distribution, for a vaccine whose
 immunity takes one to three weeks to develop:
 
 ```julia
-MassVaccination(efficacy = 0.85,
+MassVaccination(protection = 0.85,
     eligibility_time = Exponential(60.0),
     delay_to_immunity = Uniform(7.0, 21.0))
 ```
 
 Age-stratified rollout (65+ on day 30, younger on day 90), with
-age-dependent efficacy:
+age-dependent protection:
 
 ```julia
 MassVaccination(
-    efficacy = (rng, ind) -> ind.state[:age] >= 65 ? 0.7 : 0.9,
+    protection = (rng, ind) -> ind.state[:age] >= 65 ? 0.7 : 0.9,
     eligibility_time = (rng, ind) -> ind.state[:age] >= 65 ? 30.0 : 90.0,
     delay_to_immunity = 14.0,
 )
@@ -1582,9 +1608,9 @@ Prime-and-boost schedule (two doses with different labels):
 
 ```julia
 [
-    MassVaccination(efficacy = 0.6,  eligibility_time = 30.0,
+    MassVaccination(protection = 0.6,  eligibility_time = 30.0,
         delay_to_immunity = 14.0, dose_label = :prime),
-    MassVaccination(efficacy = 0.9,  eligibility_time = 60.0,
+    MassVaccination(protection = 0.9,  eligibility_time = 60.0,
         delay_to_immunity = 14.0, dose_label = :boost),
 ]
 ```
@@ -1606,7 +1632,7 @@ vaccine_effect(mv::MassVaccination) = getfield(mv, :effect)
 required_fields(::MassVaccination) = Symbol[]
 
 # The per-contact probability a dose of `mv` blocks an exposure, for the
-# closed form below: `coverage * efficacy`, since a secondary case is
+# closed form below: `coverage * response * protection`, since a secondary case is
 # prevented independently of every other once immunity has already
 # developed when the simulation starts. Only then does blocking not depend on
 # when, in the simulation, the exposure happens, and the closed form needs
@@ -1615,27 +1641,27 @@ required_fields(::MassVaccination) = Symbol[]
 function _mass_vaccination_block(mv::MassVaccination)
     e_t = mv.eligibility_time
     ready = e_t isa Real && delay_to_immunity(mv) isa Real && e_t + delay_to_immunity(mv) <= 0
-    ready && waning(mv) === nothing && mv.coverage isa Real && efficacy(mv) isa Real ||
+    ready && waning(mv) === nothing && mv.coverage isa Real && protection(mv) isa Real ||
         throw(
         ArgumentError(
             "MassVaccination has no closed-form effect on the offspring " *
                 "distribution unless `eligibility_time` and `delay_to_immunity` are " *
                 "numbers with `eligibility_time + delay_to_immunity <= 0` (immunity " *
                 "already in place before the simulation starts), `coverage` and " *
-                "`efficacy` are numbers, and `waning` is `nothing`. Compute the " *
+                "`protection` are numbers, and `waning` is `nothing`. Compute the " *
                 "quantity from simulated outbreaks, simulate(spec, n), instead."
         )
     )
-    return mv.coverage * efficacy(mv)
+    return mv.coverage * response(mv) * protection(mv)
 end
 
 _no_symptom_efficacy(v::AbstractVaccination) =
     symptom_efficacy(v) isa Real && symptom_efficacy(v) == 0
 
 # Probability that a case becomes asymptomatic because of the vaccine: it is
-# vaccinated with probability c(1 - e) / (1 - c e) (vaccination blocks
-# infection with probability e) and then loses its onset with probability
-# `symptom_efficacy`.
+# a responder to a dose with probability c r (1 - e) / (1 - c r e) (a responder
+# blocks infection with probability e) and then loses its onset with probability
+# `symptom_efficacy`. A non-responder gets no symptom protection.
 function _breakthrough_symptom_loss(mv::MassVaccination)
     c = _mass_vaccination_block(mv) # also checks the closed form applies
     se = symptom_efficacy(mv)
@@ -1645,7 +1671,7 @@ function _breakthrough_symptom_loss(mv::MassVaccination)
                 "`symptom_efficacy`, not a function of the individual; simulate instead."
         )
     )
-    vaccinated = mv.coverage * (1 - efficacy(mv)) / (1 - c)
+    vaccinated = mv.coverage * response(mv) * (1 - protection(mv)) / (1 - c)
     return vaccinated * _closed_form_value(se)
 end
 

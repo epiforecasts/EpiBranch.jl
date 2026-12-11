@@ -411,7 +411,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
                     probability = 1.0, delay = Exponential(0.5),
                     action = FlagOnly()
                 ),
-                RingVaccination(efficacy = 0.0, post_exposure_efficacy = 1.0),
+                RingVaccination(protection = 0.0, post_exposure_efficacy = 1.0),
             ],
             attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
         )

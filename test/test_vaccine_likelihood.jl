@@ -53,7 +53,7 @@ end
     )
 
     @testset "LeakyMode discounts exposure past immunity" begin
-        vaccine = VaccineEffect(efficacy = 0.4, mode = LeakyMode())
+        vaccine = VaccineEffect(protection = 0.4, mode = LeakyMode())
 
         # escapes forever, observed to t = 5: unprotected hazard to τ, a 0.6×
         # discount from τ to 5.
@@ -75,8 +75,8 @@ end
             pairwise_surv_loglik(k, early; susceptibility = nothing)
     end
 
-    @testset "AllOrNothingMode mixes over responder status" begin
-        vaccine = VaccineEffect(efficacy = 0.3, mode = AllOrNothingMode())
+    @testset "response = e with protection = 1 mixes over responder status" begin
+        vaccine = VaccineEffect(response = 0.3, protection = 1.0)
         e = 0.3
 
         # escapes forever: e·(fully protected from τ) + (1-e)·(unprotected).
@@ -99,7 +99,7 @@ end
 
     @testset "response mixes the mode with no protection" begin
         e, r = 0.4, 0.7
-        vaccine = VaccineEffect(efficacy = e, response = r)
+        vaccine = VaccineEffect(protection = e, response = r)
 
         escaped = data(NaN; followup_end = 5.0)
         leaky_escape = exp(-(cumh(τ) + (1 - e) * (cumh(5.0) - cumh(τ))))
@@ -113,24 +113,25 @@ end
         expected_event = log(r * leaky_event + (1 - r) * plain_event)
         @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈ expected_event
 
-        for mode in (LeakyMode(), AllOrNothingMode()), d in (escaped, infected)
-            alone = VaccineEffect(efficacy = e, mode = mode)
+        for p in (e, 1.0), d in (escaped, infected)
+            alone = VaccineEffect(protection = p)
             @test pairwise_surv_loglik(
-                k, d; susceptibility = VaccineEffect(efficacy = e, mode = mode, response = 1)
+                k, d; susceptibility = VaccineEffect(protection = p, response = 1)
             ) ≈ pairwise_surv_loglik(k, d; susceptibility = alone)
             @test pairwise_surv_loglik(
-                k, d; susceptibility = VaccineEffect(efficacy = e, mode = mode, response = 0)
+                k, d; susceptibility = VaccineEffect(protection = p, response = 0)
             ) ≈ pairwise_surv_loglik(k, d; susceptibility = nothing)
         end
 
-        # All-or-nothing: protected with probability r * e, unprotected otherwise.
-        aon = VaccineEffect(efficacy = e, mode = AllOrNothingMode(), response = r)
+        # Fully protective responders: protected with probability r, unprotected
+        # otherwise.
+        aon = VaccineEffect(protection = 1.0, response = r)
         @test pairwise_surv_loglik(k, escaped; susceptibility = aon) ≈
-            log(r * e * exp(-cumh(τ)) + (1 - r * e) * exp(-cumh(5.0)))
+            log(r * exp(-cumh(τ)) + (1 - r) * exp(-cumh(5.0)))
 
         waning = dt -> exp(-dt / 3)
-        waned = VaccineEffect(efficacy = e, waning = waning, response = r)
-        leaky = VaccineEffect(efficacy = e, waning = waning)
+        waned = VaccineEffect(protection = e, waning = waning, response = r)
+        leaky = VaccineEffect(protection = e, waning = waning)
         leaky_ll = pairwise_surv_loglik(k, escaped; susceptibility = leaky)
         expected_waned = log(r * exp(leaky_ll) + (1 - r) * exp(-cumh(5.0)))
         @test pairwise_surv_loglik(k, escaped; susceptibility = waned) ≈ expected_waned
@@ -138,13 +139,15 @@ end
 
     @testset "unvaccinated hosts are untouched by a shared vaccine effect" begin
         # host 2 has no immunity time (Inf): evaluating it under a vaccine
-        # effect must not change its contribution, whichever mode.
+        # effect must not change its contribution, whatever the response.
         unvacc = _VaxInfections(
             [1, 1], [0.0, 2.0], [0.0, 2.0], [Inf, Inf],
             [true, false], [Inf, Inf]
         )
-        for mode in (LeakyMode(), AllOrNothingMode())
-            vaccine = VaccineEffect(efficacy = 0.5, mode = mode)
+        for vaccine in (
+                VaccineEffect(protection = 0.5),
+                VaccineEffect(protection = 1.0, response = 0.5),
+            )
             @test pairwise_surv_loglik(k, unvacc; susceptibility = vaccine) ≈
                 pairwise_surv_loglik(k, unvacc; susceptibility = nothing)
         end
@@ -155,15 +158,15 @@ end
 
         # a waning function that never decays reproduces the constant-discount
         # closed form exactly.
-        flat = VaccineEffect(efficacy = 0.4, mode = LeakyMode(), waning = dt -> 1.0)
+        flat = VaccineEffect(protection = 0.4, mode = LeakyMode(), waning = dt -> 1.0)
         flat_ll = pairwise_surv_loglik(k, escaped; susceptibility = flat)
-        no_waning = VaccineEffect(efficacy = 0.4, mode = LeakyMode())
+        no_waning = VaccineEffect(protection = 0.4, mode = LeakyMode())
         @test flat_ll ≈ pairwise_surv_loglik(k, escaped; susceptibility = no_waning)
 
         # an exponentially decaying dose, checked against the same integral
         # computed directly with the quadrature the package uses internally.
         decay = dt -> exp(-dt / 2)
-        waned = VaccineEffect(efficacy = 0.4, mode = LeakyMode(), waning = decay)
+        waned = VaccineEffect(protection = 0.4, mode = LeakyMode(), waning = decay)
         discounted, _ = EpiBranch.quadgk(
             s -> 0.5 * (1 - 0.4 * decay(s - τ)), τ, 5.0
         )
@@ -194,13 +197,13 @@ end
             -on_calendar rtol = 1.0e-6
     end
 
-    @testset "differentiable in efficacy" begin
+    @testset "differentiable in protection" begin
         escaped = data(NaN; followup_end = 5.0)
-        for mode in (LeakyMode(), AllOrNothingMode())
-            f(θ) = pairwise_surv_loglik(
-                k, escaped;
-                susceptibility = VaccineEffect(efficacy = θ[1], mode = mode)
+        for build in (
+                θ -> VaccineEffect(protection = θ),
+                θ -> VaccineEffect(protection = 1.0, response = θ),
             )
+            f(θ) = pairwise_surv_loglik(k, escaped; susceptibility = build(θ[1]))
             fd = ForwardDiff.gradient(f, [0.4])
             step = 1.0e-6
             numeric = (f([0.4 + step]) - f([0.4 - step])) / 2step
@@ -208,16 +211,18 @@ end
         end
     end
 
-    @testset "differentiable in efficacy at the ends of its range" begin
+    @testset "differentiable in protection and response at the ends of their range" begin
         # A gradient-based fit can start from no effect or a perfect vaccine,
-        # so the derivative must hold at efficacy 0 and 1 as well as inside.
+        # so the derivative must hold at 0 and 1 as well as inside.
         for case in (data(NaN; followup_end = 5.0), data(3.0)),
-                mode in (LeakyMode(), AllOrNothingMode()), e in (0.0, 1.0)
+                build in (
+                    θ -> VaccineEffect(protection = θ),
+                    θ -> VaccineEffect(protection = 1.0, response = θ),
+                    θ -> VaccineEffect(protection = 0.6, response = θ),
+                ),
+                e in (0.0, 1.0)
 
-            f(θ) = pairwise_surv_loglik(
-                k, case;
-                susceptibility = VaccineEffect(efficacy = θ[1], mode = mode)
-            )
+            f(θ) = pairwise_surv_loglik(k, case; susceptibility = build(θ[1]))
             isfinite(f([e])) || continue
             step = 1.0e-6
             inner = e == 0.0 ? e + step : e - step
@@ -226,18 +231,17 @@ end
         end
     end
 
-    @testset "an efficacy above 1 is rejected under AD as well" begin
+    @testset "a protection above 1 is rejected under AD as well" begin
         escaped = data(NaN; followup_end = 5.0)
         f(θ) = pairwise_surv_loglik(
             k, escaped;
-            susceptibility = VaccineEffect(efficacy = θ[1], mode = LeakyMode())
+            susceptibility = VaccineEffect(protection = θ[1], mode = LeakyMode())
         )
         @test_throws ArgumentError f([1.5])
         @test_throws ArgumentError ForwardDiff.gradient(f, [1.5])
         for vaccine in (
-                VaccineEffect(efficacy = 1.5, mode = LeakyMode(), waning = dt -> 1.0),
-                VaccineEffect(efficacy = 1.5, mode = AllOrNothingMode()),
-                VaccineEffect(efficacy = -0.5, mode = LeakyMode()),
+                VaccineEffect(protection = 1.5, mode = LeakyMode(), waning = dt -> 1.0),
+                VaccineEffect(protection = -0.5, mode = LeakyMode()),
             )
             @test_throws ArgumentError pairwise_surv_loglik(
                 k, escaped; susceptibility = vaccine
@@ -246,14 +250,14 @@ end
         waned(θ) = pairwise_surv_loglik(
             k, escaped;
             susceptibility = VaccineEffect(
-                efficacy = θ[1], mode = LeakyMode(), waning = dt -> 1.0
+                protection = θ[1], mode = LeakyMode(), waning = dt -> 1.0
             )
         )
         @test_throws ArgumentError ForwardDiff.gradient(waned, [1.5])
 
-        # A waning function that returns more than the efficacy it scales
+        # A waning function that returns more than the protection it scales
         # drives the factor below zero after the immunity time.
-        overshoot = VaccineEffect(efficacy = 0.5, mode = LeakyMode(), waning = dt -> 3.0)
+        overshoot = VaccineEffect(protection = 0.5, mode = LeakyMode(), waning = dt -> 3.0)
         for case in (escaped, data(3.0))
             @test_throws ArgumentError pairwise_surv_loglik(
                 k, case; susceptibility = overshoot
@@ -268,7 +272,7 @@ end
             [1, 1], [0.0, NaN], [0.0, NaN], [2.0, Inf], [true, false], [Inf, 5.0];
             followup_end = 8.0
         )
-        waned = VaccineEffect(efficacy = 0.4, mode = LeakyMode(), waning = dt -> exp(-dt))
+        waned = VaccineEffect(protection = 0.4, mode = LeakyMode(), waning = dt -> exp(-dt))
         @test pairwise_surv_loglik(k, early; susceptibility = waned) ≈
             pairwise_surv_loglik(k, early)
     end
@@ -277,7 +281,7 @@ end
         # Follow-up runs past the end of the kernel's support, where the
         # cumulative hazard is infinite and escape is impossible.
         bounded = Uniform(0.0, 4.0)
-        waned = VaccineEffect(efficacy = 0.5, mode = LeakyMode(), waning = dt -> exp(-dt))
+        waned = VaccineEffect(protection = 0.5, mode = LeakyMode(), waning = dt -> exp(-dt))
         escaped = data(NaN; followup_end = 6.0)
         @test pairwise_surv_loglik(bounded, escaped; susceptibility = waned) == -Inf
         calendar = PairKernel(ctx -> bounded; calendar = Steps([2.0], [1.0, 0.5]))
@@ -288,8 +292,8 @@ end
         @test isfinite(pairwise_surv_loglik(calendar, inside; susceptibility = waned))
     end
 
-    @testset "efficacy must be a fixed value" begin
-        drawn = VaccineEffect(efficacy = Beta(2.0, 2.0), mode = LeakyMode())
+    @testset "protection must be a fixed value" begin
+        drawn = VaccineEffect(protection = Beta(2.0, 2.0), mode = LeakyMode())
         @test_throws ArgumentError pairwise_surv_loglik(k, data(NaN); susceptibility = drawn)
     end
 
@@ -298,18 +302,18 @@ end
             [1, 1], [0.0, 2.0], [0.0, 2.0], [Inf, Inf],
             [true, false], [missing, missing]
         )
-        vaccine = VaccineEffect(efficacy = 0.5, mode = LeakyMode())
+        vaccine = VaccineEffect(protection = 0.5, mode = LeakyMode())
         @test pairwise_surv_loglik(k, missing_imm; susceptibility = vaccine) ≈
             pairwise_surv_loglik(k, missing_imm)
     end
 
-    @testset "differentiable in efficacy for an infected host" begin
+    @testset "differentiable in protection for an infected host" begin
         infected = data(3.0)
-        for mode in (LeakyMode(), AllOrNothingMode())
-            f(θ) = pairwise_surv_loglik(
-                k, infected;
-                susceptibility = VaccineEffect(efficacy = θ[1], mode = mode)
+        for build in (
+                θ -> VaccineEffect(protection = θ),
+                θ -> VaccineEffect(protection = 1.0, response = θ),
             )
+            f(θ) = pairwise_surv_loglik(k, infected; susceptibility = build(θ[1]))
             fd = ForwardDiff.gradient(f, [0.4])
             step = 1.0e-6
             numeric = (f([0.4 + step]) - f([0.4 - step])) / 2step
@@ -318,7 +322,7 @@ end
     end
 
     @testset "a model's interventions evaluate as their vaccination's effect" begin
-        mv = MassVaccination(efficacy = 0.4, eligibility_time = 0.0)
+        mv = MassVaccination(protection = 0.4, eligibility_time = 0.0)
         interventions = [Isolation(delay = 1.0, duration = Inf), mv]
         for d in (data(NaN; followup_end = 5.0), data(3.0))
             @test pairwise_surv_loglik(k, d; susceptibility = interventions) ≈
@@ -355,8 +359,10 @@ end
             [Inf, Inf, 4.0, Inf], [true, false, true, false], [Inf, τ, Inf, Inf];
             followup_end = 6.0
         )
-        for mode in (LeakyMode(), AllOrNothingMode())
-            vaccine = VaccineEffect(efficacy = 0.4, mode = mode)
+        for vaccine in (
+                VaccineEffect(protection = 0.4),
+                VaccineEffect(protection = 1.0, response = 0.4),
+            )
             parts = pairwise_surv_loglik_by_component(k, two; susceptibility = vaccine)
             @test length(parts) == 2
             @test sum(parts) ≈ pairwise_surv_loglik(k, two; susceptibility = vaccine)
