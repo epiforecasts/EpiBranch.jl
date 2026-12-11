@@ -339,7 +339,7 @@ using `rng`): zero when it is not and nonzero when it is. A `Bool` is accepted.
 traces(::TraceRate, infector, contact, state, rng) = false
 
 # The draw behind a probability trace rule; extensions may overload it.
-_draw_traced(rng, p) = rand(rng) < p
+_draw_traced(rng, p) = _draw_below(rng, p)
 
 """Each eligible contact is traced with probability `p`, given as a number, a
 `Distribution` or a function of `(rng, infector)`."""
@@ -904,7 +904,7 @@ function _trace_attempt!(
         ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions
     )
     iszero(traces(ct.trace_rate, infector, ind, state, rng)) && return nothing
-    trace_delay = sample_value(ct.delay, rng, infector)
+    trace_delay = _time_value(sample_value(ct.delay, rng, infector))
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
     trace_time = max(base, not_before) + trace_delay
@@ -1237,7 +1237,7 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         source.id == case.parent_id || continue
         is_eligible(st.eligibility, case, source, state) || continue
         iszero(traces(st.trace_rate, case, source, state, rng)) && continue
-        trace_delay = sample_value(st.delay, rng, case)
+        trace_delay = _time_value(sample_value(st.delay, rng, case))
         base = trigger_time(st.eligibility, case, source, state)
         nb = not_before === nothing ? -Inf : not_before[i]
         trace_time = max(base, nb) + trace_delay

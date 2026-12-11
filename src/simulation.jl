@@ -1471,9 +1471,9 @@ end
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
     for risk in risks
-        event_t = sample_value(risk.event_time, rng, parent, contact, state)
+        event_t = _time_value(sample_value(risk.event_time, rng, parent, contact, state))
         event_t > transmission_time && continue
-        release_t = sample_value(risk.release_time, rng, parent, contact, state)
+        release_t = _time_value(sample_value(risk.release_time, rng, parent, contact, state))
         transmission_time < release_t || continue
         prob = sample_value(risk.block_probability, rng, parent, contact, state)
         prob <= 0.0 && continue
@@ -1483,7 +1483,7 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        rand(rng, Bernoulli(prob)) == 1 && return true
+        _draw_decision(rng, prob) && return true
     end
     return false
 end
@@ -1759,9 +1759,11 @@ function (clinical::ClinicalPresentation)(rng, ind)
     pa = sample_value(clinical.prob_asymptomatic, rng, ind)
     # A case already marked symptomatic (it has a listed onset) stays
     # symptomatic for the builders that read the flag later.
-    is_asymp = (rand(rng) < pa) & !(get(ind.state, :asymptomatic, true) === false)
+    is_asymp = _draw_below(rng, pa) & !(get(ind.state, :asymptomatic, true) === false)
     ind.state[:asymptomatic] = is_asymp
-    ind.state[:incubation_period] = sample_value(clinical.incubation_period, rng, ind)
+    ind.state[:incubation_period] = _time_value(
+        sample_value(clinical.incubation_period, rng, ind)
+    )
     return _set_onset_from_incubation!(ind)
 end
 
