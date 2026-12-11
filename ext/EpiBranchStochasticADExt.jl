@@ -99,8 +99,8 @@ function EpiBranch._decision_run(
         original = StochasticAD.value.(draws)
         function replay(values)
             # Only the decision that differs is forced. The others are drawn
-            # again from the same stream, which gives the original value until
-            # the run has diverged, and a draw of its own after that.
+            # again from the same stream. They take their original value until
+            # the run diverges and draws of their own after that.
             forced = Dict(i => v for (i, v, o) in zip(indices, values, original) if v != o)
             state = simulate(plain_model; rng = _Recorder(Xoshiro(seed), forced), kwargs...)
             return float(outcome(_check_state(state)))
