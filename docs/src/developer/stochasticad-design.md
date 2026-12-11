@@ -98,7 +98,7 @@ A package extension, `EpiBranchStochasticADExt`, like the ForwardDiff and Enzyme
 
 ## Targets
 
-Derivatives of the containment probability and the final size with respect to the isolation delay, the tracing coverage and the vaccine efficacy, each compared as above. The tests cover the tracing coverage and the vaccine efficacy for both outcomes on a network. The isolation delay is refused, because a parameter that reaches a time is not supported, so no gradient with respect to it is compared.
+Derivatives of the containment probability and the final size with respect to the isolation delay, the tracing coverage and the vaccine efficacy, each compared as above. The tests cover the tracing coverage and the vaccine efficacy for both outcomes on a network. The isolation delay is refused because a parameter that reaches a time is not supported. No gradient with respect to it is compared.
 
 ## Not covered
 
