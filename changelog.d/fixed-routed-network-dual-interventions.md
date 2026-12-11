@@ -1,0 +1,1 @@
+A `ForwardDiff.Dual` in an `Isolation` or `ContactTracing` parameter no longer stops `simulate` on a `RoutedNetwork`. The simulation keeps the dual number type, so results can be differentiated with respect to those parameters.
