@@ -1573,3 +1573,79 @@ end
     @test pairwise_surv_loglik(windows, data) ≈ expected
     @test_throws ArgumentError pairwise_surv_loglik(reverse(windows), data)
 end
+
+@testset "Likelihood data types take any array type" begin
+    rng = StableRNG(11)
+    spec = ModelSpec(
+        HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
+        progression = [
+            Transition(
+                :recovered; from = :infection, delay = Gamma(6, 1.0),
+                terminal = true
+            ),
+        ]
+    )
+    data = household_infections(simulate(spec; rng = rng), spec)
+    @test data isa HouseholdInfections
+    layout = EpiBranch.compile_contact_pairs(data)
+    @test layout isa EpiBranch.ContactPairsLayout
+    v(x) = view(x, eachindex(x))
+    vdata = HouseholdInfections(
+        v(data.household_of), v(data.infection_time), v(data.infectious_time),
+        v(data.removal_time), v(data.is_index), data.community_end,
+        data.followup_end, data.host_times, v(data.seeded)
+    )
+    @test vdata.household_of isa SubArray{Int}
+    @test vdata.infection_time isa SubArray{Float64}
+    @test vdata.is_index isa SubArray{Bool}
+    kernel = Weibull(1.5, 5.0)
+    @test pairwise_surv_loglik(kernel, vdata) ≈ pairwise_surv_loglik(kernel, data)
+    vlayout = EpiBranch.compile_contact_pairs(vdata)
+    @test pairwise_surv_loglik(kernel, vdata, vlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
+end
+
+@testset "Likelihood data types take a different array type per field" begin
+    rng = StableRNG(11)
+    spec = ModelSpec(
+        HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
+        progression = [
+            Transition(
+                :recovered; from = :infection, delay = Gamma(6, 1.0),
+                terminal = true
+            ),
+        ]
+    )
+    data = household_infections(simulate(spec; rng = rng), spec)
+    mixed = HouseholdInfections(
+        data.household_of, view(data.infection_time, :), data.infectious_time,
+        data.removal_time, BitVector(data.is_index), data.community_end,
+        data.followup_end, data.host_times, Vector{Bool}(data.seeded)
+    )
+    @test mixed.infection_time isa SubArray
+    @test mixed.removal_time isa Vector
+    @test mixed.is_index isa BitVector
+    @test mixed.seeded isa Vector{Bool}
+    kernel = Weibull(1.5, 5.0)
+    @test pairwise_surv_loglik(kernel, mixed) ≈ pairwise_surv_loglik(kernel, data)
+    layout = EpiBranch.compile_contact_pairs(data)
+    mlayout = EpiBranch.ContactPairsLayout(
+        (
+            n === :sus ? view(getfield(layout, n), :) : getfield(layout, n)
+                for n in fieldnames(EpiBranch.ContactPairsLayout)
+        )...
+    )
+    @test mlayout.sus isa SubArray
+    @test mlayout.infector isa Vector
+    @test pairwise_surv_loglik(kernel, data, mlayout) ≈ pairwise_surv_loglik(kernel, data, layout)
+
+    v(x) = view(x, eachindex(x))
+    sus, start, stop, event = [1, 1, 2], [0.0, 1.0, 0.0], [1.0, 2.0, 3.0], [false, true, false]
+    sdata = EpiBranch.PairwiseSurvivalData(sus, start, stop, event)
+    vsdata = EpiBranch.PairwiseSurvivalData(v(sus), v(start), v(stop), v(event))
+    @test vsdata.sus isa SubArray{Int}
+    @test vsdata.start isa SubArray{Float64}
+    @test vsdata.stop isa SubArray{Float64}
+    @test vsdata.event isa SubArray{Bool}
+    @test sdata.sus isa Vector{Int}
+    @test pairwise_surv_loglik(kernel, vsdata) ≈ pairwise_surv_loglik(kernel, sdata)
+end
