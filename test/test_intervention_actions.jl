@@ -709,8 +709,8 @@ end
         return individuals(simulate(model; rng = StableRNG(1)))
     end
     # The contacts isolate and trace person 1 on day 7, well before their
-    # day-60 onset. Person 1 settled before any dose, so the post-exposure
-    # abort must leave their infection and onset as without the vaccine.
+    # day-60 onset. Person 1 settled before any dose. The post-exposure
+    # abort must leave their infection and onset as they are without the vaccine.
     plain = only(filter(p -> p.id == 1, household(false)))
     dosed = only(filter(p -> p.id == 1, household(true)))
     @test dosed.state[:vaccinated]
