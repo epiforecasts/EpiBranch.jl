@@ -1,1 +1,1 @@
-Added a tutorial on screening and fitting large network models by history matching and ABC from a table of simulations.
+Added a tutorial on neural posterior estimation of a large network model from weekly reported counts.
