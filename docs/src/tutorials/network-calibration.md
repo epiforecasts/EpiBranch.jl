@@ -1,6 +1,6 @@
 # Neural posterior estimation on a large network
 
-The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible, so the posterior can be learned from simulations. This page is a second, shorter example of neural posterior estimation with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl): weekly reported counts from a large network, with two parameters. The method itself, and how to read the training output, are explained in the [household example](https://github.com/epiforecasts/EpiBranch.jl/issues/1379) and are not repeated here.
+The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible, so the posterior can be learned from simulations. This page is a second, shorter example of neural posterior estimation with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl): weekly reported counts from a large network, with two parameters. The [household example](https://github.com/epiforecasts/EpiBranch.jl/issues/1379) explains the method and how to read the training output.
 
 ## The model and the data
 
@@ -128,11 +128,11 @@ end
 fig
 ```
 
-The red lines are the values that generated the data. A single dataset cannot show calibration, which is what the check above is for.
+The red lines are the values that generated the data. A single dataset cannot show calibration. The check above does that.
 
 ## Choices to revisit
 
 - The summary: weekly log counts keep the timing. Daily counts from the same simulations gave no narrower posterior with 10,000 simulations.
-- The number of simulations: the table above shows how the width of the posterior and the calibration change with it, and the right number depends on the model and the data.
-- The architecture and the number of epochs: both are fixed here, and the validation loss during training is the guide to changing them.
+- The number of simulations: the output above shows how the width of the posterior and the calibration change with it. The right number depends on the model and the data.
+- The architecture and the number of epochs: both are fixed here. The validation loss during training can guide changes to them.
 - Model discrepancy: the data here come from the model. Real data would not, and the check above says nothing about a misspecified model.
