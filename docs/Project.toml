@@ -38,3 +38,8 @@ ProfileLikelihood = "0.4"
 # fail to load alongside the DiffEqBase versions it otherwise resolves to.
 SimpleNonlinearSolve = "1.12"
 SliceSampling = "0.7"
+# The neural posterior estimation tutorial resolves with these next to Turing and
+# StochasticAD; bounds stop a new major release breaking the docs build.
+Enzyme = "0.13"
+Lux = "1"
+NeuralEstimators = "0.2"
