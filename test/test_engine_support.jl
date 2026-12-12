@@ -59,7 +59,7 @@ const _SUPPORT_ENGINES = (
 )
 
 _support_gv(e, key = e.key) = GroupVaccination(;
-    per_exposure_efficacy = 0.9, group_key = key, eligibility = e.eligibility
+    leaky_efficacy = 0.9, group_key = key, eligibility = e.eligibility
 )
 
 # Each case is an intervention that a model is asked to apply. `applies` lists
@@ -119,7 +119,7 @@ const _SUPPORT_CASES = [
         name = "RingVaccination under CapacityConstrained",
         build = e -> [
             ContactTracing(TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf)),
-            CapacityConstrained(RingVaccination(per_exposure_efficacy = 0.9); budget_per_period = 10.0),
+            CapacityConstrained(RingVaccination(leaky_efficacy = 0.9); budget_per_period = 10.0),
         ],
         applies = (:individual,),
     ),
@@ -200,7 +200,7 @@ end
         gv = _support_gv(_SUPPORT_ENGINES.individual)
         @test EpiBranch.gives_group_doses(gv)
         @test EpiBranch._group_dosing(gv) isa EpiBranch.GroupDosing
-        @test !EpiBranch.gives_group_doses(RingVaccination(per_exposure_efficacy = 0.9))
+        @test !EpiBranch.gives_group_doses(RingVaccination(leaky_efficacy = 0.9))
         @test !EpiBranch.gives_group_doses(Isolation(delay = 1.0, duration = 7.0))
         @test EpiBranch._group_dosing(Isolation(delay = 1.0, duration = 7.0)) === nothing
     end
@@ -214,13 +214,12 @@ end
         EpiBranch.dose_efficacy(::_SupportPrEP) = 0.6
         dosing = EpiBranch._group_dosing(_SupportPrEP(:type))
         @test dosing.group_key === :type
-        @test dosing.per_exposure_efficacy == 0.6
-        @test dosing.mode isa LeakyMode
+        @test dosing.leaky_efficacy == 0.6
         @test dosing.coverage == 1.0
         @test dosing.dose_delay == 0.0
         cc = CapacityConstrained(_SupportPrEP(:type); budget_per_period = 50.0)
         campaign = EpiBranch._campaign(cc, (0.0, Inf), nothing)
-        @test campaign.per_exposure_efficacy == 0.6
+        @test campaign.leaky_efficacy == 0.6
     end
 
     @testset "a shared budget is one pool in every model" begin

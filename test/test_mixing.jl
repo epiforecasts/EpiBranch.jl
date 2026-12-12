@@ -113,7 +113,7 @@ using StableRNGs
             incubation_period = Dirac(0.0), prob_asymptomatic = 0.0
         )
         gv = GroupVaccination(
-            per_exposure_efficacy = 1.0, eligibility = OnSymptomOnset(),
+            leaky_efficacy = 1.0, eligibility = OnSymptomOnset(),
             group_key = :patch, dose_delay = 0.0
         )
         process = MixingProcess(; population_size = N, mixing_by = (:patch,), rate)

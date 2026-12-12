@@ -545,7 +545,7 @@ end
         probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
-    rv = RingVaccination(per_exposure_efficacy = 0.8, onward_efficacy = 0.5)
+    rv = RingVaccination(leaky_efficacy = 0.8, onward_efficacy = 0.5)
     function total_infection_time(μ)
         model = BranchingProcess(NegBin(2.0, 0.5), LogNormal(μ, 0.5))
         state = simulate(
@@ -575,7 +575,7 @@ end
     parent.state[:vaccination_time] = 2.0
 
     immunity(delay) = EpiBranch._contact_risk(
-        RingVaccination(per_exposure_efficacy = 0.6, delay_to_immunity = delay), contact
+        RingVaccination(leaky_efficacy = 0.6, delay_to_immunity = delay), contact
     ).event_time
     @test ForwardDiff.derivative(immunity, 3.0) == 1.0
 
@@ -583,14 +583,14 @@ end
     # post-exposure one, so the derivative is 1 - protection.
     block(post) = EpiBranch._contact_risk(
         RingVaccination(
-            per_exposure_efficacy = 0.6, delay_to_immunity = 3.0,
+            leaky_efficacy = 0.6, delay_to_immunity = 3.0,
             post_exposure_efficacy = post
         ), contact
     ).block_probability
     @test ForwardDiff.derivative(block, 0.5) ≈ 0.4
 
     onward(protection) = EpiBranch._onward_risk(
-        RingVaccination(per_exposure_efficacy = 0.6, onward_efficacy = protection),
+        RingVaccination(leaky_efficacy = 0.6, onward_efficacy = protection),
         parent, contact
     ).block_probability
     @test ForwardDiff.derivative(onward, 0.5) == 1.0
@@ -621,13 +621,13 @@ end
     single(delay) = sum(
         ind.state[:vaccination_time]
             for ind in dosed(
-                run_with([iso, ct, RingVaccination(per_exposure_efficacy = 0.5, dose_delay = delay)]),
+                run_with([iso, ct, RingVaccination(leaky_efficacy = 0.5, dose_delay = delay)]),
                 :vaccinated
             )
     )
     n_single = length(
         dosed(
-            run_with([iso, ct, RingVaccination(per_exposure_efficacy = 0.5, dose_delay = 7.0)]),
+            run_with([iso, ct, RingVaccination(leaky_efficacy = 0.5, dose_delay = 7.0)]),
             :vaccinated
         )
     )
@@ -636,9 +636,9 @@ end
 
     # Each boost lands `dose_delay` days after its trace, so the derivative of
     # the boosts' total timing is the number of boosts given.
-    prime = RingVaccination(per_exposure_efficacy = 0.6, dose_label = :prime)
+    prime = RingVaccination(leaky_efficacy = 0.6, dose_label = :prime)
     boost(delay) = RingVaccination(
-        per_exposure_efficacy = 0.5, dose_delay = delay,
+        leaky_efficacy = 0.5, dose_delay = delay,
         requires_dose = :prime, dose_label = :boost
     )
     boost_time(delay) = sum(
@@ -676,15 +676,16 @@ end
                 spec; n_initial = 20, rng = StableRNG(20260701),
                 stopping_rules = [Extinction(), MaxGenerations(5)]
             )
-            doses = [ind.state[key] for ind in individuals(state) if is_vaccinated(ind)]
+            read(ind) = key === :vaccine_efficacy ? vaccine_efficacy(ind) : ind.state[key]
+            doses = [read(ind) for ind in individuals(state) if is_vaccinated(ind)]
             return (sum(doses), length(doses))
         end
     end
     delays = (
-        x -> RingVaccination(per_exposure_efficacy = 0.8, delay_to_immunity = x),
-        x -> MassVaccination(per_exposure_efficacy = 0.8, eligibility_time = 2.0, delay_to_immunity = x),
+        x -> RingVaccination(leaky_efficacy = 0.8, delay_to_immunity = x),
+        x -> MassVaccination(leaky_efficacy = 0.8, eligibility_time = 2.0, delay_to_immunity = x),
         x -> GroupVaccination(
-            per_exposure_efficacy = 0.8, delay_to_immunity = x,
+            leaky_efficacy = 0.8, delay_to_immunity = x,
             eligibility = OnSymptomOnset()
         ),
     )
@@ -695,9 +696,9 @@ end
         @test ForwardDiff.derivative(x -> f(x)[1], 2.0) == n_doses
     end
     efficacies = (
-        x -> RingVaccination(per_exposure_efficacy = x),
-        x -> MassVaccination(per_exposure_efficacy = x, eligibility_time = 2.0),
-        x -> GroupVaccination(per_exposure_efficacy = x, eligibility = OnSymptomOnset()),
+        x -> RingVaccination(leaky_efficacy = x),
+        x -> MassVaccination(leaky_efficacy = x, eligibility_time = 2.0),
+        x -> GroupVaccination(leaky_efficacy = x, eligibility = OnSymptomOnset()),
     )
     for make in efficacies
         f = recorded_effect(make, :vaccine_efficacy)

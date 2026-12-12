@@ -119,8 +119,8 @@ end
         clinical = clinical_presentation(incubation_period = Dirac(0.0))
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
         for rv in (
-                RingVaccination(per_exposure_efficacy = 0.5),
-                RingVaccination(take = 0.5, per_exposure_efficacy = 1.0),
+                RingVaccination(leaky_efficacy = 0.5),
+                RingVaccination(all_or_nothing_efficacy = 0.5, leaky_efficacy = 1.0),
             )
             vm = ModelSpec(
                 NetworkProcess(adj, Exponential(3.0));

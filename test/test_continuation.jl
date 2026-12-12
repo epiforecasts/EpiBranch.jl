@@ -395,8 +395,8 @@ end
         )
         infected(s) = count(is_infected, individuals(s))
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, take = 1.0,
-            per_exposure_efficacy = 1.0
+            eligibility_time = (rng, ind) -> 20.0, all_or_nothing_efficacy = 1.0,
+            leaky_efficacy = 1.0
         )
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         at_pause = infected(paused)
@@ -411,8 +411,8 @@ end
         # A dose to which only 90% respond, added at the pause, slows the outbreak.
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         leaky = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, take = 0.9,
-            per_exposure_efficacy = 1.0
+            eligibility_time = (rng, ind) -> 20.0, all_or_nothing_efficacy = 0.9,
+            leaky_efficacy = 1.0
         )
         slowed = simulate(spec([leaky]), paused; max_time = 60.0)
         @test at_pause < infected(slowed) < infected(plain)
@@ -428,7 +428,7 @@ end
             interventions = ivs
         )
         dose(; kw...) = MassVaccination(
-            eligibility_time = 0, take = 0.5, per_exposure_efficacy = 0.8; kw...
+            eligibility_time = 0, all_or_nothing_efficacy = 0.5, leaky_efficacy = 0.8; kw...
         )
         paused = simulate(spec([dose()]); n_initial = 20, max_time = 10.0, rng = StableRNG(1))
         before = [vaccine_efficacy(i) for i in individuals(paused)]
@@ -450,8 +450,8 @@ end
         # kernel agrees with a run that had the intervention from the pause.
         sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 4.0, take = 0.8,
-            per_exposure_efficacy = 1.0
+            eligibility_time = (rng, ind) -> 4.0, all_or_nothing_efficacy = 0.8,
+            leaky_efficacy = 1.0
         )
         infected(s) = count(is_infected, individuals(s))
         function agree(process, seeds)
@@ -644,7 +644,7 @@ end
             interventions = [
                 Isolation(delay = 1.0, duration = Inf),
                 GroupVaccination(
-                    per_exposure_efficacy = 0.9, eligibility = OnSymptomOnset(),
+                    leaky_efficacy = 0.9, eligibility = OnSymptomOnset(),
                     dose_delay = DiscreteNonParametric([0.5, 1.0, 2.0], [0.3, 0.4, 0.3])
                 ),
             ],

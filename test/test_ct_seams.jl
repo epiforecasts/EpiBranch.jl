@@ -209,7 +209,8 @@ end
                     :capacity_key, :capacity_time_key, :held_until,
                     :refused_action, :InterventionWrapper, :draw_offspring,
                     :offspring_law_unchanged, :has_single_type_law, :lazily_populate!,
-                    :effect_mode, :dose_label, :HostImmunity, :AbortedInfection,
+                    :draw_protection, :blocked_probability, :immunity_delay,
+                    :disease_protection, :dose_label, :HostImmunity, :AbortedInfection,
                 )
                 @test Base.ispublic(EpiBranch, n)
             end
@@ -459,7 +460,7 @@ end
         ct = ContactTracing(
             OnSymptomOnset(), 1.0, Exponential(0.5), Quarantine(duration = Inf); depth = 2
         )
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         state = simulate(
             ModelSpec(
                 BranchingProcess(Dirac(4), Exponential(5.0));

@@ -18,7 +18,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
     EpiBranch.trace_contacts!(EpiBranch.wrapped_intervention(w), args...)
 
 @testset "MassVaccination with a dose budget" begin
-    mass(; kwargs...) = MassVaccination(; per_exposure_efficacy = 0.9, eligibility_time = 0.0, kwargs...)
+    mass(; kwargs...) = MassVaccination(; leaky_efficacy = 0.9, eligibility_time = 0.0, kwargs...)
     budget(iv, doses; kwargs...) = CapacityConstrained(iv; budget_per_period = doses, kwargs...)
 
     @testset "the dosing rule is a field, random by default" begin
@@ -37,7 +37,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         # Doses beyond the susceptibles cannot protect more than there are.
         @test protected(10^6, 1.0, 500, 1000) == 500
         # Each dose reaches a susceptible with probability s / n and protects it
-        # with probability `per_exposure_efficacy`, so s susceptibles fall to s exp(-e d / n).
+        # with probability `leaky_efficacy`, so s susceptibles fall to s exp(-e d / n).
         reps = 400
         draws = [protected(2_000, 0.8, 800, 1_000; seed = i) for i in 1:reps]
         expected = 800 * (1 - exp(-0.8 * 2_000 / 1_000))
@@ -122,7 +122,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         @test rule(mass()) === nothing
         @test rule(budget(mass(coverage = 0.5), 100.0)) === nothing
         @test rule(budget(mass(delay_to_immunity = 7.0), 100.0)) === nothing
-        @test rule(budget(mass(per_exposure_efficacy = (rng, ind) -> 0.9), 100.0)) === nothing
+        @test rule(budget(mass(leaky_efficacy = (rng, ind) -> 0.9), 100.0)) === nothing
         @test rule(budget(mass(), 100.0)) !== nothing
     end
 
@@ -290,7 +290,7 @@ end
 @testset "A budgeted MassVaccination protects people on a contacts_of model" begin
     model = _MintedPopulation(3, 400)
     campaign = CapacityConstrained(
-        MassVaccination(; per_exposure_efficacy = 1.0, eligibility_time = 0.0); budget_per_period = 380.0
+        MassVaccination(; leaky_efficacy = 1.0, eligibility_time = 0.0); budget_per_period = 380.0
     )
     run(ivs, seed) = simulate(
         ModelSpec(model; interventions = ivs); n_initial = 2,

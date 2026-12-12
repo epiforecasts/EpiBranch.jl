@@ -1644,7 +1644,7 @@ end
         # still-pending member is admitted as though the window were open,
         # and reconsidered once the race settles that member's own
         # infection, the same way a post-exposure dose already was.
-        windowed = RingVaccination(per_exposure_efficacy = 0.8, eligibility_window = 21.0)
+        windowed = RingVaccination(leaky_efficacy = 0.8, eligibility_window = 21.0)
         dosed_within_window = @test_logs min_level = Base.CoreLogging.Warn simulate(
             build([iso, ct, windowed]); n_initial = 1, rng = StableRNG(4)
         )
@@ -1661,7 +1661,7 @@ end
         # `MassVaccination` declares `acts_on_population`, so the race offers
         # it to every member before it starts, without needing the contacts
         # the network does name.
-        mv = MassVaccination(per_exposure_efficacy = 0.8, eligibility_time = 0.0)
+        mv = MassVaccination(leaky_efficacy = 0.8, eligibility_time = 0.0)
         dosed = @test_logs min_level = Base.CoreLogging.Warn simulate(
             build([iso, ct, mv]); n_initial = 1, rng = StableRNG(4)
         )
@@ -1671,14 +1671,14 @@ end
         # post-exposure dose applies too: a contact traced while still
         # pending is dosed, and the dose is reconsidered against its own
         # exposure once its infection settles.
-        pep = RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 0.8)
+        pep = RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 0.8)
         dosed = @test_logs min_level = Base.CoreLogging.Warn simulate(
             build([iso, ct, pep]); n_initial = 1, rng = StableRNG(4)
         )
         @test any(is_vaccinated, individuals(dosed))
 
         @test_logs min_level = Base.CoreLogging.Warn simulate(
-            build([iso, ct, RingVaccination(per_exposure_efficacy = 0.8)]);
+            build([iso, ct, RingVaccination(leaky_efficacy = 0.8)]);
             n_initial = 1, rng = StableRNG(4)
         )
     end
@@ -1701,7 +1701,7 @@ end
             interventions = [
                 Isolation(delay = Dirac(1.0), duration = Inf),
                 ContactTracing(OnIsolation(), 1.0, Dirac(0.0), Quarantine(duration = Inf); depth = 2),
-                RingVaccination(per_exposure_efficacy = 0.9),
+                RingVaccination(leaky_efficacy = 0.9),
             ]
         )
         st = simulate(model; initial_cases = [1], rng = StableRNG(1))
@@ -1718,7 +1718,7 @@ end
             interventions = [
                 Isolation(delay = Dirac(1.0), duration = Inf),
                 ContactTracing(OnIsolation(), 1.0, Dirac(0.0), Quarantine(duration = Inf); depth = 1),
-                RingVaccination(per_exposure_efficacy = 0.9),
+                RingVaccination(leaky_efficacy = 0.9),
             ]
         )
         st1 = simulate(depth1; initial_cases = [1], rng = StableRNG(1))
@@ -1998,7 +1998,7 @@ end
     process = NetworkProcess(
         adjacency, Exponential(1.0); external_hazard = 0.001, community_end = 50.0
     )
-    vaccine = MassVaccination(eligibility_time = -30.0, per_exposure_efficacy = 1.0)
+    vaccine = MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)
     state = simulate(
         ModelSpec(
             process;
@@ -2024,7 +2024,7 @@ end
     m = ModelSpec(
         process;
         progression = [Transition(:recovered; delay = 5.0, terminal = true)],
-        interventions = [MassVaccination(eligibility_time = -30.0, per_exposure_efficacy = 1.0)]
+        interventions = [MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)]
     )
     state = simulate(m; initial_cases = [1, 4], rng = StableRNG(1))
     for id in (1, 4)

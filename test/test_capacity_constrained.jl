@@ -58,7 +58,7 @@ end
 
 @testset "CapacityConstrained" begin
     @testset "Rations doses within a period, earliest trace time first" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0)
         state = empty_state()
 
@@ -74,7 +74,7 @@ end
     end
 
     @testset "A call within budget is unaffected" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 10.0, period = 5.0)
         state = empty_state()
 
@@ -87,7 +87,7 @@ end
     end
 
     @testset "Budget replenishes with unused_budget = CarryOver()" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0, unused_budget = CarryOver())
         state = empty_state()
 
@@ -108,7 +108,7 @@ end
     end
 
     @testset "Unused budget is lost with unused_budget = ExpireUnused()" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0, unused_budget = ExpireUnused())
         state = empty_state()
 
@@ -128,7 +128,7 @@ end
     end
 
     @testset "A custom priority function is honoured" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         # Reverse of the default: latest trace time served first.
         cc = CapacityConstrained(
             rv; budget_per_period = 1.0,
@@ -149,7 +149,7 @@ end
         # (`:vaccinated`) on every call, rather than keeping a running total,
         # so withdrawing a dose through `on_infection_settled!` is itself the
         # refund: the next call sees one fewer dose used.
-        rv = RingVaccination(per_exposure_efficacy = 0.9, eligibility_window = 2.0)
+        rv = RingVaccination(leaky_efficacy = 0.9, eligibility_window = 2.0)
         cc = CapacityConstrained(rv; budget_per_period = 1.0)
         state = empty_state()
 
@@ -180,7 +180,7 @@ end
     end
 
     @testset "capacity_usage reports doses used against doses available" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0)
         state = empty_state()
 
@@ -195,7 +195,7 @@ end
     end
 
     @testset "Other hooks delegate unchanged" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 10.0)
         state = empty_state()
 
@@ -341,7 +341,7 @@ end
     end
 
     @testset "Group actions ration actual members" begin
-        gv = GroupVaccination(per_exposure_efficacy = 0.9)
+        gv = GroupVaccination(leaky_efficacy = 0.9)
         @test EpiBranch.capacity_key(gv) == :vaccinated
         for wrap in (
                 v -> CapacityConstrained(v; budget_per_period = 1.0),
@@ -367,7 +367,7 @@ end
     end
 
     @testset "Severity protection is recorded only for contacts within the budget" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9, severity_efficacy = 0.5)
+        rv = RingVaccination(leaky_efficacy = 0.9, disease_efficacy = (died = 0.5,))
         cc = CapacityConstrained(rv; budget_per_period = 1.0)
         state = empty_state()
 
@@ -377,15 +377,15 @@ end
         state.max_infection_time = 2.0
         EpiBranch.apply_actions!(cc, state, [later, earlier])
 
-        @test severity_efficacy(earlier) == 0.5
-        @test severity_efficacy(later) == 0.0
+        @test disease_efficacy(earlier, :died) == 0.5
+        @test disease_efficacy(later, :died) == 0.0
     end
 
     @testset "Capacity keys are read through wrappers and required of others" begin
-        mv = MassVaccination(per_exposure_efficacy = 0.9, eligibility_time = 1.0)
-        rv = RingVaccination(per_exposure_efficacy = 0.9, dose_label = :prime)
+        mv = MassVaccination(leaky_efficacy = 0.9, eligibility_time = 1.0)
+        rv = RingVaccination(leaky_efficacy = 0.9, dose_label = :prime)
         @test EpiBranch.capacity_key(mv) ==
-            EpiBranch.capacity_key(RingVaccination(per_exposure_efficacy = 0.9))
+            EpiBranch.capacity_key(RingVaccination(leaky_efficacy = 0.9))
         @test EpiBranch.capacity_time_key(mv) isa Symbol
         @test EpiBranch.capacity_time_key(Scheduled(rv; start_time = 1.0)) ==
             EpiBranch.capacity_time_key(rv)
@@ -415,7 +415,7 @@ end
 
     @testset "A budgeted MassVaccination doses people a branching process creates" begin
         cc = CapacityConstrained(
-            MassVaccination(per_exposure_efficacy = 1.0, eligibility_time = 0.0);
+            MassVaccination(leaky_efficacy = 1.0, eligibility_time = 0.0);
             budget_per_period = 3.0
         )
         state = simulate(
@@ -430,7 +430,7 @@ end
     end
 
     @testset "A dose's own date decides its period, not the call's clock" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(
             rv; budget_per_period = 1.0, period = 1.0,
             unused_budget = ExpireUnused()
@@ -454,7 +454,7 @@ end
     end
 
     @testset "A day's budget binds across calls admitted on different clocks" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(
             rv; budget_per_period = 1.0, period = 1.0,
             unused_budget = ExpireUnused()
@@ -478,7 +478,7 @@ end
     end
 
     @testset "A fractional budget is not rounded up" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(
             rv; budget_per_period = 2.5, period = 1.0,
             unused_budget = ExpireUnused()
@@ -497,7 +497,7 @@ end
         # Usage is now kept as a running count rather than rescanning
         # `state.individuals` on every call, so a large population nobody
         # ever proposes a dose for must not change what gets rationed.
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 1.0, period = 1.0)
         state = empty_state()
         append!(individuals(state), [Individual(id = i) for i in 1:500])
@@ -518,8 +518,8 @@ end
         # Both default to dose_label :default, so per the docstring they
         # share one budget: an admission through either must be visible to
         # the other's own running count, not just to a fresh rescan.
-        rv_a = RingVaccination(per_exposure_efficacy = 0.9)
-        rv_b = RingVaccination(per_exposure_efficacy = 0.5)
+        rv_a = RingVaccination(leaky_efficacy = 0.9)
+        rv_b = RingVaccination(leaky_efficacy = 0.5)
         cc_a = CapacityConstrained(rv_a; budget_per_period = 2.0)
         cc_b = CapacityConstrained(rv_b; budget_per_period = 2.0)
         state = empty_state()
@@ -542,7 +542,7 @@ end
         # A contact reached again from an earlier trace has its dose moved
         # earlier (`may_revise`); the running count must move it too, or
         # the old day stays charged and the new one is not.
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 1.0, period = 1.0, unused_budget = ExpireUnused())
         state = empty_state()
         revised = _traced_contact(rv, 1, 5.0)
@@ -568,7 +568,7 @@ end
         # `record_dose!` is public for a custom `trace_contacts!` to call
         # outside the action protocol; a dose it records must still count
         # once the wrapper's running count has been seeded.
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0)
         state = empty_state()
         first = _traced_contact(rv, 1, 1.0)
@@ -591,8 +591,8 @@ end
         # The docstring promises that doses given by another intervention
         # under the label count against the budget; that other intervention
         # need not be wrapped itself.
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
-        other = RingVaccination(per_exposure_efficacy = 0.5)
+        rv = RingVaccination(leaky_efficacy = 0.9)
+        other = RingVaccination(leaky_efficacy = 0.5)
         cc = CapacityConstrained(rv; budget_per_period = 2.0)
         state = empty_state()
         first = _traced_contact(rv, 1, 1.0)
@@ -615,7 +615,7 @@ end
         # An attribute builder can give a person a dose from before the run;
         # one created after the running count was seeded must still draw on
         # the budget, as `capacity_usage` reports them doing.
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0)
         state = empty_state()
         first = _traced_contact(rv, 1, 1.0)
@@ -792,7 +792,7 @@ end
     end
 
     @testset "Constructor validates its arguments" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         @test_throws ArgumentError CapacityConstrained(rv; budget_per_period = -1.0)
         @test_throws ArgumentError CapacityConstrained(rv; budget_per_period = 1.0, period = 0.0)
         @test_throws ArgumentError CapacityConstrained(
@@ -801,7 +801,7 @@ end
     end
 
     @testset "A schedule for budget_per_period gives a different budget per period" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         doses = Steps([2.0], [1.0, 3.0])
         cc = CapacityConstrained(
             rv; budget_per_period = doses, period = 1.0, unused_budget = ExpireUnused()
@@ -829,7 +829,7 @@ end
     end
 
     @testset "A schedule for budget_per_period accumulates with unused_budget = CarryOver()" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         doses = Steps([1.0, 2.0], [0.0, 1.0, 3.0])
         cc = CapacityConstrained(rv; budget_per_period = doses, period = 1.0)
         state = empty_state()
@@ -844,7 +844,7 @@ end
     end
 
     @testset "Rejected candidates do not use up the budget" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0)
         state = empty_state()
 
@@ -873,7 +873,7 @@ end
     end
 
     @testset "An already-dosed re-exposed contact is processed with no budget left" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.0, post_exposure_efficacy = 1.0)
+        rv = RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 1.0)
         cc = CapacityConstrained(rv; budget_per_period = 0.0)
         state = empty_state()
 
@@ -893,7 +893,7 @@ end
     end
 
     @testset "An unlimited budget does not error" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = Inf)
         state = empty_state()
 
@@ -906,7 +906,7 @@ end
     end
 
     @testset "priority is evaluated once per candidate" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         calls = Ref(0)
         cc = CapacityConstrained(
             rv; budget_per_period = 2.0,
@@ -923,7 +923,7 @@ end
     end
 
     @testset "capacity_usage is scoped to the period with unused_budget = ExpireUnused()" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = 2.0, period = 5.0, unused_budget = ExpireUnused())
         state = empty_state()
 
@@ -948,7 +948,7 @@ end
     end
 
     @testset "unused_budget = ExpireUnused() binds across calls in the same period" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(
             rv; budget_per_period = 1.0, period = 5.0,
             unused_budget = ExpireUnused()
@@ -976,7 +976,7 @@ end
     end
 
     @testset "Composes with Scheduled in either order" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
 
         cc1 = CapacityConstrained(Scheduled(rv; start_time = 10.0); budget_per_period = 5.0)
         state1 = empty_state()
@@ -996,13 +996,13 @@ end
     end
 
     @testset "A shared budget puts everyone on one resource" begin
-        cc = CapacityConstrained(RingVaccination(per_exposure_efficacy = 0.9); budget_per_period = 1.0)
+        cc = CapacityConstrained(RingVaccination(leaky_efficacy = 0.9); budget_per_period = 1.0)
         ind = _traced_contact(cc.intervention, 1, 1.0)
         @test EpiBranch._resource_of(cc, ind, empty_state()) === nothing
     end
 
     @testset "A wrapper around a capacity wrapper finds the same resource" begin
-        rv = RingVaccination(per_exposure_efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         cc = CapacityConstrained(rv; budget_per_period = PerGroup("A" => 1.0, "B" => 1.0))
         outer = Scheduled(cc; start_time = 1.0)
         state = _grouped_state()
@@ -1053,7 +1053,7 @@ end
             probability = 0.9, delay = Exponential(1.0),
             action = Quarantine(duration = Inf)
         )
-        rv = RingVaccination(per_exposure_efficacy = 0.8)
+        rv = RingVaccination(leaky_efficacy = 0.8)
         cc = CapacityConstrained(rv; budget_per_period = 1.0, period = 2.0)
 
         base(interventions) = ModelSpec(
@@ -1086,7 +1086,7 @@ end
         action = Quarantine(duration = Inf)
     )
     rv = CapacityConstrained(
-        RingVaccination(per_exposure_efficacy = 0.9); budget_per_period = 5.0, period = 1.0
+        RingVaccination(leaky_efficacy = 0.9); budget_per_period = 5.0, period = 1.0
     )
     @test rv.unused_budget isa CarryOver
     over = 0
@@ -1127,9 +1127,9 @@ end
     struct _UndeclaredClock <: AbstractIntervention end
     @test EpiBranch.gates_on_population_clock(_UndeclaredClock())
     @test !EpiBranch.gates_on_population_clock(
-        MassVaccination(per_exposure_efficacy = 0.9, eligibility_time = 1.0)
+        MassVaccination(leaky_efficacy = 0.9, eligibility_time = 1.0)
     )
-    @test !EpiBranch.gates_on_population_clock(RingVaccination(per_exposure_efficacy = 0.9))
+    @test !EpiBranch.gates_on_population_clock(RingVaccination(leaky_efficacy = 0.9))
     @test !EpiBranch.gates_on_population_clock(
         SourceTracing(probability = 1.0, delay = Exponential(1.0), action = FlagOnly())
     )
