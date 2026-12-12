@@ -105,7 +105,7 @@ many people each case infects](@ref).
 | `may_lapse(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false`. A wrapper that can lift a block, such as a seasonal closure, returns `true`; `Scheduled` does and the rest of the wrappers forward it |
 | `prevents_contact(iv)` | Every built-in model, when an infection the intervention blocks is decided: whether the contact is kept or dropped | Nothing | `Bool`: whether a contact this intervention blocks never happened, so is left out of [`contacts`](@ref) and out of the reach of tracing. Default `false`; [`Isolation`](@ref) and [`Quarantine`](@ref) default to `true` and take it as a keyword |
 | `analytic_offspring_effect(iv, offspring)`, `analytic_offspring_effect(iv, offspring, spec)` | When an analytical function such as [`extinction_probability`](@ref) is called on a `ModelSpec` holding the intervention | The offspring distribution without the intervention (the three-argument form also receives the `ModelSpec`, for an effect that needs more than the offspring law) | The offspring distribution a case has under the intervention. Without a method of either arity the function stops with an error |
-| `analytic_asymptomatic_share(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`. Default `0.0`; a vaccine with a non-zero `symptom_efficacy` (also inside a wrapper) is refused with an error. [`MassVaccination`](@ref) defines it |
+| `analytic_asymptomatic_share(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`. Default `0.0`; a vaccine with a non-zero `symptomatic` entry in its `disease_efficacy` (also inside a wrapper) is refused with an error. [`MassVaccination`](@ref) defines it |
 
 `analytic_offspring_effect` is for the rare intervention whose effect on the
 offspring distribution is exact in closed form. One that cuts every case's R
@@ -887,9 +887,10 @@ EpiBranch.required_fields(::MyIntervention) = [:onset_time, :asymptomatic]
 ## A custom vaccination
 
 A new vaccination differs from the built-in ones in whom it reaches and when.
-What a dose does once given (`per_exposure_efficacy`, `severity_efficacy`,
-`delay_to_immunity`, `mode` and `dose_label`) is described by a
-[`VaccineEffect`](@ref), which every [`AbstractVaccination`](@ref) holds. A new
+What a dose does once given (`leaky_efficacy`, `all_or_nothing_efficacy`,
+`disease_efficacy`, `delay_to_immunity` and `dose_label`, among others) is
+described by a [`VaccineEffect`](@ref), or by an effect of your own (see [A
+custom vaccine effect](@ref)), which every [`AbstractVaccination`](@ref) holds. A new
 vaccination type stores one and returns it from `EpiBranch.vaccine_effect`; the
 rest of the vaccination code reads these parameters only through that method.
 The new type then gets, without further code:
@@ -927,8 +928,9 @@ dose. That is the same action protocol the built-in vaccinations use, so
 defines the two keys described in [Capacity limits](@ref). The simulation puts
 the actions through those limits itself. A dose
 admitted this way writes the per-dose values listed in [Individual state and
-reserved keys](@ref) and draws `per_exposure_efficacy`, `severity_efficacy` and
-`delay_to_immunity` for that person, whether they were given as numbers,
+reserved keys](@ref) and draws what the effect draws for that person (for a
+[`VaccineEffect`](@ref), `leaky_efficacy`, `disease_efficacy` and
+`delay_to_immunity`), whether they were given as numbers,
 distributions or functions.
 
 Here a campaign on day 10 reaches everyone aged 60 or over. `kwargs...` passes
@@ -961,7 +963,7 @@ function EpiBranch.intervention_actions(v::OlderAdultVaccination, state, candida
 end
 
 older = OlderAdultVaccination(min_age = 60, campaign_time = 10.0,
-    per_exposure_efficacy = 0.8, delay_to_immunity = 14.0)
+    leaky_efficacy = 0.8, delay_to_immunity = 14.0)
 older_model = ModelSpec(BranchingProcess(NegBin(2.5, 0.16), Exponential(5.0));
     interventions = [older], attributes = demographics())
 older_results = simulate(older_model, 50; max_cases = 200, rng = StableRNG(1))
@@ -996,113 +998,91 @@ For a number, `store_draw!` stores nothing and `EpiBranch.dose_value` reads
 the value from the vaccination itself; for a distribution or a function it
 stores the draw.
 
-### A custom effect mode
+### A custom vaccine effect
 
-A vaccine is leaky by default (`LeakyMode`: every exposure of a person the vaccine took in is blocked
-with probability `per_exposure_efficacy`). An all-or-nothing vaccine needs no mode of its own: with
-`take = e` and `per_exposure_efficacy = 1`, a share `e` of vaccinees are fully
-protected and the rest not at all. A mode of your own subtypes
-[`AbstractEffectMode`](@ref) and has a method of
-[`EpiBranch.realised_efficacy`](@ref), which turns the protection a dose was
-given into the value stored on a person the vaccine took in. Nothing else in the vaccination code
-needs to change.
+[`VaccineEffect`](@ref) is the built-in [`AbstractVaccineEffect`](@ref). A vaccine whose protection does not fit its parameters has an effect type of its own, which any of [`MassVaccination`](@ref), [`RingVaccination`](@ref) and [`GroupVaccination`](@ref) takes through `effect`. It defines two hooks, and the built-in effect is written with the same two:
 
-Here a partial-protection mode gives a proportion `per_exposure_efficacy` of those it took in full
-protection, as an all-or-nothing vaccine does, but gives the rest a fixed lower
-level of leaky protection instead of none. The example records eight doses directly,
-with the same dose functions the recipe above uses:
+- [`EpiBranch.draw_protection`](@ref)`(effect, rng, ind)` returns what is drawn for a person when the dose is given. It is stored on the person and handed to the second hook, so draw everything random per person here, once.
+- [`EpiBranch.blocked_probability`](@ref)`(effect, draw, dt)` returns the probability that an exposure `dt` days after the dose is blocked, given that draw.
+
+Two more have defaults: [`EpiBranch.immunity_delay`](@ref)`(effect, draw)`, the days from the dose to the immunity time that [`immunity_time`](@ref) reads (default 0), and [`EpiBranch.disease_protection`](@ref)`(effect, draw)`, the protection against states of the progression (default none).
+
+Here the all-or-nothing part of a vaccine starts on day 14 and its leaky part on day 7. A share of people is protected fully from day 14, and the rest have the leaky protection from day 7:
 
 ```@example interventions_dev
-struct PartialResponseMode <: AbstractEffectMode
-    untaken_efficacy::Float64
+struct StagedEffect <: AbstractVaccineEffect
+    all_or_nothing_share::Float64
+    leaky_efficacy::Float64
 end
 
-function EpiBranch.realised_efficacy(mode::PartialResponseMode, eff, rng)
-    rand(rng, Bernoulli(eff)) && return 1.0
-    return mode.untaken_efficacy
+# Whether this person is one the all-or-nothing part protects.
+EpiBranch.draw_protection(e::StagedEffect, rng, ind) = rand(rng) < e.all_or_nothing_share
+
+function EpiBranch.blocked_probability(e::StagedEffect, protected, dt)
+    protected && return dt >= 14.0 ? 1.0 : 0.0
+    return dt >= 7.0 ? e.leaky_efficacy : 0.0
 end
 
-partial = RingVaccination(per_exposure_efficacy = 0.6, mode = PartialResponseMode(0.2))
-draws = map(1:8) do i
-    contact = Individual(id = i, parent_id = 0, infection_time = 10.0)
-    EpiBranch.record_dose!(partial, contact, 0.0, (; rng = StableRNG(i)))
-    vaccine_efficacy(contact)
-end
-draws
+# The leaky part starts first, so the dose records day 7 as the immunity time.
+EpiBranch.immunity_delay(::StagedEffect, protected) = 7.0
+
+staged = StagedEffect(0.5, 0.4)
 ```
 
-Every stored value is `1.0` (fully protected) or `0.2` (the lower level the
-mode gives the rest), unlike the `0.6` a leaky vaccine would store. A person in
-whom the dose did not take, with `take < 1`, gets `0.0` whatever the mode.
+Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. The share of contacts blocked rises as each part starts, and is the share `0.5 + 0.5 * 0.4 = 0.7` once both have:
 
-### A vaccine whose parts develop after different delays
-
-`take` and `per_exposure_efficacy` give a vaccine one immunity time. A vaccine
-whose leaky part and all-or-nothing part develop after different delays needs a
-vaccination type of its own, which uses only public names. Here the leaky part
-is the shared `VaccineEffect`, with its own `per_exposure_efficacy` and
-`delay_to_immunity`, and a share `full_share` of vaccinated people also become
-fully protected `full_delay` days after the dose. The hook
-`EpiBranch.record_effect_draws!` draws whether the full part took and stores
-when it holds. `EpiBranch.competing_risk` returns one [`Risk`](@ref) for each
-part, and the simulation reads these at each exposure. For a likelihood,
-`EpiBranch.susceptibility_components` gives the same two parts as a mixture
-over whether the full part took. `EpiBranch.susceptibility_host_times` names
-the times it reads:
-
-```julia
-struct TwoPartVaccination{V <: VaccineEffect} <: AbstractVaccination
-    effect::V
-    full_share::Float64
-    full_delay::Float64
-    campaign_time::Float64
+```@example interventions_dev
+function share_blocked(effect, days)
+    model = ModelSpec(
+        BranchingProcess(Poisson(2.0), Dirac(days));
+        interventions = [MassVaccination(effect = effect, eligibility_time = 0.0)]
+    )
+    n = 3000
+    state = simulate(
+        model; n_initial = n, rng = StableRNG(3), stopping_rules = [MaxGenerations(1)]
+    )
+    contacts = count(ind -> ind.parent_id != 0, individuals(state))
+    return round(1 - (state.cumulative_cases - n) / contacts, digits = 2)
 end
+[days => share_blocked(staged, days) for days in (5.0, 10.0, 20.0)]
+```
 
-function TwoPartVaccination(; full_share, full_delay, campaign_time, kwargs...)
-    return TwoPartVaccination(
-        VaccineEffect(; kwargs...), full_share, full_delay, campaign_time
+To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It gives the same parts as a mixture over the draw, as hazard scalings from the times the dose recorded. The person's `host.state` holds the immunity time, here day 7, so the all-or-nothing part starts a week after it:
+
+```@example interventions_dev
+function EpiBranch.susceptibility_components(e::StagedEffect, host)
+    τ = get(host.state, :immunity_time, Inf)
+    isfinite(τ) || return nothing
+    return (
+        e.all_or_nothing_share => EpiBranch.HazardScaling(τ + 7.0, 0.0),
+        (1 - e.all_or_nothing_share) => EpiBranch.HazardScaling(τ, 1 - e.leaky_efficacy),
     )
 end
 
-EpiBranch.vaccine_effect(v::TwoPartVaccination) = v.effect
-
-function EpiBranch.intervention_actions(v::TwoPartVaccination, state, candidates)
-    return [EpiBranch.dose_action(v, ind, v.campaign_time) for ind in candidates]
-end
-
-function EpiBranch.record_effect_draws!(v::TwoPartVaccination, contact, label, rng)
-    took = rand(rng) < v.full_share
-    contact.state[:full_time] = took ? contact.state[:vaccination_time] + v.full_delay : Inf
-    return nothing
-end
-
-function EpiBranch.competing_risk(v::TwoPartVaccination, parent, contact, state)
-    eff = vaccine_efficacy(contact)
-    eff === nothing && return nothing
-    leaky = Risk(event_time = immunity_time(contact), block_probability = eff)
-    full = Risk(event_time = contact.state[:full_time], block_probability = 1.0)
-    return (leaky, full)
-end
-
-EpiBranch.susceptibility_host_times(::TwoPartVaccination) = (:immunity_time, :full_time)
-
-function EpiBranch.susceptibility_components(v::TwoPartVaccination, host)
-    τ = get(host.state, :immunity_time, Inf)
-    isfinite(τ) || return nothing
-    τfull = get(host.state, :full_time, Inf)
-    e, s = v.effect.per_exposure_efficacy, v.full_share
-    with_full = EpiBranch.HazardScaling(τ, dt -> τ + dt >= τfull ? 0.0 : 1 - e)
-    return (s => with_full, (1 - s) => EpiBranch.HazardScaling(τ, 1 - e))
-end
-
-vaccine = TwoPartVaccination(
-    full_share = 0.5, full_delay = 14.0, campaign_time = 0.0,
-    per_exposure_efficacy = 0.4, delay_to_immunity = 7.0
+clinical_hh = clinical_presentation(incubation_period = Dirac(0.0))
+household_model(effect) = ModelSpec(
+    HouseholdProcess(fill(6, 100), Exponential(10.0));
+    attributes = clinical_hh,
+    progression = [Transition(:recovered; delay = 40.0, terminal = true)],
+    interventions = [
+        ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly()),
+        RingVaccination(effect = effect),
+    ]
+)
+outbreak = household_model(staged)
+state = simulate(outbreak; rng = StableRNG(1))
+data = household_infections(state, outbreak)
+(
+    simulated = round(loglikelihood(data, outbreak), digits = 1),
+    without_vaccine_effect = round(loglikelihood(data, household_model(StagedEffect(0.0, 0.0))), digits = 1),
 )
 ```
 
-A person whom the full part took in is blocked at every exposure from day 14,
-and everyone vaccinated is blocked with probability 0.4 from day 7.
+The simulated protection scores better than none. Without a method of `susceptibility_components` the likelihood refuses the effect and names the method to add.
+
+### Protection that varies between people
+
+The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. Written this way it can be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
 
 ## Intervention actions
 
@@ -1121,7 +1101,7 @@ and both contacts can be vaccinated on day 10, while the campaign runs:
 using EpiBranch, Distributions, Random
 
 process = BranchingProcess(Dirac(2), Dirac(20.0))
-vaccine = MassVaccination(per_exposure_efficacy = 1.0, eligibility_time = 10.0)
+vaccine = MassVaccination(leaky_efficacy = 1.0, eligibility_time = 10.0)
 campaign = Scheduled(vaccine; start_time = 10.0, end_time = 10.0)
 model = ModelSpec(process; interventions = [campaign])
 state = simulate(model; max_generations = 1, rng = Xoshiro(42))

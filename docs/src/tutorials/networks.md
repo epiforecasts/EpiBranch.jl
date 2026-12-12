@@ -559,10 +559,10 @@ up to isolation.
     `pairwise_surv_loglik` and `loglikelihood(data, model)` evaluate it. A
     vaccine's efficacy against infection is allowed for by
     `loglikelihood(data, model)` with the vaccination in `model`. A fitted
-    leaky `per_exposure_efficacy` `e` is a hazard ratio: it multiplies the hazard per
+    leaky `leaky_efficacy` `e` is a hazard ratio: it multiplies the hazard per
     contact by `1 - e`. A person whose risk of infection would be `1 - S`
     then has risk `1 - S^(1 - e)`, or `1 - r S^(1 - e) - (1 - r) S` when the vaccine
-    takes in only a share `r` (`take = r`). A published efficacy
+    protects only a share `r` (`all_or_nothing_efficacy = r`). A published efficacy
     against the attack rate is a different quantity.
 
 !!! warning "Removals must not depend on who infected whom"

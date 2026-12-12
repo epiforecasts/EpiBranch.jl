@@ -174,6 +174,7 @@ vaccination of a case's group, with leaky or all-or-nothing protection.
 
 ```@docs
 AbstractVaccination
+AbstractVaccineEffect
 VaccineEffect
 RingVaccination
 MassVaccination
@@ -182,13 +183,10 @@ AbstractDosing
 RandomDosing
 SusceptibleDosing
 FavourVaccinated
-AbstractEffectMode
-EpiBranch.effect_mode
 EpiBranch.dose_label
 EpiBranch.required_dose
 EpiBranch.has_required_dose
 EpiBranch.required_dose_labels
-LeakyMode
 ```
 
 ### Timing and limited resources
@@ -336,8 +334,7 @@ is_quarantined
 is_vaccinated
 immunity_time
 vaccine_efficacy
-severity_efficacy
-symptom_efficacy
+disease_efficacy
 is_asymptomatic
 is_test_positive
 is_infected
@@ -879,9 +876,10 @@ EpiBranch.record_dose!
 EpiBranch.record_effect_draws!
 EpiBranch.store_draw!
 EpiBranch.dose_value
-EpiBranch.realised_efficacy
-EpiBranch.realise_prior_dose!
-EpiBranch.supports_waning
+EpiBranch.draw_protection
+EpiBranch.blocked_probability
+EpiBranch.immunity_delay
+EpiBranch.disease_protection
 ```
 
 #### Interventions with limited resources
@@ -912,7 +910,6 @@ EpiBranch.protected_by_doses
 EpiBranch.gives_group_doses
 EpiBranch.dose_group_key
 EpiBranch.dose_efficacy
-EpiBranch.dose_mode
 EpiBranch.dose_coverage
 EpiBranch.dose_delay
 EpiBranch.dose_delay_to_immunity

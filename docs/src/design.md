@@ -170,7 +170,7 @@ An intervention acts in one of these ways:
   post-exposure vaccination), after which the case transmits nothing, has no
   onset and makes no further clinical transitions;
 - it **prevents symptoms** in a vaccinated person whose infection goes ahead
-  (`symptom_efficacy`);
+  (`disease_efficacy = (symptomatic = ...,)`);
 - it **changes severity** through the clinical transitions, for example a
   vaccine that lowers the chance of severe disease.
 
