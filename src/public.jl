@@ -148,9 +148,9 @@ public InterventionAction, intervention_actions, action_draw!, action_cache,
 # change to the package.
 public PairwiseReduction, ngroups, group, pairwise_reduce
 
-# Vaccine effect modes: a new mode defines `realised_efficacy`, and overrides
-# `realise_prior_dose!` only to change what a dose recorded before the run gets.
-public realised_efficacy, realise_prior_dose!
+# Vaccine effects: a new effect type defines `draw_protection` and
+# `blocked_probability`, and optionally `immunity_delay` and `disease_protection`.
+public draw_protection, blocked_probability, immunity_delay, disease_protection
 
 # Custom vaccinations: every `AbstractVaccination` defines `vaccine_effect`.
 # `dose_action` is the `InterventionAction` a custom `intervention_actions`
@@ -169,11 +169,6 @@ public record_effect_draws!, store_draw!, dose_value
 # through `honoured_without_should_stop` whether those two bounds apply it in
 # full, without the run having to poll `should_stop` after each settled case.
 public time_bound, generation_bound, honoured_without_should_stop
-
-# Vaccine effect modes: whether a mode's protection can be given a `waning`
-# curve, which also tells a continuous-time race whether the block it composes
-# is certain for good.
-public supports_waning
 
 # Contact recorder: whether a continuous-time race should keep drawing a
 # pair's contacts after a standing block would otherwise end them.
@@ -237,7 +232,6 @@ public protected_by_doses
 public gives_group_doses
 public dose_group_key
 public dose_efficacy
-public dose_mode
 public dose_coverage
 public dose_delay
 public dose_delay_to_immunity
@@ -255,7 +249,6 @@ public draw_offspring
 public offspring_law_unchanged
 public has_single_type_law
 public lazily_populate!
-public effect_mode
 public dose_label
 public terminal_certainty
 public required_dose, has_required_dose, required_dose_labels

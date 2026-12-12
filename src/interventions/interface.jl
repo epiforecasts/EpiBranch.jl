@@ -458,11 +458,11 @@ The share of cases that `intervention` makes asymptomatic, on top of
 `prob_asymptomatic`, in the closed form of [`Isolation`](@ref). A case with no
 onset time never self-reports, so this share lowers the isolated fraction.
 Define a method for an intervention that removes onsets (a vaccine with a
-`symptom_efficacy`, say) if its share of cases, not of the population, is exact
+`disease_efficacy = (symptomatic = ...)`, say) if its share of cases, not of the population, is exact
 in closed form.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
-throws an `ArgumentError` for a vaccine with a non-zero `symptom_efficacy`,
+throws an `ArgumentError` for a vaccine with a non-zero `symptomatic` entry of `disease_efficacy`,
 including one inside a wrapper such as [`Scheduled`](@ref). A wrapper stays
 refused unless it defines its own method. [`MassVaccination`](@ref) defines one
 for a campaign already complete before the simulation starts.
@@ -471,7 +471,7 @@ function analytic_asymptomatic_share(iv::AbstractIntervention)
     for w in _wrapped_interventions(iv)
         w isa AbstractVaccination && !_no_symptom_efficacy(w) && throw(
             ArgumentError(
-                "$(typeof(w)) has a non-zero `symptom_efficacy` but no " *
+                "$(typeof(w)) has a non-zero `symptomatic` disease efficacy but no " *
                     "`analytic_asymptomatic_share` method, so Isolation's analytic " *
                     "effect cannot account for it; simulate instead."
             )

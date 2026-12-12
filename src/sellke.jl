@@ -377,18 +377,17 @@ standing_block(::AbortedInfection) = true
 # genuinely permanent, finite and not standing otherwise. Declaring it here
 # only opts `HostImmunity` into that per-pair check.
 standing_block(::HostImmunity) = true
-# A mode that disallows `waning` draws its block once at vaccination and it
-# never fades, so once immunity has developed the block it composes is certain
-# for good, which is what `supports_waning` reports. A `LeakyMode` dose without
-# `waning` and with a scalar `per_exposure_efficacy` of 1 is also standing: a person's
-# block is certain and constant (an all-or-nothing vaccine), and the pair check
-# `_standing_risk` still requires the resolved block to be 1. With `waning`, or
-# a protection other than the scalar 1, a later exposure could get a smaller
-# block. Such a dose is not declared.
+# A dose without `leaky_waning`, with protection that does not end and a scalar
+# `leaky_efficacy` of 1 is standing: a protected person's block is certain and
+# constant (an all-or-nothing vaccine), and the pair check `_standing_risk`
+# still requires the resolved block to be 1. With waning, an end to protection,
+# or a protection other than the scalar 1, a later exposure could get a smaller
+# block. Such a dose is not declared, nor is an effect of your own.
 function standing_block(v::AbstractVaccination)
-    supports_waning(effect_mode(v)) || return true
-    return effect_mode(v) isa LeakyMode && waning(v) === nothing &&
-        per_exposure_efficacy(v) isa Real && per_exposure_efficacy(v) == 1
+    effect = vaccine_effect(v)
+    effect isa VaccineEffect || return false
+    return effect.leaky_waning === nothing && _never_ends(effect.all_or_nothing_duration) &&
+        effect.leaky_efficacy isa Real && effect.leaky_efficacy == 1
 end
 
 """
