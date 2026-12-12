@@ -794,6 +794,14 @@ end
 _never_ends(duration::Real) = isinf(duration)
 _never_ends(duration) = false
 
+# Whether a dose of `iv` ends its protection after a time: the count-level
+# path applies each dose for good, so it refuses one that does.
+_protection_ends(::AbstractIntervention) = false
+function _protection_ends(v::AbstractVaccination)
+    effect = vaccine_effect(v)
+    return effect isa VaccineEffect && !_never_ends(effect.all_or_nothing_duration)
+end
+
 function competing_risk(v::AbstractVaccination, parent, contact, state)
     return _susceptibility_risk(v, contact)
 end

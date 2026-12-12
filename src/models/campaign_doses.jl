@@ -207,7 +207,7 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
             )
         )
     end
-    leaf isa AbstractVaccination && !_never_ends(all_or_nothing_duration(leaf)) && throw(
+    _protection_ends(leaf) && throw(
         ArgumentError(
             "$engine cannot apply $name with an all_or_nothing_duration: " *
                 "a dose protects at once and for good"
