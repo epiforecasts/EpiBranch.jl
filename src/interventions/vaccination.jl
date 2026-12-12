@@ -40,9 +40,9 @@ law to integrate and is refused there.
 
 `all_or_nothing_efficacy` (default 1) is the share of vaccinated people the vaccine protects at all. Whether it protects a person is drawn first, once per dose, and applies to every effect of the dose. A person it does not protect gets no protection against infection and none against disease, and, for [`RingVaccination`](@ref), no post-exposure or onward protection either. `post_exposure_efficacy` and `onward_efficacy` are each read as the protection among people it protects.
 
-`leaky_efficacy` is the reduction in the probability that an exposure infects a person the vaccine protects: each exposure is blocked independently with this probability from the person's immunity date on. The protection at time `dt` after immunity is `leaky_efficacy * leaky_waning(dt)`, and it ends at the draw of `all_or_nothing_duration`. A leaky vaccine has `all_or_nothing_efficacy = 1` and `leaky_efficacy < 1`: everyone vaccinated is partly protected. An all-or-nothing vaccine has `leaky_efficacy = 1` and `all_or_nothing_efficacy < 1`: some are fully protected and the rest not at all. With both below 1 the vaccine lies between the two. A person the vaccine does not protect gets nothing; some models instead leave those people partly protected.
+`leaky_efficacy` is the reduction in the probability that an exposure infects a person the vaccine protects: each exposure is blocked independently with this probability from the person's immunity date on. The protection at time `dt` after immunity is `leaky_efficacy * leaky_waning(dt)`, and it ends at the draw of `all_or_nothing_duration`. A leaky vaccine has `all_or_nothing_efficacy = 1` and `leaky_efficacy < 1`: everyone vaccinated is partly protected. An all-or-nothing vaccine has `leaky_efficacy = 1` and `all_or_nothing_efficacy < 1`: some are fully protected and the rest not at all. With both below 1 the vaccine lies between the two. A person the vaccine does not protect gets nothing, although some models leave those people partly protected.
 
-A vaccine whose effect varies between people, such as a per-exposure protection of `1 - x` with `x ~ Beta(a, b)`, passes the `Distribution` as `leaky_efficacy`, so that it can be simulated and fitted. A vaccine whose parts develop after different delays is a custom effect (see [`AbstractVaccineEffect`](@ref)).
+A vaccine whose protection varies between people, such as a per-exposure protection of `1 - x` with `x ~ Beta(a, b)`, takes the `Distribution` as `leaky_efficacy` and can then be simulated and fitted. A vaccine whose parts develop after different delays is a custom effect (see [`AbstractVaccineEffect`](@ref)).
 
 !!! note "Leaky and all-or-nothing vaccines differ only with repeated exposure"
     In a branching process each contact is a separate person exposed once,
@@ -55,17 +55,17 @@ A vaccine whose effect varies between people, such as a per-exposure protection 
 
 # Disease
 
-`disease_efficacy` is a `NamedTuple` keyed by the states of the model's own
-progression, for example `(symptomatic = 0.5, admitted = 0.8, died = 0.9)`. Each
+`disease_efficacy` is a `NamedTuple` keyed by the states of the progression,
+for example `(symptomatic = 0.5, admitted = 0.8, died = 0.9)`. Each
 entry is the reduction, given infection, in the probability of reaching that
-state, and applies to whichever transition leads into it: a
+state. It applies to whichever transition leads into the state: a
 [`Transition`](@ref) to `state`, [`Hospitalisation`](@ref) (state `:admitted`),
 [`Death`](@ref) (`:died`) or [`Reporting`](@ref) (`:reported`). The transition's
 `probability` is multiplied by `1 - efficacy` when the person is immune by the
 time the transition starts (its `from` time) and the vaccine protects them. A
 person the vaccine does not protect, the `1 - all_or_nothing_efficacy` share,
-gets no protection against disease either. The progression itself does not read
-the vaccine: the vaccine names the states it protects against.
+gets no protection against disease either. The progression does not read
+the vaccine; the vaccine names the states it protects against.
 
 `symptomatic` is the exception that names no transition. It is the probability
 that a vaccinated person who is infected, whose onset would fall once their
@@ -84,9 +84,8 @@ against a state is `E` and the efficacy against infection is `E_inf`, the entry
 to give is `1 - (1 - E) / (1 - E_inf)`: with `E = 0.9` and `E_inf = 0.6`, `0.75`.
 
 A state that the progression never produces is not checked when the vaccine is
-built, since the vaccine does not see the progression; it simply protects
-against nothing. Names are the states' own, so check the spelling against the
-progression.
+built, because the vaccine does not see the progression. Such an entry protects
+against nothing, so check the spelling against the progression.
 
 # Waning and duration
 
@@ -230,7 +229,7 @@ new vaccination intervention (see [A custom vaccination](@ref)).
 - `dose_label`: name of the dose, so several doses can be told apart
   (default `:default`).
 
-The efficacy a trial reports combines the two kinds of protection and depends on how it is measured. At the start of follow-up, the hazard of infection among the vaccinated is `1 - all_or_nothing_efficacy * leaky_efficacy` times that among the unvaccinated. For an all-or-nothing vaccine, the reduction in the attack rate equals `all_or_nothing_efficacy`. With `leaky_efficacy < 1` it is smaller for people exposed more often. It falls over longer follow-up and at higher transmission. Which kind a vaccine is can rarely be measured, yet models of the two can predict quite different epidemics for the same reported efficacy. Compare results under both where the choice matters.
+The efficacy a trial reports combines the two kinds of protection and depends on how it is measured. At the start of follow-up, the hazard of infection among the vaccinated is `1 - all_or_nothing_efficacy * leaky_efficacy` times that among the unvaccinated. For an all-or-nothing vaccine, the reduction in the attack rate equals `all_or_nothing_efficacy`. With `leaky_efficacy < 1` it is smaller for people exposed more often, and it falls over longer follow-up and at higher transmission. The kind of vaccine can rarely be measured, but models of the two can predict quite different epidemics for the same reported efficacy. Compare results under both where the choice matters.
 
 See [`AbstractVaccination`](@ref) for how the effects combine.
 """
@@ -660,7 +659,7 @@ end
 
 # A draw of a dose recorded before the run, from the protection its attributes
 # gave the person, with the delay to its immunity time. The protection is
-# `leaky` in full, since a person already vaccinated is protected until
+# `leaky` in full, because a person already vaccinated is protected until
 # something below says otherwise.
 function _recorded_draw(e::VaccineEffect, ind, label)
     eff = get(ind.state, _vaccine_efficacy_key(label), nothing)

@@ -149,10 +149,10 @@ function; a number is the same for everyone and is read from the intervention.
 distribution or a function: the stored time is then where the vaccine's risk
 starts, so overwriting the key moves the start of the block.
 `:disease_efficacy` is the vaccine's effect on the states of the progression.
-The simulation applies it itself, to the `probability` of each transition into a
+The simulation applies it to the `probability` of each transition into a
 named state (a [`Transition`](@ref) to that state, [`Hospitalisation`](@ref) for
 `:admitted`, [`Death`](@ref) for `:died` and [`Reporting`](@ref) for
-`:reported`) for a person immune when it starts, so no transition reads it. A
+`:reported`) for a person immune when it starts. No transition reads it. A
 step of your own gets the same by calling `transition_time` with its state as
 `purpose`. The entries are read through the [`disease_efficacy`](@ref
 disease_efficacy(::Individual, ::Symbol)) accessor.

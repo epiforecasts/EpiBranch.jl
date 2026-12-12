@@ -1078,11 +1078,11 @@ data = household_infections(state, outbreak)
 )
 ```
 
-The simulated protection scores better than none. Without a method of `susceptibility_components` the likelihood refuses the effect and names the method to add.
+The simulated protection scores better than none. Without a method of `susceptibility_components` the likelihood refuses the effect with an error naming the method to add.
 
 ### Protection that varies between people
 
-The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. Written this way it can be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
+The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. It can then be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
 
 ## Intervention actions
 
