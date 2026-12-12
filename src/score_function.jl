@@ -1,7 +1,7 @@
 function _loglik_gradient(f, θ)
     throw(
         ArgumentError(
-            "score_gradient differentiates the likelihood with ForwardDiff.jl; " *
+            "score_function_gradient differentiates the likelihood with ForwardDiff.jl; " *
                 "load it with `using ForwardDiff`."
         )
     )
@@ -12,11 +12,11 @@ function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
 function _infection_record(state, model::ModelSpec)
-    throw(ArgumentError("score_gradient supports NetworkProcess and HouseholdProcess models"))
+    throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
 end
 
 """
-    score_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
+    score_function_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
 over simulations of a network or household model, by the score-function
@@ -36,7 +36,7 @@ Returns a named tuple with `gradient`, its standard error `stderr`, the mean
 `outcome` as `value`, and the per-run `outcomes` and `scores` (a runs by
 parameters matrix).
 """
-function score_gradient(
+function score_function_gradient(
         build, θ::AbstractVector{<:Real}, outcome;
         n_runs::Integer = 1000, seed::Integer = 1, kwargs...
     )
@@ -44,7 +44,7 @@ function score_gradient(
     for key in (:max_time, :max_cases)
         get(kwargs, key, nothing) === nothing || throw(
             ArgumentError(
-                "score_gradient does not support `$key`: the likelihood treats " *
+                "score_function_gradient does not support `$key`: the likelihood treats " *
                     "the censored record as complete, which biases the estimate"
             )
         )

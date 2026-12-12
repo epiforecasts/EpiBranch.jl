@@ -176,7 +176,7 @@ function _delay_loglik(f, dt)
 end
 
 # A `Conditional` delay is resolved to its distribution for this individual
-# before scoring. Every other delay can be evaluated as it is.
+# before evaluating. Every other delay can be evaluated as it is.
 _resolved_delay(c::Conditional, ind) = resolve(c, ind)
 _resolved_delay(delay, ind) = delay
 _delay_loglik(delay, dt, ind) = _delay_loglik(_resolved_delay(delay, ind), dt)
@@ -304,7 +304,7 @@ the step happened (or did not), plus the log-density of its delay when it did.
 the case never reached the state the step starts from. A step that has not
 happened by `followup_end` is treated as censored there, by its survival
 probability, rather than by a density; the built-in steps take this keyword.
-With `truncated = true`, a step that did happen is scored conditionally on
+With `truncated = true`, a step that did happen is evaluated conditionally on
 having happened by `followup_end`, as for a case selected into the data by that
 event: the density of its delay divided by the probability the delay is at most
 `followup_end` minus its start time. [`Recovery`](@ref),
@@ -473,14 +473,14 @@ function transition_time(
     gate_rng = stream(rng, individual.id, (purpose, :selected))
     _transition_selected(gate_rng, individual, start_time, probability) || return nothing
     delay_rng = stream(rng, individual.id, (purpose, :delay))
-    return start_time + sample_value(delay, delay_rng, individual)
+    return start_time + _time_value(sample_value(delay, delay_rng, individual))
 end
 
 function _transition_selected(rng, individual, start_time, probability)
     isfinite(start_time) || return false
     probability === nothing && return true
     p = sample_value(probability, rng, individual)
-    return rand(rng) < p
+    return _draw_below(rng, p)
 end
 
 # The state-dict key a `from` name resolves to: `:onset` names the state

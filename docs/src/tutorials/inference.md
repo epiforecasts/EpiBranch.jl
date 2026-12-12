@@ -354,7 +354,7 @@ independent datasets add up, you can also fit both together by adding the two
 
 ## From a case time series
 
-A count of new cases per day or week has no exact likelihood under a branching process, and EpiBranch has no closed-form likelihood for one. [`SignalSeries`](@ref) and [`SignalData`](@ref) score an observed series against one simulated outbreak, with a measurement density of your choosing, at the cost of simulating for each likelihood evaluation. The particle filter in [Filtering an outbreak over time](@ref) below follows an outbreak through a simulated model. To check a fit against the series, [`incidence_moments`](@ref) gives the mean and covariance of the counts the fitted model produces.
+A count of new cases per day or week has no exact likelihood under a branching process, and EpiBranch has no closed-form likelihood for one. [`SignalSeries`](@ref) and [`SignalData`](@ref) calculate the likelihood of an observed series given one simulated outbreak, with a measurement density of your choosing, at the cost of simulating for each likelihood evaluation. The particle filter in [Filtering an outbreak over time](@ref) below follows an outbreak through a simulated model. To check a fit against the series, [`incidence_moments`](@ref) gives the mean and covariance of the counts the fitted model produces.
 
 ## Inference under interventions
 

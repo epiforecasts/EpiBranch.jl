@@ -1,6 +1,16 @@
 # Design: unbiased gradients through the race
 
-Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). It is a design only: no code follows from it yet, and nothing in it has been run.
+Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, is in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet, and nothing in it has been run.
+
+## First slice: probability decisions
+
+`decision_gradient` covers decision 3 where a probability blocks the contact (a leaky or all-or-nothing vaccine, leaky isolation) and every other draw against a probability: vaccine coverage, test sensitivity, transition and asymptomatic probabilities, tracing coverage. It is in the `EpiBranchStochasticADExt` extension. The engine draws each such decision through two hooks, `_draw_decision` and `_draw_below`, and the extension overloads them for a recording generator. With a stochastic triple as the probability it draws `rand(Bernoulli(p))` and keeps the draw. A parameter that reaches a sampled time raises an error through `_time_value`, as does a model on the count-level path, until the timed comparisons are written.
+
+The rest of the run is a pure function of the seed, the parameters and the value of each decision. The alternative of a decision is therefore a rerun from the seed with that decision forced. Only the decision that differs from the original run is forced; the others are drawn again from the stream. The extension wraps this rerun in `propagate`, with the kept draws as its argument. The estimate is `derivative_contribution` of the result, as `derivative_estimate` takes it (the extension calls `stochastic_triple` to keep the outcome of the run as well). `propagate` does not need to see inside the event loop. It only calls the function on the original draws and on the alternative it picks. The queue, the tracing records, the ring state and the capacity wrappers therefore need no copy.
+
+Each draw is `Bernoulli(p)` with `p` a stochastic triple. The weights are those of the section on thresholds below: a draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. StochasticAD supplies these weights and keeps one alternative per run, picked with probability proportional to its weight. The estimate of a run is the change in the outcome under that alternative times the total weight. The estimator is unbiased for a parameter that acts only through such probabilities.
+
+We check it against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
 
 ## Discrete decisions in the race
 
@@ -16,7 +26,7 @@ The race makes four discrete decisions:
 Write each decision so that StochasticAD sees it, and let `propagate` replay the rest of the run under the alternative:
 
 - Probability risks (decision 3) become a `rand(Bernoulli(p))` draw.
-- Window and timing comparisons (decisions 1 and 2) are comparisons of a differentiable time with another. They are written as a Bernoulli draw of the indicator of the comparison. The weight StochasticAD gives an alternative for a threshold on a continuous variable is to be settled when the first comparison is written.
+- Window and timing comparisons (decisions 1 and 2) are comparisons of a differentiable time with another. They are written as a Bernoulli draw whose probability is the conditional probability of the comparison, as set out in the next section, and the continuous value is then drawn from its law given the outcome.
 - The event queue holds `(time, member, ref)` and compares times. Its entries become the `StochasticTriple` of StochasticAD, ordered on the original value.
 - Radix heap use is limited to `Float64` times (`_radix_capable`), so triples stay on the binary heap, as dual numbers do.
 
@@ -24,6 +34,28 @@ An alternative changes an earlier decision and replays everything after it: the 
 
 - Shared random numbers. The original run and each alternative must use the same uniforms, so that the difference between them is due to the changed decision alone. The contact draws go through `CommonRandomNumbers` `stream`, keyed by the pair and the number of the proposal, instead of `rand(rng)` in `_draw_below` and the risk evaluations.
 - A bounded replay. The replay starts from the decision that flipped and re-processes only the members whose earliest proposal it changes. The pairwise likelihood work (#1373) has the same dependency structure and can share the set of affected members.
+
+## The weight of an alternative at a threshold on a continuous time
+
+A comparison `T < c` of a time `T` with law `F(·; θ)` against a threshold `c` already realised in the run (`dt`, the earliest incumbent proposal `best`, or the start of an isolation) is split into a discrete draw and a continuous draw. With `p = F(c; θ)`, a function of `θ` through both the law of `T` and `c`:
+
+1. Draw the decision `D ~ Bernoulli(p)`.
+2. Draw `T` given `D` by inverting the conditional CDF with a second uniform `V`: `T = Q(V p; θ)` if `D = 1`, and `T = Q(p + V (1 − p); θ)` if `D = 0`.
+
+Then `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
+
+```
+d E[g] / dθ = p' (E[g | D = 1] − E[g | D = 0]) + p d E[g | D = 1] / dθ + (1 − p) d E[g | D = 0] / dθ.
+```
+
+StochasticAD's Bernoulli gives the first term. With `p' > 0` a realised `D = 0` has the alternative `D = 1` with weight `p' / (1 − p)`. With `p' < 0` a realised `D = 1` has the alternative `D = 0` with weight `−p' / p`. The last two terms are the pathwise derivatives of the conditional draws, held in the dual part of the triple. The estimator is unbiased. Because `p'` includes the movement of the threshold, no boundary term is added.
+
+- The alternative takes its continuous value from the same `V`, by the other branch of the inverse CDF. The pair `(U_D, V)` is keyed by the pair and the attempt.
+- The comparison belongs to the quantity realised later in the run. A proposal compared with `best` or `dt` uses the CDF of the proposal. A tracing time compared with a contact time already proposed uses the CDF of the trace delay at `t − trigger`. A comparison of two quantities that are both already realised gives no alternative.
+- The law needs a `cdf` and a `quantile` that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
+- A time with an atom (a fixed delay compared with a fixed generation time) is not handled. The engine should refuse it under StochasticAD.
+
+The first code change is checked on one decision with a known answer. On a `HomogeneousProcess` with an exponential contact law and a fixed infectious window of length `d`, a single seed makes at least one contact with probability `1 − exp(−λ d)`. The derivative of this with respect to `λ` is `d exp(−λ d)`. The estimator must match it within the Monte Carlo error.
 
 ## Check against an independent estimator
 
@@ -35,7 +67,7 @@ Sigmoid relaxations of the comparison are biased and belong in the benchmark as 
 
 Tracing adds three decisions to the race, all made in `trace_contacts!` and the actions it admits:
 
-1. Whether a contact is traced. `traces` compares a uniform draw with the tracing probability (`trace_rate`, and `traceable` on a route), so it is a probability risk and is written as a `rand(Bernoulli(p))` draw like decision 3. The derivative with respect to the tracing coverage comes from this draw.
+1. Whether a contact is traced. `traces` compares a uniform draw with the tracing probability (`trace_rate`, and `traceable` on a route), which makes it a probability risk. While `traces` returns a `Bool`, it cannot be written as `rand(rng, Bernoulli(p)) == 1`: the comparison makes the draw a boolean, and StochasticAD fails with "Output of boolean predicate cannot depend on input". `traces` therefore returns the integer draw, and the engine tests it with `iszero`. The draw comes from a hook, `_draw_traced(rng, p)`, in the style of `_draw_blocked` (decision 3): its default method is `rand(rng) < p`, and the extension overloads it to keep the draw an integer value. The derivative with respect to the tracing coverage comes from this draw.
 2. When the tracing happens. The trace time is the trigger time plus a sampled delay, and it is compared with other times: the contact's infection time, its own transmission times and `not_before`. These are comparisons of differentiable times, handled as decisions 1 and 2 are.
 3. Whether a traced contact is isolated before they transmit. A quarantine or isolation action starts at the trace time and enters the contact's `competing_risk` as a timed risk. A contact is blocked when the start of the risk is earlier than their contact time, which is a timed comparison as in decision 3.
 

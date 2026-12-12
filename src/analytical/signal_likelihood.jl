@@ -30,7 +30,7 @@ function loglikelihood(data::SignalData, state::SimulationState)
     return total
 end
 
-# Count-level runs are scored on the individuals realised from their counts.
+# Count-level runs are evaluated on the individuals realised from their counts.
 function loglikelihood(data::SignalData, state::CountSimulationState)
     return loglikelihood(data, _realise!(state))
 end

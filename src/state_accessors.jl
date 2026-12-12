@@ -334,7 +334,7 @@ individual_type(ind::Individual) = get(ind.state, :type, 1)::Int
 The key `set_isolated!` records a removal's history under, and the name of the
 column of merged removal stretches that [`layer_host_times`](@ref
 EpiBranch.layer_host_times) gives an [`InfectionLayer`](@ref)'s `host_times`. The
-pairwise likelihood reads removals from this column: a layer without it is scored
+pairwise likelihood reads removals from this column: a layer without it is evaluated
 as if nobody were ever removed. A component that removes a host through a path
 of its own records under its own key instead, and names it from
 [`removal_gap_host_times`](@ref EpiBranch.removal_gap_host_times).

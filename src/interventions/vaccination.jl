@@ -504,7 +504,7 @@ giving `1.0` (fully protected) with probability `eff` and `0.0` (no
 protection) otherwise. A new mode defines this method.
 """
 realised_efficacy(::LeakyMode, eff, rng) = eff
-realised_efficacy(::AllOrNothingMode, eff, rng) = float(rand(rng, Bernoulli(eff)))
+realised_efficacy(::AllOrNothingMode, eff, rng) = float(_draw_decision(rng, eff))
 
 # Helper for concrete subtypes: write per-dose state on a contact at
 # vaccination time. Samples efficacy, severity efficacy, and the
@@ -527,9 +527,7 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
         effect_mode(v), sample_value(efficacy(v), rng, contact), rng
     )
     contact.state[_immunity_time_key(label)] = vacc_t +
-        sample_value(
-        delay_to_immunity(v), rng, contact
-    )
+        _time_value(sample_value(delay_to_immunity(v), rng, contact))
     contact.state[_severity_efficacy_key(label)] = sample_value(
         severity_efficacy(v), rng, contact
     )
@@ -547,7 +545,7 @@ end
 function _record_symptom_protection!(v::AbstractVaccination, contact, label, rng)
     p = sample_value(symptom_efficacy(v), rng, contact)
     contact.state[_symptom_efficacy_key(label)] = p
-    if p > 0 && rand(rng) < p
+    if p > 0 && _draw_below(rng, p)
         contact.state[_symptom_protection_key(label)] = contact.state[_immunity_time_key(label)]
     else
         delete!(contact.state, _symptom_protection_key(label))
@@ -625,7 +623,8 @@ RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.6)
 `delay_to_immunity`, `post_exposure_efficacy`, `onward_efficacy` and
 `severity_efficacy` take the same forms as `efficacy` (a number, a
 distribution or a function `(rng, ind) -> ...`), drawn once per contact when
-the dose is given. `dose_delay` is drawn once when the dose is scheduled.
+the dose is given. `dose_delay` is drawn when the dose is scheduled. A dose
+that moves to an earlier trace draws `dose_delay` and `delay_to_immunity` again.
 
 The window is checked on the day of vaccination, so a contact vaccinated just
 inside it with a long `delay_to_immunity` is still vaccinated, and whether
@@ -973,7 +972,7 @@ function on_infection_settled!(rv::RingVaccination, ind, state, rng)
     vacc_t = _dose_time(dose_label(rv), ind)
     vacc_t === nothing && return nothing
     window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-        sample_value(rv.eligibility_window, rng, ind)
+        _time_value(sample_value(rv.eligibility_window, rng, ind))
     end
     if !_within_window(window, ind, vacc_t)
         _withdraw_dose!(rv, ind)
@@ -1004,8 +1003,8 @@ function _within_window(w, ind, vacc_t)
     return isnan(ind.infection_time) || vacc_t - ind.infection_time <= w
 end
 
-_covers(p::Real, ind, rng) = p >= 1.0 || rand(rng) < p
-_covers(p, ind, rng) = rand(rng) < sample_value(p, rng, ind)
+_covers(p::Real, ind, rng) = p >= 1.0 || _draw_below(rng, p)
+_covers(p, ind, rng) = _draw_below(rng, sample_value(p, rng, ind))
 
 # A dose that requires an earlier one is given only to contacts who
 # received it by the time this dose falls due, so `coverage` on the later
@@ -1168,7 +1167,8 @@ GroupVaccination(efficacy = 0.7, eligibility = OnLabConfirmation(), dose_delay =
 - `dose_delay`: days from that trigger to vaccination, for example the time a
   vaccination team needs to reach the group. A number, a distribution or a
   function, drawn once per member, so members can be reached on different
-  days.
+  days. If the dose moves to an earlier trigger, `dose_delay` and
+  `delay_to_immunity` are drawn again.
 - `coverage`, `efficacy`, `severity_efficacy`, `symptom_efficacy`, `delay_to_immunity`, `waning`,
   `mode`, `dose_label`: as for [`RingVaccination`](@ref). Pairing `coverage`
   with [`vaccine_acceptance`](@ref) on the same `group_key` clusters refusal by
