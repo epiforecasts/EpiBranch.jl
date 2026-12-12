@@ -742,10 +742,10 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
                 route
             ) == removes
             @test EpiBranch.risk_applies(
-                RingVaccination(efficacy = 1.0, onward_efficacy = 1.0), route
+                RingVaccination(leaky_efficacy = 1.0, onward_efficacy = 1.0), route
             )
             @test EpiBranch.risk_applies(
-                MassVaccination(efficacy = 1.0, eligibility_time = 0.0), route
+                MassVaccination(leaky_efficacy = 1.0, eligibility_time = 0.0), route
             )
         end
     end

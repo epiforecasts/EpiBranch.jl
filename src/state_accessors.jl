@@ -164,64 +164,84 @@ end
 
 """Time at which immunity from the vaccine dose named `dose_label` develops,
 in days since the start of the outbreak: the vaccination time plus the
-dose's `delay_to_immunity` (`Inf` if not vaccinated). A natural-history step
-can compare it with the time an outcome would take effect (for example
-`onset_time(ind)` for the default [`Death`](@ref)) to decide whether the
-dose's [`severity_efficacy`](@ref) applies: immunity that develops later
-gives no protection."""
+effect's delay to immunity (`delay_to_immunity` for [`VaccineEffect`](@ref);
+`Inf` if not vaccinated). The simulation compares it with the time a
+transition starts to decide whether the dose's
+[`disease_efficacy`](@ref disease_efficacy(::Individual, ::Symbol)) applies:
+immunity that develops later gives no protection."""
 immunity_time(ind::Individual{T}; dose_label::Symbol = :default) where {T} =
     _state_real(ind.state, _immunity_time_key(dose_label), T(Inf))
 
-"""The full-strength efficacy against infection drawn for this person's dose
-named `dose_label`, as it was sampled when the dose was given: the probability
-that an exposure is blocked under `LeakyMode`, or `1.0` or `0.0` for whether
-they responded under `AllOrNothingMode`. `nothing` if no dose with that label
-was recorded, which is what tells a person with no such dose apart from one
-given a dose of `efficacy = 0.0`. [`severity_efficacy`](@ref) draws no such
-distinction: it returns `0.0` for a person who was never dosed."""
+"""The full-strength leaky protection against infection drawn for this person's
+dose named `dose_label`, as it was sampled when the dose was given: the
+probability that an exposure is blocked, once immune. It is `0.0` for someone the
+dose does not protect (`all_or_nothing_efficacy < 1`). `nothing` if no dose
+with that label was recorded, or if its effect is not a [`VaccineEffect`](@ref),
+which is what tells a person with no such dose apart from one given a dose of
+`leaky_efficacy = 0.0`. [`disease_efficacy`](@ref disease_efficacy(::Individual, ::Symbol)) draws no
+such distinction: it returns `0.0` for a person who was never dosed."""
 function vaccine_efficacy(ind::Individual; dose_label::Symbol = :default)
-    return get(ind.state, _vaccine_efficacy_key(dose_label), nothing)
+    draw = get(ind.state, _vaccine_draw_key(dose_label), nothing)
+    draw isa VaccineDraw && return draw.protected * draw.leaky
+    draw === nothing && return get(ind.state, _vaccine_efficacy_key(dose_label), nothing)
+    return nothing
 end
 
 """
-    severity_efficacy(ind::Individual; dose_label = :default)
+    disease_efficacy(ind::Individual, state::Symbol; dose_label = :default)
 
-Vaccine efficacy against severe outcomes for this person: the
-proportional reduction in, for example, their probability of death once their
-immunity has developed (0 if not vaccinated, or if the dose has no effect on
-severity). Drawn once per vaccinated person, alongside `efficacy`, from the
-`severity_efficacy` of the dose's [`VaccineEffect`](@ref). `dose_label` names
-the dose to read, as in [`is_vaccinated`](@ref). Use it in the
-`probability` of a natural-history step, once [`immunity_time`](@ref) has
-passed:
-
-```julia
-Death(delay = LogNormal(2.5, 0.4),
-      probability = (rng, ind) ->
-          immunity_time(ind) <= onset_time(ind) ?
-              0.7 * (1 - severity_efficacy(ind)) : 0.7)
-```
+The vaccine's reduction, for this person, in the probability of reaching the
+progression state `state`, given infection: the entry of the dose's
+`disease_efficacy` drawn for them, or 0 if not vaccinated, if the dose does not
+protect them, or if the dose has no effect on that state. `dose_label` names the
+dose to read, as in [`is_vaccinated`](@ref). The simulation applies it itself to
+each transition into `state` once the person is immune; this reads the drawn
+value.
 """
-function severity_efficacy(ind::Individual; dose_label::Symbol = :default)
-    return get(ind.state, _severity_efficacy_key(dose_label), 0.0)::Float64
+function disease_efficacy(ind::Individual, state::Symbol; dose_label::Symbol = :default)
+    ladder = get(ind.state, _disease_efficacy_key(dose_label), nothing)
+    ladder isa NamedTuple || return 0.0
+    return get(ladder, state, 0.0)::Real
 end
 
-"""
-    symptom_efficacy(ind::Individual; dose_label = :default)
+# Every dose's `disease_efficacy` entry, with the time its immunity begins,
+# kept as one entry so that a transition reads it without scanning the state.
+# Rebuilt when a dose is recorded or withdrawn.
+const _DISEASE_PROTECTION_KEY = :disease_protection
+function _refresh_disease_protection!(ind::Individual{T}) where {T}
+    doses = Tuple{T, NamedTuple}[]
+    for (key, value) in ind.state
+        value isa NamedTuple || continue
+        name = String(key)
+        startswith(name, "disease_efficacy") || continue
+        label = length(name) == 16 ? :default : Symbol(name[18:end])
+        push!(doses, (_state_real(ind.state, _immunity_time_key(label), T(Inf)), value))
+    end
+    if isempty(doses)
+        delete!(ind.state, _DISEASE_PROTECTION_KEY)
+    else
+        ind.state[_DISEASE_PROTECTION_KEY] = doses
+    end
+    return nothing
+end
 
-Vaccine efficacy against developing symptoms for this person: the
-probability that, once immune, an infection that would have caused symptoms
-leaves them asymptomatic (0 if not vaccinated, or if the dose has no such
-effect). Drawn once per vaccinated person from the `symptom_efficacy` of the
-[`VaccineEffect`](@ref) of the dose. The simulation applies it itself, through
-[`is_asymptomatic`](@ref) and [`onset_time`](@ref); this reads the drawn
-value. `dose_label` names the dose to read, as in [`is_vaccinated`](@ref)."""
-function symptom_efficacy(ind::Individual; dose_label::Symbol = :default)
-    return get(ind.state, _symptom_efficacy_key(dose_label), 0.0)::Float64
+# Reduction in the probability of reaching `state` for a transition starting at
+# `anchor`, combining the doses immune by then as independent protections.
+# 0 for a person with none, which is nearly everyone.
+function _disease_reduction(ind::Individual, state, anchor)
+    doses = get(ind.state, _DISEASE_PROTECTION_KEY, nothing)
+    doses === nothing && return 0.0
+    kept = 1.0
+    for (immune_from, ladder) in doses
+        immune_from <= anchor || continue
+        kept *= 1 - get(ladder, state, 0.0)
+    end
+    return 1 - kept
 end
 
 """Whether the case never develops symptoms, because it was drawn as
-asymptomatic or because protection (a vaccine dose with a `symptom_efficacy`,
+asymptomatic or because protection (a vaccine dose with a `symptomatic` entry
+in its `disease_efficacy`,
 or [`prevent_symptoms!`](@ref EpiBranch.prevent_symptoms!)) kept it from
 developing them."""
 function is_asymptomatic(ind::Individual)
@@ -865,7 +885,7 @@ Day from which protection against symptoms applies to the person, in days
 since the start of the outbreak (`Inf` if nothing protects them): the earliest
 of the protection recorded by [`prevent_symptoms!`](@ref
 EpiBranch.prevent_symptoms!) and that of any vaccine dose whose
-`symptom_efficacy` draw succeeded. Whether it keeps a given case from
+`symptomatic` draw succeeded. Whether it keeps a given case from
 developing symptoms depends on when the case would have had onset; see
 [`is_asymptomatic`](@ref).
 """
@@ -879,7 +899,7 @@ end
 Record that something protects the person against symptoms from day `from`:
 a case whose symptom onset would come at or after `from` never develops
 symptoms (it counts as [`is_asymptomatic`](@ref) and has no
-[`onset_time`](@ref)), as with a vaccine dose with a `symptom_efficacy`. For
+[`onset_time`](@ref)), as with a vaccine dose with a `symptomatic` disease efficacy. For
 intervention authors, such as an antiviral that prevents symptoms: call it
 from an intervention hook for any person, whether or not they are infected
 yet. If it is called more than once, the earliest `from` counts. Unlike

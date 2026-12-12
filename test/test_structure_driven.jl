@@ -153,7 +153,7 @@ EpiBranch.transmission_risks(m::AbortPoolModel) = (RingRisk(m.p),)
                 delay = Exponential(0.5),
                 action = FlagOnly()
             ),
-            RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 0.5),
         ],
         attributes = CLINICAL
     )
@@ -201,7 +201,7 @@ end
         interventions = [
             Isolation(delay = Exponential(1.0), test_sensitivity = 0.0, duration = Inf),
             ContactTracing(OnSymptomOnset(), 1.0, Exponential(0.5), FlagOnly()),
-            RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 0.5),
         ],
         attributes = CLINICAL
     )
@@ -253,7 +253,7 @@ end
 @testset "A dose given at an earlier exposure can abort the infecting one" begin
     # A node dosed at an exposure it escapes, then infected in a later
     # generation before its immunity arrives, with immunity arriving before its
-    # onset, is aborted with the post-exposure efficacy like any other.
+    # onset, is aborted with the post-exposure protection like any other.
     spec = ModelSpec(
         AbortPoolModel(300, 4, 0.4);
         interventions = [
@@ -263,7 +263,7 @@ end
                 delay = Exponential(0.5),
                 action = FlagOnly()
             ),
-            RingVaccination(efficacy = 0.0, post_exposure_efficacy = 0.5),
+            RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 0.5),
             ExposureGenerations(),
         ],
         attributes = CLINICAL

@@ -77,30 +77,30 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
     @testset "vaccination" begin
         # the susceptibility risk reaches the likelihood through
         # `susceptibility_components`
-        @test compatible(MassVaccination(efficacy = 0.6, eligibility_time = 10.0))
-        @test compatible(GroupVaccination(efficacy = 0.6))
-        @test compatible(RingVaccination(efficacy = 0.6))
+        @test compatible(MassVaccination(leaky_efficacy = 0.6, eligibility_time = 10.0))
+        @test compatible(GroupVaccination(leaky_efficacy = 0.6))
+        @test compatible(RingVaccination(leaky_efficacy = 0.6))
         # a labelled dose belongs to a schedule whose doses compose as
         # separate competing risks
         @test !compatible(
             MassVaccination(
-                efficacy = 0.6, eligibility_time = 10.0, dose_label = :boost
+                leaky_efficacy = 0.6, eligibility_time = 10.0, dose_label = :boost
             )
         )
-        @test !compatible(GroupVaccination(efficacy = 0.6, dose_label = :boost))
+        @test !compatible(GroupVaccination(leaky_efficacy = 0.6, dose_label = :boost))
         # `onward_efficacy`/`post_exposure_efficacy` act on hazards the
         # likelihood's kernel never sees
-        @test !compatible(RingVaccination(efficacy = 0.6, onward_efficacy = 0.3))
-        @test !compatible(RingVaccination(efficacy = 0.6, post_exposure_efficacy = 0.3))
+        @test !compatible(RingVaccination(leaky_efficacy = 0.6, onward_efficacy = 0.3))
+        @test !compatible(RingVaccination(leaky_efficacy = 0.6, post_exposure_efficacy = 0.3))
         @test compatible(
             Scheduled(
-                MassVaccination(efficacy = 0.6, eligibility_time = 10.0); start_time = 0.0
+                MassVaccination(leaky_efficacy = 0.6, eligibility_time = 10.0); start_time = 0.0
             )
         )
     end
 
     @testset "susceptibility effects of composed components" begin
-        mv = MassVaccination(efficacy = 0.7, eligibility_time = 10.0)
+        mv = MassVaccination(leaky_efficacy = 0.7, eligibility_time = 10.0)
         host(τ) = LayerHost(1, NaN, EpiBranch._LayerHostState((; immunity_time = [τ]), 1))
         effect = EpiBranch.susceptibility_components(EpiBranch.vaccine_effect(mv), host(2.0))
         @test EpiBranch.susceptibility_components(iso, host(2.0)) === nothing
@@ -113,7 +113,7 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         @test EpiBranch.susceptibility_components([iso, mv], host(Inf)) === nothing
         # two components modifying one host are not combined silently
         @test_throws ArgumentError EpiBranch.susceptibility_components(
-            [mv, GroupVaccination(efficacy = 0.5)], host(2.0)
+            [mv, GroupVaccination(leaky_efficacy = 0.5)], host(2.0)
         )
         # a layer that never recorded the time a vaccination reads says so
         no_times = LayerHost(1, NaN, EpiBranch._LayerHostState((;), 1))
@@ -122,10 +122,10 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         @test EpiBranch.susceptibility_host_times(iso) == ()
         @test EpiBranch.susceptibility_host_times(mv) == (:immunity_time,)
         @test EpiBranch.susceptibility_host_times(
-            CapacityConstrained(RingVaccination(efficacy = 0.6); budget_per_period = 2)
+            CapacityConstrained(RingVaccination(leaky_efficacy = 0.6); budget_per_period = 2)
         ) == (:immunity_time,)
         labelled = MassVaccination(
-            efficacy = 0.6, eligibility_time = 10.0, dose_label = :boost
+            leaky_efficacy = 0.6, eligibility_time = 10.0, dose_label = :boost
         )
         @test EpiBranch.susceptibility_host_times(labelled) == (:immunity_time_boost,)
         spec = ModelSpec(

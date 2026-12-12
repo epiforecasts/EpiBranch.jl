@@ -15,7 +15,7 @@ function test_continuous_vaccine_actions(make_process)
             process; progression, attributes = clinical,
             interventions = [iso, ct, v]
         )
-        rv = RingVaccination(efficacy = 1.0)
+        rv = RingVaccination(leaky_efficacy = 1.0)
         state = simulate(build(rv); rng = StableRNG(22))
         @test state.cumulative_cases == 1
         @test count(is_vaccinated, individuals(state)) == 3
@@ -26,7 +26,7 @@ function test_continuous_vaccine_actions(make_process)
             state = simulate(build(wrap(rv)); rng = StableRNG(22))
             @test count(is_vaccinated, individuals(state)) == 1
         end
-        gv = CapacityConstrained(GroupVaccination(efficacy = 1.0); budget_per_period = 2.0)
+        gv = CapacityConstrained(GroupVaccination(leaky_efficacy = 1.0); budget_per_period = 2.0)
         grouped = ModelSpec(
             process; progression,
             attributes = [clinical, (rng, ind) -> (ind.state[:group] = 1)],
@@ -37,7 +37,7 @@ function test_continuous_vaccine_actions(make_process)
 
         # `MassVaccination` declares `acts_on_population`, so it reaches
         # everybody before the race starts, needing no contacts at all.
-        mv = MassVaccination(efficacy = 1.0, eligibility_time = 0.0)
+        mv = MassVaccination(leaky_efficacy = 1.0, eligibility_time = 0.0)
         state = simulate(
             ModelSpec(process; progression, attributes = clinical, interventions = [mv]);
             rng = StableRNG(24)
@@ -57,7 +57,7 @@ function test_continuous_vaccine_actions(make_process)
         progression = [Transition(:recovered; delay = 30.0, terminal = true)]
         process = make_process(Exponential(1.0))
         rv = RingVaccination(
-            efficacy = 0.0, post_exposure_efficacy = 1.0,
+            leaky_efficacy = 0.0, post_exposure_efficacy = 1.0,
             delay_to_immunity = Exponential(2.0)
         )
         model = ModelSpec(
@@ -81,7 +81,7 @@ function test_continuous_vaccine_actions(make_process)
         clinical = clinical_presentation(incubation_period = Dirac(0.0))
         progression = [Transition(:recovered; delay = 3.0, terminal = true)]
         campaign(day) = CapacityConstrained(
-            MassVaccination(efficacy = 1.0, eligibility_time = day); budget_per_period = 3.0
+            MassVaccination(leaky_efficacy = 1.0, eligibility_time = day); budget_per_period = 3.0
         )
         run(process, day, seed) = simulate(
             ModelSpec(

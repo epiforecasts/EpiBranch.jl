@@ -302,7 +302,7 @@ end
                 probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             ),
-            RingVaccination(efficacy = 0.9),
+            RingVaccination(leaky_efficacy = 0.9),
         ],
         attributes = CLINICAL
     )
@@ -334,7 +334,7 @@ end
     # Two contacts each, all infected well after the rollout on day 10.
     spec = ModelSpec(
         BranchingProcess(Dirac(2), Dirac(20.0));
-        interventions = [MassVaccination(efficacy = 1.0, eligibility_time = 10.0)]
+        interventions = [MassVaccination(leaky_efficacy = 1.0, eligibility_time = 10.0)]
     )
     s = simulate(spec; max_generations = 1, rng = StableRNG(1))
     @test is_vaccinated(individuals(s)[1])

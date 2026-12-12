@@ -622,7 +622,7 @@ function infection_likelihood_compatible(ct::ContactTracing)
     return infection_likelihood_compatible(ct.action)
 end
 infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
-# A vaccination's susceptibility risk (`efficacy`) reaches the likelihood
+# A vaccination's susceptibility risk (`leaky_efficacy`) reaches the likelihood
 # through `susceptibility_components`. A labelled dose belongs to a schedule
 # whose doses block exposures as separate competing risks, which one effect per
 # host does not combine. Any other hazard effect a vaccination has is not
@@ -650,24 +650,29 @@ end
 # ── Susceptibility effects ───────────────────────────────────────────
 
 """
-    HazardScaling(start, factor)
+    HazardScaling(start, factor, duration = Inf)
 
 A change in one person's risk of infection from a given day, such as protection
 from a vaccine: from day `start` on, every hazard of infection they face, from
 each possible infector and from the community alike, is multiplied by
 `factor`. `factor` is a non-negative number, or a function `dt -> Real` of the
 days since `start` for protection that changes over time, such as waning.
-Before `start` the hazard is unchanged.
+Before `start` the hazard is unchanged, and so it is from `start + duration` on:
+the protection lasts `duration` days (default `Inf`, it does not end).
 
 One component of what [`susceptibility_components`](@ref
 EpiBranch.susceptibility_components) returns.
 """
-struct HazardScaling{S <: Real, F}
+struct HazardScaling{S <: Real, F, D <: Real}
     start::S
     factor::F
-    function HazardScaling(start::S, factor::F) where {S <: Real, F}
+    duration::D
+    function HazardScaling(start::S, factor::F, duration::D = Inf) where {S <: Real, F, D <: Real}
         _check_scaling_factor(factor)
-        return new{S, F}(start, factor)
+        duration < -floatmin(Float64) && throw(
+            ArgumentError("a hazard scaling duration must be non-negative, got $duration")
+        )
+        return new{S, F, D}(start, factor, duration)
     end
 end
 
@@ -677,7 +682,7 @@ function _check_scaling_factor(factor::Union{AbstractFloat, Integer, Rational})
 end
 # An AD number at zero compares by the sign of its derivative, so `factor < 0`
 # would reject a factor of exactly zero that is being differentiated, such as
-# `1 - efficacy` at efficacy 1. A threshold just below zero tests the value alone.
+# `1 - leaky_efficacy` at leaky_efficacy 1. A threshold just below zero tests the value alone.
 function _check_scaling_factor(factor::Real)
     factor < -floatmin(Float64) && _negative_scaling_factor(factor)
     return nothing
@@ -713,12 +718,20 @@ infection under each modifier. One component describes an effect every
 exposure shares; several describe an unobserved state drawn once per person
 that then governs all their exposures together.
 
-For a vaccination's `VaccineEffect` under `LeakyMode` this is one component,
-`1 => HazardScaling(τ, 1 - efficacy)` from the person's immunity time `τ`
-(with `waning`, the factor is `dt -> 1 - efficacy * waning(dt)`). Under
-`AllOrNothingMode` it is two: `efficacy => HazardScaling(τ, 0.0)` for someone
-the vaccine fully protects and `1 - efficacy => nothing` for someone it does
-not. The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
+For a vaccination's `VaccineEffect` this is the protected person's component,
+`1 => HazardScaling(τ, 1 - leaky_efficacy)` from the person's immunity time `τ`
+(with `leaky_waning`, the factor is `dt -> 1 - leaky_efficacy * leaky_waning(dt)`, and
+with `all_or_nothing_duration` the scaling ends after the person's duration).
+With `all_or_nothing_efficacy < 1`, every weight is multiplied by that share and
+a component `1 - all_or_nothing_efficacy => nothing` is added: a person the dose
+does not protect is not protected. With `leaky_efficacy = 1` and
+`all_or_nothing_efficacy = e` this is an all-or-nothing vaccine: weight `e` on
+full protection and `1 - e` on none. A `Distribution` for `leaky_efficacy` or
+`all_or_nothing_duration` is integrated over: a discrete one as a finite sum, with a
+component for each value, and a continuous one by quadrature (QuadGK),
+which ForwardDiff can differentiate. A function has no law to integrate and is
+refused.
+The immunity time is read from `:immunity_time` (`:immunity_time_<label>`
 for a labelled dose), and a person without one is unchanged. Every
 `AbstractVaccination` returns its `VaccineEffect`'s answer, and an
 `InterventionWrapper` that of the intervention it wraps.
@@ -749,67 +762,156 @@ function susceptibility_components(components::Union{Tuple, AbstractVector}, hos
 end
 
 function susceptibility_components(effect::VaccineEffect, host)
-    efficacy = _fitted_efficacy(effect.efficacy)
     τ = get(host.state, _immunity_time_key(effect.dose_label), Inf)
     isfinite(τ) || return nothing
-    return _dose_components(effect.mode, efficacy, effect.waning, τ)
+    components = _protected_components(effect, τ)
+    return _with_share(components, effect.all_or_nothing_efficacy)
+end
+
+# An effect of your own reaches a likelihood only through a method written for
+# it, since nothing says how its blocks scale a hazard.
+function susceptibility_components(effect::AbstractVaccineEffect, host)
+    throw(
+        ArgumentError(
+            "the effect $(nameof(typeof(effect))) has no `susceptibility_components` " *
+                "method, so a likelihood cannot evaluate it. Define " *
+                "`EpiBranch.susceptibility_components(effect::$(nameof(typeof(effect))), host)` " *
+                "returning `weight => HazardScaling` pairs"
+        )
+    )
+end
+
+# Whether the vaccine protects a person is drawn once per person, before
+# anything else, and governs every exposure they face, so the escape from all
+# infectors sits inside the mixture. A person the dose does not protect has no
+# protection.
+_with_share(components, share) = components
+# A plain 1 leaves the components as they are. An AD number at 1 still carries a
+# derivative with respect to the share, so it gets its weights.
+_is_one(r::Union{AbstractFloat, Integer, Rational}) = r == 1
+_is_one(r) = false
+function _with_share(components, share::Real)
+    _is_one(share) && return components
+    weighted = map(c -> (share * first(c)) => last(c), components)
+    return (weighted..., (1 - share) => nothing)
 end
 
 function susceptibility_components(v::AbstractVaccination, host)
     return susceptibility_components(vaccine_effect(v), host)
 end
 
-# The likelihood evaluates one population-level efficacy. A `Distribution` or
-# function draws a value per vaccinated individual in simulation, and the
-# likelihood has no per-host draw to read it from.
-function _fitted_efficacy(efficacy::Union{AbstractFloat, Integer, Rational})
-    0 <= efficacy <= 1 || _efficacy_out_of_range(efficacy)
-    return efficacy
+# The components of a protected person: a hazard scaling from their immunity
+# time `τ`, with their leaky efficacy and the duration of their protection
+# each over its law. A number is one value; a discrete law is a component for
+# each of its values; a continuous law is integrated over, inside the
+# component that holds it.
+function _protected_components(effect::VaccineEffect, τ)
+    waning = effect.leaky_waning
+    return _over(
+        effect.leaky_efficacy, :leaky_efficacy, nothing,
+        x -> _over(
+            effect.all_or_nothing_duration, :all_or_nothing_duration, τ,
+            duration -> (1 => HazardScaling(τ, _leaky_factor(x, waning), duration),)
+        )
+    )
+end
+
+_leaky_factor(x, ::Nothing) = 1 - x
+_leaky_factor(x, waning) = dt -> 1 - x * waning(dt)
+
+# `build(value)` gives the components for a value of the law `law`. `truncate`
+# is the day the law's variable is measured from when it is a duration, so that
+# its integral stops at the end of the person's follow-up, and `nothing` for a
+# parameter that is not.
+_over(value::Real, name, truncate, build) = build(_fitted_value(value, name))
+function _over(law::DiscreteUnivariateDistribution, name, truncate, build)
+    _check_law_support(law, name)
+    isfinite(maximum(law)) || throw(
+        ArgumentError(
+            "`$name` is a discrete distribution with unbounded support; the " *
+                "likelihood sums over a finite set of values, so give it one that is bounded"
+        )
+    )
+    return Tuple(
+        (pdf(law, v) * first(c)) => last(c)
+            for v in support(law) for c in build(_fitted_value(v, name))
+    )
+end
+function _over(law::ContinuousUnivariateDistribution, name, truncate, build)
+    _check_law_support(law, name)
+    return (1 => IntegratedScaling(law, v -> _as_modifier(build(v)), truncate),)
+end
+function _over(law, name, truncate, build)
+    throw(
+        ArgumentError(
+            "`$name` must be a number or a Distribution for the likelihood, got " *
+                "$(typeof(law)); a function draws a value per vaccinated individual in " *
+                "simulation and has no law to integrate. Pass a `Distribution` to fit it"
+        )
+    )
+end
+
+# A value of `leaky_efficacy` is a probability and a duration is not negative.
+function _fitted_value(value, name)
+    name === :leaky_efficacy && return _fitted_efficacy(value)
+    value < -floatmin(Float64) && throw(
+        ArgumentError("`$name` must not be negative, got $value")
+    )
+    return value
+end
+
+function _check_law_support(law, name)
+    lo = _support_bound(minimum, law)
+    hi = _support_bound(maximum, law)
+    if name === :leaky_efficacy
+        (lo !== nothing && hi !== nothing && 0 <= lo && hi <= 1) || throw(
+            ArgumentError("`leaky_efficacy` must have support within [0, 1], got $law")
+        )
+    else
+        (lo !== nothing && lo >= 0) || throw(
+            ArgumentError("`$name` must have non-negative support, got $law")
+        )
+    end
+    return nothing
+end
+
+# A weighted finite sum of modifiers, the unobserved state drawn once per person
+# inside a continuous mixture.
+struct FiniteMixture{C}
+    components::C
+end
+
+# A continuous mixture of modifiers: `build(x)` is the modifier for the value
+# `x` of `law`, integrated against the law's density. `start` is set when `x`
+# is a duration measured from that day.
+struct IntegratedScaling{L, F, S}
+    law::L
+    build::F
+    start::S
+end
+
+# A component list with one weight-1 component is that component's modifier;
+# several are a finite mixture of them.
+function _as_modifier(components)
+    length(components) == 1 && _is_one(first(first(components))) && return last(first(components))
+    return FiniteMixture(components)
+end
+
+# The probability of a number in [0, 1] for the likelihood: one population-level
+# value, drawn per person in simulation, whose law the caller can pass instead.
+function _fitted_efficacy(leaky_efficacy::Union{AbstractFloat, Integer, Rational})
+    0 <= leaky_efficacy <= 1 || _efficacy_out_of_range(leaky_efficacy)
+    return leaky_efficacy
 end
 # An AD number at a bound compares by the sign of its derivative, as for a
 # scaling factor, so thresholds just outside [0, 1] test the value alone.
-function _fitted_efficacy(efficacy::Real)
-    (efficacy < -floatmin(Float64) || efficacy > 1 + eps(Float64)) &&
-        _efficacy_out_of_range(efficacy)
-    return efficacy
+function _fitted_efficacy(leaky_efficacy::Real)
+    (leaky_efficacy < -floatmin(Float64) || leaky_efficacy > 1 + eps(Float64)) &&
+        _efficacy_out_of_range(leaky_efficacy)
+    return leaky_efficacy
 end
-function _efficacy_out_of_range(efficacy)
-    throw(ArgumentError("a vaccine's efficacy must lie in [0, 1], got $efficacy"))
-end
-function _fitted_efficacy(efficacy)
-    throw(
-        ArgumentError(
-            "a vaccine's efficacy must be a Real for the likelihood; a Distribution " *
-                "or Function describes a simulation draw, not a fitted value"
-        )
-    )
-end
-
-# Each mode says how a dose decomposes into mixture components. There is no
-# generic answer: the two built-ins differ in kind, and a mode of a user's own
-# (a partial-responder mode, say) differs again, so one that reaches the
-# likelihood without a method is a missing contract rather than a bad value.
-function _dose_components(mode::AbstractEffectMode, efficacy, waning, τ)
-    throw(
-        ArgumentError(
-            "a dose under $(nameof(typeof(mode))) has no decomposition into " *
-                "susceptibility mixture components, so a likelihood cannot " *
-                "evaluate it. Give the effect holding this mode a " *
-                "`susceptibility_components` method"
-        )
-    )
-end
-
-function _dose_components(::LeakyMode, efficacy, ::Nothing, τ)
-    return (one(efficacy) => HazardScaling(τ, 1 - efficacy),)
-end
-function _dose_components(::LeakyMode, efficacy, waning, τ)
-    return (one(efficacy) => HazardScaling(τ, dt -> 1 - efficacy * waning(dt)),)
-end
-# Responder status is drawn once per vaccinated individual and governs every
-# exposure it faces, so the escape from all infectors sits inside the mixture.
-function _dose_components(::AllOrNothingMode, efficacy, waning, τ)
-    return (efficacy => HazardScaling(τ, zero(efficacy)), (1 - efficacy) => nothing)
+function _efficacy_out_of_range(leaky_efficacy)
+    throw(ArgumentError("a vaccine's leaky_efficacy must lie in [0, 1], got $leaky_efficacy"))
 end
 
 """
@@ -2132,15 +2234,21 @@ and from outside alike. A `VaccineEffect` reads each person's immunity time
 from the record's `host_times`, which `household_infections` and
 `network_infections` record for a model
 with vaccination; its
-`efficacy` must be a number. Under [`LeakyMode`](@ref), a vaccinated person's
-hazards from their immunity time on are multiplied by `1 - efficacy`, or by
-`1 - efficacy * waning(dt)` with `waning`. Under [`AllOrNothingMode`](@ref),
-their contribution is the mixture `efficacy * Lᵖ + (1 - efficacy) * Lᵘ`: `Lᵖ`
-the likelihood of their escapes and infection if fully protected from their
-immunity time on (zero if they were infected after it), and `Lᵘ` if
-unprotected. Whether the vaccine protects someone is decided once per person
-and holds for all their exposures, so the escape from all their possible
-infectors sits inside the mixture.
+`leaky_efficacy` and `all_or_nothing_duration` must be a number or a `Distribution`,
+which the likelihood integrates over (see
+[`susceptibility_components`](@ref EpiBranch.susceptibility_components)); a
+function is refused. The hazards of a person the vaccine protects, from their
+immunity time on, are multiplied by `1 - leaky_efficacy`, or by
+`1 - leaky_efficacy * leaky_waning(dt)` with `leaky_waning`, until the end of their
+`all_or_nothing_duration`. With `all_or_nothing_efficacy < 1` on the effect,
+a person's contribution is the mixture `a * Lʳ + (1 - a) * Lᵘ`, with `a` the
+share the vaccine protects,
+`Lʳ` the likelihood of their escapes and infection under that scaling and
+`Lᵘ` the likelihood if unprotected. With `leaky_efficacy = 1`, `Lʳ` is the likelihood
+if fully protected from their immunity time on (zero if they were infected
+after it), an all-or-nothing vaccine. Whether the vaccine protects someone is
+decided once per person and holds for all their exposures, so the escape from
+all their possible infectors sits inside the mixture.
 
 Everything is cut at [`followup_end(data)`](@ref EpiBranch.followup_end): a
 person infected after it counts as uninfected until then, and no exposure
@@ -2227,7 +2335,19 @@ function _mixtures_partype(mixtures::AbstractDict)
 end
 _modifier_partype(::Nothing) = Union{}
 function _modifier_partype(m::HazardScaling)
-    return promote_type(typeof(m.start), typeof(_scaling_at(m.factor, zero(m.start))))
+    return promote_type(
+        typeof(m.start), typeof(_scaling_at(m.factor, zero(m.start))), typeof(m.duration)
+    )
+end
+function _modifier_partype(m::FiniteMixture)
+    return foldl(m.components; init = Union{}) do S, (weight, modifier)
+        promote_type(S, typeof(weight), _modifier_partype(modifier))
+    end
+end
+function _modifier_partype(m::IntegratedScaling)
+    return promote_type(
+        Distributions.partype(m.law), _modifier_partype(m.build(max(minimum(m.law), 0)))
+    )
 end
 
 # Cumulative hazard of `kernel` over row-relative time `[0, stop]` (calendar time
@@ -2237,16 +2357,19 @@ end
 _scaled_cumhazard(::Nothing, kernel, origin, stop) = _cumhazard(kernel, stop)
 function _scaled_cumhazard(m::HazardScaling{<:Real, <:Real}, kernel, origin, stop)
     boundary = clamp(m.start - origin, zero(stop), stop)
+    ending = _scaling_end(m, origin, boundary, stop)
     before = _cumhazard(kernel, boundary)
-    tail = _cumhazard(kernel, stop) - before
+    tail = _cumhazard(kernel, ending) - before
+    after = ending == stop ? zero(tail) : _cumhazard(kernel, stop) - _cumhazard(kernel, ending)
     # An infinite tail under a zero factor contributes nothing, where the
     # product would give NaN. A finite tail stays in the product so that the
     # derivative with respect to the factor survives a factor of exactly zero.
-    iszero(m.factor) && !isfinite(tail) && return before
-    return before + m.factor * tail
+    iszero(m.factor) && !isfinite(tail) && return before + after
+    return before + m.factor * tail + after
 end
 function _scaled_cumhazard(m::HazardScaling, kernel, origin, stop)
     boundary = clamp(m.start - origin, zero(stop), stop)
+    ending = _scaling_end(m, origin, boundary, stop)
     before = _cumhazard(kernel, boundary)
     # A bounded profile's survival reaches zero at the top of its support, past
     # which its hazard is undefined, so the cumulative hazard is infinite there,
@@ -2255,16 +2378,31 @@ function _scaled_cumhazard(m::HazardScaling, kernel, origin, stop)
     # and evaluating the factor there would read it before its start.
     boundary < stop || return before
     stop < maximum(kernel) || return oftype(float(before), Inf)
-    after, _ = quadgk(
-        s -> hazard(kernel, s) * _scaling_at(m.factor, origin + s - m.start), boundary, stop
-    )
-    return before + after
+    during = if boundary < ending
+        first(
+            quadgk(
+                s -> hazard(kernel, s) * _scaling_at(m.factor, origin + s - m.start),
+                boundary, ending
+            )
+        )
+    else
+        zero(before)
+    end
+    after = ending == stop ? zero(before) : _cumhazard(kernel, stop) - _cumhazard(kernel, ending)
+    return before + during + after
+end
+
+# Where, in time relative to the row's origin, the scaling ends: the end of its
+# duration, or `stop` if that comes after the window or never.
+function _scaling_end(m::HazardScaling, origin, boundary, stop)
+    isinf(m.duration) && return stop
+    return clamp(m.start + m.duration - origin, boundary, stop)
 end
 
 # The log-hazard `lh` at calendar time `t` under a modifier.
 _scaled_loghazard(::Nothing, lh, t) = lh
 function _scaled_loghazard(m::HazardScaling, lh, t)
-    t < m.start && return lh
+    (t < m.start || t - m.start >= m.duration) && return lh
     return lh + log(_scaling_at(m.factor, t - m.start))
 end
 
@@ -2361,13 +2499,43 @@ function _mixture_loglik(
     # The weights enter linearly, never through `log(weight)`: a weight of
     # exactly zero would otherwise drop its component, and with it the
     # derivative of the mixture with respect to that weight.
+    tend = (isnan(tj) || tj > tfollow) ? tfollow : tj
     terms = map(mixture) do (weight, modifier)
-        weight => _component_loglik(
-            modifier, kernel, extsrc, data, layout, rg, tj, tfollow, T, gaps
-        )
+        weight => _loglik_under(modifier, tend, T) do m
+            _component_loglik(m, kernel, extsrc, data, layout, rg, tj, tfollow, T, gaps)
+        end
     end
     return _weighted_logsumexp(terms, T)
 end
+
+# The log-likelihood of a person under a modifier, `loglik(m)` evaluating one
+# plain modifier. A mixture is evaluated over its components or integrated over
+# its law. A duration's integral stops at the end of the person's follow-up,
+# `tend`, since a protection that outlasts it changes nothing: the rest of the
+# law's mass sits on the value at `tend`, through its survival function.
+_loglik_under(loglik, m::Union{Nothing, HazardScaling}, tend, ::Type{T}) where {T} = loglik(m)
+function _loglik_under(loglik, m::FiniteMixture, tend, ::Type{T}) where {T}
+    terms = map(m.components) do (weight, modifier)
+        weight => _loglik_under(loglik, modifier, tend, T)
+    end
+    return _weighted_logsumexp(terms, T)
+end
+function _loglik_under(loglik, m::IntegratedScaling, tend, ::Type{T}) where {T}
+    density(x) = pdf(m.law, x) * exp(_loglik_under(loglik, m.build(x), tend, T))
+    lo = max(minimum(m.law), 0)
+    if m.start === nothing
+        value, _ = quadgk(density, lo, maximum(m.law))
+        return log(value)
+    end
+    horizon = tend - m.start
+    horizon <= lo && return _loglik_under(loglik, m.build(max(horizon, zero(horizon)) + 1), tend, T)
+    value, _ = quadgk(density, lo, horizon)
+    # A protection outlasting the follow-up still holds at an infection on its
+    # last day, so the tail is built with a duration one day beyond it.
+    tail = ccdf(m.law, horizon) * exp(_loglik_under(loglik, m.build(horizon + 1), tend, T))
+    return log(value + tail)
+end
+
 
 function pairwise_surv_loglik(
         kernel, data::InfectionLayer; external_hazard = 0.0,

@@ -17,7 +17,7 @@ doses = PerGroup(
     :over5 => Steps([7.0, 14.0], [0.0, 50.0, 0.0]),
 )
 campaign = CapacityConstrained(
-    GroupVaccination(efficacy = 0.9, group_key = :age);
+    GroupVaccination(leaky_efficacy = 0.9, group_key = :age);
     budget_per_period = doses, period = 1.0
 )
 process = MixingProcess(
@@ -42,7 +42,7 @@ By default `CapacityConstrained` drops a person the budget turns away (`on_refus
 ## Support in models of groups
 
 The count-level path applies a [`GroupVaccination`](@ref) or a [`MassVaccination`](@ref) with a dose budget, alone or under `Scheduled` (a `start_time` and `end_time` only) and `CapacityConstrained` (one per campaign, with a shared or `PerGroup` budget and `on_refusal = DropRefused()`).
-For an input it cannot represent, such as a distribution as `efficacy`, a `delay_to_immunity` or `waning`, it names the input and the model runs as individuals.
+For an input it cannot represent, such as a distribution as `leaky_efficacy`, a `delay_to_immunity`, a `leaky_waning` or an `all_or_nothing_duration`, it names the input and the model runs as individuals.
 [`RingVaccination`](@ref), a [`MassVaccination`](@ref) without a dose budget, [`Isolation`](@ref), [`ContactTracing`](@ref), [`HeldCapacity`](@ref) and any other intervention need `simulate` on a model of individuals.
 
 An intervention written outside the package is applied to groups by defining `EpiBranch.gives_group_doses` as `true` and the `EpiBranch.dose_*` facts of its dose; see its docstring.

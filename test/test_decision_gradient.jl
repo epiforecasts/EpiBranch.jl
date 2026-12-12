@@ -73,11 +73,11 @@ end
 
     @testset "vaccine efficacy on a network, against the score-function estimator" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
-        for mode in (LeakyMode(), AllOrNothingMode())
+        for kw in (θ -> (leaky_efficacy = θ[1],), θ -> (all_or_nothing_efficacy = θ[1], leaky_efficacy = 1.0))
             build(θ) = ModelSpec(
                 NetworkProcess(adj, Exponential(2.0)); progression = _recovery(4.0),
                 interventions = [
-                    MassVaccination(efficacy = θ[1], eligibility_time = 0.0, mode = mode),
+                    MassVaccination(; kw(θ)..., eligibility_time = 0.0),
                 ]
             )
             θ = [0.4]
@@ -95,7 +95,7 @@ end
         build(θ) = ModelSpec(
             NetworkProcess(adj, Exponential(2.0)); progression = _recovery(4.0),
             interventions = [
-                MassVaccination(efficacy = 0.9, coverage = θ[1], eligibility_time = 0.0),
+                MassVaccination(leaky_efficacy = 0.9, coverage = θ[1], eligibility_time = 0.0),
             ]
         )
         θ = [0.5]
@@ -140,7 +140,7 @@ end
             );
             interventions = [
                 CapacityConstrained(
-                    GroupVaccination(efficacy = θ[1], group_key = :type);
+                    GroupVaccination(leaky_efficacy = θ[1], group_key = :type);
                     budget_per_period = 10.0, period = 1.0
                 ),
             ]

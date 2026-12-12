@@ -2,26 +2,26 @@ using Random
 
 # A leaky vaccine written from outside the package: the whole population is
 # dosed at `from_time`, and every exposure from then on is blocked with
-# probability `efficacy`. The entire intervention is one competing risk, which
+# probability `leaky_efficacy`. The entire intervention is one competing risk, which
 # is the shape the seam has to carry.
 struct LeakyVaccine <: EpiBranch.AbstractIntervention
-    efficacy::Float64
+    leaky_efficacy::Float64
     from_time::Float64
 end
 function EpiBranch.competing_risk(v::LeakyVaccine, parent, contact, state)
-    return Risk(event_time = v.from_time, block_probability = v.efficacy)
+    return Risk(event_time = v.from_time, block_probability = v.leaky_efficacy)
 end
 
 # The same leaky vaccine with its arguments typed, as the style guide asks for.
 struct LeakyVaccineTyped <: EpiBranch.AbstractIntervention
-    efficacy::Float64
+    leaky_efficacy::Float64
     from_time::Float64
 end
 function EpiBranch.competing_risk(
         v::LeakyVaccineTyped, parent::Individual,
         contact::Individual, state::EpiBranch.SimulationState
     )
-    return Risk(event_time = v.from_time, block_probability = v.efficacy)
+    return Risk(event_time = v.from_time, block_probability = v.leaky_efficacy)
 end
 
 struct ResolveInfectiousness <: EpiBranch.AbstractIntervention
@@ -304,7 +304,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         mass = ModelSpec(
             HomogeneousProcess(; transmission_rate = 1.5, population_size = 200);
             progression = prog,
-            interventions = [MassVaccination(efficacy = 0.8, eligibility_time = 0.0)]
+            interventions = [MassVaccination(leaky_efficacy = 0.8, eligibility_time = 0.0)]
         )
         dosed = @test_logs min_level = Base.CoreLogging.Warn simulate(
             mass; rng = StableRNG(1), n_initial = 2
@@ -318,7 +318,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
             incubation_period = Dirac(0.0), prob_asymptomatic = 0.0
         )
         gv = GroupVaccination(
-            efficacy = 0.8, eligibility = OnSymptomOnset(),
+            leaky_efficacy = 0.8, eligibility = OnSymptomOnset(),
             group_key = :group, dose_delay = 0.0
         )
         grouped = ModelSpec(

@@ -96,7 +96,7 @@ end
     state = newstate()
     calls = Ref(0)
     rv = RingVaccination(
-        efficacy = (rng, ind) -> (calls[] += 1; 0.8),
+        leaky_efficacy = (rng, ind) -> (calls[] += 1; 0.8),
         dose_delay = (rng, ind) -> (calls[] += 1; 2.0)
     )
     ind = Individual(
@@ -126,7 +126,7 @@ end
     @test ind.state[:vaccination_time] == 7.0
     @test !("_intervention_actions" in names(linelist(state)))
 
-    declined = RingVaccination(efficacy = 0.8, coverage = (rng, ind) -> (calls[] += 1; 0.0))
+    declined = RingVaccination(leaky_efficacy = 0.8, coverage = (rng, ind) -> (calls[] += 1; 0.0))
     other = Individual(
         id = 2, state = Dict{Symbol, Any}(
             :traced => true, :trace_time =>
@@ -174,7 +174,7 @@ end
     # earlier one found afterwards, for a contact still pending its own
     # infection.
     state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(1))
-    rv = RingVaccination(efficacy = 0.9, dose_delay = 1.0, delay_to_immunity = 3.0)
+    rv = RingVaccination(leaky_efficacy = 0.9, dose_delay = 1.0, delay_to_immunity = 3.0)
     a = Individual(id = 1, state = Dict{Symbol, Any}())
     b = Individual(id = 2, state = Dict{Symbol, Any}())
     ind = Individual(id = 3, state = Dict{Symbol, Any}(:traced => true))
@@ -203,7 +203,7 @@ end
 @testset "An earlier re-trace does not move a dose before the dose it requires" begin
     state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(1))
     rv = RingVaccination(
-        efficacy = 0.9, dose_delay = 1.0, requires_dose = :prime, dose_label = :boost
+        leaky_efficacy = 0.9, dose_delay = 1.0, requires_dose = :prime, dose_label = :boost
     )
     a = Individual(id = 1, state = Dict{Symbol, Any}())
     b = Individual(id = 2, state = Dict{Symbol, Any}())
@@ -235,7 +235,7 @@ end
     # the genuine first-dose path below. Its stale cached trigger would
     # otherwise route it into the "already has a dose" branch instead.
     state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(1))
-    rv = RingVaccination(efficacy = 0.9, dose_delay = 1.0, eligibility_window = 2.0)
+    rv = RingVaccination(leaky_efficacy = 0.9, dose_delay = 1.0, eligibility_window = 2.0)
     ind = Individual(id = 1, state = Dict{Symbol, Any}(:traced => true))
     EpiBranch.initialise_individual!(rv, ind, state)
     ind.infection_time = NaN
@@ -262,7 +262,7 @@ end
     # A traced contact with no `:trace_time` falls back to its isolation, which
     # counts only when the isolation was recorded as a detection.
     state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(18))
-    rv = RingVaccination(efficacy = 0.8, dose_delay = 2.0)
+    rv = RingVaccination(leaky_efficacy = 0.8, dose_delay = 2.0)
     function traced_contact(id, unrecorded)
         ind = Individual(id = id, state = Dict{Symbol, Any}(:traced => true))
         EpiBranch.initialise_individual!(rv, ind, state)
@@ -311,17 +311,17 @@ end
         state, individuals(state)[1], [],
         [1, 2, 3, 4], [true, false, true, false], contacts
     ) === nothing
-    @test EpiBranch.acts_on_population(MassVaccination(efficacy = 0.8, eligibility_time = 1.0))
-    @test !EpiBranch.acts_on_population(GroupVaccination(efficacy = 0.8))
-    @test !EpiBranch.acts_on_population(RingVaccination(efficacy = 0.8))
+    @test EpiBranch.acts_on_population(MassVaccination(leaky_efficacy = 0.8, eligibility_time = 1.0))
+    @test !EpiBranch.acts_on_population(GroupVaccination(leaky_efficacy = 0.8))
+    @test !EpiBranch.acts_on_population(RingVaccination(leaky_efficacy = 0.8))
     @test EpiBranch.acts_on_population(
-        Scheduled(MassVaccination(efficacy = 0.8, eligibility_time = 1.0); start_time = 1.0)
+        Scheduled(MassVaccination(leaky_efficacy = 0.8, eligibility_time = 1.0); start_time = 1.0)
     )
-    @test !EpiBranch.needs_contacts(GroupVaccination(efficacy = 0.8))
-    @test EpiBranch.needs_contacts(RingVaccination(efficacy = 0.8))
+    @test !EpiBranch.needs_contacts(GroupVaccination(leaky_efficacy = 0.8))
+    @test EpiBranch.needs_contacts(RingVaccination(leaky_efficacy = 0.8))
     @test EpiBranch.needs_contacts(AppointmentAction())
     @test !EpiBranch.needs_contacts(
-        Scheduled(GroupVaccination(efficacy = 0.8); start_time = 1.0)
+        Scheduled(GroupVaccination(leaky_efficacy = 0.8); start_time = 1.0)
     )
     broken = Scheduled(AppointmentAction(), state -> error("predicate failed"))
     @test_throws ErrorException EpiBranch.apply_actions!(broken, state, [individuals(state)[3]])
@@ -330,11 +330,11 @@ end
 
 @testset "A dose's revise-earlier policy is a dispatched trait, not a branch in the body" begin
     @test !EpiBranch.may_revise(AppointmentAction(), 20.0, 5.0)
-    rv = RingVaccination(efficacy = 0.8)
+    rv = RingVaccination(leaky_efficacy = 0.8)
     @test EpiBranch.may_revise(rv, 20.0, 5.0)
     @test !EpiBranch.may_revise(rv, 5.0, 20.0)
     @test !EpiBranch.may_revise(rv, 5.0, 5.0)
-    gv = GroupVaccination(efficacy = 0.8)
+    gv = GroupVaccination(leaky_efficacy = 0.8)
     @test EpiBranch.may_revise(gv, 20.0, 5.0)
     @test !EpiBranch.may_revise(gv, 5.0, 20.0)
     @test !EpiBranch.may_revise(gv, 5.0, 5.0)
@@ -384,7 +384,7 @@ EpiBranch.discovers_actions(::_UndeclaredAction) = true
     append!(individuals(state), [Individual(id = i) for i in 1:n])
     current = individuals(state)[1]
 
-    rv = RingVaccination(efficacy = 0.8)
+    rv = RingVaccination(leaky_efficacy = 0.8)
     contacts = (id, st) -> id == 1 ? (2, 3) : ()
     ring_candidates = EpiBranch.action_candidates(
         rv, state, current, nothing, is_pending, members, contacts
@@ -400,7 +400,7 @@ EpiBranch.discovers_actions(::_UndeclaredAction) = true
     )
     @test Set(ind.id for ind in wrapped_candidates) == Set(ind.id for ind in ring_candidates)
 
-    gv = GroupVaccination(efficacy = 0.8)
+    gv = GroupVaccination(leaky_efficacy = 0.8)
     for i in 1:3
         individuals(state)[i].state[:group] = :A
     end
@@ -444,7 +444,7 @@ end
 end
 
 @testset "Existing-dose effects require admission" begin
-    rv = RingVaccination(efficacy = 0.0, post_exposure_efficacy = 1.0)
+    rv = RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 1.0)
     for active in (false, true),
             wrap in (
                 v -> Scheduled(v, st -> active),
@@ -482,7 +482,7 @@ end
 
 @testset "Recorded effects persist beyond delivery admission" begin
     process = BranchingProcess(Dirac(9), Dirac(20.0))
-    vaccine = MassVaccination(efficacy = 1.0, eligibility_time = 10.0)
+    vaccine = MassVaccination(leaky_efficacy = 1.0, eligibility_time = 10.0)
     wraps = (
         v -> Scheduled(v; start_time = 10.0, end_time = 10.0),
         v -> Scheduled(
@@ -533,7 +533,7 @@ end
     # to be a no-op so the seam carries the dispatch.
     state = empty_state(BranchingProcess(Poisson(0.0)); rng = StableRNG(5))
     rv = RingVaccination(
-        efficacy = 0.0, post_exposure_efficacy = 1.0, delay_to_immunity = 1.0
+        leaky_efficacy = 0.0, post_exposure_efficacy = 1.0, delay_to_immunity = 1.0
     )
     function pending(; vaccinated = true, incubation = 5.0)
         ind = Individual(
@@ -549,7 +549,7 @@ end
     end
 
     # Immunity at 3.0 falls between the exposure at 2.0 and the onset at 7.0,
-    # and an efficacy of 1 covers everyone, so the infection ends at 3.0 and
+    # and an protection of 1 covers everyone, so the infection ends at 3.0 and
     # never reaches onset.
     aborted = pending()
     EpiBranch.on_infection_settled!(rv, aborted, state, StableRNG(1))
@@ -566,10 +566,10 @@ end
     EpiBranch.on_infection_settled!(rv, undosed, state, StableRNG(1))
     @test !haskey(undosed.state, :infection_aborted_time)
 
-    # A dose with no post-exposure efficacy returns before its time is read.
+    # A dose with no post-exposure protection returns before its time is read.
     plain = pending()
     EpiBranch.on_infection_settled!(
-        RingVaccination(efficacy = 0.8), plain, state, StableRNG(1)
+        RingVaccination(leaky_efficacy = 0.8), plain, state, StableRNG(1)
     )
     @test !haskey(plain.state, :infection_aborted_time)
 
@@ -596,7 +596,7 @@ end
 end
 
 @testset "MassVaccination coverage declines without redrawing" begin
-    mv = MassVaccination(efficacy = 0.9, eligibility_time = 0.0, coverage = 0.5)
+    mv = MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0, coverage = 0.5)
     state = empty_state(; rng = StableRNG(3))
     candidates = [Individual(id = i, state = Dict{Symbol, Any}()) for i in 1:200]
     append!(individuals(state), candidates)
@@ -613,14 +613,14 @@ end
     @test Set(ind.id for ind in candidates if is_vaccinated(ind)) == first_round
 
     # Full coverage keeps the previous, deterministic behaviour.
-    full = MassVaccination(efficacy = 0.9, eligibility_time = 0.0)
+    full = MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0)
     full_candidates = [Individual(id = i, state = Dict{Symbol, Any}()) for i in 1:20]
     append!(individuals(state), full_candidates)
     EpiBranch.apply_actions!(full, state, full_candidates)
     @test all(is_vaccinated, full_candidates)
 
     # No coverage vaccinates nobody.
-    none = MassVaccination(efficacy = 0.9, eligibility_time = 0.0, coverage = 0.0)
+    none = MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0, coverage = 0.0)
     none_candidates = [Individual(id = i, state = Dict{Symbol, Any}()) for i in 1:20]
     append!(individuals(state), none_candidates)
     EpiBranch.apply_actions!(none, state, none_candidates)

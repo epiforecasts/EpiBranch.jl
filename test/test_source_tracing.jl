@@ -331,7 +331,7 @@ end
         probability = 1.0, delay = Dirac(0.0),
         action = Quarantine(duration = Inf), eligibility = OnIsolation()
     )
-    rv = RingVaccination(efficacy = 1.0)
+    rv = RingVaccination(leaky_efficacy = 1.0)
     spec = ModelSpec(
         bp; interventions = AbstractIntervention[iso, ct, st, rv], attributes = cp
     )

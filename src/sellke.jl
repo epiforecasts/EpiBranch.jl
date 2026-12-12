@@ -50,11 +50,6 @@ end
 # continuation needs finite remaining integrated hazard, so an opaque risk that
 # could reject contacts forever is refused.
 #
-# A single exposure with nothing to follow it, such as a contact a branching
-# process drew or one a model names through `contacts_of`, is a transmission
-# lost: an efficacy of 0.5 halves those, and for a kernel pair it leaves
-# `1 - exp(-∫h/2)` of them.
-#
 # Thinning keeps the contact process of a pair in the family the pairwise
 # likelihood is written in, with its hazard scaled. A susceptibility in force
 # throughout therefore stays representable wherever that family is closed under
@@ -382,12 +377,18 @@ standing_block(::AbortedInfection) = true
 # genuinely permanent, finite and not standing otherwise. Declaring it here
 # only opts `HostImmunity` into that per-pair check.
 standing_block(::HostImmunity) = true
-# A mode that disallows `waning` draws its block once at vaccination and it
-# never fades, so once immunity has developed the block it composes is certain
-# for good — which is what `supports_waning` reports. A mode that allows
-# waning is not declared here even at `efficacy = 1.0`, because a later waning
-# value could still give a smaller block to a later exposure.
-standing_block(v::AbstractVaccination) = !supports_waning(effect_mode(v))
+# A dose without `leaky_waning`, with protection that does not end and a scalar
+# `leaky_efficacy` of 1 is standing: a protected person's block is certain and
+# constant (an all-or-nothing vaccine), and the pair check `_standing_risk`
+# still requires the resolved block to be 1. With waning, an end to protection,
+# or a protection other than the scalar 1, a later exposure could get a smaller
+# block. Such a dose is not declared, nor is an effect of your own.
+function standing_block(v::AbstractVaccination)
+    effect = vaccine_effect(v)
+    effect isa VaccineEffect || return false
+    return effect.leaky_waning === nothing && _never_ends(effect.all_or_nothing_duration) &&
+        effect.leaky_efficacy isa Real && effect.leaky_efficacy == 1
+end
 
 """
     binding_release(component) -> Bool
@@ -643,7 +644,7 @@ end
 # these models have — the infectious window and the per-contact competing risk —
 # an intervention is honoured when its effect is a removal (perfect isolation
 # shortens the window), a per-contact block (leaky isolation, a vaccine's
-# efficacy), or per-individual state written as each individual is initialised or
+# protection), or per-individual state written as each individual is initialised or
 # as each case is resolved. That covers most of what an intervention does.
 # `Scheduled` delegates to its wrapped intervention. The loop exposes the running
 # clock and count (see `_settle_case!`), which its time and count gates read

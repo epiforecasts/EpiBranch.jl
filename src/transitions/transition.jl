@@ -108,7 +108,8 @@ required_fields(t::Transition) = _from_required(t.from)
 function resolve_individual!(t::Transition, individual, state)
     anchor = _state_time(individual, t.from, t.from_key)
     gate_rng = stream(state.rng, individual.id, (t.state, :selected))
-    _transition_selected(gate_rng, individual, anchor, t.probability) || return nothing
+    gate = _gated(t.probability, individual, t.state, anchor)
+    _transition_selected(gate_rng, individual, anchor, gate) || return nothing
     # Delay callbacks can read the newly reached state.
     individual.state[t.state] = true
     delay_rng = stream(state.rng, individual.id, (t.state, :delay))

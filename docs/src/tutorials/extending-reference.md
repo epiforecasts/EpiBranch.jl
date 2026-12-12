@@ -82,12 +82,13 @@ underscore are internal.
 | `:trace_level` | `Int` | — | `compute_trace_level!` | After the simulation |
 | `:vaccinated[_<label>]` | `Bool` | `false` | `AbstractVaccination` | Creation / when a dose is admitted |
 | `:vaccination_time[_<label>]` | `Float64` | `Inf` | `AbstractVaccination` | When a dose is admitted |
-| `:vaccine_efficacy[_<label>]` | `Float64` | — | `AbstractVaccination` | Creation / when a dose is admitted |
+| `:vaccine_efficacy[_<label>]` | `Float64` | — | A dose recorded before the run, by a population characteristic | Creation. Read when a person's dose has no draw yet; the person's protection becomes a `:vaccine_draw` |
+| `:vaccine_draw[_<label>]` | any (a `VaccineDraw` for `VaccineEffect`) | — | `AbstractVaccination` | When a dose is admitted: what the effect's `draw_protection` returned for the person. `vaccine_efficacy(ind)` reads the protection of a built-in draw |
 | `:post_exposure_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `post_exposure_efficacy`) | When a dose is admitted |
 | `:onward_efficacy[_<label>]` | `Float64` | — | `RingVaccination` (varying `onward_efficacy`) | When a dose is admitted |
 | `:immunity_time[_<label>]` | `Float64` | — | `AbstractVaccination` | When a dose is admitted |
-| `:severity_efficacy[_<label>]` | `Float64` | — | `AbstractVaccination` | When a dose is admitted |
-| `:symptom_efficacy[_<label>]` | `Float64` | — | `AbstractVaccination` | When a dose is admitted |
+| `:disease_efficacy[_<label>]` | `NamedTuple` | — | `AbstractVaccination` (only when the dose has a `disease_efficacy`) | When a dose is admitted: the person's drawn entry for each state, 0 for a person the dose does not protect |
+| `:disease_protection` | `Vector` | — | Derived from the per-dose `:disease_efficacy[_<label>]` entries | When a dose is admitted or removed; internal. Each dose's immunity time with its entries, which a transition into a state reads |
 | `:symptom_protection_time[_<label>]` | `Float64` | — | `AbstractVaccination` (when the dose's symptom draw succeeds) | When a dose is admitted |
 | `:symptom_prevented_from` | `Float64` | — | Any intervention, through `prevent_symptoms!` | Any intervention hook |
 | `:symptom_protection_from` | `Float64` | — | Derived from the per-dose `:symptom_protection_time` entries and `:symptom_prevented_from` (the earliest) | When a dose is admitted or removed, or `prevent_symptoms!` is called; do not write it from an intervention, call `prevent_symptoms!` and read it through `symptoms_prevented_time` |
@@ -127,27 +128,34 @@ plain `:vaccinated`, `:vaccination_time`, `:vaccine_efficacy` and
 writes `:vaccinated_boost` and so on. Doses of a multi-dose schedule then do
 not overwrite each other.
 
-Under `AllOrNothingMode`, `:vaccine_efficacy` holds whether the person
-responded, `1.0` or `0.0`, drawn once from the dose's efficacy. A dose recorded
-by a population characteristic before the run has its efficacy turned into
-that response at creation. `:immunity_time` (the vaccination time plus a draw
-from `delay_to_immunity`), `:post_exposure_efficacy` and `:onward_efficacy`
-each hold one draw taken at vaccination, from a parameter that may be a number,
-a distribution or a function, so every exposure of a person is judged against
-the same value. `:post_exposure_efficacy` and `:onward_efficacy` are written
-only when the parameter is a distribution or a function; a number is the same
-for everyone and is read from the intervention.
+`:vaccine_draw` holds what the dose's effect drew for the person when the dose
+was given (see [`AbstractVaccineEffect`](@ref)): for the built-in
+[`VaccineEffect`](@ref), whether the vaccine protects them, their leaky efficacy,
+the duration of their protection, their delay to immunity and their drawn
+`disease_efficacy` entries. A dose recorded by a population characteristic
+before the run, under `:vaccine_efficacy`, has its draw built at creation. With
+`all_or_nothing_efficacy < 1`, whether the vaccine protects the person is drawn
+first, and a person it does not protect has `0.0` for [`vaccine_efficacy`](@ref)
+and no disease, post-exposure or onward protection either. `:immunity_time` (the
+vaccination time plus the effect's `immunity_delay`, a draw from
+`delay_to_immunity` for the built-in effect), `:post_exposure_efficacy` and
+`:onward_efficacy` each hold one draw taken at vaccination, from a parameter
+that may be a number, a distribution or a function, so every exposure of a
+person is judged against the same value. `:post_exposure_efficacy` and
+`:onward_efficacy` are written only when the parameter is a distribution or a
+function; a number is the same for everyone and is read from the intervention.
 
-`:immunity_time` and `:severity_efficacy` let a clinical transition read a
-vaccine's effect on severity (mortality, or any other outcome a `progression`
-transition decides). `:severity_efficacy` is severity only, and
-`competing_risk` never reads it. `:immunity_time` is read there too, whenever
-`delay_to_immunity` is a distribution or a function: the stored time is then
-where the vaccine's risk starts, so overwriting the key moves the start of
-the block. A transition's `probability` reads them through the
-[`immunity_time`](@ref) and [`severity_efficacy`](@ref) accessors, and checks
-the immunity time so that a dose whose immunity has not developed by the time
-of the outcome gives no protection.
+`:immunity_time` is read by `competing_risk` whenever `delay_to_immunity` is a
+distribution or a function: the stored time is then where the vaccine's risk
+starts, so overwriting the key moves the start of the block.
+`:disease_efficacy` is the vaccine's effect on the states of the progression.
+The simulation applies it to the `probability` of each transition into a
+named state (a [`Transition`](@ref) to that state, [`Hospitalisation`](@ref) for
+`:admitted`, [`Death`](@ref) for `:died` and [`Reporting`](@ref) for
+`:reported`) for a person immune when it starts. No transition reads it. A
+step of your own gets the same by calling `transition_time` with its state as
+`purpose`. The entries are read through the [`disease_efficacy`](@ref
+disease_efficacy(::Individual, ::Symbol)) accessor.
 
 ### Infections ended early
 
@@ -458,8 +466,8 @@ compatible with these likelihoods. The built-in parts declare:
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
 | `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
-| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `efficacy` |
-| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
+| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `leaky_efficacy` |
+| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `leaky_efficacy`, and no `onward_efficacy` or `post_exposure_efficacy` |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
 | Interventions and transitions of your own | no, unless declared |
 
@@ -506,12 +514,20 @@ rate of infection the person faces by a factor from a given time on, or
 `nothing` for no change. The person's contribution to the likelihood is the
 mixture over these components, with the escape from all of their possible
 infectors inside each one. A property drawn once per person and never observed,
-such as whether a vaccinee responded, then applies to all of that person's
+such as whether the vaccine protects a vaccinee, then applies to all of that person's
 exposures together.
 
-`VaccineEffect` gives one component under `LeakyMode` and two under
-`AllOrNothingMode`, starting at the person's immunity time, and every
-`AbstractVaccination` answers with its `VaccineEffect`. An intervention of your
+`VaccineEffect` gives the components of a protected person: a hazard scaling
+from their immunity time, with their leaky efficacy and the duration of their
+protection each over its law (a number is one value, a discrete law a component
+for each value, and a continuous law is integrated over by quadrature, which
+ForwardDiff can differentiate). With `all_or_nothing_efficacy < 1` each weight is
+multiplied by that share and a component `1 - all_or_nothing_efficacy => nothing`
+is added. `all_or_nothing_efficacy = e` with `leaky_efficacy = 1` is then an
+all-or-nothing vaccine. A function has no law to integrate, so the likelihood
+refuses it and says to pass a `Distribution`. Every
+`AbstractVaccination` answers with its effect's components, and an effect of your
+own with a method for its type (see [A custom vaccine effect](@ref)). An intervention of your
 own declares its effect the same way, next to the `competing_risk` that applies
 it in simulation, and names the per-person times it reads with
 [`EpiBranch.susceptibility_host_times`](@ref):
@@ -534,7 +550,7 @@ EpiBranch.infection_likelihood_compatible(::Prophylaxis) = true
 `:prophylaxis_time` for every person, and `loglikelihood(data, spec)` evaluates
 the effect. The same object, or any other effect, can be passed to
 `pairwise_surv_loglik(kernel, data; susceptibility = effect)` directly, which
-is how a candidate efficacy is evaluated when fitting.
+is how a candidate protection is evaluated when fitting.
 
 ### Removals that end and resume
 
@@ -898,7 +914,7 @@ A model that keeps counts of cases by type or compartments by mixing group has
 no individual to offer an intervention to. It applies an intervention only if
 `EpiBranch.gives_group_doses(iv)` is `true`, and the facts of its dose are
 methods of its own type: `EpiBranch.dose_group_key` (the groups it doses) and
-`EpiBranch.dose_efficacy`, which have no default, and `EpiBranch.dose_mode`,
+`EpiBranch.dose_efficacy`, which have no default, and
 `EpiBranch.dose_coverage`, `EpiBranch.dose_delay`,
 `EpiBranch.dose_delay_to_immunity` and `EpiBranch.dose_waning`, which default to
 a leaky dose given in full at the trigger, with no delay to immunity and no
@@ -1104,8 +1120,8 @@ before.
 | An intervention | A type `<: AbstractIntervention` and hook methods | Once per case, and per infector–contact pair for `competing_risk` |
 | Preventing symptoms | `EpiBranch.prevent_symptoms!(ind, from)` from an intervention hook | In that hook |
 | Ending an infection early | `EpiBranch.abort_infection!(ind, time)` from an intervention hook | In that hook |
-| A vaccination | A type `<: AbstractVaccination` holding a `VaccineEffect`, with `vaccine_effect` and `intervention_actions` | Once per case |
-| A vaccine effect mode | A type `<: AbstractEffectMode` and `realised_efficacy`; `realise_prior_dose!` only to change what a dose recorded before the run gets | When a dose is recorded, or when a person is created |
+| A vaccination | A type `<: AbstractVaccination` holding a `VaccineEffect` or an effect of your own, with `vaccine_effect` and `intervention_actions` | Once per case |
+| A vaccine effect | A type `<: AbstractVaccineEffect` with `EpiBranch.draw_protection` and `EpiBranch.blocked_probability`; `EpiBranch.immunity_delay` and `EpiBranch.disease_protection` if the defaults do not fit; `EpiBranch.susceptibility_components` to fit it | When a dose is recorded (the draw), and at each exposure of a vaccinated person (the block) |
 | A start date for an intervention | `Scheduled(iv; start_time = ...)`, with `intervention_time` and `reset!` for `iv` | After each hook |
 | A wrapper that restricts tracing | A type `<: EpiBranch.InterventionWrapper` with both `EpiBranch.trace_contacts!(w, state, infector, contacts)` and `EpiBranch.trace_contacts!(w, state, infector, contacts, not_before)`, passing on the contacts it accepts. The race calls the five-argument form, so a wrapper that defines only the four-argument one does not restrict tracing. Without them, a wrapper forwards both to the intervention it wraps | Once per case, as the case is settled |
 | A wrapper that restricts the actions admitted | A type `<: EpiBranch.InterventionWrapper` with `EpiBranch.admit_actions!(w, state, actions, admitter = w)`, passing the actions it accepts to `EpiBranch.admit_actions!(wrapped_intervention(w), state, accepted, admitter)`. Without it, a wrapper passes every action through to the intervention it wraps and keeps the schedule or budget inside it | When actions are admitted |

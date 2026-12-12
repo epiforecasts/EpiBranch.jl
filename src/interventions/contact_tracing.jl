@@ -627,7 +627,7 @@ Pair with [`RingVaccination`](@ref) to vaccinate the whole ring:
 
 ```julia
 [ContactTracing(OnSymptomOnset(), 0.8, Exponential(1.0), Quarantine(duration = 7.0); depth = 2),
- RingVaccination(efficacy = 0.9)]
+ RingVaccination(leaky_efficacy = 0.9)]
 ```
 
 # Requirements and output
