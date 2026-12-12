@@ -1,15 +1,16 @@
 [deps]
-AbstractGPs = "99985d1d-32ba-4be9-9821-2ec096f28918"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 EpiBranch = "d1aa5d78-c683-4158-9743-7109392647a5"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
-LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Lux = "b2108857-7c20-44ae-9111-449ecde12c47"
+NeuralEstimators = "38f6df31-6b4a-4144-b2af-7ace2da57606"
 OptimizationOptimJL = "36348300-93cb-4f02-beb5-3c3902f8871e"
 ProfileLikelihood = "3fca794e-44fa-49a6-b6a0-8cd45572ba0a"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
@@ -31,7 +32,6 @@ EpiBranch = {path = ".."}
 # newest set that resolves next to it is SSMProblems 0.6 with GeneralisedFilters 0.4.
 GeneralisedFilters = "0.4"
 SSMProblems = "0.6"
-AbstractGPs = "0.5"
 OptimizationOptimJL = "0.4"
 ProfileLikelihood = "0.4"
 # ProfileLikelihood allows SimpleNonlinearSolve 1.x, whose releases before 1.12
