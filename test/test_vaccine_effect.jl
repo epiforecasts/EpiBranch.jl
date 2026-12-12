@@ -695,27 +695,37 @@ end
         @test occursin("susceptibility_components", err.msg)
     end
 
-    @testset "a staged effect: the all-or-nothing part starts on day 14 and the leaky part on day 7" begin
-        effect = _StagedEffect(0.4, 0.7)
-        # P(T >= 14) and P(T >= 7) for an exposure at an exponential time, mean 10.
-        expected = 0.4 * exp(-14 / 10) + 0.6 * 0.7 * exp(-7 / 10)
+    @testset "a titre effect: each person decays from their own peak" begin
+        effect = _TitreEffect(LogNormal(0.0, 0.8), 6.0, 1.0)
+        # P(blocked) for an exposure at an exponential time with mean 10,
+        # averaged over the peaks, by quadrature.
+        expected = EpiBranch.quadgk(
+            x -> pdf(effect.peak, x) * EpiBranch.quadgk(
+                t -> exp(-t / 10) / 10 * _titre_protection(effect, x, t), 0.0, 400.0
+            )[1],
+            0.0, Inf
+        )[1]
         share = _blocked_share(
             MassVaccination(effect = effect, eligibility_time = 0.0); generation = 10.0
         )
         @test share ≈ expected atol = 0.012
-        # The immunity time recorded is the day the first part starts.
-        ind = Individual(id = 1, parent_id = 0, infection_time = 30.0)
-        v = RingVaccination(effect = effect)
-        EpiBranch._record_vaccination!(v, ind, 3.0, StableRNG(1))
-        @test immunity_time(ind) == 10.0
+        # Each person keeps their own peak.
+        state = simulate(
+            ModelSpec(
+                BranchingProcess(Poisson(2.0), Exponential(5.0));
+                interventions = [MassVaccination(effect = effect, eligibility_time = 0.0)]
+            );
+            n_initial = 100, rng = StableRNG(2), stopping_rules = [MaxGenerations(1)]
+        )
+        @test length(unique(ind.state[:vaccine_draw] for ind in individuals(state) if ind.parent_id == 0)) > 50
     end
 end
 
-@testset "A staged effect through simulate and loglikelihood" begin
+@testset "A titre effect through simulate and loglikelihood" begin
     clinical = clinical_presentation(incubation_period = Dirac(0.0))
     ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
     progression = [Transition(:recovered; delay = 40.0, terminal = true)]
-    effect = _StagedEffect(0.5, 0.6)
+    effect = _TitreEffect(LogNormal(1.0, 0.5), 10.0, 1.0)
     process = HouseholdProcess(fill(6, 300), Exponential(10.0))
     m = ModelSpec(
         process; progression, attributes = clinical,
@@ -732,9 +742,10 @@ end
     @test isfinite(loglikelihood(data, m))
 
     # The likelihood is higher at the simulated protection than with none.
+    weak = _TitreEffect(LogNormal(-20.0, 0.5), 10.0, 1.0)
     unprotected = ModelSpec(
         process; progression, attributes = clinical,
-        interventions = [ct, RingVaccination(effect = _StagedEffect(0.0, 0.0))]
+        interventions = [ct, RingVaccination(effect = weak)]
     )
     @test loglikelihood(data, m) > loglikelihood(data, unprotected)
 end

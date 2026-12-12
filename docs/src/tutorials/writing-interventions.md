@@ -1007,31 +1007,30 @@ stores the draw.
 
 Two more have defaults: [`EpiBranch.immunity_delay`](@ref)`(effect, draw)`, the days from the dose to the immunity time that [`immunity_time`](@ref) reads (default 0), and [`EpiBranch.disease_protection`](@ref)`(effect, draw)`, the protection against states of the progression (default none).
 
-Here the all-or-nothing part of a vaccine starts on day 14 and its leaky part on day 7. A share of people is protected fully from day 14, and the rest have the leaky protection from day 7:
+Here the vaccine's protection comes from an antibody titre. Each person draws a peak titre at dosing, here from a `LogNormal`. The titre halves every `half_life` days, and an exposure is blocked with probability `titre / (titre + protective)`, a dose-response on the current titre:
 
 ```@example interventions_dev
-struct StagedEffect <: AbstractVaccineEffect
-    all_or_nothing_share::Float64
-    leaky_efficacy::Float64
+struct TitreEffect{D <: Distribution} <: AbstractVaccineEffect
+    peak::D
+    half_life::Float64
+    protective::Float64
 end
 
-# Whether this person is one the all-or-nothing part protects.
-EpiBranch.draw_protection(e::StagedEffect, rng, ind) = rand(rng) < e.all_or_nothing_share
+titre_protection(e::TitreEffect, peak, dt) = (t = peak * 2.0^(-dt / e.half_life); t / (t + e.protective))
 
-function EpiBranch.blocked_probability(e::StagedEffect, protected, dt)
-    protected && return dt >= 14.0 ? 1.0 : 0.0
-    return dt >= 7.0 ? e.leaky_efficacy : 0.0
-end
+# The peak titre of this person, drawn once when the dose is given.
+EpiBranch.draw_protection(e::TitreEffect, rng, ind) = rand(rng, e.peak)
 
-# The leaky part starts first, so the dose records day 7 as the immunity time.
-EpiBranch.immunity_delay(::StagedEffect, protected) = 7.0
-
-staged = StagedEffect(0.5, 0.4)
+EpiBranch.blocked_probability(e::TitreEffect, peak, dt) = titre_protection(e, peak, dt)
 ```
 
-Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. The share of contacts blocked rises as each part starts, and is the share `0.5 + 0.5 * 0.4 = 0.7` once both have:
+The effect shows two things. The shape of the dose-response and the spread of the peaks set what kind of vaccine it is. With a steep dose-response and a wide spread of peaks, a person is either well above the protective titre or well below it, so the vaccine is close to all-or-nothing. With a shallow dose-response and a narrow spread, everyone has about the same partial protection, so it is close to leaky. And each person decays from their own peak, so the share protected and the degree of protection wane together.
+
+Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. The share of contacts blocked falls as the titre decays:
 
 ```@example interventions_dev
+titre = TitreEffect(LogNormal(0.0, 0.5), 30.0, 1.0)
+
 function share_blocked(effect, days)
     model = ModelSpec(
         BranchingProcess(Poisson(2.0), Dirac(days));
@@ -1044,19 +1043,19 @@ function share_blocked(effect, days)
     contacts = count(ind -> ind.parent_id != 0, individuals(state))
     return round(1 - (state.cumulative_cases - n) / contacts, digits = 2)
 end
-[days => share_blocked(staged, days) for days in (5.0, 10.0, 20.0)]
+[days => share_blocked(titre, days) for days in (5.0, 30.0, 90.0)]
 ```
 
-To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It gives the same parts as a mixture over the draw, as hazard scalings from the times the dose recorded. The person's `host.state` holds the immunity time, here day 7, so the all-or-nothing part starts a week after it:
+To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It gives the same parts as a mixture over the draw, as hazard scalings from the immunity time the dose recorded. Here the peak is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows that peak's titre:
 
 ```@example interventions_dev
-function EpiBranch.susceptibility_components(e::StagedEffect, host)
+function EpiBranch.susceptibility_components(e::TitreEffect, host; n = 100)
     τ = get(host.state, :immunity_time, Inf)
     isfinite(τ) || return nothing
-    return (
-        e.all_or_nothing_share => EpiBranch.HazardScaling(τ + 7.0, 0.0),
-        (1 - e.all_or_nothing_share) => EpiBranch.HazardScaling(τ, 1 - e.leaky_efficacy),
-    )
+    return ntuple(n) do i
+        peak = quantile(e.peak, (i - 0.5) / n)
+        (1 / n) => EpiBranch.HazardScaling(τ, dt -> 1 - titre_protection(e, peak, dt))
+    end
 end
 
 clinical_hh = clinical_presentation(incubation_period = Dirac(0.0))
@@ -1066,15 +1065,16 @@ household_model(effect) = ModelSpec(
     progression = [Transition(:recovered; delay = 40.0, terminal = true)],
     interventions = [
         ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly()),
-        RingVaccination(effect = effect),
+        RingVaccination(effect = effect)
     ]
 )
-outbreak = household_model(staged)
+outbreak = household_model(titre)
 state = simulate(outbreak; rng = StableRNG(1))
 data = household_infections(state, outbreak)
+no_protection = TitreEffect(LogNormal(-20.0, 0.5), 30.0, 1.0)
 (
     simulated = round(loglikelihood(data, outbreak), digits = 1),
-    without_vaccine_effect = round(loglikelihood(data, household_model(StagedEffect(0.0, 0.0))), digits = 1),
+    without_vaccine_effect = round(loglikelihood(data, household_model(no_protection)), digits = 1),
 )
 ```
 

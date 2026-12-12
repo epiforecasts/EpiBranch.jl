@@ -485,29 +485,36 @@ end
         )
     end
 
-    @testset "a custom effect with staged parts reaches the likelihood" begin
-        effect = _StagedEffect(0.3, 0.6)
-        # The record holds the dose's immunity time, the day the leaky part
-        # starts (τ = 1 here); the all-or-nothing part starts a week after.
-        escaped = data(NaN; followup_end = 20.0)
-        leaky_escape = exp(-(cumh(τ) + 0.4 * (cumh(20.0) - cumh(τ))))
-        protected_escape = exp(-cumh(τ + 7.0))
-        expected = log(0.3 * protected_escape + 0.7 * leaky_escape)
-        @test pairwise_surv_loglik(k, escaped; susceptibility = effect) ≈ expected
-        mv = MassVaccination(effect = effect, eligibility_time = 0.0)
-        @test pairwise_surv_loglik(k, escaped; susceptibility = [mv]) ≈ expected
+    @testset "a custom titre effect reaches the likelihood" begin
+        effect = _TitreEffect(LogNormal(0.0, 0.5), 4.0, 1.5)
+        peaks = effect.peak
+        protection(peak, dt) = _titre_protection(effect, peak, dt)
+        # Independent reference: the mixture over the law of the peak, by
+        # quadrature, of the likelihood of a person with that peak.
+        hazard(s) = exp(logh(s))
+        function escape(peak, stop)
+            blocked, _ = EpiBranch.quadgk(s -> hazard(s) * (1 - protection(peak, s - τ)), τ, stop)
+            return exp(-(cumh(τ) + blocked))
+        end
+        over_peaks(f) = EpiBranch.quadgk(x -> pdf(peaks, x) * f(x), 0.0, Inf)[1]
 
-        # Infected on day 3, before the all-or-nothing part starts: the fully
-        # protected kind is not yet protected, the other kind has the leaky part.
-        infected = data(3.0)
-        survive = exp(-(cumh(τ) + 0.4 * (cumh(3.0) - cumh(τ))))
+        escaped = data(NaN; followup_end = 8.0)
+        expected = log(over_peaks(x -> escape(x, 8.0)))
+        @test pairwise_surv_loglik(k, escaped; susceptibility = effect) ≈ expected rtol = 1.0e-3
+        mv = MassVaccination(effect = effect, eligibility_time = 0.0)
+        @test pairwise_surv_loglik(k, escaped; susceptibility = [mv]) ≈
+            pairwise_surv_loglik(k, escaped; susceptibility = effect)
+
+        # Infected on day 6: the hazard then is the one the titre leaves open.
+        infected = data(6.0)
+        expected_event = log(
+            over_peaks(x -> escape(x, 6.0) * hazard(6.0) * (1 - protection(x, 6.0 - τ)))
+        )
         @test pairwise_surv_loglik(k, infected; susceptibility = effect) ≈
-            log(0.3 * exp(-cumh(3.0) + logh(3.0)) + 0.7 * survive * exp(logh(3.0)) * 0.4)
-        # Infected on day 12, after it: only the leaky kind can be.
-        late = data(12.0)
-        late_survive = exp(-(cumh(τ) + 0.4 * (cumh(12.0) - cumh(τ))))
-        @test pairwise_surv_loglik(k, late; susceptibility = effect) ≈
-            log(0.7 * late_survive * exp(logh(12.0)) * 0.4)
+            expected_event rtol = 1.0e-3
+
+        # The titre falls from the peak, so a person's protection declines.
+        @test protection(5.0, 0.0) > protection(5.0, 12.0)
     end
 
     @testset "a host without a recorded immunity time is unvaccinated" begin
