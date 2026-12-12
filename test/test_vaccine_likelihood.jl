@@ -505,7 +505,7 @@ end
         @test pairwise_surv_loglik(k, escaped; susceptibility = [mv]) ≈
             pairwise_surv_loglik(k, escaped; susceptibility = effect)
 
-        # Infected on day 6: the hazard then is the one the titre leaves open.
+        # Infected on day 6: the hazard is the part the titre leaves open.
         infected = data(6.0)
         expected_event = log(
             over_peaks(x -> escape(x, 6.0) * hazard(6.0) * (1 - protection(x, 6.0 - τ)))
@@ -513,7 +513,7 @@ end
         @test pairwise_surv_loglik(k, infected; susceptibility = effect) ≈
             expected_event rtol = 1.0e-3
 
-        # The titre falls from the peak, so a person's protection declines.
+        # Protection declines as the titre falls from the peak.
         @test protection(5.0, 0.0) > protection(5.0, 12.0)
     end
 

@@ -1007,7 +1007,7 @@ stores the draw.
 
 Two more have defaults: [`EpiBranch.immunity_delay`](@ref)`(effect, draw)`, the days from the dose to the immunity time that [`immunity_time`](@ref) reads (default 0), and [`EpiBranch.disease_protection`](@ref)`(effect, draw)`, the protection against states of the progression (default none).
 
-Here the vaccine's protection comes from an antibody titre. Each person draws a peak titre at dosing, here from a `LogNormal`. The titre halves every `half_life` days, and an exposure is blocked with probability `titre / (titre + protective)`, a dose-response on the current titre:
+In this example the protection from the vaccine comes from an antibody titre. Each person draws a peak titre at dosing, here from a `LogNormal`. The titre halves every `half_life` days, and an exposure is blocked with probability `titre / (titre + protective)`, a dose-response on the current titre:
 
 ```@example interventions_dev
 struct TitreEffect{D <: Distribution} <: AbstractVaccineEffect
@@ -1024,7 +1024,7 @@ EpiBranch.draw_protection(e::TitreEffect, rng, ind) = rand(rng, e.peak)
 EpiBranch.blocked_probability(e::TitreEffect, peak, dt) = titre_protection(e, peak, dt)
 ```
 
-The effect shows two things. The shape of the dose-response and the spread of the peaks set what kind of vaccine it is. With a steep dose-response and a wide spread of peaks, a person is either well above the protective titre or well below it, so the vaccine is close to all-or-nothing. With a shallow dose-response and a narrow spread, everyone has about the same partial protection, so it is close to leaky. And each person decays from their own peak, so the share protected and the degree of protection wane together.
+The shape of the dose-response and the spread of the peaks set the kind of vaccine. With a steep dose-response and a wide spread of peaks, a person is either well above the protective titre or well below it, and the vaccine is close to all-or-nothing. With a shallow dose-response and a narrow spread, everyone has about the same partial protection, and the vaccine is close to leaky. Because each person decays from their own peak, the share protected and the degree of protection wane together.
 
 Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. The share of contacts blocked falls as the titre decays:
 
@@ -1046,7 +1046,7 @@ end
 [days => share_blocked(titre, days) for days in (5.0, 30.0, 90.0)]
 ```
 
-To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It gives the same parts as a mixture over the draw, as hazard scalings from the immunity time the dose recorded. Here the peak is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows that peak's titre:
+To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It returns the same protection as a mixture over the draw, written as hazard scalings from the immunity time recorded at the dose. The peak here is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows the titre for that peak:
 
 ```@example interventions_dev
 function EpiBranch.susceptibility_components(e::TitreEffect, host; n = 100)

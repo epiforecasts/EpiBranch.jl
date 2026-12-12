@@ -1,9 +1,9 @@
 # A vaccine effect written outside the package, for the tests of the extension
-# hooks. Each person draws a peak antibody titre at dosing from `peak`; the
+# hooks. Each person draws a peak antibody titre at dosing from `peak`. The
 # titre halves every `half_life` days, and an exposure is blocked with
 # probability `titre / (titre + protective)`. It defines the two hooks of an
-# `AbstractVaccineEffect` and, for the likelihood, the components of a
-# person's hazard.
+# `AbstractVaccineEffect` and, for the likelihood, the components of the
+# hazard of a person.
 struct _TitreEffect{D <: Distribution} <: AbstractVaccineEffect
     peak::D
     half_life::Float64
