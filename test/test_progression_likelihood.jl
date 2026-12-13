@@ -511,7 +511,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
                     probability = 1.0, delay = Exponential(0.5),
                     action = FlagOnly()
                 ),
-                RingVaccination(efficacy = 0.0, post_exposure_efficacy = 1.0),
+                RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 1.0),
             ],
             progression = [
                 Transition(:infectious, from = :infection, delay = LogNormal(1.0, 0.3)),

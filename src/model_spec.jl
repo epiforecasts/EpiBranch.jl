@@ -50,7 +50,8 @@ end
 # `analytic_offspring_effect` because an intervention that acts on the
 # offspring law in closed form reaches the analytical results through that one
 # and nothing else. A function rather than a constant, since
-# `susceptibility_components` is defined in a file loaded after this one.
+# `susceptibility_components` is defined in a file loaded after this one, and
+# `infectiousness_scaling` is its counterpart for the person as infector.
 _effect_hooks() = (
     (initialise_individual!, 3, "initialise_individual!(intervention, individual, state)"),
     (initialise_episode!, 3, "initialise_episode!(intervention, individual, state)"),
@@ -71,6 +72,10 @@ _effect_hooks() = (
     (
         susceptibility_components, 2,
         "susceptibility_components(intervention, host)",
+    ),
+    (
+        infectiousness_scaling, 2,
+        "infectiousness_scaling(intervention, host)",
     ),
     (
         analytic_offspring_effect, 2,

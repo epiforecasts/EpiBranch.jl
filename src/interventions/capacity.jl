@@ -108,14 +108,14 @@ vaccine doses per day: `budget_per_period` people every `period` days.
 # Examples
 ```julia
 # Ring vaccination with 5 doses a day
-CapacityConstrained(RingVaccination(efficacy = 0.8); budget_per_period = 5.0, period = 1.0)
+CapacityConstrained(RingVaccination(leaky_efficacy = 0.8); budget_per_period = 5.0, period = 1.0)
 
 # Group vaccination with 200 doses in total
-CapacityConstrained(GroupVaccination(efficacy = 0.8); budget_per_period = 200.0)
+CapacityConstrained(GroupVaccination(leaky_efficacy = 0.8); budget_per_period = 200.0)
 
 # Group vaccination with a daily number of doses that changes over the campaign
 doses = Steps([10.0, 17.0], [0.0, 500.0, 0.0])
-CapacityConstrained(GroupVaccination(efficacy = 0.9); budget_per_period = doses, period = 1.0)
+CapacityConstrained(GroupVaccination(leaky_efficacy = 0.9); budget_per_period = doses, period = 1.0)
 ```
 
 # Arguments

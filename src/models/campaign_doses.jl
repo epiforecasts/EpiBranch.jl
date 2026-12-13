@@ -9,10 +9,9 @@
 
 # ── The campaign read from a ModelSpec ───────────────────────────────
 
-struct GroupDosing{E, M, C, D, I, W}
+struct GroupDosing{E, C, D, I, W}
     group_key::Symbol
-    efficacy::E
-    mode::M
+    leaky_efficacy::E
     coverage::C
     dose_delay::D
     delay_to_immunity::I
@@ -27,9 +26,8 @@ apply it. The default is `false`. An intervention that opts in defines
 `dose_group_key` and `dose_efficacy`, and may define the others:
 
   - `dose_group_key(iv) -> Symbol`: the attribute whose values are the groups.
-  - `dose_efficacy(iv)`: the efficacy of a dose, a number between 0 and 1.
-  - `dose_mode(iv)`: the [`AbstractEffectMode`](@ref) of a dose (default
-    `LeakyMode()`).
+  - `dose_efficacy(iv)`: the share of people reached that a dose protects, a
+    number between 0 and 1. For a vaccination it is `all_or_nothing_efficacy * leaky_efficacy`.
   - `dose_coverage(iv)`: the share of a triggered group reached (default `1.0`).
   - `dose_delay(iv)`: the days from the trigger to the dose (default `0.0`).
   - `dose_delay_to_immunity(iv)`: the days from dose to protection (default `0`).
@@ -50,19 +48,11 @@ function dose_group_key end
 """
     dose_efficacy(intervention)
 
-For extension authors: the efficacy of a dose of `intervention`, a number between
-0 and 1. No default; required when
+For extension authors: the share of the people a dose of `intervention` reaches
+that it protects, a number between 0 and 1. No default; required when
 [`gives_group_doses`](@ref EpiBranch.gives_group_doses) is `true`.
 """
 function dose_efficacy end
-
-"""
-    dose_mode(intervention) -> AbstractEffectMode
-
-For extension authors: whether a dose of `intervention` is leaky or
-all-or-nothing. Defaults to `LeakyMode()`.
-"""
-dose_mode(::AbstractIntervention) = LeakyMode()
 
 """
     dose_coverage(intervention)
@@ -95,17 +85,22 @@ For extension authors: the waning of protection after a dose. Defaults to
 dose_waning(::AbstractIntervention) = nothing
 
 dose_group_key(gv::GroupVaccination) = gv.group_key
-dose_efficacy(gv::GroupVaccination) = efficacy(gv)
-dose_mode(gv::GroupVaccination) = effect_mode(gv)
+dose_efficacy(gv::GroupVaccination) = _protected_share(leaky_efficacy(gv), all_or_nothing_efficacy(gv))
+
+# A count of people protected by a dose draws each recipient's leaky_efficacy once,
+# so the share a dose protects is the share the vaccine protects times their leaky_efficacy.
+# A leaky_efficacy that is not a number is left for the engine to refuse.
+_protected_share(p::Real, r) = p * r
+_protected_share(p, r) = p
 dose_coverage(gv::GroupVaccination) = gv.coverage
 dose_delay(gv::GroupVaccination) = gv.dose_delay
 dose_delay_to_immunity(gv::GroupVaccination) = delay_to_immunity(gv)
-dose_waning(gv::GroupVaccination) = waning(gv)
+dose_waning(gv::GroupVaccination) = leaky_waning(gv)
 
 function _group_dosing(iv::AbstractIntervention)
     gives_group_doses(iv) || return nothing
     return GroupDosing(
-        dose_group_key(iv), dose_efficacy(iv), dose_mode(iv), dose_coverage(iv),
+        dose_group_key(iv), dose_efficacy(iv), dose_coverage(iv),
         dose_delay(iv), dose_delay_to_immunity(iv), dose_waning(iv)
     )
 end
@@ -161,7 +156,7 @@ end
 # `nothing` for one dosing contacts. `after` is the number of infections that
 # must occur before the window opens.
 struct _Campaign{B, D}
-    efficacy::Float64
+    leaky_efficacy::Float64
     window::Tuple{Float64, Float64}
     budget::B
     dosing::D
@@ -172,8 +167,8 @@ end
 _count_dosing(leaf) = _group_dosing(leaf)
 function _count_dosing(mv::MassVaccination)
     return GroupDosing(
-        :type, efficacy(mv), effect_mode(mv), mv.coverage, 0.0, delay_to_immunity(mv),
-        waning(mv)
+        :type, _protected_share(leaky_efficacy(mv), all_or_nothing_efficacy(mv)), mv.coverage, 0.0,
+        delay_to_immunity(mv), leaky_waning(mv)
     )
 end
 _dosing_rule(leaf) = nothing
@@ -199,10 +194,10 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
                 "group_key = :type, not :$(dosing.group_key)"
         )
     )
-    dosing.efficacy isa Real || throw(
+    dosing.leaky_efficacy isa Real || throw(
         ArgumentError(
-            "$engine needs a numeric efficacy for $name, " *
-                "not $(typeof(dosing.efficacy))"
+            "$engine needs a numeric leaky_efficacy for $name, " *
+                "not $(typeof(dosing.leaky_efficacy))"
         )
     )
     dosing.coverage isa Real && 0 <= dosing.coverage <= 1 || throw(
@@ -213,17 +208,29 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
     )
     for (what, value, none) in (
             (:dose_delay, dosing.dose_delay, 0),
-            (:delay_to_immunity, dosing.delay_to_immunity, 0), (:waning, dosing.waning, nothing),
+            (:delay_to_immunity, dosing.delay_to_immunity, 0), (:leaky_waning, dosing.waning, nothing),
         )
         value === none || (value isa Real && none isa Real && value == none) || throw(
             ArgumentError(
                 "$engine cannot apply $(nameof(typeof(leaf))) with $what = " *
-                    "$value: a dose protects at once, with probability efficacy"
+                    "$value: a dose protects at once, with probability leaky_efficacy"
             )
         )
     end
+    _protection_ends(leaf) && throw(
+        ArgumentError(
+            "$engine cannot apply $name with an all_or_nothing_duration: " *
+                "a dose protects at once and for good"
+        )
+    )
+    _blocks_onward(leaf) && throw(
+        ArgumentError(
+            "$engine cannot apply $name with an infectiousness_efficacy: " *
+                "a dose acts on susceptibility alone"
+        )
+    )
     return _Campaign(
-        Float64(dosing.efficacy), window, budget, _dosing_rule(leaf), after,
+        Float64(dosing.leaky_efficacy), window, budget, _dosing_rule(leaf), after,
         Float64(dosing.coverage)
     )
 end
@@ -236,7 +243,7 @@ _by_type(c::_Campaign, ::Any, population) = c
 function _by_type(c::_Campaign, pg::PerGroup, population)
     _group_budgets(pg, population)
     budgets = [_for_resource(c.budget, name) for name in _group_names(population)]
-    return _Campaign(c.efficacy, c.window, budgets, c.dosing, c.after, c.coverage)
+    return _Campaign(c.leaky_efficacy, c.window, budgets, c.dosing, c.after, c.coverage)
 end
 
 # The doses of `n` that are taken up, each with probability `coverage`.
