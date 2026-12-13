@@ -332,13 +332,10 @@ function _case_contacts(
     end
 end
 
-# Whether a window limits who tracing can name, by `traceable` or `contacts_from`.
 _limits_tracing(w::Infectiousness) = w.traceable < 1 || w.contacts_from !== :infection
 
-# What tracing reads as a case's contacts: the people it made, each with the
-# time from which it can be sought, less those its window does not let the case
-# name. A contact is named or not once, by a draw of its own, so asking again
-# gives the same answer. Where no window limits tracing, every contact, untimed.
+# A case's contacts for tracing, each with the time from which it can be sought;
+# the draw for whether a contact is named is fixed per contact.
 function _offspring_contacts(windows, interventions)
     any(_limits_tracing, windows) || return (id, state) -> individuals(state)[id].secondary_case_ids
     return function (id, state)

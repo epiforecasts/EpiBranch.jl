@@ -39,9 +39,8 @@ people in the network.
 - `removed_by_interventions` marks a route that the interventions in the model
   (isolation, or quarantine after being traced) end; see
   [`removed_by_interventions`](@ref EpiBranch.removed_by_interventions). It is
-  `true` by default, as every window of a [`BranchingProcess`](@ref) is cut by
-  interventions unless an [`OnRoutes`](@ref) narrows them. Set it to `false` for
-  a route that isolation leaves open, such as a household.
+  `true` by default; set it to `false` for a route that isolation leaves open,
+  such as a household.
 - `kernel` is the contact interval on this route: the time in days from the
   route opening to a contact that would infect if the route were still open.
 - `reach` tells the model who the route reaches. `RoutedNetwork`
