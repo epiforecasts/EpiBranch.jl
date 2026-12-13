@@ -190,10 +190,12 @@ With the default name these are `:test_tested`, `:test_time`, `:test_value` and
 `pcr_result` for `name = :pcr`).
 
 - `assay`: an [`Assay`](@ref) or another [`AbstractAssay`](@ref).
-- `delay` or `rate`, `from`, `probability`: as for [`Reporting`](@ref). The sampling rule
-  is these three: a delay from onset, from another recorded time such as
-  tracing or admission, or from a function of the case that gives a screening
-  schedule, and the chance a case is sampled at all. Cases that never reached
+- `delay` or `rate`, `from`, `probability`: as for [`Reporting`](@ref). `from`
+  counts from symptom onset by default, unlike [`Transition`](@ref), which
+  counts from infection. The sampling rule is these three: a delay from onset,
+  from another recorded time such as tracing or admission, or from a function
+  of the case that gives a screening schedule, and the chance a case is
+  sampled at all. Cases that never reached
   `from` are not tested. A test timed for after the case has died or recovered
   is reset to "not tested".
 - `name`: the name of the test. A case can have several tests, each a
