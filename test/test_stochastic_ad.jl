@@ -116,3 +116,22 @@ end
         @test grad ≈ -n_contacts * (1 - p2_0) rtol = 0.02
     end
 end
+
+@testset "The response to a dose is differentiated through its draw" begin
+    # A responder has protection 1, a severity efficacy of 0.5 and a
+    # post-exposure efficacy of 0.6, a non-responder none of them. Each is
+    # multiplied by the draw, so the mean of their sum has derivative
+    # 1 + 0.5 + 0.6 = 2.1 in `all_or_nothing_efficacy`.
+    function recorded(r)
+        v = RingVaccination(
+            all_or_nothing_efficacy = r, leaky_efficacy = 1.0, disease_efficacy = (died = 0.5,),
+            post_exposure_efficacy = 0.6
+        )
+        ind = EpiBranch.Individual(id = 1, parent_id = 0, infection_time = 10.0)
+        EpiBranch._record_vaccination!(v, ind, 0.0, StableRNG(rand(1:(10^6))))
+        return vaccine_efficacy(ind) + disease_efficacy(ind, :died) +
+            EpiBranch._post_exposure_efficacy(v, ind)
+    end
+    grads = [StochasticAD.derivative_estimate(recorded, 0.5) for _ in 1:4000]
+    @test abs(mean(grads) - 2.1) < 4 * std(grads) / sqrt(length(grads))
+end

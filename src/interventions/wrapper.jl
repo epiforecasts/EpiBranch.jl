@@ -120,6 +120,7 @@ standing_block(w::InterventionWrapper) = standing_block(wrapped_intervention(w))
 prevents_contact(w::InterventionWrapper) = prevents_contact(wrapped_intervention(w))
 susceptibility_host_times(w::InterventionWrapper) = susceptibility_host_times(wrapped_intervention(w))
 susceptibility_components(w::InterventionWrapper, host) = susceptibility_components(wrapped_intervention(w), host)
+infectiousness_scaling(w::InterventionWrapper, host) = infectiousness_scaling(wrapped_intervention(w), host)
 _innermost(w::InterventionWrapper) = _innermost(wrapped_intervention(w))
 action_candidates(w::InterventionWrapper, state, current, traced, is_pending, members, contacts) =
     action_candidates(wrapped_intervention(w), state, current, traced, is_pending, members, contacts)
