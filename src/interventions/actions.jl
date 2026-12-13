@@ -555,9 +555,9 @@ creates it, too, so a group's dose reaches a member created after it.
 needs_contacts(::AbstractIntervention) = true
 needs_contacts(::GroupVaccination) = false
 
-# Whether a model must record each case's contacts for this intervention: it
-# traces them, or proposes actions that need them. The one test every route
-# that records contacts uses.
+# Whether a model must record each case's contacts for this intervention,
+# because the intervention traces them or proposes actions that need them.
+# Every route that records contacts uses this test.
 _reads_contacts(iv) = traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv))
 
 # Whether `id` belongs to this race and the race has not finalised it yet, so

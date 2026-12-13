@@ -165,9 +165,9 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
 end
 
 # A mass-action route that also keeps each case's drawn contacts as `(id,
-# time)` pairs, for tracing and ring vaccination to read. Only built when an
-# intervention reads contacts, so other runs keep nothing. A redraw on resume
-# goes through `propose_along` here, so it adds to what was kept.
+# time)` pairs, for tracing and ring vaccination to read. It is built only
+# when an intervention reads contacts; other runs keep nothing. A redraw on
+# resume goes through `propose_along` here and adds to the kept contacts.
 struct _RecordedContacts{M <: MassAction, U <: Real}
     route::M
     kept::Dict{Int, Vector{Tuple{Int, U}}}
@@ -191,7 +191,7 @@ function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t
     return contacts
 end
 
-# What the race reads a case's contacts from: nothing for a route that keeps none.
+# Source of a case's contacts for the race: nothing for a route that keeps none.
 _recorded_contacts(::Any) = nothing
 _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 
