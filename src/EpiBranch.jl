@@ -228,7 +228,7 @@ export AbstractVaccination, VaccineEffect, RingVaccination, MassVaccination,
 export AbstractEffectMode, LeakyMode, AllOrNothingMode
 export Scheduled, Risk
 export AbstractTrigger, is_triggered!, trigger_can_lapse, required_transitions,
-    Infections, ReportedCases, opened_at, After
+    infection_threshold, Infections, ReportedCases, opened_at, After
 export PerGroup, CapacityConstrained, capacity_usage, default_capacity_priority
 export RefusalPolicy, DropRefused, DeferRefused
 export UnusedBudget, CarryOver, ExpireUnused

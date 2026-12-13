@@ -925,6 +925,7 @@ EpiBranch.dose_waning
 ```@docs
 is_triggered!
 trigger_can_lapse
+infection_threshold
 required_transitions
 ```
 

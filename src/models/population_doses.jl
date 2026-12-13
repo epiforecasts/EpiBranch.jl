@@ -35,7 +35,7 @@ function population_ledger(
     return population_ledger(wrapped_intervention(w), population, window, budget)
 end
 function population_ledger(s::Scheduled, population, window = (0.0, Inf), budget = nothing)
-    s.window isa ClockWindow || return nothing
+    s.window isa ClockWindow && s.window.after == 0 || return nothing
     narrowed = (max(window[1], s.window.start), min(window[2], s.window.stop))
     return population_ledger(s.intervention, population, narrowed, budget)
 end
@@ -137,7 +137,7 @@ function _give_period!(l::_MassLedger, state, t0, t1, dated)
     for g in eachindex(by_type)
         susceptibles = max(l.sizes[g] - cases[g] - protected[g], 0)
         protected[g] += protected_by_doses(
-            c.dosing, state.rng, by_type[g], c.efficacy, susceptibles,
+            c.dosing, state.rng, _taken_up(state.rng, c, by_type[g]), c.efficacy, susceptibles,
             protected[g], l.sizes[g]
         )
     end

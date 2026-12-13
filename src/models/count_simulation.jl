@@ -554,6 +554,7 @@ end
 function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes, protected)
     doses = _doses_by_type(rng, c, c.budget, t0, t1, sizes)
     for i in eachindex(susceptibles)
+        doses[i] = _taken_up(rng, c, doses[i])
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
         n = if c.dosing === nothing
@@ -568,12 +569,24 @@ function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes
     return susceptibles
 end
 
-# The doses of `[t - 1, t)` reach the susceptibles before day `t` is drawn.
+# The doses of `[t - 1, t)` reach the susceptibles before day `t` is drawn. A
+# campaign that waits for a number of infections opens on the first day by which
+# the counts reach it.
 function _vaccinate_counts!(s::CountSimulationState, t)
     for c in s.rule.campaigns
-        _vaccinate!(s.rng, c, t - 1, t, s.susceptibles, s.sizes, s.protected)
+        _vaccinate!(s.rng, _opened(c, s), t - 1, t, s.susceptibles, s.sizes, s.protected)
     end
     return s
+end
+
+function _opened(c::_Campaign, s::CountSimulationState)
+    c.after == 0 && return c
+    start = if s.cumulative_cases < c.after
+        Inf
+    else
+        max(c.window[1], something(findfirst(>=(c.after), cumsum(s.counts)), 1) - 1)
+    end
+    return _Campaign(c.efficacy, (start, c.window[2]), c.budget, c.dosing, 0, c.coverage)
 end
 
 # The contacts kept after thinning `potential` against `susceptibles`, which is

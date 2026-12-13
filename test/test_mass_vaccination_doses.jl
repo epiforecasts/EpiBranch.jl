@@ -120,7 +120,8 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         )
         rule(iv) = EpiBranch.count_rule(ModelSpec(model; interventions = [iv]))
         @test rule(mass()) === nothing
-        @test rule(budget(mass(coverage = 0.5), 100.0)) === nothing
+        @test rule(budget(mass(coverage = (rng, ind) -> 0.5), 100.0)) === nothing
+        @test rule(Scheduled(budget(mass(), 100.0); start_after = ReportedCases(0))) === nothing
         @test rule(budget(mass(delay_to_immunity = 7.0), 100.0)) === nothing
         @test rule(budget(mass(efficacy = (rng, ind) -> 0.9), 100.0)) === nothing
         @test rule(budget(mass(), 100.0)) !== nothing
@@ -139,6 +140,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
                         start_time = 12.0, end_time = 40.0
                     ), 11,
                 ),
+                (budget(mass(coverage = 0.5), 1_000.0), 13),
             )
             spec = ModelSpec(model; interventions = [campaign])
             rng = StableRNG(seed)
@@ -163,6 +165,33 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
             # population.
             @test mean(individual) < 0.7 * n
         end
+    end
+
+    @testset "a campaign after a number of infections opens when the counts reach it" begin
+        gt = DiscreteNonParametric([2, 4, 6], [0.25, 0.5, 0.25])
+        model = BranchingProcess(Poisson(2.0), gt; population = Population(2_000))
+        gated(n) = ModelSpec(
+            model; interventions = [Scheduled(budget(mass(), 1_000.0); start_after_cases = n)]
+        )
+        run(spec, seed; max_time = 60.0) = simulate(
+            spec; n_initial = 10, max_time, max_generations = 10_000, rng = StableRNG(seed)
+        )
+        @test EpiBranch.count_rule(gated(50)) !== nothing
+        for seed in 1:5
+            state = run(gated(50), seed)
+            @test state isa CountSimulationState
+            @test state.protected[1] > 0
+            # Nobody is protected before the day the counts pass 50.
+            open_day = findfirst(>=(50), cumsum(state.counts)) - 1
+            early = run(gated(50), seed; max_time = float(open_day))
+            @test early.protected[1] == 0
+        end
+        # A threshold the index cases already meet is a campaign from day 0.
+        calendar = ModelSpec(model; interventions = [budget(mass(), 1_000.0)])
+        @test run(gated(1), 3).counts == run(calendar, 3).counts
+        # A threshold the run never reaches gives no doses.
+        never = run(gated(10^6), 1)
+        @test all(==(0), never.protected)
     end
 
     @testset "population_ledger is opt-in and read through wrappers" begin
