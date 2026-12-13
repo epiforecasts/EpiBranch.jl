@@ -356,8 +356,8 @@ rule for when transmission along them stops. Each kind of contact is a
 *route*, given as a [`RouteWindow`](@ref). Self-isolation can then stop
 community transmission while household transmission continues.
 
-The `removed_by_interventions` argument of each route answers one question: does isolation stop
-transmission on this route? The `until` argument names the states that end it otherwise; the trailing comma
+The `removed_by_interventions` argument of each route sets whether isolation stops
+transmission on this route. The `until` argument names the states that otherwise end it; the trailing comma
 is needed to make a list of one item.
 
 - `until = (:recovered,)`, or with `removed_by_interventions = true`, the default: yes. Transmission
