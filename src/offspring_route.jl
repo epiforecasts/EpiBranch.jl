@@ -42,7 +42,7 @@ mutable struct _Tree{T <: Real} <: AbstractVector{Int}
     untils::Vector{Tuple}      # each window's `until` states
     tagged::Vector{Bool}       # whether that window has any
     traced::Vector{Bool}       # whether that window limits who tracing can name
-    traceable::Vector{Float64} # that window's chance that a contact is nameable
+    traceable::Vector{Float64} # per-window probability that a contact is nameable
     excluded::Vector{Bool}     # place born past its infector's window, kept for `_finish!`
 end
 
@@ -154,7 +154,7 @@ function _birth!(tree::_Tree, race, k)
     tree.tagged[drawn.route] && _tag_window!(contact, tree.untils[drawn.route])
     if tree.traced[drawn.route]
         contact.state[:_window] = drawn.route
-        # Drawn once here so that every later reading of the contacts agrees.
+        # Drawn once here; every later reading of the contacts then agrees.
         p = tree.traceable[drawn.route]
         contact.state[:_named] = p >= 1 || rand(stream(state.rng, contact.id, :traceable)) < p
     end

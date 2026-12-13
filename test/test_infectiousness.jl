@@ -200,7 +200,7 @@ EpiBranch.has_effect(::_SeenRoutes) = true
             count(is_traced, individuals(st)[2:end])
         end
         @test isapprox(named / 2000, 0.3; atol = 0.04)
-        # asking again about the same case's contacts gives the same answer
+        # repeated queries for the contacts of a case give the same answer
         household = Infectiousness(Dirac(10); kernel = Exponential(1.0), traceable = 0.5)
         m = ModelSpec(
             BranchingProcess(household);
