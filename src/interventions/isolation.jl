@@ -306,12 +306,9 @@ isolation time until its [`isolation_release_time`](@ref) (never released when
 `duration` is `Inf`). Each such contact is prevented with probability
 `1 - post_isolation_transmission`."""
 function competing_risk(iso::Isolation, parent, contact, state)
-    return _removal_risks(parent, 1.0 - _leak(iso, parent), _stretch_key(iso))
+    return _removal_risks(parent, 1.0 - _leak(iso.post_isolation_transmission, parent), _stretch_key(iso))
 end
 
-# The case's own fraction of transmission that continues while isolated: the
-# draw `initialise_episode!` recorded, or the number itself.
-_leak(iso::Isolation, ind) = _leak(iso.post_isolation_transmission, ind)
 _leak(leak::Real, ind) = leak
 _leak(leak, ind) = ind.state[:_post_isolation_transmission]
 
@@ -396,9 +393,8 @@ function initialise_individual!(iso::Isolation, individual, state)
     return nothing
 end
 
-# A reinfection redraws the test result and the leak, and ends the earlier
-# episode's own self-isolation, but leaves any quarantine standing on the
-# person alone.
+# A reinfection redraws the test result and ends the earlier episode's own
+# self-isolation, but leaves any quarantine standing on the person alone.
 function initialise_episode!(iso::Isolation, individual, state)
     reset!(iso, individual)
     _draw_test_positive!(iso, individual, state)

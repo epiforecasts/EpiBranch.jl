@@ -58,8 +58,7 @@ people in the network.
   might keep the default `1.0` and a community route of casual encounters take
   something much lower. `true` and `false` also work, as `1.0` and `0.0`. A
   `Distribution` or an `(rng, ind)` function is also accepted and is drawn
-  for each pair of case and contact, so tracing can find some contacts more
-  easily than others.
+  for each pair of case and contact.
 
   Naming comes before the tracing policy: a contact is traced only if the case
   names it and [`ContactTracing`](@ref) then traces it, so the overall
