@@ -137,8 +137,8 @@ Every model, built in or written against `generate_offspring` or
 `contacts_of`, decides each potential infection, a drawn time for an infector
 and a contact, in order of infection time, and calls every hook. A `Risk` can
 act on that infection, as can the end of the infectious period. Forward
-contact tracing needs a model that can name each case's contacts: every model
-can except the mass-action pools, homogeneous and mixing.
+contact tracing needs a model that can name each case's contacts, which every
+built-in model does.
 
 In practice:
 
@@ -203,7 +203,7 @@ In practice:
   `time` is when each person became a contact, and `ContactTracing` starts that
   contact's trace delay no earlier than then. A network names a person's
   neighbours and a household its members; the homogeneous and mixing models
-  have no list of who met whom, so tracing does not happen there.
+  record the contacts each case draws in its infectious window.
 
 ### Order of steps on the two kinds of model
 

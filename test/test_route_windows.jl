@@ -1,6 +1,12 @@
 # Route windows: the unit that lets one case carry several transmission routes,
 # each opening and closing on different states of its natural history.
 
+# A model with a simulation loop of its own that says nothing about contacts.
+struct OwnLoopModel <: EpiBranch.TransmissionModel end
+function EpiBranch.simulate_once(::OwnLoopModel, sim_opts::EpiBranch.SimOpts; layers...)
+    return nothing
+end
+
 # Blocks every transmission out of one named infector, whatever the time: the
 # smallest per-contact competing risk there is, and one an outside user could
 # have written without touching the package.
@@ -436,6 +442,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test infected(race([iso, ct])) == [true, true, true]
 
         # A model with its own simulation loop names no contacts unless it says so.
+        @test !EpiBranch.supplies_contacts(OwnLoopModel())
         @test EpiBranch.supplies_contacts(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
         )
