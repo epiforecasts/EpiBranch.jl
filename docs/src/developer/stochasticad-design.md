@@ -71,7 +71,7 @@ A comparison of two quantities that are both already realised has no draw to att
 - A comparison of two times fixed by earlier draws, such as the start of an isolation against the end of a window set at the same step.
 - A comparison of a time with an atom, such as a fixed delay against a fixed generation time.
 
-The engine refuses these under StochasticAD with an error. We do not call the estimator unbiased for a model that reaches one of them.
+The engine must refuse these under StochasticAD with an error. This is a requirement on the first code change: the extension currently has no such check, and its only refusal is the blanket error raised when a parameter reaches any time. Until the guard exists, the estimator is not called unbiased for a model that reaches one of them.
 
 The law needs a `logccdf` and an `invlogccdf` (or a `cdf` and a `quantile`) that are differentiable in the parameters, as the exponential and Weibull laws have. Other laws error.
 
