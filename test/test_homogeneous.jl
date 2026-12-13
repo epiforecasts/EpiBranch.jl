@@ -1098,7 +1098,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # progression reinfects and their draw gave them a finite wait.
         m = EpiBranch.MassAction(
             [[1]], Dict(1 => 1), reshape([1.0], 1, 1), [1.0], reshape([true], 1, 1),
-            Tuple{Int, Float64}[], nothing, nothing, :infection
+            Tuple{Int, Float64}[], nothing, :infection
         )
         waiting = Individual(; id = 1)
         waiting.state[:susceptible_again_time] = 5.0
@@ -1271,8 +1271,10 @@ end
         ); n_initial = 5, rng = StableRNG(1)
     )
     @test any(ind -> is_vaccinated(ind), EpiBranch.individuals(state))
-    # Source tracing is untouched, and an intervention on each case alone
-    # needs no contacts to be kept.
+    # Contacts are recorded only for an intervention that reads them.
+    @test !EpiBranch._reads_contacts(iso)
+    @test EpiBranch._reads_contacts(ct)
+    @test EpiBranch._reads_contacts(RingVaccination(leaky_efficacy = 0.8))
     @test_logs simulate(
         ModelSpec(pool; progression, attributes = attrs, interventions = [iso]);
         n_initial = 5, rng = StableRNG(1)

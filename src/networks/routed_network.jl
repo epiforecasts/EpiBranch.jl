@@ -271,11 +271,7 @@ function simulate_once(
     # proposed actions need them (`_apply_case_actions!` also reaches a
     # case's contacts via `_route_contacts`). Interventions never change
     # over a run, so this is decided once.
-    tracing = any(
-        iv -> traces_contacts(iv) ||
-            (proposes_actions(iv) && needs_contacts(iv)),
-        interventions
-    )
+    tracing = any(_reads_contacts, interventions)
     routes = Tuple((w, _route_targets(w, tracing)) for w in windows)
 
     sellke_race!(

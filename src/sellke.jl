@@ -676,7 +676,7 @@ function _warn_contactless(model, interventions)
         String[
             string(nameof(typeof(_innermost(iv))))
                 for iv in interventions
-                if traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv))
+                if _reads_contacts(iv)
         ]
     )
     isempty(names) && return nothing

@@ -206,13 +206,8 @@ function _simulate_mass_action(
     )
 
     members = 1:N
-    route = MassAction(
-        state, members; mixing_by, rate, calendar, from,
-        keep_contacts = any(
-            iv -> traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv)),
-            interventions
-        )
-    )
+    mass_action = MassAction(state, members; mixing_by, rate, calendar, from)
+    route = any(_reads_contacts, interventions) ? _RecordedContacts(mass_action) : mass_action
     sellke_race!(
         state, members, rng, sim_opts;
         seed! = (best, m, r) -> if chosen === nothing
@@ -221,7 +216,7 @@ function _simulate_mass_action(
             seed_initial_cases!(best, m, chosen)
         end,
         targets = route,
-        contacts = route.kept === nothing ? nothing : (id, _) -> get(route.kept, id, ()),
+        contacts = _recorded_contacts(route),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder
     )

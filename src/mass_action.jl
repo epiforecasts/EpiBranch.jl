@@ -25,8 +25,7 @@
 # the infector of a case is the member whose contact reached it first.
 
 """
-    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from,
-               keep_contacts = false)
+    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from)
 
 Mass-action contacts among `members` (global ids) of `state`, as the `targets`
 of a `_sellke_race!` route.
@@ -51,9 +50,6 @@ folds into the bound described below, keeping the cost per contact; a plain
 callable has none, so with it in force every pair in a group is drawn
 directly, at O(N) per case, the cost an unbounded window already incurs.
 
-With `keep_contacts`, the route keeps each case's drawn contacts as
-`(id, time)` pairs, in `kept`, for tracing to read.
-
 Each group's largest susceptibility is also read when the route is built, as the
 bound its proposals are sampled at. A member's susceptibility may fall during the
 run but not rise above that bound, which is how the race already reads it: as set
@@ -72,14 +68,13 @@ struct MassAction{T <: Real, S <: Real, U <: Real, C}
     # runs once per infectious window, since one race never calls it
     # concurrently with itself; reuse spares an allocation on each call.
     contacts::Vector{Tuple{Int, U}}
-    kept::Union{Nothing, Dict{Int, Vector{Tuple{Int, U}}}}  # drawn contacts of each case
     calendar::C                  # `nothing`, or a schedule scaling every rate
     from::Symbol                 # the state each member's window opens at
 end
 
 function MassAction(
         state::SimulationState, members; mixing_by::Tuple = (), rate,
-        calendar = nothing, from::Symbol = :infection, keep_contacts::Bool = false
+        calendar = nothing, from::Symbol = :infection
     )
     keys = Any[]
     index = Dict{Any, Int}()
@@ -113,7 +108,6 @@ function MassAction(
         groups, group_of, float.(rates), max_susceptibility,
         zeros(Bool, length(groups), length(groups)),
         Tuple{Int, _timetype(state)}[],
-        keep_contacts ? Dict{Int, Vector{Tuple{Int, _timetype(state)}}}() : nothing,
         calendar, from
     )
 end
@@ -167,9 +161,39 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
             contacts, state, group, r, bound, traits, open_t, window, m.calendar
         )
     end
-    m.kept === nothing || append!(get!(m.kept, infector_id, valtype(m.kept)()), contacts)
     return contacts
 end
+
+# A mass-action route that also keeps each case's drawn contacts as `(id,
+# time)` pairs, for tracing and ring vaccination to read. Only built when an
+# intervention reads contacts, so other runs keep nothing. A redraw on resume
+# goes through `propose_along` here, so it adds to what was kept.
+struct _RecordedContacts{M <: MassAction, U <: Real}
+    route::M
+    kept::Dict{Int, Vector{Tuple{Int, U}}}
+end
+function _RecordedContacts(m::MassAction{T, S, U}) where {T, S, U}
+    return _RecordedContacts(m, Dict{Int, Vector{Tuple{Int, U}}}())
+end
+
+proposes_own_contacts(::_RecordedContacts) = true
+route_pair_kernel(r::_RecordedContacts, infector_id, target_id, state) =
+    route_pair_kernel(r.route, infector_id, target_id, state)
+pending_beyond(r::_RecordedContacts, state, reinfects::Bool) =
+    pending_beyond(r.route, state, reinfects)
+resumable_route(r::_RecordedContacts) = resumable_route(r.route)
+resume_route!(r::_RecordedContacts, race, ri, old_max_time, traits) =
+    resume_route!(r.route, race, ri, old_max_time, traits, r)
+
+function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits)
+    contacts = propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
+    append!(get!(r.kept, infector_id, valtype(r.kept)()), contacts)
+    return contacts
+end
+
+# What the race reads a case's contacts from: nothing for a route that keeps none.
+_recorded_contacts(::Any) = nothing
+_recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 
 # Every pair in `group`, at rate `r` scaled by the member's susceptibility when
 # `traits` is set, sampled by the pairs with a contact in the window. A
