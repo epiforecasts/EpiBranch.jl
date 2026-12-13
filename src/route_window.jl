@@ -56,7 +56,10 @@ people in the network.
   this route, so that contact tracing can find it. People can name the people
   they live with but not the strangers they stood next to, so a household route
   might keep the default `1.0` and a community route of casual encounters take
-  something much lower. `true` and `false` also work, as `1.0` and `0.0`.
+  something much lower. `true` and `false` also work, as `1.0` and `0.0`. A
+  `Distribution` or an `(rng, ind)` function is also accepted and is drawn
+  for each pair of case and contact, so tracing can find some contacts more
+  easily than others.
 
   Naming comes before the tracing policy: a contact is traced only if the case
   names it and [`ContactTracing`](@ref) then traces it, so the overall
@@ -103,7 +106,7 @@ community = RouteWindow(:community;
     kernel = Exponential(4.0), traceable = 0.2, reach = community_contacts)
 ```
 """
-struct RouteWindow{K, R}
+struct RouteWindow{K, R, Tr}
     name::Symbol
     from::Union{Symbol, Nothing}
     until::Tuple
@@ -111,22 +114,23 @@ struct RouteWindow{K, R}
     reach::R
     removed_by_interventions::Bool
     contacts_from::Symbol
-    traceable::Float64
+    traceable::Tr
 
     function RouteWindow(
             name::Symbol, from::Union{Symbol, Nothing}, until::Tuple,
             kernel::K, reach::R, removed_by_interventions::Bool,
-            contacts_from::Symbol, traceable::Real
+            contacts_from::Symbol, traceable
         ) where {K, R}
-        0 <= traceable <= 1 || throw(
+        traceable isa Real && !(0 <= traceable <= 1) && throw(
             ArgumentError(
                 "route :$name has traceable = $traceable; it is a probability and " *
                     "must lie in [0, 1]"
             )
         )
-        return new{K, R}(
+        traceable = traceable isa Real ? Float64(traceable) : traceable
+        return new{K, R, typeof(traceable)}(
             name, from, until, kernel, reach, removed_by_interventions,
-            contacts_from, Float64(traceable)
+            contacts_from, traceable
         )
     end
 end
@@ -134,7 +138,7 @@ end
 function RouteWindow(
         name::Symbol; from::Union{Symbol, Nothing} = nothing, until::Tuple = (),
         kernel, reach = name, removed_by_interventions::Bool = false,
-        contacts_from::Symbol = :infection, traceable::Real = 1.0
+        contacts_from::Symbol = :infection, traceable = 1.0
     )
     return RouteWindow(
         name, from, until, kernel, reach, removed_by_interventions, contacts_from,
@@ -220,7 +224,7 @@ function route_contacts(
     certain = T[]                      # earliest time on a route at traceable 1
     uncertain = Tuple{Int, T, Float64}[]  # (contact slot, time, traceable) in (0, 1)
     for (w, route_targets) in routes
-        w.traceable > 0 || continue
+        w.traceable isa Real && w.traceable <= 0 && continue
         if w.contacts_from === :infection
             t = T(-Inf)
         else
@@ -234,10 +238,17 @@ function route_contacts(
                 push!(certain, T(Inf))
                 k = length(ids)
             end
-            if w.traceable == 1
+            p = sample_value(w.traceable, rng, ind)
+            0 <= p <= 1 || throw(
+                ArgumentError(
+                    "route :$(w.name) drew traceable = $p; it is a probability and " *
+                        "must lie in [0, 1]"
+                )
+            )
+            if p == 1
                 certain[k] = min(certain[k], t)
-            else
-                push!(uncertain, (k, t, w.traceable))
+            elseif p > 0
+                push!(uncertain, (k, t, p))
             end
         end
     end

@@ -1801,7 +1801,8 @@ before any population characteristic that reads the age.
   within `age_range`. If it is left out, ages are drawn uniformly from
   `age_range`.
 - `age_range`: youngest and oldest age as a tuple (default `(0, 90)`).
-- `prob_female`: probability that a person is female (default 0.5).
+- `prob_female`: probability that a person is female (default 0.5). A number, a
+  `Distribution` or an `(rng, ind)` function, drawn once per person.
 
 # Examples
 ```julia
@@ -1820,9 +1821,11 @@ attributes = [
 function demographics(;
         age_distribution::Union{Distribution, NoAgeDistribution} = NoAgeDistribution(),
         age_range::Tuple{Int, Int} = (0, 90),
-        prob_female::Real = 0.5
+        prob_female = 0.5
     )
-    return Demographics(age_distribution, age_range, float(prob_female))
+    return Demographics(
+        age_distribution, age_range, prob_female isa Real ? float(prob_female) : prob_female
+    )
 end
 
 """
@@ -1895,16 +1898,16 @@ end
 """Callable population characteristic `demographics` returns. Has a type,
 rather than being a bare closure, so [`EpiBranch.offspring_law_unchanged`](@ref)
 can recognise it as leaving the offspring law unchanged."""
-struct Demographics{D}
+struct Demographics{D, F}
     age_distribution::D
     age_range::Tuple{Int, Int}
-    prob_female::Float64
+    prob_female::F
 end
 
 function (d::Demographics)(rng, ind)
     rng = stream(rng, ind.id, :demographics)
     ind.state[:age] = _sample_age(rng, d.age_distribution, d.age_range)
-    return ind.state[:sex] = rand(rng) < d.prob_female ? :female : :male
+    return ind.state[:sex] = rand(rng) < sample_value(d.prob_female, rng, ind) ? :female : :male
 end
 
 _sample_age(rng, ::NoAgeDistribution, age_range) = rand(rng, age_range[1]:age_range[2])

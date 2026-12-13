@@ -750,3 +750,36 @@ end
     @test reproduction_number(mk(cens, iso)) ≈ 2.5 * cdf(Gamma(2.0, 1.0), 3.0)
     @test_throws ArgumentError EpiBranch._cdf_left("not a distribution", 3.0)
 end
+
+@testset "post_isolation_transmission takes a number, a distribution or a function" begin
+    model = BranchingProcess(NegBin(3.0, 0.5), LogNormal(1.6, 0.5))
+    attrs = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
+    run(iso) = simulate(
+        ModelSpec(model; interventions = [iso], attributes = attrs);
+        n_initial = 30, max_cases = 300, rng = StableRNG(7)
+    )
+    sizes(state) = [length(state.individuals), count(is_isolated, state.individuals)]
+
+    # A point mass draws the number it holds, so it reproduces the number.
+    number = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = 0.5)
+    point = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = Dirac(0.5))
+    func = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = (rng, ind) -> 0.5)
+    @test sizes(run(number))[1] > 100
+    @test sizes(run(point)) == sizes(run(number))
+    @test sizes(run(func)) == sizes(run(number))
+
+    # A distribution is drawn once per case and stays between 0 and 1.
+    beta = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = Beta(2, 8))
+    state = run(beta)
+    draws = [i.state[:_post_isolation_transmission] for i in state.individuals if haskey(i.state, :_post_isolation_transmission)]
+    @test length(draws) == length(state.individuals)
+    @test all(0 .<= draws .<= 1)
+    @test length(unique(draws)) > 1
+
+    # A draw outside [0, 1] is an error.
+    bad = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = Normal(3, 0.1))
+    @test_throws ArgumentError run(bad)
+
+    # A likelihood needs a number.
+    @test_throws ArgumentError EpiBranch.removal_block_probability(beta)
+end

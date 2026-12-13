@@ -195,7 +195,8 @@ known cases are quarantined through [`ContactTracing`](@ref).
   To time isolation from a test result, use `trigger = AfterPositiveTest(name)`.
 - `post_isolation_transmission`: fraction of normal transmission that
   continues while isolated, between 0 and 1 (default 0, perfect isolation;
-  0.25 would be leaky isolation).
+  0.25 would be leaky isolation). A number, a distribution or a function
+  `(rng, ind) -> ...`, drawn once per case. Likelihoods need a number.
 - `prevents_contact`: whether an isolated case has no contact with the people
   it would have infected (default `true`, as in hospital), so the contacts the
   isolation blocks are left out of [`contacts`](@ref) and tracing does not
@@ -238,7 +239,7 @@ Isolation(
 For extension authors: the case records `:isolated`, `:isolation_time`,
 `:isolation_release_time` and `:test_positive` in `ind.state`.
 """
-struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, P <: Real, U} <: AbstractIntervention
+struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, P, U} <: AbstractIntervention
     trigger::T
     eligibility::E
     delay::D
@@ -254,12 +255,14 @@ function Isolation(;
         trigger::IsolationTrigger = AfterSymptomOnset(),
         eligibility::IsolationEligibility = SymptomaticOnly(),
         test_sensitivity = 1.0,
-        post_isolation_transmission::Real = 0.0,
+        post_isolation_transmission = 0.0,
         prevents_contact::Bool = true
     )
+    post_isolation_transmission isa Real &&
+        (post_isolation_transmission = float(post_isolation_transmission))
     return Isolation(
         trigger, eligibility, delay, test_sensitivity,
-        float(post_isolation_transmission), duration, prevents_contact
+        post_isolation_transmission, duration, prevents_contact
     )
 end
 
@@ -303,8 +306,14 @@ isolation time until its [`isolation_release_time`](@ref) (never released when
 `duration` is `Inf`). Each such contact is prevented with probability
 `1 - post_isolation_transmission`."""
 function competing_risk(iso::Isolation, parent, contact, state)
-    return _removal_risks(parent, 1.0 - iso.post_isolation_transmission, _stretch_key(iso))
+    return _removal_risks(parent, 1.0 - _leak(iso, parent), _stretch_key(iso))
 end
+
+# The case's own fraction of transmission that continues while isolated: the
+# draw `initialise_episode!` recorded, or the number itself.
+_leak(iso::Isolation, ind) = _leak(iso.post_isolation_transmission, ind)
+_leak(leak::Real, ind) = leak
+_leak(leak, ind) = ind.state[:_post_isolation_transmission]
 
 # Each kind of isolation reads its own stretches separately from quarantine
 # and removals with a different block probability.
@@ -336,7 +345,17 @@ binding_release(::Isolation) = true
 # blocks all of it, the default. `household_offspring`
 # uses this fraction too, to weight a stretch's contribution to a case's
 # community-infectious person-time.
-removal_block_probability(iso::Isolation) = 1.0 - iso.post_isolation_transmission
+removal_block_probability(iso::Isolation) =
+    _block_probability(iso.post_isolation_transmission)
+_block_probability(leak::Real) = 1.0 - leak
+function _block_probability(leak)
+    throw(
+        ArgumentError(
+            "a likelihood needs `post_isolation_transmission` to be a number, " *
+                "not a distribution or a function of the individual"
+        )
+    )
+end
 
 function removal_gap_host_times(iso::Isolation)
     # Leaky isolation never closes the window (its block is per contact
@@ -373,14 +392,30 @@ function initialise_individual!(iso::Isolation, individual, state)
     delete!(individual.state, :_isolation_handle)
     delete!(individual.state, :_isolation_start)
     _draw_test_positive!(iso, individual, state)
+    _draw_leak!(iso.post_isolation_transmission, individual, state)
     return nothing
 end
 
-# A reinfection redraws the test result and ends the earlier episode's own
-# self-isolation, but leaves any quarantine standing on the person alone.
+# A reinfection redraws the test result and the leak, and ends the earlier
+# episode's own self-isolation, but leaves any quarantine standing on the
+# person alone.
 function initialise_episode!(iso::Isolation, individual, state)
     reset!(iso, individual)
     _draw_test_positive!(iso, individual, state)
+    _draw_leak!(iso.post_isolation_transmission, individual, state)
+    return nothing
+end
+
+_draw_leak!(::Real, individual, state) = nothing
+function _draw_leak!(leak, individual, state)
+    rng = stream(state.rng, individual.id, (:isolation, :leak))
+    p = sample_value(leak, rng, individual)
+    0 <= p <= 1 || throw(
+        ArgumentError(
+            "`post_isolation_transmission` drew $p; it is a probability and must lie in [0, 1]"
+        )
+    )
+    individual.state[:_post_isolation_transmission] = p
     return nothing
 end
 
