@@ -1,0 +1,1 @@
+`RoutedNetwork` takes its timing type from the kernels of its windows and its external hazard, as `NetworkProcess` does. A dual route-kernel parameter (for example under ForwardDiff) is therefore kept through `simulate` instead of failing on conversion to `Float64`.
