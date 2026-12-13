@@ -657,18 +657,18 @@ Whether a model knows each case's contacts (its offspring, household members
 or network neighbours), so that contact tracing, and actions that need a
 case's contacts, have people to act on (see
 [`trace_contacts!`](@ref EpiBranch.trace_contacts!)). True for the branching,
-household and network processes and for a model written against
-[`generate_offspring`](@ref) or [`contacts_of`](@ref); false for the
-mass-action models (`HomogeneousProcess`, `MixingProcess`), whose random
-mixing has no list of contacts. A model with a simulation loop of its own
+household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
+processes and for a model written against
+[`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
 pass a `contacts` function to `_sellke_race!`.
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
 
-# Warn once per run about an intervention that cannot act on a model naming no
-# contacts: one that traces, or proposes actions that need a case's contacts.
+# Warn once per run about an intervention that cannot act on a model with a
+# simulation loop of its own that names no contacts: one that traces, or
+# proposes actions that need a case's contacts.
 # Its hooks on the case itself, such as isolating it, still apply.
 function _warn_contactless(model, interventions)
     supplies_contacts(model) && return nothing
