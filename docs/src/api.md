@@ -878,6 +878,7 @@ EpiBranch.store_draw!
 EpiBranch.dose_value
 EpiBranch.draw_protection
 EpiBranch.blocked_probability
+EpiBranch.blocked_onward_probability
 EpiBranch.immunity_delay
 EpiBranch.disease_protection
 ```
@@ -981,6 +982,7 @@ EpiBranch.validate_removal_gap_keys
 EpiBranch.REMOVAL_STRETCHES_KEY
 EpiBranch.LEAKY_REMOVAL_STRETCHES_KEY
 EpiBranch.susceptibility_components
+EpiBranch.infectiousness_scaling
 EpiBranch.susceptibility_host_times
 EpiBranch.binding_release
 EpiBranch.removal_gap_host_times
