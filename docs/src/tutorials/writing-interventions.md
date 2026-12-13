@@ -796,8 +796,8 @@ traits with defaults:
   after which the trigger is open, or `nothing` (the default). Define it only
   when the trigger depends on nothing but the cumulative number of infections,
   as `Infections` does: a model of counts then opens the schedule on the first
-  day the cumulative infections reach that number. For any other condition it
-  would open the schedule at the wrong time, so leave the default and the
+  day the cumulative infections reach that number. Any other condition would
+  open the schedule at the wrong time. Leave the default for those, and the
   schedule is applied on the individual path only.
 - `EpiBranch.required_transitions(trigger)` names the clinical transitions the
   model's `progression` must include for the trigger to work, `()` by default.
