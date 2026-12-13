@@ -781,9 +781,9 @@ For a vaccination's `VaccineEffect` this is
 vaccinated infector once immune, whether or not the vaccine protected them
 against infection, and `all_or_nothing_duration` does not end it. A value drawn
 from a distribution or a function is shared by all the people the infector
-could infect, and the likelihood does not factorise over those people, so a
+could infect, and the likelihood does not factorise over those people. A
 `VaccineEffect` with a positive `infectiousness_efficacy` that is not a number
-is refused. An effect of your own that answers
+is therefore refused. An effect of your own that answers
 for infectiousness defines a method, and
 [`susceptibility_host_times`](@ref EpiBranch.susceptibility_host_times) for the
 event times it reads. For a collection, the one non-`nothing` answer among them
