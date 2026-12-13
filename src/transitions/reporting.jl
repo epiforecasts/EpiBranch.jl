@@ -11,8 +11,8 @@ days after symptom onset (or after `from`, if given). Each case records
 - `probability`: the chance a case is reported, a number or a function
   `(rng, ind) -> ...` (for example a different detection probability per risk
   group).
-- `from`: the time the delay is measured from. Symptom onset by default, unlike
-  [`Transition`](@ref), which counts from infection;
+- `from`: the time the delay is measured from. Symptom onset by default, where
+  [`Transition`](@ref) counts from infection;
   another recorded time such as `:test_time` (`:test` works too) or
   `:admission_time`; or a function of the individual, such as
   `ind -> ind.infection_time`.

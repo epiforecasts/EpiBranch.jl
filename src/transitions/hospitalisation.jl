@@ -4,7 +4,8 @@
 Hospital admission: each case is admitted with probability `probability`
 (default 0.2), `delay` days after symptom onset (or after `from`; unlike
 [`Transition`](@ref), which counts from infection). Each case records
-`:admitted` (`true`/`false`) and `:admission_time` (`Inf` if never admitted). `delay`, `rate`, `probability` and `from` take the same forms as in
+`:admitted` (`true`/`false`) and `:admission_time` (`Inf` if never admitted).
+`delay`, `rate`, `probability` and `from` take the same forms as in
 [`Reporting`](@ref); cases that never reached `from` are not admitted.
 
 # Examples
