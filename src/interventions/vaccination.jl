@@ -945,8 +945,8 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng; symp
     contact.state[_vaccine_draw_key(label)] = draw
     contact.state[_immunity_time_key(label)] = vacc_t + immunity_delay(effect, draw)
     ladder = disease_protection(effect, draw)
-    # A dose to a settled contact keeps their case as it was, so it draws no
-    # symptom protection.
+    # A dose to a settled contact draws no symptom protection, to leave their
+    # case unchanged.
     symptoms || (ladder = Base.structdiff(ladder, NamedTuple{(_SYMPTOMATIC,)}))
     _record_disease_protection!(contact, label, ladder, rng)
     record_effect_draws!(v, contact, label, rng)
