@@ -152,7 +152,7 @@ vaccinated_spec = ModelSpec(
     BranchingProcess(Poisson(2.0), Exponential(5.0));
     interventions = [
         MassVaccination(
-            coverage = p, efficacy = 1.0, eligibility_time = 0.0, delay_to_immunity = 0.0
+            coverage = p, leaky_efficacy = 1.0, eligibility_time = 0.0, delay_to_immunity = 0.0
         ),
     ]
 )

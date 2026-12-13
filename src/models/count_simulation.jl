@@ -550,7 +550,7 @@ end
 # Give a campaign's doses for `[t0, t1)` to the susceptibles. A dose reaches a
 # susceptible of a type with probability equal to the share of susceptibles in
 # the population of the type at the start of the interval, and protects with
-# probability `efficacy`. With no doses nothing is drawn.
+# probability `leaky_efficacy`. With no doses nothing is drawn.
 function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes, protected)
     doses = _doses_by_type(rng, c, c.budget, t0, t1, sizes)
     for i in eachindex(susceptibles)
@@ -558,9 +558,9 @@ function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
         n = if c.dosing === nothing
             reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
-            rand(rng, Binomial(reached, c.efficacy))
+            rand(rng, Binomial(reached, c.leaky_efficacy))
         else
-            protected_by_doses(c.dosing, rng, doses[i], c.efficacy, susceptibles[i], protected[i], sizes[i])
+            protected_by_doses(c.dosing, rng, doses[i], c.leaky_efficacy, susceptibles[i], protected[i], sizes[i])
         end
         susceptibles[i] -= n
         protected[i] += n

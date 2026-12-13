@@ -46,7 +46,7 @@ adding a latent period (a step to `:infectious`) makes it SEIR. Further steps
 Interventions attach through two seams. An intervention that removes a case from
 transmission, such as `Isolation`, shortens its infectious window and curtails
 spread; one whose effect is a per-contact block, such as a leaky isolation or a
-vaccine's efficacy, is resolved against each contact a pair makes, and a
+vaccine's protection, is resolved against each contact a pair makes, and a
 blocked contact leaves the pair to meet again, so blocking a fraction of the
 contacts thins the force of infection by the same fraction. Per-individual
 susceptibility and infectiousness reach that thinning directly: they scale the

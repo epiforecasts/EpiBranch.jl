@@ -56,7 +56,8 @@ function _event_loglik(
     cap = min(cap, followup_end)
     occurred = flag && time <= cap
     ll = transition_term(
-        x.probability, x.delay, individual, anchor, occurred;
+        _gated(x.probability, individual, flag_key, anchor),
+        x.delay, individual, anchor, occurred;
         censor = min(infection_aborted_time(individual), cap)
     )
     occurred || return (ll, false)
