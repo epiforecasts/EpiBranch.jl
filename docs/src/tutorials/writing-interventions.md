@@ -775,7 +775,7 @@ day 10, which is how built-in interventions are started.
 `start_after` opens a schedule on a condition instead of a date, and takes any
 subtype of [`AbstractTrigger`](@ref EpiBranch.AbstractTrigger). The built-in
 [`Infections`](@ref) and [`ReportedCases`](@ref) are two; a trigger of your own
-works without any change to `Scheduled`. It needs one method, and has two
+works without any change to `Scheduled`. It needs one method, and has
 traits with defaults:
 
 - `EpiBranch.is_triggered!(trigger, state)` says whether the condition holds
@@ -792,6 +792,13 @@ traits with defaults:
   neither the case count nor the number of reports already made can fall. The
   answer matters for fitting: a schedule that can close again gives up the
   isolation releases the likelihood would otherwise use.
+- `EpiBranch.infection_threshold(trigger)` returns the number of infections
+  after which the trigger is open, or `nothing` (the default). Define it only
+  when the trigger depends on nothing but the cumulative number of infections,
+  as `Infections` does: a model of counts then opens the schedule on the first
+  day the cumulative infections reach that number. For any other condition it
+  would open the schedule at the wrong time, so leave the default and the
+  schedule is applied on the individual path only.
 - `EpiBranch.required_transitions(trigger)` names the clinical transitions the
   model's `progression` must include for the trigger to work, `()` by default.
   Building a `ModelSpec` without one of them gives a warning naming the
