@@ -248,9 +248,9 @@ end
 
 # The number of the `n` people who accept a dose. As on the individual path,
 # a person who declines is dropped before the budget is spent, so refusals use
-# none of it. Each person accepts independently, so the accepters are drawn
-# rather than rounded, which would drop small groups on every day. The three
-# counts are drawn from disjoint parts of the group so they stay consistent.
+# none of it. Each person accepts independently, and the accepters are drawn
+# because rounding would drop small groups on every day. The three counts come
+# from disjoint parts of the group, which keeps them consistent.
 function _accepting(rng::AbstractRNG, c::_Campaign, susceptibles, protected, size)
     c.coverage >= 1 && return susceptibles, protected, size
     others = max(size - susceptibles - protected, 0)
