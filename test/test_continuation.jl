@@ -395,8 +395,8 @@ end
         )
         infected(s) = count(is_infected, individuals(s))
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, efficacy = 1.0,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 20.0, all_or_nothing_efficacy = 1.0,
+            leaky_efficacy = 1.0
         )
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         at_pause = infected(paused)
@@ -408,14 +408,39 @@ end
         vaccinated = simulate(spec([campaign]), paused; max_time = 60.0)
         @test infected(vaccinated) == at_pause
 
-        # A leaky intervention added at the pause slows the outbreak.
+        # A dose to which only 90% respond, added at the pause, slows the outbreak.
         paused = simulate(spec(); n_initial = 20, max_time = 20.0, rng = StableRNG(1))
         leaky = MassVaccination(
-            eligibility_time = (rng, ind) -> 20.0, efficacy = 0.9,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 20.0, all_or_nothing_efficacy = 0.9,
+            leaky_efficacy = 1.0
         )
         slowed = simulate(spec([leaky]), paused; max_time = 60.0)
         @test at_pause < infected(slowed) < infected(plain)
+    end
+
+    @testset "a continuation keeps the response already drawn for a dose" begin
+        n = 4000
+        spec(ivs) = ModelSpec(
+            MixingProcess(; population = Population(n), rate = (a, b) -> 0.4 / n);
+            progression = [
+                Transition(:recovered; from = :infection, delay = Exponential(5.0), terminal = true),
+            ],
+            interventions = ivs
+        )
+        dose(; kw...) = MassVaccination(
+            eligibility_time = 0, all_or_nothing_efficacy = 0.5, leaky_efficacy = 0.8; kw...
+        )
+        paused = simulate(spec([dose()]); n_initial = 20, max_time = 10.0, rng = StableRNG(1))
+        before = [vaccine_efficacy(i) for i in individuals(paused)]
+        @test 0.45 < count(==(0.8), before) / length(before) < 0.55
+        # The same dose with a changed coverage: whoever responded still does,
+        # and the share of responders among the vaccinated stays at one half.
+        continued = simulate(spec([dose(coverage = 0.9)]), paused; max_time = 20.0)
+        after = [vaccine_efficacy(i) for i in individuals(continued)]
+        @test after[1:length(before)] == before
+        vaccinated = filter(i -> is_vaccinated(i), individuals(continued))
+        share = count(i -> vaccine_efficacy(i) > 0, vaccinated) / length(vaccinated)
+        @test 0.45 < share < 0.55
     end
 
     @testset "a continued run with listed contacts takes a blocking intervention" begin
@@ -425,8 +450,8 @@ end
         # kernel agrees with a run that had the intervention from the pause.
         sir = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
         campaign = MassVaccination(
-            eligibility_time = (rng, ind) -> 4.0, efficacy = 0.8,
-            mode = AllOrNothingMode()
+            eligibility_time = (rng, ind) -> 4.0, all_or_nothing_efficacy = 0.8,
+            leaky_efficacy = 1.0
         )
         infected(s) = count(is_infected, individuals(s))
         function agree(process, seeds)
@@ -619,7 +644,7 @@ end
             interventions = [
                 Isolation(delay = 1.0, duration = Inf),
                 GroupVaccination(
-                    efficacy = 0.9, eligibility = OnSymptomOnset(),
+                    leaky_efficacy = 0.9, eligibility = OnSymptomOnset(),
                     dose_delay = DiscreteNonParametric([0.5, 1.0, 2.0], [0.3, 0.4, 0.3])
                 ),
             ],

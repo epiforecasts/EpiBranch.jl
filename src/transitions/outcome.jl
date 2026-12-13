@@ -137,22 +137,10 @@ Death(delay = LogNormal(2.5, 0.4),
 `delay` is a distribution, a fixed number of days or such a function. `from`
 takes the same forms as in [`Reporting`](@ref).
 
-A vaccine that lowers mortality (a [`RingVaccination`](@ref) or
-[`MassVaccination`](@ref) with `severity_efficacy`) acts through the same
-function, using [`severity_efficacy`](@ref) and [`immunity_time`](@ref):
-
-```julia
-Death(delay = LogNormal(2.5, 0.4),
-      probability = (rng, ind) ->
-          immunity_time(ind) <= onset_time(ind) ?
-              0.7 * (1 - severity_efficacy(ind)) : 0.7)
-```
-
-Comparing `immunity_time(ind)` with `onset_time(ind)` means a dose whose
-protection had not developed by symptom onset gives none; testing
-`is_vaccinated(ind)` alone would count it as protective. Combine it with an
-age-dependent case fatality ratio by multiplying that ratio by
-`1 - severity_efficacy(ind)` once the case is immune.
+A vaccine that lowers mortality names the state in its `disease_efficacy`, for
+example `RingVaccination(leaky_efficacy = 0.6, disease_efficacy = (died = 0.7,))`.
+`probability` is then multiplied by `1 - 0.7` for a case that is immune when the
+step starts, whatever `probability` is; the step reads nothing of the vaccine.
 """
 Base.@kwdef struct Death{D, P, F} <: AbstractClinicalTransition
     delay::D
@@ -200,7 +188,7 @@ function transition_loglik(
     # the death either did not occur or came later.
     competing = isfinite(t) ? Inf : _competing_outcome_time(individual, :died)
     ll = transition_term(
-        d.probability, d.delay, individual, anchor, candidate;
+        _gated(d.probability, individual, :died, anchor), d.delay, individual, anchor, candidate;
         censor = min(competing, infection_aborted_time(individual), followup_end)
     )
     candidate || return ll

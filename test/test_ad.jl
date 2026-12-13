@@ -545,7 +545,7 @@ end
         probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
-    rv = RingVaccination(efficacy = 0.8, onward_efficacy = 0.5)
+    rv = RingVaccination(leaky_efficacy = 0.8, infectiousness_efficacy = 0.5)
     function total_infection_time(μ)
         model = BranchingProcess(NegBin(2.0, 0.5), LogNormal(μ, 0.5))
         state = simulate(
@@ -573,24 +573,25 @@ end
     parent = Individual(id = 1, infection_time = 0.0)
     parent.state[:vaccinated] = true
     parent.state[:vaccination_time] = 2.0
+    parent.state[:vaccine_efficacy] = 0.6
 
     immunity(delay) = EpiBranch._contact_risk(
-        RingVaccination(efficacy = 0.6, delay_to_immunity = delay), contact
+        RingVaccination(leaky_efficacy = 0.6, delay_to_immunity = delay), contact
     ).event_time
     @test ForwardDiff.derivative(immunity, 3.0) == 1.0
 
-    # The contact-side block composes the stored efficacy with the
-    # post-exposure one, so the derivative is 1 - efficacy.
+    # The contact-side block composes the stored protection with the
+    # post-exposure one, so the derivative is 1 - protection.
     block(post) = EpiBranch._contact_risk(
         RingVaccination(
-            efficacy = 0.6, delay_to_immunity = 3.0,
+            leaky_efficacy = 0.6, delay_to_immunity = 3.0,
             post_exposure_efficacy = post
         ), contact
     ).block_probability
     @test ForwardDiff.derivative(block, 0.5) ≈ 0.4
 
-    onward(efficacy) = EpiBranch._onward_risk(
-        RingVaccination(efficacy = 0.6, onward_efficacy = efficacy),
+    onward(protection) = EpiBranch._onward_risk(
+        RingVaccination(leaky_efficacy = 0.6, infectiousness_efficacy = protection),
         parent, contact
     ).block_probability
     @test ForwardDiff.derivative(onward, 0.5) == 1.0
@@ -621,13 +622,13 @@ end
     single(delay) = sum(
         ind.state[:vaccination_time]
             for ind in dosed(
-                run_with([iso, ct, RingVaccination(efficacy = 0.5, dose_delay = delay)]),
+                run_with([iso, ct, RingVaccination(leaky_efficacy = 0.5, dose_delay = delay)]),
                 :vaccinated
             )
     )
     n_single = length(
         dosed(
-            run_with([iso, ct, RingVaccination(efficacy = 0.5, dose_delay = 7.0)]),
+            run_with([iso, ct, RingVaccination(leaky_efficacy = 0.5, dose_delay = 7.0)]),
             :vaccinated
         )
     )
@@ -636,9 +637,9 @@ end
 
     # Each boost lands `dose_delay` days after its trace, so the derivative of
     # the boosts' total timing is the number of boosts given.
-    prime = RingVaccination(efficacy = 0.6, dose_label = :prime)
+    prime = RingVaccination(leaky_efficacy = 0.6, dose_label = :prime)
     boost(delay) = RingVaccination(
-        efficacy = 0.5, dose_delay = delay,
+        leaky_efficacy = 0.5, dose_delay = delay,
         requires_dose = :prime, dose_label = :boost
     )
     boost_time(delay) = sum(
@@ -653,7 +654,7 @@ end
 # Efficacy and delay to immunity propagate as duals through every vaccination
 # type into the state each dose records. The recorded immunity time moves one
 # for one with the delay, so its derivative is the number of doses given.
-@testset "AD through vaccination efficacy and delay to immunity" begin
+@testset "AD through vaccination protection and delay to immunity" begin
     clinical = clinical_presentation(
         incubation_period = LogNormal(1.5, 0.5), prob_asymptomatic = 0.0
     )
@@ -676,15 +677,16 @@ end
                 spec; n_initial = 20, rng = StableRNG(20260701),
                 stopping_rules = [Extinction(), MaxGenerations(5)]
             )
-            doses = [ind.state[key] for ind in individuals(state) if is_vaccinated(ind)]
+            read(ind) = key === :vaccine_efficacy ? vaccine_efficacy(ind) : ind.state[key]
+            doses = [read(ind) for ind in individuals(state) if is_vaccinated(ind)]
             return (sum(doses), length(doses))
         end
     end
     delays = (
-        x -> RingVaccination(efficacy = 0.8, delay_to_immunity = x),
-        x -> MassVaccination(efficacy = 0.8, eligibility_time = 2.0, delay_to_immunity = x),
+        x -> RingVaccination(leaky_efficacy = 0.8, delay_to_immunity = x),
+        x -> MassVaccination(leaky_efficacy = 0.8, eligibility_time = 2.0, delay_to_immunity = x),
         x -> GroupVaccination(
-            efficacy = 0.8, delay_to_immunity = x,
+            leaky_efficacy = 0.8, delay_to_immunity = x,
             eligibility = OnSymptomOnset()
         ),
     )
@@ -695,9 +697,9 @@ end
         @test ForwardDiff.derivative(x -> f(x)[1], 2.0) == n_doses
     end
     efficacies = (
-        x -> RingVaccination(efficacy = x),
-        x -> MassVaccination(efficacy = x, eligibility_time = 2.0),
-        x -> GroupVaccination(efficacy = x, eligibility = OnSymptomOnset()),
+        x -> RingVaccination(leaky_efficacy = x),
+        x -> MassVaccination(leaky_efficacy = x, eligibility_time = 2.0),
+        x -> GroupVaccination(leaky_efficacy = x, eligibility = OnSymptomOnset()),
     )
     for make in efficacies
         f = recorded_effect(make, :vaccine_efficacy)
@@ -900,5 +902,57 @@ end
         @test simulate(
             spec((a, b) -> 1 // 40, progression); n_initial = 1, rng = StableRNG(5)
         ) isa Any
+    end
+end
+
+@testset "AD through isolation and tracing delays on every population model" begin
+    n = 8
+    reach = [[j for j in 1:n if j != i] for i in 1:n]
+    adjacency = reach
+    builders = Dict(
+        "routed network" => process -> RoutedNetwork(
+            [RouteWindow(:only; until = (:recovered,), kernel = Exponential(3.0), reach = reach)]
+        ),
+        "network" => process -> NetworkProcess(adjacency, Exponential(3.0)),
+        "household" => process -> HouseholdProcess([4, 4], Exponential(3.0)),
+    )
+    opts = Dict(
+        "routed network" => (; initial_cases = [1]),
+        "network" => (; initial_cases = [1]),
+        "household" => (; initial_cases = [1, 5]),
+    )
+    for (name, build) in builders
+        function run_model(d, p)
+            model = ModelSpec(
+                build(nothing);
+                progression = [Transition(:recovered; delay = 6.0, terminal = true)],
+                attributes = clinical_presentation(
+                    incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+                ),
+                interventions = [
+                    Isolation(delay = Exponential(d), duration = Inf),
+                    ContactTracing(probability = p, delay = Exponential(0.5), action = FlagOnly()),
+                ]
+            )
+            return individuals(simulate(model; opts[name]..., rng = StableRNG(1)))
+        end
+        total_isolation_time(inds) = sum(
+            isolation_time(i) for i in inds if is_infected(i) && isfinite(isolation_time(i))
+        )
+
+        d0, p0 = 1.0, 0.8
+        @testset "$name" begin
+            @test count(is_infected, run_model(d0, p0)) > 1
+            grad = ForwardDiff.derivative(d -> total_isolation_time(run_model(d, p0)), d0)
+            reference = FiniteDifferences.central_fdm(5, 1)(
+                d -> total_isolation_time(run_model(d, p0)), d0
+            )
+            @test grad ≈ reference rtol = 1.0e-6
+            # A dual tracing probability runs without error. Its derivative is not
+            # asserted because a Bernoulli draw has no pathwise gradient.
+            @test ForwardDiff.derivative(
+                p -> total_isolation_time(run_model(d0, p)), p0
+            ) isa Real
+        end
     end
 end
