@@ -66,7 +66,7 @@ A [`Risk`](@ref) is what `competing_risk` returns.
 at or after time `t` with probability `p`. An optional `release_time` ends the
 block, for a removal such as quarantine that ends. Return `nothing` when the
 intervention does not affect a pair, or a tuple of risks when it acts in more
-than one way: `RingVaccination` returns a risk on the contact (lower
+than one way: a vaccination returns a risk on the contact (lower
 susceptibility) alongside one on the infector (lower onward infectiousness).
 A contact is infected only if no risk blocks it.
 
@@ -165,8 +165,9 @@ In practice:
 - On a network or household model, `loglikelihood(data, spec)` refuses any
   part of `spec` the likelihood cannot represent: a per-contact block that
   does not come from a recorded removal stretch (`RingVaccination`'s
-  `onward_efficacy`, say), or an effect not declared through
-  `infection_likelihood_compatible` or `susceptibility_components`. Complete
+  `post_exposure_efficacy`, say), or an effect not declared through
+  `infection_likelihood_compatible`, `susceptibility_components` or
+  `infectiousness_scaling`. Complete
   and leaky isolation are both fitted exactly (the latter through
   [`EpiBranch.removal_block_probability`](@ref EpiBranch.removal_block_probability)),
   and so is vaccination within the limits listed in [Likelihood
@@ -983,7 +984,7 @@ a parameter describing whom a dose reaches belongs on the new type.
 An effect only your vaccination has is a field of the type (`booster_uptake`
 above). Its per-dose draw is recorded by a method of
 `EpiBranch.record_effect_draws!`, which every dose calls. `RingVaccination`
-records `post_exposure_efficacy` and `onward_efficacy` that way:
+records `post_exposure_efficacy` that way:
 
 ```julia
 _booster_uptake_key(label) = Symbol("booster_uptake_", label)
@@ -1005,31 +1006,68 @@ stores the draw.
 - [`EpiBranch.draw_protection`](@ref)`(effect, rng, ind)` returns what is drawn for a person when the dose is given. It is stored on the person and handed to the second hook, so draw everything random per person here, once.
 - [`EpiBranch.blocked_probability`](@ref)`(effect, draw, dt)` returns the probability that an exposure `dt` days after the dose is blocked, given that draw.
 
-Two more have defaults: [`EpiBranch.immunity_delay`](@ref)`(effect, draw)`, the days from the dose to the immunity time that [`immunity_time`](@ref) reads (default 0), and [`EpiBranch.disease_protection`](@ref)`(effect, draw)`, the protection against states of the progression (default none).
+Three more have defaults: [`EpiBranch.immunity_delay`](@ref)`(effect, draw)`, the days from the dose to the immunity time that [`immunity_time`](@ref) reads (default 0), [`EpiBranch.blocked_onward_probability`](@ref)`(effect, draw, dt)`, the probability that an onward transmission `dt` days after the dose is blocked (default 0), and [`EpiBranch.disease_protection`](@ref)`(effect, draw)`, the protection against states of the progression (default none).
 
-In this example the protection from the vaccine comes from an antibody titre. Each person draws a peak titre at dosing, here from a `LogNormal`. The titre halves every `half_life` days, and an exposure is blocked with probability `titre / (titre + protective)`, a dose-response on the current titre:
+A dose can act on three things: the vaccinated person's own infection, the infections they go on to cause, and the course of their disease. The built-in [`VaccineEffect`](@ref) sets each with its own parameter (`leaky_efficacy`, `infectiousness_efficacy` and `disease_efficacy`) and correlates them only through whether the vaccine protects a person at all (`all_or_nothing_efficacy`). Given that it does, each takes its own value. An effect of your own can tie them to one per-person quantity, as in this example, where they come from an antibody titre. Each person draws a peak titre at dosing, here from a `LogNormal`. The titre halves every `half_life` days, and each effect has its own dose-response on the current titre, `titre / (titre + k)`, with its own half-saturation constant `k`: `protective` for an exposure, `onward` for an onward transmission, and one for each state of `disease`. A constant of `Inf` gives no effect:
 
 ```@example interventions_dev
-struct TitreEffect{D <: Distribution} <: AbstractVaccineEffect
+struct TitreEffect{D <: Distribution, S <: NamedTuple} <: AbstractVaccineEffect
     peak::D
     half_life::Float64
     protective::Float64
+    onward::Float64
+    disease::S
 end
 
-titre_protection(e::TitreEffect, peak, dt) = (t = peak * 2.0^(-dt / e.half_life); t / (t + e.protective))
+function TitreEffect(peak, half_life, protective; onward = Inf, disease = (;))
+    return TitreEffect(peak, half_life, protective, Float64(onward), disease)
+end
+
+response(titre, k) = titre / (titre + k)
+titre_at(e::TitreEffect, peak, dt) = peak * 2.0^(-dt / e.half_life)
+titre_protection(e::TitreEffect, peak, dt) = response(titre_at(e, peak, dt), e.protective)
 
 # The peak titre of this person, drawn once when the dose is given.
 EpiBranch.draw_protection(e::TitreEffect, rng, ind) = rand(rng, e.peak)
 
+# Against infection: an exposure `dt` days after the dose.
 EpiBranch.blocked_probability(e::TitreEffect, peak, dt) = titre_protection(e, peak, dt)
+
+# Against infectiousness: an onward transmission `dt` days after the dose.
+function EpiBranch.blocked_onward_probability(e::TitreEffect, peak, dt)
+    return response(titre_at(e, peak, dt), e.onward)
+end
+
+# Against disease: the reduction in the probability of reaching each state of
+# the progression, from the person's peak titre.
+EpiBranch.disease_protection(e::TitreEffect, peak) = map(k -> response(peak, k), e.disease)
+```
+
+One person's titre then sets all three. For the same titre, the protection against infection, against infectiousness and against disease differ, because each has its own half-saturation constant:
+
+```@example interventions_dev
+all_three = TitreEffect(
+    LogNormal(0.0, 0.5), 30.0, 1.0; onward = 3.0, disease = (admitted = 0.5, died = 0.2)
+)
+[
+    (
+            peak = peak,
+            infection = round(EpiBranch.blocked_probability(all_three, peak, 0.0), digits = 2),
+            infectiousness = round(EpiBranch.blocked_onward_probability(all_three, peak, 0.0), digits = 2),
+            disease = map(x -> round(x, digits = 2), EpiBranch.disease_protection(all_three, peak)),
+        )
+        for peak in (0.5, 1.0, 4.0)
+]
 ```
 
 The shape of the dose-response and the spread of the peaks set the kind of vaccine. With a steep dose-response and a wide spread of peaks, a person is either well above the protective titre or well below it, and the vaccine is close to all-or-nothing. With a shallow dose-response and a narrow spread, everyone has about the same partial protection, and the vaccine is close to leaky. Because each person decays from their own peak, the share protected and the degree of protection wane together.
 
-Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. The share of contacts blocked falls as the titre decays:
+Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. A contact is blocked by their own protection against infection or by their infector's protection against infectiousness, so the share blocked shows each effect alone and both together. It falls as the titre decays:
 
 ```@example interventions_dev
 titre = TitreEffect(LogNormal(0.0, 0.5), 30.0, 1.0)
+onward_titre = TitreEffect(LogNormal(0.0, 0.5), 30.0, Inf; onward = 1.0)
+both_titre = TitreEffect(LogNormal(0.0, 0.5), 30.0, 1.0; onward = 1.0)
 
 function share_blocked(effect, days)
     model = ModelSpec(
@@ -1043,10 +1081,17 @@ function share_blocked(effect, days)
     contacts = count(ind -> ind.parent_id != 0, individuals(state))
     return round(1 - (state.cumulative_cases - n) / contacts, digits = 2)
 end
-[days => share_blocked(titre, days) for days in (5.0, 30.0, 90.0)]
+[
+    days => (
+            infection = share_blocked(titre, days),
+            infectiousness = share_blocked(onward_titre, days),
+            both = share_blocked(both_titre, days),
+        )
+        for days in (5.0, 30.0, 90.0)
+]
 ```
 
-To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It returns the same protection as a mixture over the draw, written as hazard scalings from the immunity time recorded at the dose. The peak here is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows the titre for that peak:
+To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It returns the same protection as a mixture over the draw, written as hazard scalings from the immunity time recorded at the dose. The peak here is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows the titre for that peak. The block also defines `infectiousness_scaling`, explained after it:
 
 ```@example interventions_dev
 function EpiBranch.susceptibility_components(e::TitreEffect, host; n = 100)
@@ -1056,6 +1101,13 @@ function EpiBranch.susceptibility_components(e::TitreEffect, host; n = 100)
         peak = quantile(e.peak, (i - 0.5) / n)
         (1 / n) => EpiBranch.HazardScaling(τ, dt -> 1 - titre_protection(e, peak, dt))
     end
+end
+
+function EpiBranch.infectiousness_scaling(e::TitreEffect, host)
+    isinf(e.onward) || throw(
+        ArgumentError("a titre's effect on infectiousness is shared by every infectee")
+    )
+    return nothing
 end
 
 clinical_hh = clinical_presentation(incubation_period = Dirac(0.0))
@@ -1079,6 +1131,8 @@ no_protection = TitreEffect(LogNormal(-20.0, 0.5), 30.0, 1.0)
 ```
 
 The simulated protection scores better than none. Without a method of `susceptibility_components` the likelihood refuses the effect with an error naming the method to add.
+
+The effect on infectiousness has its own method, [`EpiBranch.infectiousness_scaling`](@ref)`(effect, host)`, which returns the [`EpiBranch.HazardScaling`](@ref) of the hazard the person exerts on everyone else. An effect that defines `blocked_onward_probability` has to define it too, or the likelihood refuses it. The titre cannot be fitted this way: a person's peak is shared by everyone they could infect, so the likelihood cannot sum over it one susceptible at a time. The method above therefore accepts a titre with no response on infectiousness and refuses one with a response, which is simulated and not fitted.
 
 ### Protection that varies between people
 

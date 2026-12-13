@@ -41,21 +41,21 @@ and quarantines them, also for good.
 
 ## Protection from a dose
 
-A dose protects from `delay_to_immunity` days after it is given (0 by default). It has up to five effects; two of them, `onward_efficacy` and `post_exposure_efficacy`, are only on [`RingVaccination`](@ref):
+A dose protects from `delay_to_immunity` days after it is given (0 by default). It has up to five effects. The first four are on every vaccination, and `post_exposure_efficacy` is only on [`RingVaccination`](@ref). Three of them act on different things: the vaccinated person's own infection (`leaky_efficacy`), the infections they go on to cause (`infectiousness_efficacy`) and the course of their disease (`disease_efficacy`).
 
 | Parameter | What it does | Acts if protection starts |
 |---|---|---|
 | `leaky_efficacy` | reduces the probability that an exposure infects a person the vaccine protects | before the exposure |
 | `all_or_nothing_efficacy` | the share of vaccinated people the vaccine protects at all (default 1) | when the dose is given |
 | `disease_efficacy` | reduces, given infection, the probability of reaching a state of the progression, such as `symptomatic`, `admitted` or `died` | before the transition into that state starts |
-| `onward_efficacy` | the vaccinated person infecting others | before each of their transmissions |
+| `infectiousness_efficacy` | blocks each onward transmission of a vaccinated case the vaccine protects, with this probability (default 0) | before each of their transmissions |
 | `post_exposure_efficacy` | an infection the person already has | before symptom onset (if before the exposure, it blocks the infection itself) |
 
 In a branching process every exposure is a different person, so a leaky vaccine and an all-or-nothing one with the same measured effect give the same results on average. They differ in models where a person can be exposed more than once, such as households and networks.
 
 `all_or_nothing_efficacy` is the share of vaccinated people the vaccine protects at all. `leaky_efficacy` is the reduction in the probability that an exposure infects a person it protects. A leaky vaccine has `all_or_nothing_efficacy = 1` and `leaky_efficacy < 1`: everyone vaccinated is partly protected. An all-or-nothing vaccine has `leaky_efficacy = 1` and `all_or_nothing_efficacy < 1`: some are fully protected and the rest not at all. With both below 1 the vaccine lies between the two. A person the vaccine does not protect gets no protection, although some models leave those people partly protected.
 
-Whether the vaccine protects a person is drawn first, once per dose. A person it does not protect gets none of the dose's effects: no protection against infection, none against disease, and no post-exposure or onward protection either. `disease_efficacy`, `onward_efficacy` and `post_exposure_efficacy` are each the protection among people it protects.
+Whether the vaccine protects a person is drawn first, once per dose. A person it does not protect gets none of the dose's effects: no protection against infection, infectiousness or disease, and no post-exposure protection either. `infectiousness_efficacy`, `disease_efficacy` and `post_exposure_efficacy` are each the protection among people it protects. This is the only way the built-in effect correlates protection against infection, against infectiousness and against disease: given that the vaccine protects a person, each takes its own value, so a vaccine can stop infection without reducing infectiousness, or the reverse. `leaky_waning` scales `infectiousness_efficacy` as it does `leaky_efficacy`. An effect of your own can tie the three to one per-person quantity, such as an antibody titre (see [A custom vaccine effect](@ref)).
 
 The efficacy a trial reports combines the two and depends on how it is measured. At the start of follow-up, the hazard of infection among the vaccinated is `1 - all_or_nothing_efficacy * leaky_efficacy` times that among the unvaccinated. For an all-or-nothing vaccine, the reduction in the attack rate equals `all_or_nothing_efficacy`. With `leaky_efficacy < 1` it is smaller for people exposed more often, and it falls over longer follow-up and at higher transmission. The kind of vaccine can rarely be measured, but models of the two can predict quite different epidemics for the same reported efficacy. Compare results under both where the choice matters.
 
@@ -187,7 +187,7 @@ println("Isolation + tracing + ring vaccination: $(round(containment_probability
     (for example `eligibility = OnSymptomOnset()`), or in a ring wider than
     direct contacts (`depth > 1`) that passes through people who keep
     transmitting after they are traced. To protect contacts who have already
-    been exposed, use `post_exposure_efficacy` or `onward_efficacy` (see
+    been exposed, use `post_exposure_efficacy` or `infectiousness_efficacy` (see
     [Protecting a contact who has already been exposed](#Protecting-a-contact-who-has-already-been-exposed)).
 
 Tracing that starts at the infector's symptom onset, before isolation, and
@@ -315,7 +315,7 @@ already has:
   symptoms, and nothing else in their clinical course (hospitalisation,
   death, recovery) happens after that point. They still count as a case, and
   appear in the line list with a `date_infection_aborted` and no onset date.
-- `onward_efficacy` leaves the infection and its disease alone, and blocks
+- `infectiousness_efficacy` leaves the infection and its disease alone, and blocks
   each of the contact's transmissions after protection starts with that
   probability, whenever their onset falls.
 
@@ -344,8 +344,8 @@ traced_runs(interventions) = simulate(scenario(interventions), 400;
 for (label, vaccination) in [
     ("no vaccine", nothing),
     ("leaky_efficacy = 0.9", RingVaccination(leaky_efficacy = 0.9)),
-    ("onward_efficacy = 0.9",
-        RingVaccination(leaky_efficacy = 0.0, onward_efficacy = 0.9)),
+    ("infectiousness_efficacy = 0.9",
+        RingVaccination(leaky_efficacy = 0.0, infectiousness_efficacy = 0.9)),
     ("post_exposure_efficacy = 0.9",
         RingVaccination(leaky_efficacy = 0.0, post_exposure_efficacy = 0.9)),
 ]
@@ -358,12 +358,12 @@ for (label, vaccination) in [
 end
 ```
 
-`onward_efficacy` and `post_exposure_efficacy` both reduce the secondary cases
+`infectiousness_efficacy` and `post_exposure_efficacy` both reduce the secondary cases
 per traced case, from 1.94 to 1.66 and 1.64, while `leaky_efficacy` changes nothing.
 Containment rises with them, from 0.15 to 0.232 and 0.218. At 400 outbreaks
 per scenario each containment estimate has a standard error of about 0.02, so
 these gains are three to four times the Monte Carlo error. The gap between
-`onward_efficacy` and `post_exposure_efficacy` is within it, and another set
+`infectiousness_efficacy` and `post_exposure_efficacy` is within it, and another set
 of runs can place those two in either order.
 
 ### Post-exposure prophylaxis
@@ -403,7 +403,7 @@ nothing is left.
     incubation period, set by [`clinical_presentation`](@ref).
 
 !!! warning "Contacts of stopped infections are not traced"
-    Under quarantine neither `post_exposure_efficacy` nor `onward_efficacy`
+    Under quarantine neither `post_exposure_efficacy` nor `infectiousness_efficacy`
     has transmission left to block, and `post_exposure_efficacy` can even
     lower containment. A contact whose infection is stopped never develops
     symptoms, so they are never isolated and the people they infected before
@@ -490,15 +490,15 @@ probability.
 Under `ct`, ring vaccination cannot change whether an outbreak is contained
 (see the warning in [Ring vaccination](@ref)). Measuring the effect of
 clustering on containment needs a scenario where vaccination acts. Here tracing does not
-quarantine, and `onward_efficacy` reduces a vaccinated contact's own onward
+quarantine, and `infectiousness_efficacy` reduces a vaccinated contact's own onward
 transmission. Every scenario uses the same population characteristics
 (`clinical`, `community`, `acceptance`), so vaccination is the only difference
 in how they are set up:
 
 ```@example vaccination
-rv_clustered_onward = RingVaccination(leaky_efficacy = 0.8, onward_efficacy = 0.8,
+rv_clustered_onward = RingVaccination(leaky_efficacy = 0.8, infectiousness_efficacy = 0.8,
     coverage = (rng, ind) -> ind.state[:vaccine_acceptance])
-rv_independent_onward = RingVaccination(leaky_efficacy = 0.8, onward_efficacy = 0.8,
+rv_independent_onward = RingVaccination(leaky_efficacy = 0.8, infectiousness_efficacy = 0.8,
     coverage = 0.5)
 
 n_outbreaks = 10000
@@ -692,7 +692,7 @@ println("Two-dose ring: $(round(containment_probability(results).proportion, dig
 
 A protocol that gives the boost four to six weeks after the trace uses a
 distribution, `dose_delay = Uniform(28.0, 42.0)`, drawn when the dose is scheduled.
-`delay_to_immunity`, `post_exposure_efficacy` and `onward_efficacy` also take
+`delay_to_immunity`, `infectiousness_efficacy` and `post_exposure_efficacy` also take
 a distribution or a function of the individual, each drawn once per contact
 when the dose is given. A contact keeps the same protection against every
 exposure. If a contact is traced again at an earlier time, `dose_delay` is

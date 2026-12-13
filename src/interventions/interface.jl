@@ -230,8 +230,7 @@ built-in removals return a vector with one risk per stretch of removal.
 A community introduction on a continuous-time model has no infector, and the
 person being introduced stands in for one, so a risk that reads the infector
 sees the contact itself. Return `nothing` when `parent === contact` if that is
-not what your risk means, as [`RingVaccination`](@ref)'s onward-transmission
-risk does.
+not what your risk means, as a vaccination's onward-transmission risk does.
 
 Risks are resolved after the infector's [`trace_contacts!`](@ref) and
 [`intervention_actions`](@ref) have run, so a risk can read state that other
