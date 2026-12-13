@@ -760,7 +760,7 @@ end
     )
     sizes(state) = [length(state.individuals), count(is_isolated, state.individuals)]
 
-    # A point mass draws the number it holds, so it reproduces the number.
+    # A point mass gives the same results as the number it holds.
     number = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = 0.5)
     point = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = Dirac(0.5))
     func = Isolation(delay = 1.0, duration = Inf, post_isolation_transmission = (rng, ind) -> 0.5)
