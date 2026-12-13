@@ -122,6 +122,16 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         @test susceptibles[1] == 600
     end
 
+    @testset "a group of one is vaccinated with probability equal to the coverage" begin
+        c = EpiBranch._campaign(budget(mass(coverage = 0.4, dosing = _NeverWastes()), 10.0), (0.0, Inf), nothing)
+        reps = 2_000
+        vaccinated = [
+            1 - only(EpiBranch._vaccinate!(StableRNG(i), c, 0.0, 1.0, [1], [1], [0]))
+                for i in 1:reps
+        ]
+        @test abs(mean(vaccinated) - 0.4) < 4 * sqrt(0.4 * 0.6 / reps)
+    end
+
     @testset "a campaign the counts cannot apply runs as individuals" begin
         model = BranchingProcess(
             Poisson(2.0), DiscreteNonParametric([7], [1.0]); population = Population(1_000)

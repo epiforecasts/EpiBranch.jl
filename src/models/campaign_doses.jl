@@ -248,8 +248,16 @@ end
 
 # The number of the `n` people who accept a dose. As on the individual path,
 # a person who declines is dropped before the budget is spent, so refusals use
-# none of it.
-_accepting(c::_Campaign, n) = c.coverage >= 1 ? n : round(Int, c.coverage * n)
+# none of it. Each person accepts independently, so the accepters are drawn
+# rather than rounded, which would drop small groups on every day. The three
+# counts are drawn from disjoint parts of the group so they stay consistent.
+function _accepting(rng::AbstractRNG, c::_Campaign, susceptibles, protected, size)
+    c.coverage >= 1 && return susceptibles, protected, size
+    others = max(size - susceptibles - protected, 0)
+    sus = rand(rng, Binomial(max(susceptibles, 0), c.coverage))
+    prot = rand(rng, Binomial(max(protected, 0), c.coverage))
+    return sus, prot, sus + prot + rand(rng, Binomial(others, c.coverage))
+end
 
 # The doses a campaign gives to each type between `t0` and `t1`. With
 # `CarryOver` (or a single budget, `period = Inf`) unused doses of earlier

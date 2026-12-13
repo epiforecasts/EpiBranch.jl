@@ -556,7 +556,7 @@ function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes
     for i in eachindex(susceptibles)
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
-        sus, size, prot = _accepting(c, susceptibles[i]), _accepting(c, sizes[i]), _accepting(c, protected[i])
+        sus, prot, size = _accepting(rng, c, susceptibles[i], protected[i], sizes[i])
         (sus <= 0 || size <= 0) && continue
         n = if c.dosing === nothing
             reached = min(rand(rng, Binomial(doses[i], sus / size)), sus)

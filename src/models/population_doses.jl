@@ -136,9 +136,9 @@ function _give_period!(l::_MassLedger, state, t0, t1, dated)
     protected = copy(l.history[end])
     for g in eachindex(by_type)
         susceptibles = max(l.sizes[g] - cases[g] - protected[g], 0)
+        sus, prot, size = _accepting(state.rng, c, susceptibles, protected[g], l.sizes[g])
         protected[g] += protected_by_doses(
-            c.dosing, state.rng, by_type[g], c.leaky_efficacy, _accepting(c, susceptibles),
-            _accepting(c, protected[g]), _accepting(c, l.sizes[g])
+            c.dosing, state.rng, by_type[g], c.leaky_efficacy, sus, prot, size
         )
     end
     l.used .+= length(l.used) == 1 ? sum(by_type) : by_type
