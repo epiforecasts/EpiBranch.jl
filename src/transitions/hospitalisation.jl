@@ -2,9 +2,9 @@
     Hospitalisation(; delay = …, rate = …, probability = 0.2, from = :onset_time)
 
 Hospital admission: each case is admitted with probability `probability`
-(default 0.2), `delay` days after symptom onset (or after `from`; [`Transition`](@ref) counts from infection instead). Each case
-records `:admitted` (`true`/`false`) and `:admission_time` (`Inf` if never
-admitted). `delay`, `rate`, `probability` and `from` take the same forms as in
+(default 0.2), `delay` days after symptom onset (or after `from`; unlike
+[`Transition`](@ref), which counts from infection). Each case records
+`:admitted` (`true`/`false`) and `:admission_time` (`Inf` if never admitted). `delay`, `rate`, `probability` and `from` take the same forms as in
 [`Reporting`](@ref); cases that never reached `from` are not admitted.
 
 # Examples

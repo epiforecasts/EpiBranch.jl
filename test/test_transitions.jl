@@ -734,7 +734,6 @@ end
     @test Reporting(rate = 0.5).delay == Exponential(2.0)
     @test Hospitalisation(rate = 0.1).delay == Exponential(10.0)
     @test Testing(assay = assay, rate = 0.5).delay == Exponential(2.0)
-    # The step keeps its own default `from`.
     @test Recovery(rate = 0.2).from === :onset_time
     for make in (
             (; kw...) -> Recovery(; kw...),

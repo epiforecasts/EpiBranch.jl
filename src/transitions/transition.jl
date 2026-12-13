@@ -73,7 +73,7 @@ end
 # Resolve a transition's timing from exactly one of `delay` or `rate`. A rate
 # `r` is an exponential (Markovian) transition with hazard `r`, so the delay is
 # `Exponential(1 / r)` with mean `1 / r`.
-function _transition_delay(delay, rate, step = "Transition")
+function _transition_delay(delay, rate, step)
     (delay === nothing) == (rate === nothing) && throw(
         ArgumentError(
             "$step needs exactly one of `delay` or `rate`"
