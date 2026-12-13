@@ -652,7 +652,7 @@ end
                 probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
                 action = RecordOnly(), depth = 1
             ),
-            RingVaccination(; efficacy = 0.0, dose_delay = 1.0),
+            RingVaccination(; leaky_efficacy = 0.0, dose_delay = 1.0),
         ],
     )
     people = individuals(simulate(model; rng = StableRNG(1)))
@@ -672,15 +672,17 @@ end
                 probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
                 action = RecordOnly(), depth = 1
             ),
-            RingVaccination(; efficacy = 0.0, symptom_efficacy = 1.0, dose_delay = 1.0),
+            RingVaccination(;
+                leaky_efficacy = 0.0, disease_efficacy = (symptomatic = 1.0,), dose_delay = 1.0
+            ),
         ],
     )
     people = individuals(simulate(model; rng = StableRNG(1)))
-    # Person 1 settled before any dose. Their dose draws no symptom efficacy,
+    # Person 1 settled before any dose. Their dose draws no symptom protection,
     # which could remove the onset already acted on.
     index = only(filter(p -> p.id == 1, people))
     @test index.state[:vaccinated]
-    @test !haskey(index.state, :symptom_efficacy)
+    @test !haskey(index.state, EpiBranch._symptom_protection_key(:default))
     @test index.state[:onset_time] == 0.0
 end
 
@@ -696,7 +698,7 @@ end
         vaccinate && push!(
             ivs,
             RingVaccination(;
-                efficacy = 0.0, post_exposure_efficacy = 1.0, onward_efficacy = 0.5,
+                leaky_efficacy = 0.0, post_exposure_efficacy = 1.0, infectiousness_efficacy = 0.5,
                 dose_delay = 1.0
             )
         )
