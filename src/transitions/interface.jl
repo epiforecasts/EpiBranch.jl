@@ -471,9 +471,40 @@ function transition_time(
         purpose = :progression
     )
     gate_rng = stream(rng, individual.id, (purpose, :selected))
-    _transition_selected(gate_rng, individual, start_time, probability) || return nothing
+    gate = _gated(probability, individual, purpose, start_time)
+    _transition_selected(gate_rng, individual, start_time, gate) || return nothing
     delay_rng = stream(rng, individual.id, (purpose, :delay))
     return start_time + _time_value(sample_value(delay, delay_rng, individual))
+end
+
+# A vaccine's `disease_efficacy` for the state a step produces lowers that
+# step's probability for a person who is immune when it starts. The state is
+# the step's `purpose`, so a new built-in step gives its purpose its state's
+# name. A person with no such protection, nearly everyone, keeps the
+# `probability` as it was, drawn as it was.
+struct _GatedProbability{P, T}
+    probability::P
+    state::Symbol
+    anchor::T
+end
+function (g::_GatedProbability)(rng, ind)
+    return sample_value(g.probability, rng, ind) * (1 - _disease_reduction(ind, g.state, g.anchor))
+end
+
+function _gated(probability, ind, state, anchor)
+    iszero(_disease_reduction(ind, state, anchor)) && return probability
+    probability === nothing && return _GatedProbability(1.0, state, anchor)
+    return _GatedProbability(probability, state, anchor)
+end
+function _gated(probability::_ExclusiveGate, ind, state, anchor)
+    iszero(_disease_reduction(ind, state, anchor)) && return probability
+    throw(
+        ArgumentError(
+            "a vaccine's `disease_efficacy` for `:$state` cannot be combined with " *
+                "`exclusive_probabilities`, whose shared draw fixes the outcome; give " *
+                "the step an ordinary `probability`"
+        )
+    )
 end
 
 function _transition_selected(rng, individual, start_time, probability)

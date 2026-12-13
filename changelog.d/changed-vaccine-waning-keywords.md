@@ -1,0 +1,1 @@
+**Breaking.** The `waning` keyword of `VaccineEffect`, `RingVaccination`, `GroupVaccination` and `MassVaccination` is renamed `leaky_waning`, as are its field, its property and the accessor `EpiBranch.waning`. The protection at time `dt` after immunity is `leaky_efficacy * leaky_waning(dt)`. Protection that ends is the new `all_or_nothing_duration`.

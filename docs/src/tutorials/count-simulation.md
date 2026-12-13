@@ -14,7 +14,7 @@ The run must be asked for in a way counts can answer: a finite `max_time` or a `
 
 A finite population runs on counts as described above. `state.susceptibles` holds the number of susceptibles left in each type after subtracting prior immunity and initial cases. Each day's contacts are allocated at random among the people of each type, so each susceptible is reached with probability `1 - exp(-contacts / size)`, as when each contact is decided in turn. Infections are shared among the cohorts in proportion to the contacts each made. The cost does not depend on the number of cases.
 
-A [`ModelSpec`](@ref) with `GroupVaccination` (with `group_key = :type`) or a budgeted [`MassVaccination`](@ref) under [`CapacityConstrained`](@ref), and optionally `Scheduled` with a `start_time` and `end_time`, qualifies when the population is finite. The doses of the day interval `[t - 1, t)` reach the susceptibles before the contacts of day `t` are drawn. A `MassVaccination` gives them as its `dosing` rule does in the individual simulation. A dose of a `GroupVaccination` reaches a susceptible of a type with probability equal to their share of the population of the type and protects with probability `efficacy`. This approximates the individual simulation, which offers doses to contacts as they are made, but the two agree only when the budget reaches everyone. A specification this cannot apply runs as individuals.
+A [`ModelSpec`](@ref) with `GroupVaccination` (with `group_key = :type`) or a budgeted [`MassVaccination`](@ref) under [`CapacityConstrained`](@ref), and optionally `Scheduled` with a `start_time` and `end_time`, qualifies when the population is finite. The doses of the day interval `[t - 1, t)` reach the susceptibles before the contacts of day `t` are drawn. A `MassVaccination` gives them as its `dosing` rule does in the individual simulation. A dose of a `GroupVaccination` reaches a susceptible of a type with probability equal to their share of the population of the type and protects with probability `all_or_nothing_efficacy * leaky_efficacy`. This approximates the individual simulation, which offers doses to contacts as they are made, but the two agree only when the budget reaches everyone. A specification this cannot apply runs as individuals.
 
 ```@example count_simulation
 using EpiBranch, Distributions, StableRNGs, DataFrames, Statistics
@@ -22,7 +22,7 @@ using EpiBranch, Distributions, StableRNGs, DataFrames, Statistics
 generation_time = DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
 sized = BranchingProcess(NegBin(2.0, 0.5), generation_time; population = Population(5000))
 campaign = CapacityConstrained(
-    GroupVaccination(efficacy = 0.9, group_key = :type);
+    GroupVaccination(leaky_efficacy = 0.9, group_key = :type);
     budget_per_period = 100.0, period = 1.0
 )
 vaccinated = simulate(

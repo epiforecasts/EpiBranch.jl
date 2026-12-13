@@ -260,7 +260,7 @@ function simulate_once(
     derived = something(model.from, infectious_from(progression))
     Tobs = model.community_end
 
-    state = new_state(model, progression, attributes, rng)
+    state = new_state(model, progression, attributes, rng; interventions)
     lazily_populate!(state, model.n, interventions)
 
     check_finite_community_end(model.external_hazard, Tobs)

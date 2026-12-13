@@ -209,7 +209,8 @@ end
                     :capacity_key, :capacity_time_key, :held_until,
                     :refused_action, :InterventionWrapper, :draw_offspring,
                     :offspring_law_unchanged, :has_single_type_law, :lazily_populate!,
-                    :effect_mode, :dose_label, :HostImmunity, :AbortedInfection,
+                    :draw_protection, :blocked_probability, :immunity_delay,
+                    :disease_protection, :dose_label, :HostImmunity, :AbortedInfection,
                 )
                 @test Base.ispublic(EpiBranch, n)
             end
@@ -459,7 +460,7 @@ end
         ct = ContactTracing(
             OnSymptomOnset(), 1.0, Exponential(0.5), Quarantine(duration = Inf); depth = 2
         )
-        rv = RingVaccination(efficacy = 0.9)
+        rv = RingVaccination(leaky_efficacy = 0.9)
         state = simulate(
             ModelSpec(
                 BranchingProcess(Dirac(4), Exponential(5.0));
@@ -893,4 +894,15 @@ end
                 [isolation_time(i) for i in individuals(b)]
         end
     end
+end
+
+@testset "a Dirac delay in an intervention sets the state number type" begin
+    ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(2.0), Quarantine(1.0))
+    state = EpiBranch.new_state(
+        BranchingProcess(Dirac(1), Dirac(0.01)), AbstractClinicalTransition[],
+        clinical_presentation(incubation_period = Dirac(1.0), prob_asymptomatic = 0.0),
+        StableRNG(1); interventions = AbstractIntervention[ct]
+    )
+    @test state isa EpiBranch.SimulationState
+    @test EpiBranch._param_time_type(Dirac(2.0)) === Float64
 end
