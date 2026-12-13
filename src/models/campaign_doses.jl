@@ -246,9 +246,9 @@ function _by_type(c::_Campaign, pg::PerGroup, population)
     return _Campaign(c.leaky_efficacy, c.window, budgets, c.dosing, c.after, c.coverage)
 end
 
-# The part of `n` people who accept a dose. Doses go only to those who accept,
-# as on the individual path where a person who declines is dropped before the
-# budget is spent, so a budget is not used up on refusals.
+# The number of the `n` people who accept a dose. As on the individual path,
+# a person who declines is dropped before the budget is spent, so refusals use
+# none of it.
 _accepting(c::_Campaign, n) = c.coverage >= 1 ? n : round(Int, c.coverage * n)
 
 # The doses a campaign gives to each type between `t0` and `t1`. With

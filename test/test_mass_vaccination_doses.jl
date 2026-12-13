@@ -118,7 +118,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         c = EpiBranch._campaign(budget(mass(coverage = 0.5, dosing = _NeverWastes()), 400.0), (0.0, Inf), nothing)
         susceptibles = [1_000]
         EpiBranch._vaccinate!(StableRNG(1), c, 0.0, 1.0, susceptibles, [1_000], [0])
-        # Half of the 1000 accept, which is more than the 400 doses.
+        # Half of the 1000 accept, which exceeds the 400 doses.
         @test susceptibles[1] == 600
     end
 
@@ -149,7 +149,7 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
                     ), 11,
                 ),
                 (budget(mass(coverage = 0.5), 1_000.0), 13),
-                # A binding budget is spent on those who accept, not on refusals.
+                # A binding budget goes to those who accept.
                 (budget(mass(coverage = 0.5), 500.0), 17),
             )
             spec = ModelSpec(model; interventions = [campaign])
