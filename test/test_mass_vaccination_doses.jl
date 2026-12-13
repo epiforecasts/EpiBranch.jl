@@ -114,6 +114,14 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         @test abs(mean(firsts) - 2_000) < 4 * std(firsts) / sqrt(reps)
     end
 
+    @testset "a budget is spent on those who accept, not on refusals" begin
+        c = EpiBranch._campaign(budget(mass(coverage = 0.5, dosing = _NeverWastes()), 400.0), (0.0, Inf), nothing)
+        susceptibles = [1_000]
+        EpiBranch._vaccinate!(StableRNG(1), c, 0.0, 1.0, susceptibles, [1_000], [0])
+        # Half of the 1000 accept, which is more than the 400 doses.
+        @test susceptibles[1] == 600
+    end
+
     @testset "a campaign the counts cannot apply runs as individuals" begin
         model = BranchingProcess(
             Poisson(2.0), DiscreteNonParametric([7], [1.0]); population = Population(1_000)
@@ -141,6 +149,8 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
                     ), 11,
                 ),
                 (budget(mass(coverage = 0.5), 1_000.0), 13),
+                # A binding budget is spent on those who accept, not on refusals.
+                (budget(mass(coverage = 0.5), 500.0), 17),
             )
             spec = ModelSpec(model; interventions = [campaign])
             rng = StableRNG(seed)

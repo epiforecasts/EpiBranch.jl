@@ -554,14 +554,15 @@ end
 function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes, protected)
     doses = _doses_by_type(rng, c, c.budget, t0, t1, sizes)
     for i in eachindex(susceptibles)
-        doses[i] = _taken_up(rng, c, doses[i])
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
+        sus, size, prot = _accepting(c, susceptibles[i]), _accepting(c, sizes[i]), _accepting(c, protected[i])
+        (sus <= 0 || size <= 0) && continue
         n = if c.dosing === nothing
-            reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
+            reached = min(rand(rng, Binomial(doses[i], sus / size)), sus)
             rand(rng, Binomial(reached, c.leaky_efficacy))
         else
-            protected_by_doses(c.dosing, rng, doses[i], c.leaky_efficacy, susceptibles[i], protected[i], sizes[i])
+            protected_by_doses(c.dosing, rng, doses[i], c.leaky_efficacy, sus, prot, size)
         end
         susceptibles[i] -= n
         protected[i] += n
