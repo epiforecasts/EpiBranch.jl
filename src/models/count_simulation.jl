@@ -586,7 +586,7 @@ function _opened(c::_Campaign, s::CountSimulationState)
     else
         max(c.window[1], something(findfirst(>=(c.after), cumsum(s.counts)), 1) - 1)
     end
-    return _Campaign(c.leaky_efficacy,(start, c.window[2]), c.budget, c.dosing, 0, c.coverage)
+    return _Campaign(c.leaky_efficacy, (start, c.window[2]), c.budget, c.dosing, 0, c.coverage)
 end
 
 # The contacts kept after thinning `potential` against `susceptibles`, which is
