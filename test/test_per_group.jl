@@ -11,7 +11,7 @@ const _PG_MATRIX = [1.2 0.3; 0.3 1.2]
 const _PG_NAMES = ["under5", "over5"]
 
 _pg_gv(key; eligibility = _PerGroupEligibleAt(30.0)) = GroupVaccination(;
-    efficacy = 0.9, group_key = key, eligibility
+    leaky_efficacy = 0.9, group_key = key, eligibility
 )
 
 # Individual-based simulation over a population of types.

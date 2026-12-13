@@ -36,11 +36,11 @@
         end
     end
 
-    @testset "MassVaccination at t=0 with full efficacy stops the outbreak at the index" begin
+    @testset "MassVaccination at t=0 with full protection stops the outbreak at the index" begin
         # Every contact's immunity is in place by their transmission
         # time, so the engine blocks every secondary transmission.
         mv = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0
         )
         for seed in 1:5
@@ -60,7 +60,7 @@
         # A dose recorded directly on `ind.state` by an attributes function
         # (e.g. a campaign that ran before the simulation starts) must not be
         # discarded when the engine initialises the vaccination's own state.
-        mv = MassVaccination(efficacy = 0.0, eligibility_time = Inf)
+        mv = MassVaccination(leaky_efficacy = 0.0, eligibility_time = Inf)
         ind = Individual(
             id = 1,
             state = Dict{Symbol, Any}(
@@ -74,7 +74,7 @@
         @test ind.state[:vaccine_efficacy] == 0.6
     end
 
-    @testset "Attribute-vaccinated individual is blocked with the recorded efficacy" begin
+    @testset "Attribute-vaccinated individual is blocked with the recorded protection" begin
         # Same outcome as a t=0 MassVaccination rollout, but the dose is
         # recorded by `attributes` before the individual is created rather
         # than administered by the intervention's own campaign
@@ -84,7 +84,7 @@
             ind.state[:vaccination_time] = -500.0
             ind.state[:vaccine_efficacy] = 1.0
         end
-        mv = MassVaccination(efficacy = 0.0, eligibility_time = Inf)
+        mv = MassVaccination(leaky_efficacy = 0.0, eligibility_time = Inf)
         for seed in 1:5
             state = simulate(
                 ModelSpec(
@@ -104,8 +104,8 @@
         # exposed, so `waning` must see that true elapsed time rather than
         # whatever `initialise_individual!` would otherwise reset it to.
         mv = MassVaccination(
-            efficacy = 0.0, eligibility_time = Inf,
-            waning = dt -> dt >= 500.0 ? 0.4 : 1.0
+            leaky_efficacy = 0.0, eligibility_time = Inf,
+            leaky_waning = dt -> dt >= 500.0 ? 0.4 : 1.0
         )
         parent = Individual(id = 1)
         contact = Individual(
@@ -127,8 +127,8 @@
         # block probability of zero throughout, so the run should be
         # indistinguishable from having no vaccination at all.
         mv = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
-            delay_to_immunity = 0.0, waning = dt -> 0.0
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
+            delay_to_immunity = 0.0, leaky_waning = dt -> 0.0
         )
         for seed in 1:5
             with_vacc = simulate(
@@ -149,12 +149,12 @@
         end
     end
 
-    @testset "MassVaccination with waning at full strength matches constant efficacy" begin
-        # `waning = _ -> 1.0` should reproduce the un-waned, constant-efficacy
+    @testset "MassVaccination with waning at full strength matches constant protection" begin
+        # `waning = _ -> 1.0` should reproduce the un-waned, constant-protection
         # behaviour: immunity in place at every transmission blocks it outright.
         mv = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
-            delay_to_immunity = 0.0, waning = dt -> 1.0
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
+            delay_to_immunity = 0.0, leaky_waning = dt -> 1.0
         )
         for seed in 1:5
             state = simulate(
@@ -173,7 +173,7 @@
         # transmission should land after eligibility + delay, so the
         # outbreak should proceed unaffected.
         mv = MassVaccination(
-            efficacy = 1.0, eligibility_time = 1.0e6,
+            leaky_efficacy = 1.0, eligibility_time = 1.0e6,
             delay_to_immunity = 0.0
         )
         state = simulate(
@@ -196,11 +196,11 @@
 
     @testset "MassVaccination per-individual eligibility function" begin
         # Age-conditional rollout: 65+ become eligible at t=0, younger
-        # at t=1e6. With efficacy=1 and delay=0, only 65+ contacts
+        # at t=1e6. With leaky_efficacy=1 and delay=0, only 65+ contacts
         # should have transmissions blocked.
         attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
         mv = MassVaccination(
-            efficacy = 1.0,
+            leaky_efficacy = 1.0,
             eligibility_time = (rng, ind) -> ind.state[:age] >= 65 ? 0.0 : 1.0e6,
             delay_to_immunity = 0.0
         )
@@ -221,12 +221,12 @@
         end
     end
 
-    @testset "MassVaccination with distributional efficacy" begin
+    @testset "MassVaccination with distributional protection" begin
         # Efficacy drawn from Beta(8,2) per individual. Use a far-future
         # eligibility so vaccination doesn't actually block any contacts
         # — we just want to check the per-contact sampling mechanism.
         mv = MassVaccination(
-            efficacy = Beta(8, 2),
+            leaky_efficacy = Beta(8, 2),
             eligibility_time = 1.0e6, delay_to_immunity = 0.0
         )
         state = simulate(
@@ -239,7 +239,7 @@
             rng = StableRNG(1)
         )
         effs = [
-            ind.state[:vaccine_efficacy]
+            vaccine_efficacy(ind)
                 for ind in individuals(state) if ind.parent_id != 0
         ]
         @test !isempty(effs)
@@ -253,7 +253,7 @@
         # Immunity delay drawn from Uniform(7, 21) per individual, a
         # vaccine that takes one to three weeks to protect.
         mv = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = Uniform(7.0, 21.0)
         )
         state = simulate(
@@ -276,11 +276,11 @@
         @test length(unique(delays)) > 10
     end
 
-    @testset "MassVaccination with callable efficacy reads contact state" begin
-        # Age-conditional efficacy: high in <65, low in 65+.
+    @testset "MassVaccination with callable protection reads contact state" begin
+        # Age-conditional protection: high in <65, low in 65+.
         attrs = [clinical, demographics(age_distribution = Uniform(0, 90))]
         mv = MassVaccination(
-            efficacy = (rng, ind) -> ind.state[:age] >= 65 ? 0.3 : 0.95,
+            leaky_efficacy = (rng, ind) -> ind.state[:age] >= 65 ? 0.3 : 0.95,
             eligibility_time = 0.0, delay_to_immunity = 0.0
         )
         state = simulate(
@@ -294,7 +294,7 @@
         for ind in individuals(state)
             ind.parent_id == 0 && continue
             expected = ind.state[:age] >= 65 ? 0.3 : 0.95
-            @test ind.state[:vaccine_efficacy] == expected
+            @test vaccine_efficacy(ind) == expected
         end
     end
 
@@ -302,11 +302,11 @@
         # Two doses with different state namespaces. State keys are
         # suffixed; both doses contribute independent competing risks.
         prime = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, dose_label = :prime
         )
         boost = MassVaccination(
-            efficacy = 1.0, eligibility_time = 0.0,
+            leaky_efficacy = 1.0, eligibility_time = 0.0,
             delay_to_immunity = 0.0, dose_label = :boost
         )
         state = simulate(

@@ -47,7 +47,7 @@ end
 
 @testset "Chosen initial cases are infected whatever the risks" begin
     prog = [Transition(:recovered; delay = 5.0, terminal = true)]
-    vaccine = MassVaccination(eligibility_time = -30.0, efficacy = 1.0)
+    vaccine = MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)
     process = HouseholdProcess(
         fill(3, 10), Exponential(2.0); external_hazard = 0.001, community_end = 50.0
     )
