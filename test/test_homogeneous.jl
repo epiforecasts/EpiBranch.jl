@@ -1252,14 +1252,14 @@ end
     # Tracing contacts cuts onward spread below isolation alone.
     sizes(ivs) = [
         count(
-                is_infected, EpiBranch.individuals(
-                    simulate(
-                        ModelSpec(
-                            pool; progression, attributes = attrs, interventions = ivs
-                        ); n_initial = 5, rng = StableRNG(s)
-                    )
+            is_infected, EpiBranch.individuals(
+                simulate(
+                    ModelSpec(
+                        pool; progression, attributes = attrs, interventions = ivs
+                    ); n_initial = 5, rng = StableRNG(s)
                 )
             )
+        )
             for s in 1:20
     ]
     @test sum(sizes([iso, ct])) < sum(sizes([iso]))
