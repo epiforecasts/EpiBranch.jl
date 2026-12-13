@@ -357,7 +357,7 @@ function _offspring_contacts(windows, interventions)
             w = windows[route]
             t = T(-Inf)
             if w.contacts_from !== :infection
-                t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
+                t = T(get(ind.state, _resolved_key(w.contacts_from), Inf))
                 isfinite(t) && window_close(ind, _offspring_window(w), interventions) > t || continue
             end
             get(contact.state, :_named, true) || continue
