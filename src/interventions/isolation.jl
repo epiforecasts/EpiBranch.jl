@@ -10,12 +10,12 @@
 
 Rule for which cases can draw a test result: [`SymptomaticOnly`](@ref) (the
 default) or [`AllCases`](@ref). It is a [`TraceEligibility`](@ref), so rules
-combine with `&`, `|` and `!` as there, and a [`TraceEligibility`](@ref) rule
-such as [`OnSymptomOnset`](@ref) can be given to [`Isolation`](@ref) in its
-place. A rule that reads state another step writes, such as
-[`OnIsolation`](@ref), sees it as it stands when the case is created. With the
-default [`AfterSymptomOnset`](@ref) trigger, isolation is timed from symptom onset and a case with no onset is never
-isolated. [`AfterPositiveTest`](@ref) has no such limit. Whether an eligible case is
+combine with `&`, `|` and `!` as for tracing, and any [`TraceEligibility`](@ref)
+rule, such as [`OnSymptomOnset`](@ref), can be given to [`Isolation`](@ref). A
+rule that reads state written by another step, such as [`OnIsolation`](@ref),
+sees that state as it stands when the case is created. With the default
+[`AfterSymptomOnset`](@ref) trigger, isolation is timed from symptom onset and
+a case with no onset is never isolated. [`AfterPositiveTest`](@ref) has no such limit. Whether an eligible case is
 isolated also depends on the `test_sensitivity` of the intervention.
 
 To write a new rule, define a subtype and a method of
@@ -87,10 +87,10 @@ required_fields(::SymptomaticOnly) = [:asymptomatic]
 The event an [`Isolation`](@ref) is timed from: [`AfterSymptomOnset`](@ref)
 (the default) or [`AfterPositiveTest`](@ref). The case is isolated at the
 reference time of the trigger plus the `delay` of the isolation. Triggers
-combine with `|`, the earliest of them, and `&`, the latest of them: `AfterSymptomOnset() | AfterPositiveTest()`
-isolates at whichever comes first. A trigger that never happens for the case
-leaves it out of `|` and, in `&`, means the case is not isolated through the
-combination. There is no `!`, since a trigger is a time rather than a
+combine with `|` (the earliest of them) and `&` (the latest of them).
+`AfterSymptomOnset() | AfterPositiveTest()` isolates at whichever comes first.
+A trigger that never happens for a case is ignored by `|`, while with `&` the
+case is not isolated. There is no `!`, because a trigger is a time and not a
 condition.
 
 To write a new trigger, define a subtype and a method of
@@ -227,8 +227,9 @@ known cases are quarantined through [`ContactTracing`](@ref).
   positive result comes back, with or without symptoms. `AfterPositiveTest(name = :pcr)`
   follows the [`Testing`](@ref) step called `:pcr`.
 - `eligibility`: who can be isolated, [`SymptomaticOnly`](@ref) (default),
-  [`AllCases`](@ref) or any [`TraceEligibility`](@ref) rule, combined with `&`,
-  `|` and `!` if needed. `AllCases` lets asymptomatic cases draw a test result. With the
+  [`AllCases`](@ref) or any [`TraceEligibility`](@ref) rule, which can be
+  combined with `&`, `|` and `!`. `AllCases` lets asymptomatic cases draw a test
+  result. With the
   default [`AfterSymptomOnset`](@ref) trigger they are still not isolated, as
   isolation is timed from symptom onset. Use [`AfterPositiveTest`](@ref) to
   isolate them.
