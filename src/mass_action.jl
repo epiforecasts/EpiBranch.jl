@@ -52,9 +52,7 @@ callable has none, so with it in force every pair in a group is drawn
 directly, at O(N) per case, the cost an unbounded window already incurs.
 
 With `keep_contacts`, the route keeps each case's drawn contacts as
-`(id, time)` pairs, which `kept_contacts(route, id)` returns for tracing to read.
-They cost memory in proportion to the contacts drawn, so a run keeps them only
-when something reads them.
+`(id, time)` pairs, in `kept`, for tracing to read.
 
 Each group's largest susceptibility is also read when the route is built, as the
 bound its proposals are sampled at. A member's susceptibility may fall during the
@@ -172,9 +170,6 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
     m.kept === nothing || append!(get!(m.kept, infector_id, valtype(m.kept)()), contacts)
     return contacts
 end
-
-# The contacts `propose_along` has drawn for a case, as `(id, time)` pairs.
-kept_contacts(m::MassAction, infector_id) = get(m.kept, infector_id, ())
 
 # Every pair in `group`, at rate `r` scaled by the member's susceptibility when
 # `traits` is set, sampled by the pairs with a contact in the window. A

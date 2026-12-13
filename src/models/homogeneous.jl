@@ -54,8 +54,8 @@ rate at which each pair meets. `MassVaccination` doses the whole population
 upfront, and `GroupVaccination` finds a case's group through its `group_key`
 rather than through a contact, so both apply here. `ContactTracing` and
 `RingVaccination` act on the contacts each case drew inside its infectious
-window, as they do on a network. Control expressed as a removal `Transition` in the
-progression always applies.
+window. Control expressed as a removal `Transition` in the progression always
+applies.
 
 The population is simulated until extinction or `max_time`, whichever comes
 first; with `max_time`, individuals whose infection would fall later stay
@@ -208,7 +208,10 @@ function _simulate_mass_action(
     members = 1:N
     route = MassAction(
         state, members; mixing_by, rate, calendar, from,
-        keep_contacts = _reads_contacts(interventions)
+        keep_contacts = any(
+            iv -> traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv)),
+            interventions
+        )
     )
     sellke_race!(
         state, members, rng, sim_opts;
@@ -218,7 +221,7 @@ function _simulate_mass_action(
             seed_initial_cases!(best, m, chosen)
         end,
         targets = route,
-        contacts = route.kept === nothing ? nothing : (id, _) -> kept_contacts(route, id),
+        contacts = route.kept === nothing ? nothing : (id, _) -> get(route.kept, id, ()),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder
     )
@@ -228,12 +231,6 @@ function _simulate_mass_action(
 end
 
 supplies_contacts(::HomogeneousProcess) = true
-
-# Whether an intervention traces or acts on a case's contacts, so that the
-# route has to keep them.
-_reads_contacts(interventions) = any(
-    iv -> traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv)), interventions
-)
 
 # ── Deriving the infectious window from a progression ────────────────
 # Shared by the structure-driven models: the infectious window's `from` state is
