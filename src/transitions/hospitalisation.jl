@@ -1,10 +1,10 @@
 """
-    Hospitalisation(; delay, probability = 0.2, from = :onset_time)
+    Hospitalisation(; delay = …, rate = …, probability = 0.2, from = :onset_time)
 
 Hospital admission: each case is admitted with probability `probability`
-(default 0.2), `delay` days after symptom onset (or after `from`). Each case
+(default 0.2), `delay` days after symptom onset (or after `from`; [`Transition`](@ref) counts from infection instead). Each case
 records `:admitted` (`true`/`false`) and `:admission_time` (`Inf` if never
-admitted). `delay`, `probability` and `from` take the same forms as in
+admitted). `delay`, `rate`, `probability` and `from` take the same forms as in
 [`Reporting`](@ref); cases that never reached `from` are not admitted.
 
 # Examples
@@ -31,10 +31,16 @@ An admission drawn for a time after the case has died or recovered is reset to
 "not admitted". To have admission change the outcome instead of being dropped,
 give the terminal step `from = :admission_time`.
 """
-Base.@kwdef struct Hospitalisation{D, P, F} <: AbstractClinicalTransition
+struct Hospitalisation{D, P, F} <: AbstractClinicalTransition
     delay::D
-    probability::P = 0.2
-    from::F = :onset_time
+    probability::P
+    from::F
+end
+
+function Hospitalisation(;
+        delay = nothing, rate = nothing, probability = 0.2, from = :onset_time
+    )
+    return Hospitalisation(_transition_delay(delay, rate, "Hospitalisation"), probability, from)
 end
 
 required_fields(h::Hospitalisation) = _from_required(h.from)

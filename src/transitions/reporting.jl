@@ -1,16 +1,18 @@
 """
-    Reporting(; delay, probability = 1.0, from = :onset_time)
+    Reporting(; delay = …, rate = …, probability = 1.0, from = :onset_time)
 
 Case reporting: each case is reported with probability `probability`, `delay`
 days after symptom onset (or after `from`, if given). Each case records
 `:reported` (`true`/`false`) and `:reporting_time` (`Inf` if never reported).
 
-- `delay`: a distribution, a fixed number of days, or a function of the random
-  number generator and the individual, `(rng, ind) -> ...`.
+- `delay` or `rate` (give exactly one): `delay` is a distribution, a fixed
+  number of days, or a function of the random number generator and the
+  individual, `(rng, ind) -> ...`; `rate = r` is `delay = Exponential(1 / r)`.
 - `probability`: the chance a case is reported, a number or a function
   `(rng, ind) -> ...` (for example a different detection probability per risk
   group).
-- `from`: the time the delay is measured from. Symptom onset by default;
+- `from`: the time the delay is measured from. Symptom onset by default, unlike
+  [`Transition`](@ref), which counts from infection;
   another recorded time such as `:test_time` (`:test` works too) or
   `:admission_time`; or a function of the individual, such as
   `ind -> ind.infection_time`.
@@ -40,10 +42,16 @@ Chains with no reported case are absent from the data.
 Reporting(delay = Gamma(2.0, 1.5), probability = 0.8)
 ```
 """
-Base.@kwdef struct Reporting{D, P, F} <: AbstractClinicalTransition
+struct Reporting{D, P, F} <: AbstractClinicalTransition
     delay::D
-    probability::P = 1.0
-    from::F = :onset_time
+    probability::P
+    from::F
+end
+
+function Reporting(;
+        delay = nothing, rate = nothing, probability = 1.0, from = :onset_time
+    )
+    return Reporting(_transition_delay(delay, rate, "Reporting"), probability, from)
 end
 
 reporting_probability(r::Reporting) = r.probability

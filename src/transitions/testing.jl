@@ -172,7 +172,7 @@ _reading_density(::Nothing, base, reading) = isapprox(base, reading) ? 0.0 : -In
 _reading_density(noise::Distribution, base, reading) = logpdf(noise, reading - base)
 
 """
-    Testing(; assay, delay, from = :onset_time, probability = 1.0,
+    Testing(; assay, delay = …, rate = …, from = :onset_time, probability = 1.0,
             name = :test, key = :trajectory)
 
 A test taken from a case: a sample is drawn `delay` days after `from`, and the
@@ -190,7 +190,7 @@ With the default name these are `:test_tested`, `:test_time`, `:test_value` and
 `pcr_result` for `name = :pcr`).
 
 - `assay`: an [`Assay`](@ref) or another [`AbstractAssay`](@ref).
-- `delay`, `from`, `probability`: as for [`Reporting`](@ref). The sampling rule
+- `delay` or `rate`, `from`, `probability`: as for [`Reporting`](@ref). The sampling rule
   is these three: a delay from onset, from another recorded time such as
   tracing or admission, or from a function of the case that gives a screening
   schedule, and the chance a case is sampled at all. Cases that never reached
@@ -229,10 +229,12 @@ struct Testing{A <: AbstractAssay, D, P, F} <: AbstractClinicalTransition
 end
 
 function Testing(;
-        assay::AbstractAssay, delay, from = :onset_time,
+        assay::AbstractAssay, delay = nothing, rate = nothing, from = :onset_time,
         probability = 1.0, name::Symbol = :test, key::Symbol = :trajectory
     )
-    return Testing(assay, delay, probability, from, name, key)
+    return Testing(
+        assay, _transition_delay(delay, rate, "Testing"), probability, from, name, key
+    )
 end
 
 # The keys a test called `name` writes.

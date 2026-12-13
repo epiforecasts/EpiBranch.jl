@@ -64,7 +64,7 @@ function Transition(
         state::Symbol; delay = nothing, rate = nothing,
         from = :infection, probability = 1.0, terminal::Bool = false
     )
-    d = _transition_delay(delay, rate)
+    d = _transition_delay(delay, rate, "Transition")
     return Transition(
         state, Symbol(state, :_time), _from_key(from), d, probability, from, terminal
     )
@@ -73,10 +73,10 @@ end
 # Resolve a transition's timing from exactly one of `delay` or `rate`. A rate
 # `r` is an exponential (Markovian) transition with hazard `r`, so the delay is
 # `Exponential(1 / r)` with mean `1 / r`.
-function _transition_delay(delay, rate)
+function _transition_delay(delay, rate, step = "Transition")
     (delay === nothing) == (rate === nothing) && throw(
         ArgumentError(
-            "Transition needs exactly one of `delay` or `rate`"
+            "$step needs exactly one of `delay` or `rate`"
         )
     )
     rate === nothing && return delay
