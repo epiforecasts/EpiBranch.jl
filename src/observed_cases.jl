@@ -254,7 +254,9 @@ function _initialise_observed(
         observed, w.from, w.from_key, w.until, w.kernel, w.calendar, w.name,
         w.contacts_from, w.traceable
     )
-    tree = _take_tree(T, n, (window.until,), (_limits_tracing(window),))
+    tree = _take_tree(
+        T, n, (window.until,), (_limits_tracing(window),), (Float64(window.traceable),)
+    )
     routes = ((_offspring_window(window), _Offspring(window, 1, tree, 1)),)
     ivs = isempty(interventions) ? () : interventions
     extinct = _sellke_race!(

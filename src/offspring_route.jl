@@ -42,17 +42,19 @@ mutable struct _Tree{T <: Real} <: AbstractVector{Int}
     untils::Vector{Tuple}      # each window's `until` states
     tagged::Vector{Bool}       # whether that window has any
     traced::Vector{Bool}       # whether that window limits who tracing can name
+    traceable::Vector{Float64} # that window's chance that a contact is nameable
     excluded::Vector{Bool}     # place born past its infector's window, kept for `_finish!`
 end
 
 function _Tree{T}() where {T}
-    return _Tree{T}(Int[], Int[], _Drawn{T}[], Int[], 0, Tuple[], Bool[], Bool[], Bool[])
+    return _Tree{T}(Int[], Int[], _Drawn{T}[], Int[], 0, Tuple[], Bool[], Bool[], Float64[], Bool[])
 end
 
 # A tree with the index cases at the first places, reusing one this task has
 # grown before, for the reason `_RaceBuffers` gives.
 function _take_tree(
-        ::Type{T}, n_initial::Int, untils, traced = map(_ -> false, untils)
+        ::Type{T}, n_initial::Int, untils, traced = map(_ -> false, untils),
+        traceable = map(_ -> 1.0, untils)
     ) where {T}
     tree = _take_pooled!(_Tree{T})
     copyto!(resize!(tree.slots, n_initial), 1:n_initial)
@@ -64,6 +66,7 @@ function _take_tree(
     append!(empty!(tree.untils), untils)
     append!(empty!(tree.tagged), map(u -> !isempty(u), untils))
     append!(empty!(tree.traced), traced)
+    append!(empty!(tree.traceable), traceable)
     return tree
 end
 Base.size(t::_Tree) = (length(t.ids),)
@@ -149,7 +152,12 @@ function _birth!(tree::_Tree, race, k)
         make_contact!(state, parent, drawn.time; type_idx = drawn.type, place)
     contact.generation = parent.generation + 1
     tree.tagged[drawn.route] && _tag_window!(contact, tree.untils[drawn.route])
-    tree.traced[drawn.route] && (contact.state[:_window] = drawn.route)
+    if tree.traced[drawn.route]
+        contact.state[:_window] = drawn.route
+        # Drawn once here so that every later reading of the contacts agrees.
+        p = tree.traceable[drawn.route]
+        contact.state[:_named] = p >= 1 || rand(stream(state.rng, contact.id, :traceable)) < p
+    end
     tree.ids[k] = contact.id
     push!(tree.places, k)
     isempty(race.interventions) && return contact
@@ -352,8 +360,7 @@ function _offspring_contacts(windows, interventions)
                 t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
                 isfinite(t) && window_close(ind, _offspring_window(w), interventions) > t || continue
             end
-            w.traceable == 1 || rand(stream(state.rng, cid, :traceable)) < w.traceable ||
-                continue
+            get(contact.state, :_named, true) || continue
             push!(named, (cid, t))
         end
         return named
@@ -603,7 +610,7 @@ function _simulate_offspring(
     T = _timetype(state)
     tree = _take_tree(
         T, length(individuals(state)), map(w -> w.until, windows),
-        map(_limits_tracing, windows)
+        map(_limits_tracing, windows), map(w -> Float64(w.traceable), windows)
     )
     routes = ntuple(
         i -> (_offspring_window(windows[i]), _Offspring(windows[i], i, tree, n_types(model))),

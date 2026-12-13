@@ -200,6 +200,22 @@ EpiBranch.has_effect(::_SeenRoutes) = true
             count(is_traced, individuals(st)[2:end])
         end
         @test isapprox(named / 2000, 0.3; atol = 0.04)
+        # asking again about the same case's contacts gives the same answer
+        household = Infectiousness(Dirac(10); kernel = Exponential(1.0), traceable = 0.5)
+        m = ModelSpec(
+            BranchingProcess(household);
+            attributes = clinical_presentation(
+                incubation_period = Dirac(1.0), prob_asymptomatic = 0.0
+            ),
+            interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.5), FlagOnly())]
+        )
+        st = simulate(m; n_initial = 1, max_generations = 1, rng = Xoshiro(3))
+        ids = individuals(st)[1].secondary_case_ids
+        draws = [individuals(st)[c].state[:_named] for c in ids]
+        @test allequal(
+            [[individuals(st)[c].state[:_named] for c in ids] for _ in 1:3]
+        )
+        @test any(draws) && !all(draws)
         @test_throws ArgumentError Infectiousness(Dirac(1); traceable = 1.5)
         @test_throws ArgumentError Infectiousness(Dirac(1); traceable = -0.1)
     end
