@@ -9,7 +9,11 @@
     IsolationEligibility
 
 Rule for which cases can draw a test result: [`SymptomaticOnly`](@ref) (the
-default) or [`AllCases`](@ref). With the default [`AfterSymptomOnset`](@ref)
+default) or [`AllCases`](@ref). It is a [`TraceEligibility`](@ref), so rules
+combine with `&`, `|` and `!` as there, and a [`TraceEligibility`](@ref) rule
+such as [`OnSymptomOnset`](@ref) can be given to [`Isolation`](@ref) in its
+place. A rule that reads state another step writes, such as
+[`OnIsolation`](@ref), sees it as it stands when the case is created. With the default [`AfterSymptomOnset`](@ref)
 trigger, isolation is timed from symptom onset and a case with no onset is never
 isolated. [`AfterPositiveTest`](@ref) has no such limit. Whether an eligible case is
 isolated also depends on the `test_sensitivity` of the intervention.
@@ -17,7 +21,7 @@ isolated also depends on the `test_sensitivity` of the intervention.
 To write a new rule, define a subtype and a method of
 [`is_eligible_for_isolation`](@ref EpiBranch.is_eligible_for_isolation).
 """
-abstract type IsolationEligibility end
+abstract type IsolationEligibility <: TraceEligibility end
 
 """
     is_eligible_for_isolation(eligibility, individual, state) -> Bool
@@ -26,6 +30,14 @@ Whether this case can be isolated under the eligibility rule (`true` by
 default).
 """
 is_eligible_for_isolation(::IsolationEligibility, individual, state) = true
+function is_eligible_for_isolation(e::TraceEligibility, individual, state)
+    return is_eligible(e, individual, nothing, state)::Bool
+end
+
+# An isolation rule read as a tracing rule asks about the case itself.
+function is_eligible(e::IsolationEligibility, infector, contact, state)
+    return is_eligible_for_isolation(e, infector, state)
+end
 
 """
     records_isolation(eligibility, individual, state, isolation_time) -> Bool
@@ -48,7 +60,7 @@ EpiBranch.is_eligible_for_isolation(::DetectAfterOutcome, ind, state) =
 EpiBranch.records_isolation(::DetectAfterOutcome, ind, state, t) = true
 ```
 """
-function records_isolation(::IsolationEligibility, individual, state, isolation_time)
+function records_isolation(::TraceEligibility, individual, state, isolation_time)
     return isolation_time < outcome_time(individual)
 end
 
@@ -66,7 +78,6 @@ struct AllCases <: IsolationEligibility end
 
 # Fields an eligibility rule reads beyond the onset time every isolation needs.
 # A custom rule extends `required_fields` for its own type; the default is none.
-required_fields(::IsolationEligibility) = Symbol[]
 required_fields(::SymptomaticOnly) = [:asymptomatic]
 
 # ── When isolation starts ───────────────────────────────────────────
@@ -76,7 +87,12 @@ required_fields(::SymptomaticOnly) = [:asymptomatic]
 
 The event an [`Isolation`](@ref) is timed from: [`AfterSymptomOnset`](@ref)
 (the default) or [`AfterPositiveTest`](@ref). The case is isolated at the
-reference time of the trigger plus the `delay` of the isolation.
+reference time of the trigger plus the `delay` of the isolation. Triggers
+combine with `|`, the earliest of them, and `&`, the latest of them: `AfterSymptomOnset() | AfterPositiveTest()`
+isolates at whichever comes first. A trigger that never happens for the case
+leaves it out of `|` and, in `&`, means the case is not isolated through the
+combination. There is no `!`, since a trigger is a time rather than a
+condition.
 
 To write a new trigger, define a subtype and a method of
 [`isolation_reference_time`](@ref EpiBranch.isolation_reference_time), and
@@ -122,8 +138,41 @@ function isolation_reference_time(t::AfterPositiveTest, individual, state)
     return _state_real(st, Symbol(t.name, :_time), Inf)
 end
 
+"""Isolate at the earliest reference time of the listed triggers. Usually
+written `a | b`."""
+struct FirstOf{T <: Tuple} <: IsolationTrigger
+    triggers::T
+    FirstOf(triggers...) = new{typeof(triggers)}(triggers)
+end
+
+"""Isolate at the latest reference time of the listed triggers, so only once
+all of them have happened. Usually written `a & b`."""
+struct LastOf{T <: Tuple} <: IsolationTrigger
+    triggers::T
+    LastOf(triggers...) = new{typeof(triggers)}(triggers)
+end
+
+Base.:|(a::IsolationTrigger, b::IsolationTrigger) = FirstOf(a, b)
+Base.:&(a::IsolationTrigger, b::IsolationTrigger) = LastOf(a, b)
+
+# `NaN` counts as never, so a trigger that cannot happen neither wins a `min`
+# nor hides behind `NaN` propagation.
+function _reference_or_never(t, individual, state)
+    r = isolation_reference_time(t, individual, state)
+    return isnan(r) ? oftype(r, Inf) : r
+end
+
+function isolation_reference_time(f::FirstOf, individual, state)
+    return minimum(t -> _reference_or_never(t, individual, state), f.triggers)
+end
+function isolation_reference_time(f::LastOf, individual, state)
+    return maximum(t -> _reference_or_never(t, individual, state), f.triggers)
+end
+
 # Fields a trigger reads. A custom trigger extends this for its own type.
 required_fields(::IsolationTrigger) = ()
+required_fields(t::Union{FirstOf, LastOf}) =
+    reduce(union, (required_fields(c) for c in t.triggers); init = Symbol[])
 required_fields(::AfterSymptomOnset) = (:onset_time,)
 required_fields(t::AfterPositiveTest) = [Symbol(t.name, :_time), Symbol(t.name, :_result)]
 
@@ -175,11 +224,13 @@ known cases are quarantined through [`ContactTracing`](@ref).
   start from it, but no transmission is prevented. There is no default
   because indefinite isolation is a modelling choice to make explicitly.
 - `trigger`: what the delay is counted from, [`AfterSymptomOnset`](@ref)
-  (default) or [`AfterPositiveTest`](@ref), which isolates a case when a
+  (default) or [`AfterPositiveTest`](@ref) (combined with `|` or `&`: see
+  [`IsolationTrigger`](@ref)), which isolates a case when a
   positive result comes back, with or without symptoms. `AfterPositiveTest(name = :pcr)`
   follows the [`Testing`](@ref) step called `:pcr`.
-- `eligibility`: who can be isolated, [`SymptomaticOnly`](@ref) (default) or
-  [`AllCases`](@ref), which lets asymptomatic cases draw a test result. With the
+- `eligibility`: who can be isolated, [`SymptomaticOnly`](@ref) (default),
+  [`AllCases`](@ref) or any [`TraceEligibility`](@ref) rule, combined with `&`,
+  `|` and `!` if needed. `AllCases` lets asymptomatic cases draw a test result. With the
   default [`AfterSymptomOnset`](@ref) trigger they are still not isolated, as
   isolation is timed from symptom onset. Use [`AfterPositiveTest`](@ref) to
   isolate them.
@@ -238,7 +289,7 @@ Isolation(
 For extension authors: the case records `:isolated`, `:isolation_time`,
 `:isolation_release_time` and `:test_positive` in `ind.state`.
 """
-struct Isolation{T <: IsolationTrigger, E <: IsolationEligibility, D, S, P <: Real, U} <: AbstractIntervention
+struct Isolation{T <: IsolationTrigger, E <: TraceEligibility, D, S, P <: Real, U} <: AbstractIntervention
     trigger::T
     eligibility::E
     delay::D
@@ -252,7 +303,7 @@ function Isolation(;
         delay,
         duration,
         trigger::IsolationTrigger = AfterSymptomOnset(),
-        eligibility::IsolationEligibility = SymptomaticOnly(),
+        eligibility::TraceEligibility = SymptomaticOnly(),
         test_sensitivity = 1.0,
         post_isolation_transmission::Real = 0.0,
         prevents_contact::Bool = true

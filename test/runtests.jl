@@ -95,6 +95,7 @@ const TEST_GROUPS = (
         "test_source_tracing.jl",
         "test_composable_eligibility.jl",
         "test_isolation_seams.jl",
+        "test_leaky_quarantine.jl",
         "test_prevents_contact.jl",
         "test_testing.jl",
         "test_funeral.jl",

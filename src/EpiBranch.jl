@@ -29,8 +29,8 @@ include("streams.jl")
 
 # Intervention interface (must come before models that use it)
 include("interventions/interface.jl")
-include("interventions/isolation.jl")
 include("interventions/contact_tracing.jl")
+include("interventions/isolation.jl")
 include("interventions/vaccination.jl")
 include("interventions/wrapper.jl")
 include("interventions/scheduled.jl")
@@ -214,7 +214,7 @@ export SimOpts
 export AbstractStoppingRule, Extinction, MaxCases, MaxGenerations, MaxTime, should_stop
 export AbstractIntervention, Isolation, ContactTracing, SourceTracing
 export IsolationEligibility, SymptomaticOnly, AllCases
-export IsolationTrigger, AfterSymptomOnset, AfterPositiveTest, AtTestTime
+export IsolationTrigger, AfterSymptomOnset, AfterPositiveTest, AtTestTime, FirstOf, LastOf
 export is_eligible_for_isolation
 export TraceEligibility, SymptomaticParent
 export OnSymptomOnset, OnLabConfirmation, OnIsolation, TraceEveryone, TraceNobody

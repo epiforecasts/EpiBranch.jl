@@ -37,6 +37,7 @@ reset!(w::InterventionWrapper, ind::Individual) = reset!(wrapped_intervention(w)
 function infectious_removal_time(w::InterventionWrapper, ind::Individual)
     t = infectious_removal_time(wrapped_intervention(w), ind)
     isempty(removal_gap_host_times(w)) || return t
+    isone(removal_block_probability(wrapped_intervention(w))) || return t
     # A stretch with its own release is still read by the per-contact risk,
     # which re-checks the wrapper's gate at every proposal and already honours
     # a block the wrapper later withdraws; narrowing the window for it here

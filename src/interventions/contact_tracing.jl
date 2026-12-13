@@ -436,11 +436,12 @@ const QUARANTINE_STRETCHES_KEY = :_quarantine_stretches
 const _QUARANTINE_START_KEY = :_quarantine_start
 
 """
-    Quarantine(; duration, prevents_contact = true)
+    Quarantine(; duration, post_quarantine_transmission = 0.0, prevents_contact = true)
 
 Quarantine a traced contact from the time they are reached (or from their own
 isolation, if that is earlier), so they cannot infect others while
-quarantined. A trace that never arrives (trace time `Inf`) marks the contact
+quarantined, or infect fewer of them if `post_quarantine_transmission` is
+above zero. A trace that never arrives (trace time `Inf`) marks the contact
 as traced and quarantined without changing any isolation already in place.
 
 `duration` (required) is how long the quarantine lasts, in days: a number, a
@@ -463,6 +464,13 @@ triggering `SourceTracing` on the same parent) keeps its *earliest* trace in
 is being called for, so a rule that subtracts it from a fixed end day will run
 longer than intended.
 
+`post_quarantine_transmission` is the fraction of normal transmission that
+continues during quarantine, between 0 and 1 (default 0, perfect quarantine;
+0.25 would be leaky quarantine at home with partial compliance). Like leaky
+[`Isolation`](@ref), it reduces transmission rather than closing the
+infectious period, so a leaky quarantine with no release still leaves the
+person transmitting at that fraction of their normal rate.
+
 `prevents_contact` (default `true`) says whether a quarantined person has no
 contact with the people they would have infected, so the contacts the
 quarantine blocks are left out of [`contacts`](@ref) and tracing does not reach
@@ -470,12 +478,24 @@ them. Set it to `false` where quarantined people keep meeting, such as
 quarantine at home with the household. See
 [`prevents_contact`](@ref EpiBranch.prevents_contact).
 """
-struct Quarantine{D} <: TraceAction
+struct Quarantine{D, P <: Real} <: TraceAction
     duration::D
     prevents_contact::Bool
+    post_quarantine_transmission::P
 end
-Quarantine(duration) = Quarantine(duration, true)
-Quarantine(; duration, prevents_contact::Bool = true) = Quarantine(duration, prevents_contact)
+Quarantine(duration) = Quarantine(duration, true, 0.0)
+function Quarantine(;
+        duration, post_quarantine_transmission::Real = 0.0,
+        prevents_contact::Bool = true
+    )
+    0 <= post_quarantine_transmission <= 1 || throw(
+        ArgumentError(
+            "`post_quarantine_transmission` must be between 0 and 1, " *
+                "got $post_quarantine_transmission"
+        )
+    )
+    return Quarantine(duration, prevents_contact, float(post_quarantine_transmission))
+end
 prevents_contact(q::Quarantine) = q.prevents_contact
 
 function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
@@ -1039,6 +1059,9 @@ their contacts during quarantine is blocked and they transmit again once
 released, as with [`Isolation`](@ref)."""
 function infectious_removal_time(t::_Tracing, ind::Individual)
     t_removal = Inf
+    # A leaky quarantine only reduces transmission, which a closed window
+    # cannot express; its per-contact risk below blocks the stretches instead.
+    isone(removal_block_probability(t.action)) || return t_removal
     for key in _trace_removal_keys(t.action)
         t_removal = min(t_removal, permanent_removal_time(ind, key))
     end
@@ -1051,7 +1074,8 @@ binding_release(::_Tracing) = true
 removal_gap_host_times(t::_Tracing) = removal_gap_host_times(t.action)
 removal_gap_host_times(::TraceAction) = ()
 removal_gap_host_times(::Quarantine) = (QUARANTINE_STRETCHES_KEY,)
-removal_block_probability(ct::ContactTracing) = removal_block_probability(ct.action)
+removal_block_probability(t::_Tracing) = removal_block_probability(t.action)
+removal_block_probability(q::Quarantine) = 1.0 - q.post_quarantine_transmission
 
 removal_gap_host_times_withdrawn(t::_Tracing) = removal_gap_host_times_withdrawn(t.action)
 removal_gap_host_times_withdrawn(::TraceAction) = ()
@@ -1083,10 +1107,11 @@ end
 # release is blocked here too, from its own start and never released.
 function competing_risk(t::_Tracing, parent, contact, state)
     keys = _trace_removal_keys(t.action)
-    length(keys) == 1 && return _removal_risks(parent, 1.0, only(keys))
+    block = removal_block_probability(t.action)
+    length(keys) == 1 && return _removal_risks(parent, block, only(keys))
     risks = Risk[]
     for key in keys
-        more = _removal_risks(parent, 1.0, key)
+        more = _removal_risks(parent, block, key)
         more === nothing || append!(risks, more)
     end
     return isempty(risks) ? nothing : risks
