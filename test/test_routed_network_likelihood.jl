@@ -476,8 +476,8 @@ end
             @test loglikelihood(routed_data, routed_m) ≈ loglikelihood(plain_data, plain_m)
         end
 
-        @testset "an onward or post-exposure effect is still refused" begin
-            rv = RingVaccination(leaky_efficacy = 0.5, onward_efficacy = 0.3)
+        @testset "a post-exposure effect is still refused" begin
+            rv = RingVaccination(leaky_efficacy = 0.5, post_exposure_efficacy = 0.3)
             m = ModelSpec(
                 process; progression = _sir(8.0), attributes = clinical,
                 interventions = [ct, rv]

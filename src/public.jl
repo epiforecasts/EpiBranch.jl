@@ -132,7 +132,8 @@ public infection_likelihood_compatible
 # Traits the closed forms ask instead of matching `Reporting` and
 # `clinical_presentation` by type.
 public reporting_probability, reporting_from, onset_law
-public susceptibility_components, susceptibility_host_times, HazardScaling,
+public susceptibility_components, infectiousness_scaling, susceptibility_host_times,
+    HazardScaling,
     binding_release, removal_gap_host_times, removal_gap_host_times_withdrawn,
     removal_block_probability, record_removal!, revise_removal!, withdraw_removal!,
     removal_stretches
@@ -149,8 +150,10 @@ public InterventionAction, intervention_actions, action_draw!, action_cache,
 public PairwiseReduction, ngroups, group, pairwise_reduce
 
 # Vaccine effects: a new effect type defines `draw_protection` and
-# `blocked_probability`, and optionally `immunity_delay` and `disease_protection`.
-public draw_protection, blocked_probability, immunity_delay, disease_protection
+# `blocked_probability`, and optionally `blocked_onward_probability`,
+# `immunity_delay` and `disease_protection`.
+public draw_protection, blocked_probability, blocked_onward_probability, immunity_delay,
+    disease_protection
 
 # Custom vaccinations: every `AbstractVaccination` defines `vaccine_effect`.
 # `dose_action` is the `InterventionAction` a custom `intervention_actions`

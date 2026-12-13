@@ -1484,10 +1484,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             end
 
             @testset "Onward-infectiousness risk also wanes" begin
-                rv2 = RingVaccination(leaky_efficacy = 0.0, onward_efficacy = 0.8, leaky_waning = decay)
+                rv2 = RingVaccination(
+                    leaky_efficacy = 0.0, infectiousness_efficacy = 0.8, leaky_waning = decay
+                )
                 parent = Individual(id = 5)
-                parent.state[:vaccinated] = true
-                parent.state[:vaccination_time] = 0.0
+                EpiBranch._record_vaccination!(rv2, parent, 0.0, StableRNG(1))
                 contact2 = Individual(id = 6)
 
                 risk = EpiBranch._onward_risk(rv2, parent, contact2)
@@ -1566,20 +1567,20 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 @test c.state[:infection_aborted_time] == 12.0
 
                 @testset "Waning scales the value each individual was given" begin
-                    # `leaky_efficacy`, `post_exposure_efficacy` and `onward_efficacy`
+                    # `leaky_efficacy`, `infectiousness_efficacy` and `post_exposure_efficacy`
                     # drawn per individual, and an immunity time drawn with them:
                     # waning scales each contact's own draw, on the clock that
                     # starts at that contact's own immunity onset.
                     rv8 = RingVaccination(
                         leaky_efficacy = Uniform(0.3, 0.9),
                         post_exposure_efficacy = (rng, ind) -> 0.6,
-                        onward_efficacy = Uniform(0.2, 0.8),
+                        infectiousness_efficacy = Uniform(0.2, 0.8),
                         delay_to_immunity = Uniform(7.0, 21.0), leaky_waning = decay
                     )
                     c = Individual(id = 9)
                     EpiBranch._record_vaccination!(rv8, c, 3.0, StableRNG(7))
                     eff = vaccine_efficacy(c)
-                    onward = c.state[:onward_efficacy]
+                    onward = c.state[:vaccine_draw].infectious
                     imm_t = immunity_time(c)
                     @test 0.3 <= eff <= 0.9
                     @test 0.2 <= onward <= 0.8
@@ -2277,13 +2278,13 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 post_exposure_efficacy = 0.9; kwargs...
             )
 
-            @testset "Distributional post_exposure_efficacy and onward_efficacy sample per contact" begin
+            @testset "Distributional post_exposure_efficacy and infectiousness_efficacy sample per contact" begin
                 # Each dose draws once at vaccination time and stores the
                 # result (see `_record_vaccination!`), rather than
                 # resampling on every exposure or onward transmission.
                 rv = RingVaccination(
                     leaky_efficacy = 0.0,
-                    post_exposure_efficacy = Beta(8, 2), onward_efficacy = Beta(8, 2)
+                    post_exposure_efficacy = Beta(8, 2), infectiousness_efficacy = Beta(8, 2)
                 )
                 state = simulate(
                     scen([iso, ct, rv]); condition = 50:300,
@@ -2294,7 +2295,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                         for ind in individuals(state) if is_vaccinated(ind)
                 ]
                 onwards = [
-                    ind.state[:onward_efficacy]
+                    ind.state[:vaccine_draw].infectious
                         for ind in individuals(state) if is_vaccinated(ind)
                 ]
                 @test !isempty(posts)
@@ -2324,10 +2325,10 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 end
             end
 
-            @testset "onward_efficacy is drawn once per dose" begin
+            @testset "infectiousness_efficacy is drawn once per dose" begin
                 rv = RingVaccination(
                     leaky_efficacy = 0.0,
-                    onward_efficacy = (rng, ind) -> ind.id == 1 ? 0.0 : rand(rng)
+                    infectiousness_efficacy = (rng, ind) -> ind.id == 1 ? 0.0 : rand(rng)
                 )
                 contact = Individual(id = 3, parent_id = 2, infection_time = 6.0)
                 # A parent that drew zero gets no onward risk built.
@@ -2336,7 +2337,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 @test EpiBranch.competing_risk(rv, parent, contact, nothing) === nothing
                 parent = Individual(id = 2, infection_time = 0.0)
                 EpiBranch._record_vaccination!(rv, parent, 4.0, StableRNG(12))
-                drawn = parent.state[:onward_efficacy]
+                drawn = parent.state[:vaccine_draw].infectious
                 for _ in 1:3
                     risk = EpiBranch.competing_risk(rv, parent, contact, nothing)
                     @test risk.event_time == 4.0
@@ -2344,12 +2345,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 end
             end
 
-            @testset "Scalar post_exposure_efficacy and onward_efficacy write no state" begin
+            @testset "Scalar post_exposure_efficacy writes no state" begin
                 # A scalar is read off the intervention, so the line list gains
                 # no column for it.
                 rv = RingVaccination(
-                    leaky_efficacy = 0.0, post_exposure_efficacy = 0.5,
-                    onward_efficacy = 0.5
+                    leaky_efficacy = 0.0, post_exposure_efficacy = 0.5
                 )
                 state = simulate(
                     scen([iso, ct, rv]); condition = 50:300,
@@ -2357,9 +2357,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 )
                 vaccinated = filter(is_vaccinated, individuals(state))
                 @test !isempty(vaccinated)  # otherwise the test is vacuous
-                for key in (:post_exposure_efficacy, :onward_efficacy)
-                    @test !any(ind -> haskey(ind.state, key), vaccinated)
-                end
+                @test !any(ind -> haskey(ind.state, :post_exposure_efficacy), vaccinated)
             end
 
             # An outbreak with fixed delays. The index case, infected at 0, has
@@ -2571,7 +2569,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                     ).proportion
                         for seed in 1:5
                 )
-                onward = containment(RingVaccination(leaky_efficacy = 0.0, onward_efficacy = 0.9))
+                onward = containment(RingVaccination(leaky_efficacy = 0.0, infectiousness_efficacy = 0.9))
                 @test containment(post_only()) < onward + 0.05
             end
 
@@ -2691,17 +2689,17 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
                 susceptibility_only = RingVaccination(leaky_efficacy = 0.5)
                 post = post_only()
-                onward_only = RingVaccination(leaky_efficacy = 0.0, onward_efficacy = 0.5)
+                onward_only = RingVaccination(leaky_efficacy = 0.0, infectiousness_efficacy = 0.5)
                 post_onward = RingVaccination(
                     leaky_efficacy = 0.0,
-                    post_exposure_efficacy = 0.5, onward_efficacy = 0.5
+                    post_exposure_efficacy = 0.5, infectiousness_efficacy = 0.5
                 )
 
                 @test risks(susceptibility_only) == 1
                 @test risks(post) == 1
                 @test risks(post; contact_dosed = false) == 0
                 @test risks(onward_only; contact_dosed = false) == 1
-                @test risks(RingVaccination(leaky_efficacy = 0.5, onward_efficacy = 0.5)) == 2
+                @test risks(RingVaccination(leaky_efficacy = 0.5, infectiousness_efficacy = 0.5)) == 2
                 @test risks(post_onward) == 2
                 @test risks(post_onward; contact_dosed = false) == 1
                 # Efficacy and post-exposure protection share one contact-side
@@ -2761,7 +2759,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         end
 
         @testset "Onward protection blocks next-generation transmission" begin
-            # With onward_efficacy = 1.0 and delay_to_immunity = 0.0,
+            # With infectiousness_efficacy = 1.0 and delay_to_immunity = 0.0,
             # any infected child of a vaccinated parent must have been
             # infected strictly before the parent's vaccination time
             # (i.e. before the parent was even traced/isolated) — once
@@ -2773,7 +2771,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 action = Quarantine(duration = Inf)
             )
             rv = RingVaccination(
-                leaky_efficacy = 0.0, onward_efficacy = 1.0,
+                leaky_efficacy = 0.0, infectiousness_efficacy = 1.0,
                 delay_to_immunity = 0.0
             )
 
@@ -2801,7 +2799,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         end
 
         @testset "Onward protection default is no-op" begin
-            # onward_efficacy = 0.0 (the default) returns no onward risk,
+            # infectiousness_efficacy = 0.0 (the default) returns no onward risk,
             # so a parent's vaccination state cannot affect their onward
             # transmission. Compare against a deterministic baseline:
             # with only the susceptibility risk in play, the simulation
@@ -2812,7 +2810,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 probability = 1.0, delay = Exponential(0.5),
                 action = Quarantine(duration = Inf)
             )
-            rv = RingVaccination(leaky_efficacy = 0.9)  # default onward_efficacy
+            rv = RingVaccination(leaky_efficacy = 0.9)  # default infectiousness_efficacy
 
             rng1 = StableRNG(42)
             results_default = simulate(
@@ -2823,9 +2821,9 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
                 100; max_cases = 200, rng = rng1
             )
 
-            # Explicit onward_efficacy = 0.0 should reproduce the same
+            # Explicit infectiousness_efficacy = 0.0 should reproduce the same
             # outcome with the same seed (no extra rng draws).
-            rv_explicit = RingVaccination(leaky_efficacy = 0.9, onward_efficacy = 0.0)
+            rv_explicit = RingVaccination(leaky_efficacy = 0.9, infectiousness_efficacy = 0.0)
             rng2 = StableRNG(42)
             results_explicit = simulate(
                 ModelSpec(

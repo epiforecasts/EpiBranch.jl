@@ -68,8 +68,8 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         @test isfinite(loglikelihood(data, m))
     end
 
-    @testset "a vaccination with an onward or post-exposure effect is rejected" begin
-        rv = RingVaccination(leaky_efficacy = 0.5, onward_efficacy = 0.3)
+    @testset "a vaccination with a post-exposure effect is rejected" begin
+        rv = RingVaccination(leaky_efficacy = 0.5, post_exposure_efficacy = 0.3)
         process = HouseholdProcess(fill(6, 20), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(33))

@@ -213,6 +213,12 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
                 "a dose protects at once and for good"
         )
     )
+    _blocks_onward(leaf) && throw(
+        ArgumentError(
+            "$engine cannot apply $name with an infectiousness_efficacy: " *
+                "a dose acts on susceptibility alone"
+        )
+    )
     return _Campaign(Float64(dosing.leaky_efficacy), window, budget, _dosing_rule(leaf))
 end
 

@@ -572,6 +572,160 @@ end
         ) ≈ pairwise_surv_loglik(k, infected, layout; susceptibility = effect)
     end
 
+    # The infector's side: host 1 is vaccinated, immune from `τi`, so every
+    # hazard it exerts is scaled from then on. Host 2 is the susceptible, immune
+    # from `τs` (`Inf` for none).
+    @testset "an effect on infectiousness scales the infector's hazard" begin
+        both_data(inf2; τi, τs = Inf, followup_end = Inf) = _VaxInfections(
+            [1, 1], [0.0, inf2], [0.0, isnan(inf2) ? NaN : inf2], [Inf, Inf],
+            [true, false], [τi, τs]; followup_end
+        )
+        x = 0.7
+        escaped = both_data(NaN; τi = 1.0, followup_end = 5.0)
+        infected = both_data(3.0; τi = 1.0)
+
+        @testset "alone" begin
+            vaccine = VaccineEffect(leaky_efficacy = 0.0, infectiousness_efficacy = x)
+            @test pairwise_surv_loglik(k, escaped; susceptibility = vaccine) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(5.0) - cumh(1.0)))
+            @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0))) + logh(3.0) + log(1 - x)
+            # An infection before the infector's immunity is untouched.
+            early = both_data(0.5; τi = 1.0)
+            @test pairwise_surv_loglik(k, early; susceptibility = vaccine) ≈
+                pairwise_surv_loglik(k, early)
+            # With no immunity time recorded for the infector, nothing changes.
+            unrecorded = both_data(3.0; τi = Inf)
+            @test pairwise_surv_loglik(k, unrecorded; susceptibility = vaccine) ≈
+                pairwise_surv_loglik(k, unrecorded)
+            # A perfect block makes an infection past immunity impossible.
+            perfect = VaccineEffect(leaky_efficacy = 0.0, infectiousness_efficacy = 1.0)
+            @test pairwise_surv_loglik(k, infected; susceptibility = perfect) == -Inf
+            @test pairwise_surv_loglik(k, escaped; susceptibility = perfect) ≈ -cumh(1.0)
+        end
+
+        @testset "together with the effect on infection" begin
+            # The susceptible is immune from 1 and the infector from 2: the
+            # hazard is scaled by 1 - s from 1, and by (1 - s)(1 - x) from 2.
+            s_eff = 0.4
+            vaccine = VaccineEffect(leaky_efficacy = s_eff, infectiousness_efficacy = x)
+            both_escaped = both_data(NaN; τi = 2.0, τs = 1.0, followup_end = 5.0)
+            @test pairwise_surv_loglik(k, both_escaped; susceptibility = vaccine) ≈
+                -(
+                cumh(1.0) + (1 - s_eff) * (cumh(2.0) - cumh(1.0)) +
+                    (1 - s_eff) * (1 - x) * (cumh(5.0) - cumh(2.0))
+            )
+            both_infected = both_data(3.0; τi = 2.0, τs = 1.0)
+            @test pairwise_surv_loglik(k, both_infected; susceptibility = vaccine) ≈
+                -(
+                cumh(1.0) + (1 - s_eff) * (cumh(2.0) - cumh(1.0)) +
+                    (1 - s_eff) * (1 - x) * (cumh(3.0) - cumh(2.0))
+            ) + logh(3.0) + log((1 - s_eff) * (1 - x))
+            # Each alone gives the other's factor back.
+            @test pairwise_surv_loglik(
+                k, both_escaped;
+                susceptibility = VaccineEffect(leaky_efficacy = s_eff)
+            ) ≈ -(cumh(1.0) + (1 - s_eff) * (cumh(5.0) - cumh(1.0)))
+        end
+
+        @testset "with waning and a duration" begin
+            wane(dt) = exp(-dt / 4)
+            waned = VaccineEffect(
+                leaky_efficacy = 0.0, infectiousness_efficacy = x, leaky_waning = wane
+            )
+            # The hazard is 1/2 (1 - x wane(t - 1)) from 1.
+            reference = -(
+                cumh(1.0) + EpiBranch.quadgk(t -> 0.5 * (1 - x * wane(t - 1.0)), 1.0, 5.0)[1]
+            )
+            @test pairwise_surv_loglik(k, escaped; susceptibility = waned) ≈ reference rtol = 1.0e-6
+            @test pairwise_surv_loglik(k, infected; susceptibility = waned) ≈
+                -(cumh(1.0) + EpiBranch.quadgk(t -> 0.5 * (1 - x * wane(t - 1.0)), 1.0, 3.0)[1]) +
+                logh(3.0) + log(1 - x * wane(2.0)) rtol = 1.0e-6
+
+            # The protection ends after its duration, 2 days from immunity.
+            ending = VaccineEffect(
+                leaky_efficacy = 0.0, infectiousness_efficacy = x,
+                all_or_nothing_duration = 2.0
+            )
+            @test pairwise_surv_loglik(k, escaped; susceptibility = ending) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0)) + (cumh(5.0) - cumh(3.0)))
+            late = both_data(4.0; τi = 1.0)
+            @test pairwise_surv_loglik(k, late; susceptibility = ending) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0)) + (cumh(4.0) - cumh(3.0))) +
+                logh(4.0)
+        end
+
+        @testset "differentiable in the efficacy" begin
+            for d in (escaped, infected)
+                f(θ) = pairwise_surv_loglik(
+                    k, d;
+                    susceptibility = VaccineEffect(leaky_efficacy = 0.2, infectiousness_efficacy = θ[1])
+                )
+                fd = ForwardDiff.gradient(f, [x])
+                step = 1.0e-6
+                numeric = (f([x + step]) - f([x - step])) / 2step
+                @test only(fd) ≈ numeric rtol = 1.0e-4
+            end
+        end
+
+        @testset "the hosts and change evaluators agree with the total" begin
+            vaccine = VaccineEffect(leaky_efficacy = 0.3, infectiousness_efficacy = x)
+            layout = compile_contact_pairs(infected)
+            total = pairwise_surv_loglik(k, infected, layout; susceptibility = vaccine)
+            @test pairwise_surv_loglik_hosts(k, infected, layout, [1, 2]; susceptibility = vaccine) ≈ total
+            @test sum(
+                pairwise_surv_loglik_by_component(k, infected, layout; susceptibility = vaccine)
+            ) ≈ total
+        end
+
+        @testset "what cannot be summed over one susceptible at a time is refused" begin
+            for vaccine in (
+                    VaccineEffect(
+                        leaky_efficacy = 0.0, infectiousness_efficacy = 0.5,
+                        all_or_nothing_efficacy = 0.5
+                    ),
+                    VaccineEffect(leaky_efficacy = 0.0, infectiousness_efficacy = Beta(2, 2)),
+                    VaccineEffect(
+                        leaky_efficacy = 0.0, infectiousness_efficacy = 0.5,
+                        all_or_nothing_duration = Exponential(3.0)
+                    ),
+                )
+                err = try
+                    pairwise_surv_loglik(k, infected; susceptibility = vaccine)
+                catch e
+                    e
+                end
+                @test err isa ArgumentError
+                @test occursin("infectiousness_efficacy", err.msg)
+            end
+            # An all-or-nothing share is still fine for the susceptible side alone.
+            @test isfinite(
+                pairwise_surv_loglik(
+                    k, escaped;
+                    susceptibility = VaccineEffect(leaky_efficacy = 0.5, all_or_nothing_efficacy = 0.5)
+                )
+            )
+        end
+
+        @testset "an effect of one's own that blocks onward transmission must declare how" begin
+            struct _OnwardOnly <: AbstractVaccineEffect end
+            EpiBranch.draw_protection(::_OnwardOnly, rng, ind) = 0.5
+            EpiBranch.blocked_probability(::_OnwardOnly, draw, dt) = 0.0
+            EpiBranch.blocked_onward_probability(::_OnwardOnly, draw, dt) = draw
+            host = EpiBranch.LayerHost(1, 0.0, (; immunity_time = 1.0))
+            err = try
+                EpiBranch.infectiousness_scaling(_OnwardOnly(), host)
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            @test occursin("infectiousness_scaling", err.msg)
+            # An effect that leaves infectiousness alone needs no method.
+            @test EpiBranch.infectiousness_scaling(_HalfOrNothing(1.0, 0.3), host) === nothing
+            @test EpiBranch.infectiousness_scaling(_TitreEffect(LogNormal(0.0, 0.5), 5.0, 1.0), host) === nothing
+        end
+    end
+
     @testset "per-component breakdown under a vaccine" begin
         # two households, one with a vaccinated susceptible
         two = _VaxInfections(

@@ -88,9 +88,11 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
             )
         )
         @test !compatible(GroupVaccination(leaky_efficacy = 0.6, dose_label = :boost))
-        # `onward_efficacy`/`post_exposure_efficacy` act on hazards the
-        # likelihood's kernel never sees
-        @test !compatible(RingVaccination(leaky_efficacy = 0.6, onward_efficacy = 0.3))
+        # `infectiousness_efficacy` scales the infector's hazard, which the
+        # likelihood takes; `post_exposure_efficacy` aborts an infection, which
+        # its kernel never sees
+        @test compatible(RingVaccination(leaky_efficacy = 0.6, infectiousness_efficacy = 0.3))
+        @test compatible(MassVaccination(leaky_efficacy = 0.6, infectiousness_efficacy = 0.3, eligibility_time = 10.0))
         @test !compatible(RingVaccination(leaky_efficacy = 0.6, post_exposure_efficacy = 0.3))
         @test compatible(
             Scheduled(

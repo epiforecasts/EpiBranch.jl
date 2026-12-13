@@ -195,12 +195,13 @@ end
     @testset "show prints the constructor keywords" begin
         rv = RingVaccination(leaky_efficacy = 0.9, dose_label = :boost, requires_dose = :prime)
         @test repr(rv) ==
-            "RingVaccination(leaky_efficacy = 0.9, leaky_waning = nothing, " *
+            "RingVaccination(leaky_efficacy = 0.9, infectiousness_efficacy = 0.0, " *
+            "leaky_waning = nothing, " *
             "all_or_nothing_efficacy = 1, all_or_nothing_duration = Inf, " *
             "disease_efficacy = NamedTuple(), delay_to_immunity = 0.0, " *
             "dose_label = :boost, coverage = 1.0, dose_delay = 0.0, " *
             "requires_dose = :prime, eligibility_window = Inf, " *
-            "post_exposure_efficacy = 0.0, onward_efficacy = 0.0)"
+            "post_exposure_efficacy = 0.0)"
         # A distributional parameter prints where a scalar one did.
         @test occursin(
             "delay_to_immunity = Uniform",
@@ -430,16 +431,19 @@ end
     end
 
     @testset "A person the vaccine does not protect gets none of the dose's effects" begin
+        onward(v, ind) = EpiBranch.blocked_onward_probability(
+            EpiBranch.vaccine_effect(v), EpiBranch._dose_draw(EpiBranch.vaccine_effect(v), ind, :default), 1.0
+        )
         rv = RingVaccination(
             leaky_efficacy = 0.5,
             disease_efficacy = (died = 0.6, symptomatic = 1.0),
-            post_exposure_efficacy = 0.4, onward_efficacy = 0.3,
+            post_exposure_efficacy = 0.4, infectiousness_efficacy = 0.3,
             all_or_nothing_efficacy = 0.5
         )
         effects(ind) = (
             vaccine_efficacy(ind), disease_efficacy(ind, :died),
             disease_efficacy(ind, :symptomatic), EpiBranch._post_exposure_efficacy(rv, ind),
-            EpiBranch._onward_efficacy(rv, ind),
+            onward(rv, ind),
         )
         outcomes = [effects(record(rv, i)) for i in 1:1000]
         @test all(
@@ -457,23 +461,24 @@ end
         )
         none = RingVaccination(
             leaky_efficacy = 0.5, disease_efficacy = (died = 0.6,), post_exposure_efficacy = 0.4,
-            onward_efficacy = 0.3, all_or_nothing_efficacy = 0.0
+            infectiousness_efficacy = 0.3, all_or_nothing_efficacy = 0.0
         )
         ind = prior()
         EpiBranch.initialise_individual!(none, ind, (; rng = StableRNG(1)))
         @test vaccine_efficacy(ind) == 0.0
         @test disease_efficacy(ind, :died) == 0.0
         @test EpiBranch._post_exposure_efficacy(none, ind) == 0.0
-        @test EpiBranch._onward_efficacy(none, ind) == 0.0
+        @test onward(none, ind) == 0.0
         everyone = RingVaccination(
             leaky_efficacy = 0.5, disease_efficacy = (died = 0.6,), post_exposure_efficacy = 0.4,
-            onward_efficacy = 0.3, all_or_nothing_efficacy = 1.0
+            infectiousness_efficacy = 0.3, all_or_nothing_efficacy = 1.0
         )
         ind = prior()
         EpiBranch.initialise_individual!(everyone, ind, (; rng = StableRNG(1)))
         @test vaccine_efficacy(ind) == 0.5
         @test disease_efficacy(ind, :died) == 0.6
         @test EpiBranch._post_exposure_efficacy(everyone, ind) == 0.4
+        @test onward(everyone, ind) == 0.3
     end
 
     @testset "A person the vaccine does not protect reads zero from dose_value" begin
@@ -1000,4 +1005,178 @@ end
     state = simulate(model; rng = StableRNG(1))
     @test count(is_infected, individuals(state)) <= 600
     @test count(is_vaccinated, individuals(state)) > 0
+end
+
+@testset "The effect on infectiousness in simulation" begin
+    mass(; kw...) = MassVaccination(; eligibility_time = 0.0, kw...)
+    only_onward(; kw...) = mass(; leaky_efficacy = 0.0, kw...)
+
+    @testset "each onward transmission of a vaccinated case is blocked with the given probability" begin
+        @test _blocked_share(only_onward()) ≈ 0.0 atol = 0.0
+        @test _blocked_share(only_onward(infectiousness_efficacy = 1.0)) ≈ 1.0 atol = 0.0
+        @test _blocked_share(only_onward(infectiousness_efficacy = 0.4)) ≈ 0.4 atol = 0.012
+        # The share the vaccine protects at all governs it, as for infection.
+        @test _blocked_share(
+            only_onward(infectiousness_efficacy = 0.5, all_or_nothing_efficacy = 0.4)
+        ) ≈ 0.2 atol = 0.012
+        @test _blocked_share(
+            only_onward(infectiousness_efficacy = 0.5, all_or_nothing_efficacy = 0.0)
+        ) ≈ 0.0 atol = 0.0
+    end
+
+    @testset "a distribution is drawn once per person" begin
+        law = Beta(2, 3)
+        @test _blocked_share(only_onward(infectiousness_efficacy = law)) ≈ mean(law) atol = 0.012
+        state = simulate(
+            ModelSpec(
+                BranchingProcess(Poisson(2.0), Exponential(5.0));
+                interventions = [only_onward(infectiousness_efficacy = law)]
+            );
+            n_initial = 200, rng = StableRNG(2), stopping_rules = [MaxGenerations(1)]
+        )
+        draws = [ind.state[:vaccine_draw].infectious for ind in individuals(state) if ind.parent_id == 0]
+        @test length(unique(draws)) > 100
+        @test all(0 .<= draws .<= 1)
+    end
+
+    @testset "leaky_waning, a delay and all_or_nothing_duration apply as to infection" begin
+        waned = only_onward(infectiousness_efficacy = 0.9, leaky_waning = dt -> exp(-dt / 10))
+        @test _blocked_share(waned) ≈ 0.9 / 1.5 atol = 0.012
+        delayed = only_onward(
+            infectiousness_efficacy = 0.9, leaky_waning = dt -> exp(-dt / 10),
+            delay_to_immunity = 4.0
+        )
+        @test _blocked_share(delayed) ≈ 0.9 * exp(-4 / 5) / 1.5 atol = 0.012
+        fixed = only_onward(infectiousness_efficacy = 1.0, all_or_nothing_duration = 6.0)
+        @test _blocked_share(fixed) ≈ 1 - exp(-6 / 5) atol = 0.012
+    end
+
+    @testset "it acts with the effect on infection, each blocking independently" begin
+        # The index case's onward transmission and the contact's own exposure
+        # are two blocks: 1 - (1 - 0.4)(1 - 0.3).
+        both = mass(leaky_efficacy = 0.3, infectiousness_efficacy = 0.4)
+        @test _blocked_share(both) ≈ 1 - 0.6 * 0.7 atol = 0.012
+        # With a share protected, each person is protected or not on their own.
+        shared = mass(
+            leaky_efficacy = 0.3, infectiousness_efficacy = 0.4, all_or_nothing_efficacy = 0.5
+        )
+        @test _blocked_share(shared) ≈ 1 - (1 - 0.5 * 0.4) * (1 - 0.5 * 0.3) atol = 0.012
+    end
+
+    @testset "the effects are correlated only through whether the vaccine protects a person" begin
+        v = mass(
+            leaky_efficacy = Beta(2, 2), infectiousness_efficacy = Beta(2, 2),
+            disease_efficacy = (died = Beta(2, 2),), all_or_nothing_efficacy = 0.5
+        )
+        effect = EpiBranch.vaccine_effect(v)
+        draws = [
+            EpiBranch.draw_protection(effect, StableRNG(i), Individual(id = i))
+                for i in 1:2000
+        ]
+        protected = [d.protected for d in draws]
+        @test 0.45 < mean(protected) < 0.55
+        # The three act together or not at all.
+        for d in draws
+            infection = EpiBranch.blocked_probability(effect, d, 1.0)
+            onward = EpiBranch.blocked_onward_probability(effect, d, 1.0)
+            disease = EpiBranch.disease_protection(effect, d).died
+            @test (infection > 0) == (onward > 0) == (disease > 0) == d.protected
+        end
+        # Given protection, each has its own value, so they are not tied together.
+        kept = filter(d -> d.protected, draws)
+        @test abs(cor([d.leaky for d in kept], [d.infectious for d in kept])) < 0.1
+        @test abs(cor([d.leaky for d in kept], [d.disease.died for d in kept])) < 0.1
+    end
+
+    @testset "the effect on infectiousness leaves the vaccinated person's own infection alone" begin
+        # Vaccinating the contacts, whose infectiousness is cut, changes who is
+        # infected only through who they would infect: with every case vaccinated
+        # from the start, the offspring of each fall by the share blocked.
+        function mean_offspring(infectiousness_efficacy)
+            state = simulate(
+                ModelSpec(
+                    BranchingProcess(Poisson(2.0), Exponential(5.0));
+                    interventions = [
+                        only_onward(infectiousness_efficacy = infectiousness_efficacy),
+                    ]
+                );
+                n_initial = 4000, rng = StableRNG(3), stopping_rules = [MaxGenerations(1)]
+            )
+            return (state.cumulative_cases - 4000) / 4000
+        end
+        @test mean_offspring(0.0) ≈ 2.0 atol = 0.08
+        @test mean_offspring(0.5) ≈ 1.0 atol = 0.06
+    end
+
+    @testset "a count-level campaign and the closed form refuse it" begin
+        with_onward = MassVaccination(
+            leaky_efficacy = 0.5, infectiousness_efficacy = 0.5, eligibility_time = -1.0
+        )
+        @test_throws ArgumentError EpiBranch._mass_vaccination_block(with_onward)
+        @test EpiBranch._mass_vaccination_block(
+            MassVaccination(leaky_efficacy = 0.5, eligibility_time = -1.0)
+        ) == 0.5
+        group = CapacityConstrained(
+            GroupVaccination(leaky_efficacy = 0.5, infectiousness_efficacy = 0.5);
+            budget_per_period = 10.0
+        )
+        @test_throws ArgumentError EpiBranch._campaign(group, (0.0, Inf), nothing)
+    end
+
+    @testset "the old keyword names its replacement" begin
+        err = try
+            RingVaccination(leaky_efficacy = 0.5, onward_efficacy = 0.3)
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("infectiousness_efficacy", err.msg)
+        @test_throws ArgumentError VaccineEffect(leaky_efficacy = 0.5, infectiousness_efficacy = 1.2)
+        @test_throws ArgumentError VaccineEffect(leaky_efficacy = 0.5, onward_efficacy = 0.3)
+    end
+
+    @testset "a titre drives infection, infectiousness and disease, each through its own dose-response" begin
+        effect = _TitreEffect(
+            LogNormal(0.5, 0.6), 8.0, 1.0; onward = 3.0, disease = (died = 0.5, admitted = 4.0)
+        )
+        draws = [rand(StableRNG(i), effect.peak) for i in 1:500]
+        for peak in draws
+            @test EpiBranch.blocked_probability(effect, peak, 0.0) ≈ peak / (peak + 1.0)
+            @test EpiBranch.blocked_onward_probability(effect, peak, 0.0) ≈ peak / (peak + 3.0)
+            dp = EpiBranch.disease_protection(effect, peak)
+            @test dp.died ≈ peak / (peak + 0.5)
+            @test dp.admitted ≈ peak / (peak + 4.0)
+        end
+        # One person's titre drives all three: a higher peak raises each.
+        lo, hi = extrema(draws)
+        @test EpiBranch.blocked_probability(effect, lo, 5.0) < EpiBranch.blocked_probability(effect, hi, 5.0)
+        @test EpiBranch.blocked_onward_probability(effect, lo, 5.0) <
+            EpiBranch.blocked_onward_probability(effect, hi, 5.0)
+        @test EpiBranch.disease_protection(effect, lo).died < EpiBranch.disease_protection(effect, hi).died
+        # An effect with no onward response blocks nothing onward.
+        plain = _TitreEffect(LogNormal(0.5, 0.6), 8.0, 1.0)
+        @test EpiBranch.blocked_onward_probability(plain, 2.0, 1.0) == 0.0
+        @test EpiBranch.disease_protection(plain, 2.0) == (;)
+
+        # Through the engine, the share of onward transmissions blocked is the
+        # titre's dose-response averaged over the peaks and the generation time.
+        onward_only = _TitreEffect(LogNormal(0.5, 0.6), 8.0, Inf; onward = 3.0)
+        expected = EpiBranch.quadgk(
+            x -> pdf(onward_only.peak, x) * EpiBranch.quadgk(
+                t -> exp(-t / 5) / 5 * EpiBranch.blocked_onward_probability(onward_only, x, t),
+                0.0, 400.0
+            )[1],
+            0.0, Inf
+        )[1]
+        share = _blocked_share(MassVaccination(effect = onward_only, eligibility_time = 0.0))
+        @test share ≈ expected atol = 0.012
+
+        # The infection and disease responses act through the engine on the same draw.
+        ind = Individual(id = 1, infection_time = 0.0)
+        v = MassVaccination(effect = effect, eligibility_time = 0.0)
+        EpiBranch._record_vaccination!(v, ind, 0.0, StableRNG(9))
+        peak = ind.state[:vaccine_draw]
+        @test disease_efficacy(ind, :died) ≈ peak / (peak + 0.5)
+        @test disease_efficacy(ind, :admitted) ≈ peak / (peak + 4.0)
+    end
 end

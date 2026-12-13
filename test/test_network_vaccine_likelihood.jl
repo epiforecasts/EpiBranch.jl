@@ -60,8 +60,8 @@ end
         @test isfinite(loglikelihood(data, m))
     end
 
-    @testset "a vaccination with an onward or post-exposure effect is rejected" begin
-        rv = RingVaccination(leaky_efficacy = 0.5, onward_efficacy = 0.3)
+    @testset "a vaccination with a post-exposure effect is rejected" begin
+        rv = RingVaccination(leaky_efficacy = 0.5, post_exposure_efficacy = 0.3)
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(44))

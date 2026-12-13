@@ -545,7 +545,7 @@ end
         probability = 1.0, delay = Exponential(0.5),
         action = Quarantine(duration = Inf)
     )
-    rv = RingVaccination(leaky_efficacy = 0.8, onward_efficacy = 0.5)
+    rv = RingVaccination(leaky_efficacy = 0.8, infectiousness_efficacy = 0.5)
     function total_infection_time(μ)
         model = BranchingProcess(NegBin(2.0, 0.5), LogNormal(μ, 0.5))
         state = simulate(
@@ -573,6 +573,7 @@ end
     parent = Individual(id = 1, infection_time = 0.0)
     parent.state[:vaccinated] = true
     parent.state[:vaccination_time] = 2.0
+    parent.state[:vaccine_efficacy] = 0.6
 
     immunity(delay) = EpiBranch._contact_risk(
         RingVaccination(leaky_efficacy = 0.6, delay_to_immunity = delay), contact
@@ -590,7 +591,7 @@ end
     @test ForwardDiff.derivative(block, 0.5) ≈ 0.4
 
     onward(protection) = EpiBranch._onward_risk(
-        RingVaccination(leaky_efficacy = 0.6, onward_efficacy = protection),
+        RingVaccination(leaky_efficacy = 0.6, infectiousness_efficacy = protection),
         parent, contact
     ).block_probability
     @test ForwardDiff.derivative(onward, 0.5) == 1.0

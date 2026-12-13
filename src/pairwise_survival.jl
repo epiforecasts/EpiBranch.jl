@@ -623,18 +623,18 @@ function infection_likelihood_compatible(ct::ContactTracing)
 end
 infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
 # A vaccination's susceptibility risk (`leaky_efficacy`) reaches the likelihood
-# through `susceptibility_components`. A labelled dose belongs to a schedule
-# whose doses block exposures as separate competing risks, which one effect per
-# host does not combine. Any other hazard effect a vaccination has is not
-# represented either: `RingVaccination`'s `onward_efficacy` acts on the parent's
-# own transmission and `post_exposure_efficacy` can abort an existing
-# infection, neither of which the likelihood's kernel sees.
+# through `susceptibility_components`, and its infectiousness risk
+# (`infectiousness_efficacy`) through `infectiousness_scaling`. A labelled dose
+# belongs to a schedule whose doses block exposures as separate competing
+# risks, which one effect per host does not combine. Any other hazard effect a
+# vaccination has is not represented either: `RingVaccination`'s
+# `post_exposure_efficacy` can abort an existing infection, which the
+# likelihood's kernel does not see.
 function infection_likelihood_compatible(v::Union{MassVaccination, GroupVaccination})
     return dose_label(v) === :default
 end
 function infection_likelihood_compatible(rv::RingVaccination)
-    return dose_label(rv) === :default && !_maybe_positive(rv.onward_efficacy) &&
-        !_maybe_positive(rv.post_exposure_efficacy)
+    return dose_label(rv) === :default && !_maybe_positive(rv.post_exposure_efficacy)
 end
 function infection_likelihood_compatible(w::Union{CapacityConstrained, HeldCapacity})
     return infection_likelihood_compatible(w.intervention)
@@ -740,7 +740,8 @@ For a collection, such as a model's interventions, the one non-`nothing`
 answer among them is used, and an `ArgumentError` is raised if more than one
 changes the same person. To support a new kind of effect, define a method for
 it and [`susceptibility_host_times`](@ref EpiBranch.susceptibility_host_times)
-for the event times it reads.
+for the event times it reads. An effect on a person's infectiousness is declared
+with [`infectiousness_scaling`](@ref EpiBranch.infectiousness_scaling).
 """
 susceptibility_components(effect, host) = nothing
 
@@ -759,6 +760,119 @@ function susceptibility_components(components::Union{Tuple, AbstractVector}, hos
         found = mixture
     end
     return found
+end
+
+"""
+    infectiousness_scaling(effect, host) -> HazardScaling or nothing
+
+How an intervention such as vaccination changes the hazard one person exerts on
+others in the pairwise likelihood (the `susceptibility` keyword of
+[`pairwise_surv_loglik`](@ref), which takes the same effect). `host` is a
+[`LayerHost`](@ref), as for [`susceptibility_components`](@ref
+EpiBranch.susceptibility_components). It returns `nothing`, the default, when
+`effect` leaves the person's infectiousness unchanged, and otherwise a
+[`HazardScaling`](@ref EpiBranch.HazardScaling): from day `start`, every hazard
+the person exerts on any other, through every route, is multiplied by `factor`,
+until `start + duration`.
+
+For a vaccination's `VaccineEffect` this is
+`HazardScaling(τ, 1 - infectiousness_efficacy)` from the person's immunity time
+`τ`, with `leaky_waning` as in `susceptibility_components` and the end of
+`all_or_nothing_duration` as its duration. Whether the vaccine protects a
+person and their draw of any distribution govern all the people they could
+infect together, so the likelihood does not factorise over those people. A
+`VaccineEffect` with a positive `infectiousness_efficacy` is therefore refused
+unless `all_or_nothing_efficacy = 1`, and `infectiousness_efficacy` and
+`all_or_nothing_duration` are numbers. An effect of your own that answers
+for infectiousness defines a method, and
+[`susceptibility_host_times`](@ref EpiBranch.susceptibility_host_times) for the
+event times it reads. For a collection, the one non-`nothing` answer among them
+is used, and an `ArgumentError` is raised if more than one changes the same
+person.
+"""
+infectiousness_scaling(effect, host) = nothing
+
+function infectiousness_scaling(components::Union{Tuple, AbstractVector}, host)
+    found = nothing
+    for component in components
+        scaling = infectiousness_scaling(component, host)
+        scaling === nothing && continue
+        found === nothing || throw(
+            ArgumentError(
+                "more than one composed component modifies the infectiousness of " *
+                    "host $(host.id); define `infectiousness_scaling` for a single " *
+                    "effect combining them"
+            )
+        )
+        found = scaling
+    end
+    return found
+end
+
+function infectiousness_scaling(effect::VaccineEffect, host)
+    e = effect.infectiousness_efficacy
+    e isa Union{AbstractFloat, Integer, Rational} && e == 0 && return nothing
+    τ = get(host.state, _immunity_time_key(effect.dose_label), Inf)
+    isfinite(τ) || return nothing
+    _unshared_infectiousness(effect)
+    duration = effect.all_or_nothing_duration
+    return HazardScaling(
+        τ, _leaky_factor(_fitted_infectiousness(e), effect.leaky_waning), duration
+    )
+end
+
+# An effect of your own that blocks onward transmission must say how the
+# likelihood scales the infector's hazard: leaving it at the default would fit
+# the model as if the vaccine did nothing to infectiousness.
+function infectiousness_scaling(effect::AbstractVaccineEffect, host)
+    _blocks_onward_by_hook(effect) && throw(
+        ArgumentError(
+            "the effect $(nameof(typeof(effect))) defines `blocked_onward_probability` " *
+                "but has no `infectiousness_scaling` method, so a likelihood cannot " *
+                "evaluate it. Define `EpiBranch.infectiousness_scaling(effect::" *
+                "$(nameof(typeof(effect))), host)` returning a `HazardScaling`, or " *
+                "`nothing` if it does not act on infectiousness"
+        )
+    )
+    return nothing
+end
+
+function _blocks_onward_by_hook(effect::AbstractVaccineEffect)
+    method = which(blocked_onward_probability, Tuple{typeof(effect), Any, Any})
+    return method.sig != Tuple{typeof(blocked_onward_probability), AbstractVaccineEffect, Any, Any}
+end
+
+function infectiousness_scaling(v::AbstractVaccination, host)
+    return infectiousness_scaling(vaccine_effect(v), host)
+end
+
+# Whether a person is protected, and the value of any law drawn for them, is one
+# unobserved state shared by everyone they could infect. A mixture over it
+# cannot be taken one susceptible at a time, so the likelihood takes the
+# infectiousness protection only where it is the same for every person.
+function _unshared_infectiousness(effect::VaccineEffect)
+    shared = _is_one(effect.all_or_nothing_efficacy) &&
+        effect.infectiousness_efficacy isa Real &&
+        (effect.all_or_nothing_duration isa Real)
+    shared && return nothing
+    throw(
+        ArgumentError(
+            "the likelihood takes `infectiousness_efficacy` only as a number with " *
+                "`all_or_nothing_efficacy = 1` and a numeric `all_or_nothing_duration`: " *
+                "whether a vaccinated person is protected, and any distribution drawn " *
+                "for them, is shared by everyone they could infect, so it cannot be " *
+                "summed over one susceptible at a time. Simulate instead, or fit " *
+                "with `infectiousness_efficacy` fixed at 0"
+        )
+    )
+end
+
+_fitted_infectiousness(e::Real) = _fitted_value_named(e, "infectiousness_efficacy")
+function _fitted_value_named(value, name)
+    (value < -floatmin(Float64) || value > 1 + eps(Float64)) && throw(
+        ArgumentError("a vaccine's $name must lie in [0, 1], got $value")
+    )
+    return value
 end
 
 function susceptibility_components(effect::VaccineEffect, host)
@@ -2350,6 +2464,67 @@ function _modifier_partype(m::IntegratedScaling)
     )
 end
 
+# The infectiousness scaling of each infector in `hosts`' rows, by host id, or
+# `nothing` when the effect scales none, which evaluates the layer exactly as
+# without one.
+_infector_scalings(::Nothing, data, layout, positions) = nothing
+function _infector_scalings(effect, data, layout, positions)
+    scalings = Dict{Int, Any}()
+    for g in positions
+        for k in layout.sus_row_ranges[g]
+            r = layout.sus_row_order[k]
+            layout.is_ext[r] && continue
+            i = layout.infector[r]
+            haskey(scalings, i) && continue
+            scaling = infectiousness_scaling(effect, _layer_host(data, i))
+            scaling === nothing || (scalings[i] = scaling)
+        end
+    end
+    return isempty(scalings) ? nothing : scalings
+end
+
+_scalings_partype(::Nothing) = Union{}
+function _scalings_partype(scalings::AbstractDict)
+    return foldl(values(scalings); init = Union{}) do S, scaling
+        promote_type(S, _modifier_partype(scaling))
+    end
+end
+
+# A pair kernel with the infector's infectiousness scaling applied: the hazard
+# at time `s` after the row opens, at calendar time `origin + s`, is the
+# kernel's times the scaling's factor there. It lets the susceptible's own
+# modifier act on top, since both only read the kernel's hazard and cumulative
+# hazard.
+struct _InfectorScaled{K, S <: HazardScaling, T <: Real} <: ContinuousUnivariateDistribution
+    kernel::K
+    scaling::S
+    origin::T
+end
+
+_infector_kernel(pk, ::Nothing, i, origin) = pk
+function _infector_kernel(pk, scalings, i, origin)
+    scaling = get(scalings, i, nothing)
+    return scaling === nothing ? pk : _InfectorScaled(pk, scaling, origin)
+end
+
+function SurvivalDistributions.cumhazard(k::_InfectorScaled, s::Real)
+    return _scaled_cumhazard(k.scaling, k.kernel, k.origin, s)
+end
+function SurvivalDistributions.loghazard(k::_InfectorScaled, s::Real)
+    return _scaled_loghazard(k.scaling, _loghazard(k.kernel, s), k.origin + s)
+end
+function SurvivalDistributions.hazard(k::_InfectorScaled, s::Real)
+    m = k.scaling
+    t = k.origin + s
+    (t < m.start || t - m.start >= m.duration) && return hazard(k.kernel, s)
+    return hazard(k.kernel, s) * _scaling_at(m.factor, t - m.start)
+end
+Base.minimum(k::_InfectorScaled) = minimum(k.kernel)
+Base.maximum(k::_InfectorScaled) = maximum(k.kernel)
+function Distributions.partype(k::_InfectorScaled)
+    return promote_type(Distributions.partype(k.kernel), _modifier_partype(k.scaling))
+end
+
 # Cumulative hazard of `kernel` over row-relative time `[0, stop]` (calendar time
 # `origin` plus that), under a modifier. A constant factor splits the integral
 # exactly at `start`, since `cumhazard` is itself an integral of the hazard; a
@@ -2413,7 +2588,7 @@ end
 # the unmodified likelihood of the susceptible.
 function _component_loglik(
         modifier, kernel, extsrc, data, layout, rg, tj, tfollow, ::Type{T},
-        gaps = nothing
+        gaps = nothing, scalings = nothing
     ) where {T}
     infector = layout.infector
     is_ext = layout.is_ext
@@ -2435,7 +2610,7 @@ function _component_loglik(
             oi < tend || continue
             stop = min(_close_time(data, ρ, i), tend) - oi
             stop > 0 || continue
-            pk = _pair_kernel(kernel, layout, r, data)
+            pk = _infector_kernel(_pair_kernel(kernel, layout, r, data), scalings, i, oi)
             rgaps = _route_gaps(kernel, ρ, gaps)
             ll -= _gapped_cumhazard(
                 t -> _scaled_cumhazard(modifier, pk, oi, t),
@@ -2461,8 +2636,8 @@ function _component_loglik(
             isfinite(oi) || continue
             rgaps = _route_gaps(kernel, ρ, gaps)
             if oi < tj && tj <= _close_time(data, ρ, i) && !_removed_at(rgaps, i, tj)
-                lh = _loghazard(_pair_kernel(kernel, layout, r, data), tj - oi) +
-                    _leak_log_at(rgaps, i, tj)
+                pk = _infector_kernel(_pair_kernel(kernel, layout, r, data), scalings, i, oi)
+                lh = _loghazard(pk, tj - oi) + _leak_log_at(rgaps, i, tj)
                 _push!(acc, _scaled_loghazard(modifier, lh, tj))
             end
         end
@@ -2491,7 +2666,8 @@ end
 
 # One modified susceptible's contribution: the log of its mixture.
 function _mixture_loglik(
-        mixture, kernel, extsrc, data, layout, g, tfollow, ::Type{T}, gaps = nothing
+        mixture, kernel, extsrc, data, layout, g, tfollow, ::Type{T}, gaps = nothing,
+        scalings = nothing
     ) where {T}
     j = layout.sus_unique[g]
     rg = layout.sus_row_ranges[g]
@@ -2502,7 +2678,7 @@ function _mixture_loglik(
     tend = (isnan(tj) || tj > tfollow) ? tfollow : tj
     terms = map(mixture) do (weight, modifier)
         weight => _loglik_under(modifier, tend, T) do m
-            _component_loglik(m, kernel, extsrc, data, layout, rg, tj, tfollow, T, gaps)
+            _component_loglik(m, kernel, extsrc, data, layout, rg, tj, tfollow, T, gaps, scalings)
         end
     end
     return _weighted_logsumexp(terms, T)
@@ -2674,17 +2850,19 @@ function pairwise_reduce(
     )
     extsrc, tfollow, T = _pairwise_setup(kernel, data, layout, external_hazard)
     mixtures = _host_mixtures(susceptibility, data, layout.sus_unique)
+    scalings = _infector_scalings(susceptibility, data, layout, eachindex(layout.sus_unique))
     # A per-edge or covariate kernel's parameter type is only known at run time;
     # the function barrier keeps the passes type-stable.
     return _pairwise_surv_loglik(
         kernel, extsrc, data, layout, tfollow, reduction,
-        promote_type(T, _mixtures_partype(mixtures)), mixtures
+        promote_type(T, _mixtures_partype(mixtures), _scalings_partype(scalings)),
+        mixtures, scalings
     )
 end
 
 function _pairwise_surv_loglik(
         kernel, extsrc, data, layout, tfollow,
-        reduction::PairwiseReduction, ::Type{T}, mixtures = nothing
+        reduction::PairwiseReduction, ::Type{T}, mixtures = nothing, scalings = nothing
     ) where {T}
     totals = _GroupTotals(reduction, T)
     # An infected host that is not conditioned on and has no possible infector
@@ -2697,7 +2875,8 @@ function _pairwise_surv_loglik(
     if !all(totals.infeasible)
         gaps = _removal_gaps(data)
         totals = _pairwise_susceptibles(
-            reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures, gaps
+            reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures, gaps,
+            eachindex(layout.sus_unique), scalings
         )
     end
     return _result(reduction, totals)
@@ -2718,7 +2897,7 @@ end
 # discrete fact of the fixed times.
 function _pairwise_susceptibles(
         reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures = nothing,
-        gaps = nothing, positions = eachindex(layout.sus_unique)
+        gaps = nothing, positions = eachindex(layout.sus_unique), scalings = nothing
     )
     @inbounds for g in positions
         j = layout.sus_unique[g]
@@ -2729,10 +2908,10 @@ function _pairwise_susceptibles(
         v = if mixture === nothing
             _component_loglik(
                 nothing, kernel, extsrc, data, layout, layout.sus_row_ranges[g], tj,
-                tfollow, T, gaps
+                tfollow, T, gaps, scalings
             )
         else
-            _mixture_loglik(mixture, kernel, extsrc, data, layout, g, tfollow, T, gaps)
+            _mixture_loglik(mixture, kernel, extsrc, data, layout, g, tfollow, T, gaps, scalings)
         end
         totals = _is_minus_inf(v) ? _infeasible!(reduction, totals, j) : _add!(reduction, totals, j, v)
     end
@@ -2841,9 +3020,11 @@ function pairwise_surv_loglik_hosts(
         throw(ArgumentError("hosts must lie in 1:$(layout.nhosts)"))
     extsrc, tfollow, T = _pairwise_setup(kernel, data, layout, external_hazard, hosts)
     mixtures = _host_mixtures(susceptibility, data, hosts)
-    T = promote_type(T, _mixtures_partype(mixtures))
+    positions = [layout.sus_position[j] for j in hosts if layout.sus_position[j] > 0]
+    scalings = _infector_scalings(susceptibility, data, layout, positions)
+    T = promote_type(T, _mixtures_partype(mixtures), _scalings_partype(scalings))
     return _pairwise_surv_loglik_hosts(
-        kernel, extsrc, data, layout, tfollow, hosts, T, mixtures
+        kernel, extsrc, data, layout, tfollow, hosts, T, mixtures, scalings
     )
 end
 
@@ -2925,7 +3106,7 @@ function _conditioned_members(::EarliestInfected, data, members, times, set!)
 end
 
 function _pairwise_surv_loglik_hosts(
-        kernel, extsrc, data, layout, tfollow, hosts, ::Type{T}, mixtures
+        kernel, extsrc, data, layout, tfollow, hosts, ::Type{T}, mixtures, scalings = nothing
     ) where {T}
     reduction = _TotalLogLik()
     totals = _GroupTotals(reduction, T)
@@ -2941,7 +3122,7 @@ function _pairwise_surv_loglik_hosts(
     end
     totals = _pairwise_susceptibles(
         reduction, kernel, extsrc, data, layout, tfollow, totals, mixtures,
-        _removal_gaps(data), positions
+        _removal_gaps(data), positions, scalings
     )
     return _result(reduction, totals)
 end
