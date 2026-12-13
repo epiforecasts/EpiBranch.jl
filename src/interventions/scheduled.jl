@@ -106,11 +106,8 @@ struct Scheduled{I <: AbstractIntervention, F, T <: Tuple, W} <: InterventionWra
     # Whether `intervention` has its own `intervention_time`, computed once
     # here rather than asked on every call. See [`time_aware`](@ref).
     time_aware::Bool
-    # The window the gate amounts to, as a `ClockWindow`, when it is nothing
-    # else than a `start_time` and/or an `end_time` and a number of infections
-    # (`start_after_cases` or a trigger with an `infection_threshold`);
-    # `nothing` for a gate that reads anything else of the simulation. The
-    # count-level path reads it to switch a campaign on and off on the right days.
+    # The gate as a `ClockWindow` when it is only a `start_time`/`end_time` and a
+    # number of infections; `nothing` otherwise.
     window::W
 end
 
@@ -119,14 +116,12 @@ gates_on_population_clock(::Scheduled) = true
 
 # The days between which a `Scheduled` built from `start_time` and
 # `end_time` alone acts.
-# `after` is the number of infections that must have occurred first (0 for none),
-# which the count-level path reads from its daily counts.
+# `after` is the number of infections that must have occurred first.
 struct ClockWindow
     start::Float64
     stop::Float64
     after::Int
 end
-ClockWindow(start, stop) = ClockWindow(start, stop, 0)
 
 # A schedule changes when the wrapped intervention acts, not how. The traits
 # come from the wrapped intervention and the hook is forwarded.
@@ -218,12 +213,8 @@ trigger_can_lapse(::AbstractTrigger) = true
 """
     infection_threshold(trigger) -> Union{Nothing, Int}
 
-The number of infections after which `trigger` is open, when its condition is
-nothing else, or `nothing`. The count-level path of [`simulate`](@ref) applies a
-[`Scheduled`](@ref) campaign gated on such a trigger, since its daily counts
-hold the cumulative number of infections. The default is `nothing`, which keeps a
-trigger written outside the package on the individual path. [`Infections`](@ref)
-returns its `n`.
+The number of infections after which `trigger` is open when that is its only
+condition, otherwise `nothing` (the default). [`Infections`](@ref) returns its `n`.
 """
 infection_threshold(::AbstractTrigger) = nothing
 

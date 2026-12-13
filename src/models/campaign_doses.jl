@@ -159,8 +159,7 @@ end
 
 # A vaccination campaign the count-level simulation can apply. `dosing` is
 # `nothing` for one dosing contacts. `after` is the number of infections that
-# must have occurred before the window opens, and `coverage` the share of doses
-# that are taken up.
+# must occur before the window opens.
 struct _Campaign{B, D}
     efficacy::Float64
     window::Tuple{Float64, Float64}
@@ -240,9 +239,7 @@ function _by_type(c::_Campaign, pg::PerGroup, population)
     return _Campaign(c.efficacy, c.window, budgets, c.dosing, c.after, c.coverage)
 end
 
-# The doses of `n` that are taken up: each is used by a person who accepts it
-# with probability `coverage`, and wasted otherwise. With full coverage nothing
-# is drawn.
+# The doses of `n` that are taken up, each with probability `coverage`.
 _taken_up(rng, c::_Campaign, n) = c.coverage >= 1 || n == 0 ? n : rand(rng, Binomial(n, c.coverage))
 
 # The doses a campaign gives to each type between `t0` and `t1`. With
