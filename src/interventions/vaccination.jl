@@ -905,8 +905,8 @@ _combine_risks(::Nothing, onward) = onward
 _combine_risks(::Nothing, ::Nothing) = nothing
 _combine_risks(exposure, onward) = (exposure, onward)
 
-# Whether a dose of `iv` blocks onward transmission: the count-level path
-# applies a dose to susceptibility alone, so it refuses one that does.
+# Whether a dose of `iv` blocks onward transmission. The count-level path
+# applies a dose to susceptibility alone and refuses a dose that does.
 _blocks_onward(::AbstractIntervention) = false
 function _blocks_onward(v::AbstractVaccination)
     effect = vaccine_effect(v)

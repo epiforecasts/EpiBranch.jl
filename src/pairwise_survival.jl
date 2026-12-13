@@ -625,8 +625,8 @@ infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = tru
 # A vaccination's susceptibility risk (`leaky_efficacy`) reaches the likelihood
 # through `susceptibility_components`, and its infectiousness risk
 # (`infectiousness_efficacy`) through `infectiousness_scaling`. A labelled dose
-# belongs to a schedule whose doses block exposures as separate competing
-# risks, which one effect per host does not combine. Any other hazard effect a
+# belongs to a schedule of doses that block exposures as separate competing
+# risks, and one effect per host cannot combine them. Any other hazard effect a
 # vaccination has is not represented either: `RingVaccination`'s
 # `post_exposure_efficacy` can abort an existing infection, which the
 # likelihood's kernel does not see.
@@ -779,9 +779,9 @@ For a vaccination's `VaccineEffect` this is
 `HazardScaling(τ, 1 - infectiousness_efficacy)` from the person's immunity time
 `τ`, with `leaky_waning` as in `susceptibility_components` and the end of
 `all_or_nothing_duration` as its duration. Whether the vaccine protects a
-person and their draw of any distribution govern all the people they could
-infect together, so the likelihood does not factorise over those people. A
-`VaccineEffect` with a positive `infectiousness_efficacy` is therefore refused
+person and their draw of any distribution are shared by all the people they
+could infect, and the likelihood does not factorise over those people. A
+`VaccineEffect` with a positive `infectiousness_efficacy` is refused
 unless `all_or_nothing_efficacy = 1`, and `infectiousness_efficacy` and
 `all_or_nothing_duration` are numbers. An effect of your own that answers
 for infectiousness defines a method, and
@@ -848,8 +848,8 @@ end
 
 # Whether a person is protected, and the value of any law drawn for them, is one
 # unobserved state shared by everyone they could infect. A mixture over it
-# cannot be taken one susceptible at a time, so the likelihood takes the
-# infectiousness protection only where it is the same for every person.
+# cannot be taken one susceptible at a time. The likelihood therefore takes
+# the infectiousness protection only where it is the same for every person.
 function _unshared_infectiousness(effect::VaccineEffect)
     shared = _is_one(effect.all_or_nothing_efficacy) &&
         effect.infectiousness_efficacy isa Real &&

@@ -1062,7 +1062,7 @@ all_three = TitreEffect(
 
 The shape of the dose-response and the spread of the peaks set the kind of vaccine. With a steep dose-response and a wide spread of peaks, a person is either well above the protective titre or well below it, and the vaccine is close to all-or-nothing. With a shallow dose-response and a narrow spread, everyone has about the same partial protection, and the vaccine is close to leaky. Because each person decays from their own peak, the share protected and the degree of protection wane together.
 
-Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. A contact is blocked by their own protection against infection or by their infector's protection against infectiousness, so the share blocked shows each effect alone and both together. It falls as the titre decays:
+Everyone is vaccinated on day 0, and each contact is exposed once, a fixed number of days later. A contact is blocked by their own protection against infection or by their infector's protection against infectiousness. The share blocked is shown for each effect alone and for both together, and it falls as the titre decays:
 
 ```@example interventions_dev
 titre = TitreEffect(LogNormal(0.0, 0.5), 30.0, 1.0)
@@ -1132,7 +1132,7 @@ no_protection = TitreEffect(LogNormal(-20.0, 0.5), 30.0, 1.0)
 
 The simulated protection scores better than none. Without a method of `susceptibility_components` the likelihood refuses the effect with an error naming the method to add.
 
-The effect on infectiousness has its own method, [`EpiBranch.infectiousness_scaling`](@ref)`(effect, host)`, which returns the [`EpiBranch.HazardScaling`](@ref) of the hazard the person exerts on everyone else. An effect that defines `blocked_onward_probability` has to define it too, or the likelihood refuses it. The titre cannot be fitted this way: a person's peak is shared by everyone they could infect, so the likelihood cannot sum over it one susceptible at a time. The method above therefore accepts a titre with no response on infectiousness and refuses one with a response, which is simulated and not fitted.
+The effect on infectiousness has its own method, [`EpiBranch.infectiousness_scaling`](@ref)`(effect, host)`, which returns the [`EpiBranch.HazardScaling`](@ref) of the hazard the person exerts on everyone else. An effect that defines `blocked_onward_probability` has to define it too, or the likelihood refuses it. A titre with a response on infectiousness cannot be fitted, because a person's peak is shared by everyone they could infect and the likelihood cannot sum over it one susceptible at a time. The method above accepts a titre with no response on infectiousness and refuses one with a response, which can be simulated but not fitted.
 
 ### Protection that varies between people
 
