@@ -435,9 +435,10 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         # with no contacts supplied there is nothing to trace along
         @test infected(race([iso, ct])) == [true, true, true]
 
-        # A homogeneous model names no contacts for tracing to walk.
-        nameless = HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
-        @test !EpiBranch.supplies_contacts(nameless)
+        # A model with its own simulation loop names no contacts unless it says so.
+        @test EpiBranch.supplies_contacts(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
+        )
     end
 
     @testset "a per-contact risk thins the pair's hazard" begin

@@ -25,7 +25,8 @@
 # the infector of a case is the member whose contact reached it first.
 
 """
-    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from)
+    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from,
+               keep_contacts = false)
 
 Mass-action contacts among `members` (global ids) of `state`, as the `targets`
 of a `_sellke_race!` route.
@@ -50,6 +51,11 @@ folds into the bound described below, keeping the cost per contact; a plain
 callable has none, so with it in force every pair in a group is drawn
 directly, at O(N) per case, the cost an unbounded window already incurs.
 
+With `keep_contacts`, the route keeps each case's drawn contacts as
+`(id, time)` pairs, which `kept_contacts(route, id)` returns for tracing to read.
+They cost memory in proportion to the contacts drawn, so a run keeps them only
+when something reads them.
+
 Each group's largest susceptibility is also read when the route is built, as the
 bound its proposals are sampled at. A member's susceptibility may fall during the
 run but not rise above that bound, which is how the race already reads it: as set
@@ -68,13 +74,14 @@ struct MassAction{T <: Real, S <: Real, U <: Real, C}
     # runs once per infectious window, since one race never calls it
     # concurrently with itself; reuse spares an allocation on each call.
     contacts::Vector{Tuple{Int, U}}
+    kept::Union{Nothing, Dict{Int, Vector{Tuple{Int, U}}}}  # drawn contacts of each case
     calendar::C                  # `nothing`, or a schedule scaling every rate
     from::Symbol                 # the state each member's window opens at
 end
 
 function MassAction(
         state::SimulationState, members; mixing_by::Tuple = (), rate,
-        calendar = nothing, from::Symbol = :infection
+        calendar = nothing, from::Symbol = :infection, keep_contacts::Bool = false
     )
     keys = Any[]
     index = Dict{Any, Int}()
@@ -107,7 +114,9 @@ function MassAction(
     return MassAction(
         groups, group_of, float.(rates), max_susceptibility,
         zeros(Bool, length(groups), length(groups)),
-        Tuple{Int, _timetype(state)}[], calendar, from
+        Tuple{Int, _timetype(state)}[],
+        keep_contacts ? Dict{Int, Vector{Tuple{Int, _timetype(state)}}}() : nothing,
+        calendar, from
     )
 end
 
@@ -160,8 +169,12 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
             contacts, state, group, r, bound, traits, open_t, window, m.calendar
         )
     end
+    m.kept === nothing || append!(get!(m.kept, infector_id, valtype(m.kept)()), contacts)
     return contacts
 end
+
+# The contacts `propose_along` has drawn for a case, as `(id, time)` pairs.
+kept_contacts(m::MassAction, infector_id) = get(m.kept, infector_id, ())
 
 # Every pair in `group`, at rate `r` scaled by the member's susceptibility when
 # `traits` is set, sampled by the pairs with a contact in the window. A

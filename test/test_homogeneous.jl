@@ -1098,7 +1098,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # progression reinfects and their draw gave them a finite wait.
         m = EpiBranch.MassAction(
             [[1]], Dict(1 => 1), reshape([1.0], 1, 1), [1.0], reshape([true], 1, 1),
-            Tuple{Int, Float64}[], nothing, :infection
+            Tuple{Int, Float64}[], nothing, nothing, :infection
         )
         waiting = Individual(; id = 1)
         waiting.state[:susceptible_again_time] = 5.0
@@ -1228,31 +1228,53 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
     end
 end
 
-@testset "Tracing on a model that names no contacts is reported" begin
-    ct = ContactTracing(
-        probability = 0.5, delay = Exponential(1.0),
-        action = Quarantine(duration = Inf)
-    )
-    iso = Isolation(delay = Exponential(1.0), duration = Inf)
-    attrs = clinical_presentation(
-        incubation_period = LogNormal(1.4, 0.5), prob_asymptomatic = 0.0
-    )
+@testset "Tracing and ring vaccination act on the contacts a mass-action case drew" begin
+    attrs = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
     pool = HomogeneousProcess(; transmission_rate = 0.5, population_size = 200)
-    for ivs in ([ct], [Scheduled(ct; start_time = 5.0)])
-        @test_logs (:warn, r"names no contacts.*ContactTracing") match_mode = :any simulate(
-            ModelSpec(pool; interventions = ivs, attributes = attrs); rng = StableRNG(1)
-        )
-    end
-    # Isolation acts on each case itself, and a branching process names its
-    # contacts, so neither is reported.
-    @test_logs simulate(
-        ModelSpec(pool; interventions = [iso], attributes = attrs); rng = StableRNG(1)
+    mixed = MixingProcess(;
+        population = Population([100, 100]), mixing_by = (:band,),
+        mixing = FrequencyDependent([0.25 0.25; 0.25 0.25])
     )
-    @test_logs simulate(
+    progression = [Transition(:recovered; rate = 0.2, terminal = true)]
+    ct = ContactTracing(OnIsolation(), 1.0, 0.0, Quarantine(duration = 14.0))
+    iso = Isolation(delay = 1.0, duration = Inf)
+    @test EpiBranch.supplies_contacts(pool)
+    @test EpiBranch.supplies_contacts(mixed)
+    for process in (pool, mixed)
+        spec = ModelSpec(
+            process; progression, attributes = attrs, interventions = [iso, ct]
+        )
+        state = @test_logs simulate(spec; n_initial = 5, rng = StableRNG(1))
+        traced = filter(is_traced, EpiBranch.individuals(state))
+        @test !isempty(traced)
+        @test all(ind -> is_quarantined(ind) || is_infected(ind), traced)
+    end
+    # Tracing contacts cuts onward spread below isolation alone.
+    sizes(ivs) = [
+        count(
+                is_infected, EpiBranch.individuals(
+                    simulate(
+                        ModelSpec(
+                            pool; progression, attributes = attrs, interventions = ivs
+                        ); n_initial = 5, rng = StableRNG(s)
+                    )
+                )
+            )
+            for s in 1:20
+    ]
+    @test sum(sizes([iso, ct])) < sum(sizes([iso]))
+    # Ring vaccination reaches contacts too.
+    state = simulate(
         ModelSpec(
-            BranchingProcess(Poisson(1.5), Gamma(4.0, 1.0));
-            interventions = [ct, iso], attributes = attrs
-        );
-        max_cases = 100, rng = StableRNG(1)
+            pool; progression, attributes = attrs,
+            interventions = [iso, ct, RingVaccination(leaky_efficacy = 0.8)]
+        ); n_initial = 5, rng = StableRNG(1)
+    )
+    @test any(ind -> is_vaccinated(ind), EpiBranch.individuals(state))
+    # Source tracing is untouched, and an intervention on each case alone
+    # needs no contacts to be kept.
+    @test_logs simulate(
+        ModelSpec(pool; progression, attributes = attrs, interventions = [iso]);
+        n_initial = 5, rng = StableRNG(1)
     )
 end

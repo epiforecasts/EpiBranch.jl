@@ -52,10 +52,9 @@ contacts thins the force of infection by the same fraction. Per-individual
 susceptibility and infectiousness reach that thinning directly: they scale the
 rate at which each pair meets. `MassVaccination` doses the whole population
 upfront, and `GroupVaccination` finds a case's group through its `group_key`
-rather than through a contact, so both apply here. `RingVaccination` and
-`ContactTracing` are reported with a warning rather than applied, because mass
-action settles one case at a time and never produces the batches of traced
-contacts they act on. Control expressed as a removal `Transition` in the
+rather than through a contact, so both apply here. `ContactTracing` and
+`RingVaccination` act on the contacts each case drew inside its infectious
+window, as they do on a network. Control expressed as a removal `Transition` in the
 progression always applies.
 
 The population is simulated until extinction or `max_time`, whichever comes
@@ -207,6 +206,10 @@ function _simulate_mass_action(
     )
 
     members = 1:N
+    route = MassAction(
+        state, members; mixing_by, rate, calendar, from,
+        keep_contacts = _reads_contacts(interventions)
+    )
     sellke_race!(
         state, members, rng, sim_opts;
         seed! = (best, m, r) -> if chosen === nothing
@@ -214,7 +217,8 @@ function _simulate_mass_action(
         else
             seed_initial_cases!(best, m, chosen)
         end,
-        targets = MassAction(state, members; mixing_by, rate, calendar, from),
+        targets = route,
+        contacts = route.kept === nothing ? nothing : (id, _) -> kept_contacts(route, id),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder
     )
@@ -222,6 +226,14 @@ function _simulate_mass_action(
     apply_observation!(observation, state, rng)
     return state
 end
+
+supplies_contacts(::HomogeneousProcess) = true
+
+# Whether an intervention traces or acts on a case's contacts, so that the
+# route has to keep them.
+_reads_contacts(interventions) = any(
+    iv -> traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv)), interventions
+)
 
 # ── Deriving the infectious window from a progression ────────────────
 # Shared by the structure-driven models: the infectious window's `from` state is

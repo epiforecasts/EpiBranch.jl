@@ -31,8 +31,7 @@ decided, or earlier when tracing or an intervention's actions reach it.
 homogeneous and mixing models (the fixed-population models) create everyone at
 the start.
 
-On a model that can name a case's contacts (a branching process, network or
-household model, not the homogeneous or mixing one), `trace_contacts!` acts on
+On a model that can name a case's contacts (every built-in model), `trace_contacts!` acts on
 the case's contacts not yet infected. Contact tracing happens here, and
 `keep_active` chooses which traced contacts a ring grows from. Every
 intervention with an `intervention_actions` method is then offered the case and
@@ -155,8 +154,7 @@ In practice:
   contact is drawn later. On a branching process, or for an exposure a model
   names through `contacts_of`, the blocked contact is lost.
 - [`SourceTracing`](@ref) quarantines whichever case it finds, so it is a
-  removal too, and reaches every built-in model, including the
-  mass-action pools [`ContactTracing`](@ref) cannot: a case's infector is read
+  removal too, and reaches every built-in model: a case's infector is read
   off the transmission tree rather than the model's own contact structure. It
   works on a branching process too: the infector's contacts are already drawn
   by the time it is found, but those not yet infected are blocked once it is

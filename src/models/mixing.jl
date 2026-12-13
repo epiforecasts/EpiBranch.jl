@@ -143,6 +143,8 @@ composed `progression`; the mixing groups are read off each individual's
 state, so the `attributes` composing the model must set `model.mixing_by`'s
 keys before the race runs.
 """
+supplies_contacts(::MixingProcess) = true
+
 function simulate_once(model::MixingProcess, sim_opts::SimOpts; layers...)
     return _simulate_mass_action(
         model, sim_opts, model.mixing_by, model.rate, model.calendar; layers...

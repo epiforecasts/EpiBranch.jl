@@ -165,14 +165,11 @@ name to `capacity_usage` to read the usage of one group.
 order: both check each action's own proposed date.
 
 !!! note "Supported models"
-    In network and household models, ring, group and mass vaccination can all
-    be capacity-limited, with any `eligibility_window`: a dose a network or
-    household race withdraws for falling outside the window (see
+    In network, household and mass-action models, ring, group and mass
+    vaccination can all be capacity-limited, with any `eligibility_window`: a
+    dose a network or household race withdraws for falling outside the window (see
     [`RingVaccination`](@ref)) counts against no capacity from then on, and
-    the budget it used becomes available to the next candidate. The
-    mass-action models,
-    [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref), do not trace
-    contacts, so ring vaccination cannot act in either.
+    the budget it used becomes available to the next candidate.
 
     [`ContactTracing`](@ref) can be capacity-limited too, when its `action` is
     a [`Quarantine`](@ref): a contact is still found and still grows a ring
