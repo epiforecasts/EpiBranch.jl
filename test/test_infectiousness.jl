@@ -183,7 +183,7 @@ EpiBranch.has_effect(::_SeenRoutes) = true
         late = traced_times(contacts_from = :died)
         @test count(==(1.5), late) == 2
         @test count(==(8.5), late) == 3
-        # the anchor may be given as the state key too
+        # `contacts_from` may also be given as the state key
         @test traced_times(contacts_from = :died_time) == late
         # a probability is named or not once, so the share named follows it
         named = sum(1:200) do s
