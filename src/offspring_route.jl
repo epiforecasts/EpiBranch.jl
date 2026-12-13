@@ -41,14 +41,19 @@ mutable struct _Tree{T <: Real} <: AbstractVector{Int}
     free::Int                # head of the recycled draw records
     untils::Vector{Tuple}      # each window's `until` states
     tagged::Vector{Bool}       # whether that window has any
+    traced::Vector{Bool}       # whether that window limits who tracing can name
     excluded::Vector{Bool}     # place born past its infector's window, kept for `_finish!`
 end
 
-_Tree{T}() where {T} = _Tree{T}(Int[], Int[], _Drawn{T}[], Int[], 0, Tuple[], Bool[], Bool[])
+function _Tree{T}() where {T}
+    return _Tree{T}(Int[], Int[], _Drawn{T}[], Int[], 0, Tuple[], Bool[], Bool[], Bool[])
+end
 
 # A tree with the index cases at the first places, reusing one this task has
 # grown before, for the reason `_RaceBuffers` gives.
-function _take_tree(::Type{T}, n_initial::Int, untils) where {T}
+function _take_tree(
+        ::Type{T}, n_initial::Int, untils, traced = map(_ -> false, untils)
+    ) where {T}
     tree = _take_pooled!(_Tree{T})
     copyto!(resize!(tree.slots, n_initial), 1:n_initial)
     tree.free = 0
@@ -58,6 +63,7 @@ function _take_tree(::Type{T}, n_initial::Int, untils) where {T}
     fill!(resize!(tree.excluded, n_initial), false)
     append!(empty!(tree.untils), untils)
     append!(empty!(tree.tagged), map(u -> !isempty(u), untils))
+    append!(empty!(tree.traced), traced)
     return tree
 end
 Base.size(t::_Tree) = (length(t.ids),)
@@ -143,6 +149,7 @@ function _birth!(tree::_Tree, race, k)
         make_contact!(state, parent, drawn.time; type_idx = drawn.type, place)
     contact.generation = parent.generation + 1
     tree.tagged[drawn.route] && _tag_window!(contact, tree.untils[drawn.route])
+    tree.traced[drawn.route] && (contact.state[:_window] = drawn.route)
     tree.ids[k] = contact.id
     push!(tree.places, k)
     isempty(race.interventions) && return contact
@@ -321,7 +328,38 @@ function _case_contacts(
                 o.reached[id] = _draw_contacts!(o, race, ind, max_generation, true)
             end
         end
-        return ind.secondary_case_ids
+        return contacts(id, state)
+    end
+end
+
+# Whether a window limits who tracing can name, by `traceable` or `contacts_from`.
+_limits_tracing(w::Infectiousness) = w.traceable < 1 || w.contacts_from !== :infection
+
+# What tracing reads as a case's contacts: the people it made, each with the
+# time from which it can be sought, less those its window does not let the case
+# name. A contact is named or not once, by a draw of its own, so asking again
+# gives the same answer. Where no window limits tracing, every contact, untimed.
+function _offspring_contacts(windows, interventions)
+    any(_limits_tracing, windows) || return (id, state) -> individuals(state)[id].secondary_case_ids
+    return function (id, state)
+        ind = individuals(state)[id]
+        T = typeof(ind.infection_time)
+        named = Tuple{Int, T}[]
+        for cid in ind.secondary_case_ids
+            contact = individuals(state)[cid]
+            route = get(contact.state, :_window, 0)
+            route == 0 && (push!(named, (cid, T(-Inf))); continue)
+            w = windows[route]
+            t = T(-Inf)
+            if w.contacts_from !== :infection
+                t = T(get(ind.state, Symbol(w.contacts_from, :_time), Inf))
+                isfinite(t) && window_close(ind, _offspring_window(w), interventions) > t || continue
+            end
+            w.traceable == 1 || rand(stream(state.rng, cid, :traceable)) < w.traceable ||
+                continue
+            push!(named, (cid, t))
+        end
+        return named
     end
 end
 
@@ -566,7 +604,10 @@ function _simulate_offspring(
     fill!(state.group_cases, 0)
     interventions = _take_mass_campaigns!(state, interventions)
     T = _timetype(state)
-    tree = _take_tree(T, length(individuals(state)), map(w -> w.until, windows))
+    tree = _take_tree(
+        T, length(individuals(state)), map(w -> w.until, windows),
+        map(_limits_tracing, windows)
+    )
     routes = ntuple(
         i -> (_offspring_window(windows[i]), _Offspring(windows[i], i, tree, n_types(model))),
         length(windows)
@@ -580,7 +621,7 @@ function _simulate_offspring(
             end
             best
         end, routes,
-        interventions, contacts = (id, state) -> individuals(state)[id].secondary_case_ids,
+        interventions, contacts = _offspring_contacts(windows, interventions),
         risks = transmission_risks(model), recorder
     )
     # A race cut off rather than reaching extinction keeps `tree` as its

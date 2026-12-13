@@ -1,0 +1,1 @@
+`Infectiousness` takes `traceable` and `contacts_from`, as `RouteWindow` does: the probability that a case can name a contact made on the window, and the state from which that contact can be traced. A `BranchingProcess` can then make household contacts easier to name than community ones.

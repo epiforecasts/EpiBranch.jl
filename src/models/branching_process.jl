@@ -2,7 +2,8 @@
 
 """
     Infectiousness(offspring; from = :infection, until = (), kernel = NoGenerationTime(),
-                   calendar = nothing, name = :transmission)
+                   calendar = nothing, name = :transmission, contacts_from = :infection,
+                   traceable = 1.0)
 
 When, and how much, a case transmits by one route. `offspring` is the
 distribution of the number of people infected by this route; transmission
@@ -62,6 +63,21 @@ different routes, such as community and funeral transmission of Ebola.
   windows its own name, for example `:community` and `:household`, so
   wrapping a measure in [`OnRoutes`](@ref) can act on one and leave the rest
   open.
+- `contacts_from`: the state from which the people this window reaches are the
+  case's contacts, which is what contact tracing acts on. The default,
+  `:infection`, suits standing relationships such as a household. A window
+  whose contacts come about through an event names that event's state, such as
+  `:died` for a funeral: its contacts are traced only if the event happens
+  before the window closes, and not before it. The same as the field of a
+  [`RouteWindow`](@ref).
+- `traceable`: the probability that a case can name a given contact made on this
+  window, so that contact tracing can find it; a household window might keep
+  `1.0` and a community window take something much lower. It multiplies the
+  tracing probability of [`ContactTracing`](@ref), and each contact is named or
+  not once. The same as the field of a [`RouteWindow`](@ref).
+
+Which windows an intervention cuts is set with [`OnRoutes`](@ref), as on every
+other model: by default, isolation and quarantine end every window.
 
 See also [`HazardKernel`](@ref) for a `kernel` with a rate that follows
 something computed per case, such as a within-host trajectory, rather than a
@@ -94,12 +110,24 @@ struct Infectiousness{O, F, U, K, C}
     kernel::K
     calendar::C
     name::Symbol
+    contacts_from::Symbol
+    traceable::Float64
 end
 function Infectiousness(
         offspring; from = :infection, until = (),
-        kernel = NoGenerationTime(), calendar = nothing, name::Symbol = :transmission
+        kernel = NoGenerationTime(), calendar = nothing, name::Symbol = :transmission,
+        contacts_from::Symbol = :infection, traceable::Real = 1.0
     )
-    return Infectiousness(offspring, from, _from_key(from), until, kernel, calendar, name)
+    0 <= traceable <= 1 || throw(
+        ArgumentError(
+            "window :$name has traceable = $traceable; it is a probability and " *
+                "must lie in [0, 1]"
+        )
+    )
+    return Infectiousness(
+        offspring, from, _from_key(from), until, kernel, calendar, name,
+        contacts_from, Float64(traceable)
+    )
 end
 
 """

@@ -289,8 +289,10 @@ using EpiBranch, Distributions
 household = [[2, 3], [1, 3], [1, 2], Int[]]
 community = [[4], Int[], Int[], [1]]
 windows = [
-    RouteWindow(:household; until = (:recovered,), kernel = Exponential(4.0), reach = household),
-    RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = community),
+    RouteWindow(:household; until = (:recovered,), removed_by_interventions = false,
+        kernel = Exponential(4.0), reach = household),
+    RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0),
+        reach = community),
 ]
 data = RoutedInfections(
     [:household, :community], [household, community],

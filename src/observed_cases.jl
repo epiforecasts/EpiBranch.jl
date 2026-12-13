@@ -251,16 +251,17 @@ function _initialise_observed(
         T.(obs.isolation), T(now_)
     )
     window = Infectiousness(
-        observed, w.from, w.from_key, w.until, w.kernel, w.calendar, w.name
+        observed, w.from, w.from_key, w.until, w.kernel, w.calendar, w.name,
+        w.contacts_from, w.traceable
     )
-    tree = _take_tree(T, n, (window.until,))
+    tree = _take_tree(T, n, (window.until,), (_limits_tracing(window),))
     routes = ((_offspring_window(window), _Offspring(window, 1, tree, 1)),)
     ivs = isempty(interventions) ? () : interventions
     extinct = _sellke_race!(
         state, tree, rng;
         seed! = (best, _, _) -> copyto!(best, T.(obs.inf)), routes,
         interventions = ivs,
-        contacts = (id, state) -> state.individuals[id].secondary_case_ids,
+        contacts = _offspring_contacts((window,), ivs),
         risks = transmission_risks(process), recorder, max_time = T(now_)
     )
     state.continuation === nothing && _return_pooled!(tree)

@@ -356,17 +356,17 @@ rule for when transmission along them stops. Each kind of contact is a
 *route*, given as a [`RouteWindow`](@ref). Self-isolation can then stop
 community transmission while household transmission continues.
 
-The `until` argument of each route answers one question: does isolation stop
-transmission on this route?
+The `removed_by_interventions` argument of each route answers one question: does isolation stop
+transmission on this route? The `until` argument names the states that end it otherwise; the trailing comma
+is needed to make a list of one item.
 
-- `until = (:recovered,)`: no. Only recovery ends transmission on this route.
-  For a household route this is self-isolation at home. The trailing comma is
-  needed to make a list of one item.
-- `until = (:recovered,), removed_by_interventions = true`: yes. Transmission
+- `until = (:recovered,)`, or with `removed_by_interventions = true`, the default: yes. Transmission
   on this route stops while the case is isolated or quarantined, and ends at
   recovery. With `duration = Inf` isolation ends it for good; with a finite
   `duration`, a case who is still infectious when released transmits on this
   route again.
+- `until = (:recovered,), removed_by_interventions = false`: no. Only recovery ends transmission on this route.
+  For a household route this is self-isolation at home.
 
 The population below has 150 households of four, in which everyone is in
 contact with everyone else, plus a sparser random network of community

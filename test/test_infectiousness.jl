@@ -148,6 +148,62 @@ EpiBranch.has_effect(::_SeenRoutes) = true
         @test kids_early < kids_late
     end
 
+    @testset "traceable and contacts_from limit who tracing reaches on a window" begin
+        # One case with two household and three community contacts, traced from
+        # onset at day 1 with a delay of 0.5 days and no loss.
+        function traced_times(; traceable = 1.0, contacts_from = :infection)
+            household = Infectiousness(
+                Dirac(2); name = :household, until = (:buried,), kernel = Exponential(1.0)
+            )
+            community = Infectiousness(
+                Dirac(3); name = :community, until = (:buried,),
+                kernel = Exponential(1.0), traceable, contacts_from
+            )
+            m = ModelSpec(
+                BranchingProcess(household, community);
+                progression = [
+                    Transition(:died; from = :infection, delay = 8.0),
+                    Transition(:buried; from = :died, delay = 2.0, terminal = true),
+                ],
+                attributes = clinical_presentation(
+                    incubation_period = Dirac(1.0), prob_asymptomatic = 0.0
+                ),
+                interventions = [
+                    Isolation(delay = Dirac(100.0), duration = Inf),
+                    ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.5), Quarantine(duration = Inf)),
+                ]
+            )
+            st = simulate(m; n_initial = 1, max_generations = 1, rng = StableRNG(1))
+            return [get(c.state, :trace_time, nothing) for c in individuals(st)[2:end]]
+        end
+        @test count(!isnothing, traced_times()) == 5
+        @test count(!isnothing, traced_times(traceable = 0.0)) == 2
+        @test traced_times(traceable = false) == traced_times(traceable = 0.0)
+        # a contact made through the death cannot be traced before it
+        late = traced_times(contacts_from = :died)
+        @test count(==(1.5), late) == 2
+        @test count(==(8.5), late) == 3
+        # a probability is named or not once, so the share named follows it
+        named = sum(1:200) do s
+            household = Infectiousness(Dirac(10); kernel = Exponential(1.0), traceable = 0.3)
+            m = ModelSpec(
+                BranchingProcess(household);
+                attributes = clinical_presentation(
+                    incubation_period = Dirac(1.0), prob_asymptomatic = 0.0
+                ),
+                interventions = [
+                    Isolation(delay = Dirac(100.0), duration = Inf),
+                    ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.5), FlagOnly()),
+                ]
+            )
+            st = simulate(m; n_initial = 1, max_generations = 1, rng = StableRNG(s))
+            count(is_traced, individuals(st)[2:end])
+        end
+        @test isapprox(named / 2000, 0.3; atol = 0.04)
+        @test_throws ArgumentError Infectiousness(Dirac(1); traceable = 1.5)
+        @test_throws ArgumentError Infectiousness(Dirac(1); traceable = -0.1)
+    end
+
     @testset "chain-size likelihood routes a window with until to simulation" begin
         # Transmission stops at infection (recovery is immediate), so every
         # cluster is a singleton; the bare offspring law `until` leaves
