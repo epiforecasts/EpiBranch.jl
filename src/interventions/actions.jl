@@ -543,9 +543,9 @@ acts_on_population(::MassVaccination) = true
 Whether this intervention's actions need the model to name each case's
 contacts. The race narrows `intervention_actions`'s candidates to a case and
 the people it can still reach, through
-[`supplies_contacts`](@ref EpiBranch.supplies_contacts); the
-homogeneous and mixing models name none, so an intervention that needs them
-is never offered them there. The default is `true`, matching
+[`supplies_contacts`](@ref EpiBranch.supplies_contacts); a
+model that names none, such as one with its own simulation loop, never
+offers an intervention that needs them any. The default is `true`, matching
 [`RingVaccination`](@ref), whose candidates come from walking the contact
 graph. [`GroupVaccination`](@ref) declares `false`: its candidates are a
 case's group, found through its `group_key`, not through any contact. A
