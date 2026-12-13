@@ -1,7 +1,7 @@
 # Route windows: the unit that lets one case carry several transmission routes,
 # each opening and closing on different states of its natural history.
 
-# A model with a simulation loop of its own that says nothing about contacts.
+# A model with its own simulation loop that names no contacts.
 struct OwnLoopModel <: EpiBranch.TransmissionModel end
 function EpiBranch.simulate_once(::OwnLoopModel, sim_opts::EpiBranch.SimOpts; layers...)
     return nothing
