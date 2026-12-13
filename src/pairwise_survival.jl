@@ -777,13 +777,13 @@ until `start + duration`.
 
 For a vaccination's `VaccineEffect` this is
 `HazardScaling(τ, 1 - infectiousness_efficacy)` from the person's immunity time
-`τ`, with `leaky_waning` as in `susceptibility_components` and the end of
-`all_or_nothing_duration` as its duration. Whether the vaccine protects a
-person and their draw of any distribution are shared by all the people they
-could infect, and the likelihood does not factorise over those people. A
-`VaccineEffect` with a positive `infectiousness_efficacy` is refused
-unless `all_or_nothing_efficacy = 1`, and `infectiousness_efficacy` and
-`all_or_nothing_duration` are numbers. An effect of your own that answers
+`τ`, with `leaky_waning` as in `susceptibility_components`. It applies to every
+vaccinated infector once immune, whether or not the vaccine protected them
+against infection, and `all_or_nothing_duration` does not end it. A value drawn
+from a distribution or a function is shared by all the people the infector
+could infect, and the likelihood does not factorise over those people, so a
+`VaccineEffect` with a positive `infectiousness_efficacy` that is not a number
+is refused. An effect of your own that answers
 for infectiousness defines a method, and
 [`susceptibility_host_times`](@ref EpiBranch.susceptibility_host_times) for the
 event times it reads. For a collection, the one non-`nothing` answer among them
@@ -815,10 +815,7 @@ function infectiousness_scaling(effect::VaccineEffect, host)
     τ = get(host.state, _immunity_time_key(effect.dose_label), Inf)
     isfinite(τ) || return nothing
     _unshared_infectiousness(effect)
-    duration = effect.all_or_nothing_duration
-    return HazardScaling(
-        τ, _leaky_factor(_fitted_infectiousness(e), effect.leaky_waning), duration
-    )
+    return HazardScaling(τ, _leaky_factor(_fitted_infectiousness(e), effect.leaky_waning))
 end
 
 # An effect of your own that blocks onward transmission must say how the
@@ -846,21 +843,18 @@ function infectiousness_scaling(v::AbstractVaccination, host)
     return infectiousness_scaling(vaccine_effect(v), host)
 end
 
-# Whether a person is protected, and the value of any law drawn for them, is one
+# The value drawn for an infector from a distribution or a function is one
 # unobserved state shared by everyone they could infect. A mixture over it
 # cannot be taken one susceptible at a time. The likelihood therefore takes
-# the infectiousness protection only where it is the same for every person.
+# the infectiousness protection only as a number, which applies to every
+# vaccinated infector whether or not the vaccine protected them.
 function _unshared_infectiousness(effect::VaccineEffect)
-    shared = _is_one(effect.all_or_nothing_efficacy) &&
-        effect.infectiousness_efficacy isa Real &&
-        (effect.all_or_nothing_duration isa Real)
-    shared && return nothing
+    effect.infectiousness_efficacy isa Real && return nothing
     throw(
         ArgumentError(
-            "the likelihood takes `infectiousness_efficacy` only as a number with " *
-                "`all_or_nothing_efficacy = 1` and a numeric `all_or_nothing_duration`: " *
-                "whether a vaccinated person is protected, and any distribution drawn " *
-                "for them, is shared by everyone they could infect, so it cannot be " *
+            "the likelihood takes `infectiousness_efficacy` only as a number: a " *
+                "value drawn from a distribution or a function for a vaccinated " *
+                "person is shared by everyone they could infect, so it cannot be " *
                 "summed over one susceptible at a time. Simulate instead, or fit " *
                 "with `infectiousness_efficacy` fixed at 0"
         )

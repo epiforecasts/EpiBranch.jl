@@ -7,7 +7,7 @@ who is vaccinated and when; the dose's effects are the same for all three and ar
 | Effect | What it does | Keyword |
 |:-------|:-------------|:--------|
 | Leaky protection | Reduction in the per-exposure probability of infection, for a person the vaccine protects, once immune | `leaky_efficacy` |
-| Against infectiousness | Probability that each onward transmission of a vaccinated case is blocked, for a person the vaccine protects, once immune | `infectiousness_efficacy` |
+| Against infectiousness | Probability that each onward transmission of a vaccinated case is blocked, once immune, whether or not the vaccine protected them against infection | `infectiousness_efficacy` |
 | All-or-nothing protection | Share of vaccinated people the vaccine protects at all | `all_or_nothing_efficacy` |
 | Delay | Days from vaccination to immunity | `delay_to_immunity` |
 | Leaky waning | Fraction of `leaky_efficacy` left a given number of days after immunity | `leaky_waning` |
@@ -38,13 +38,13 @@ law to integrate and is refused there.
 
 # Leaky and all-or-nothing protection
 
-`all_or_nothing_efficacy` (default 1) is the share of vaccinated people the vaccine protects at all. Whether it protects a person is drawn first, once per dose, and applies to every effect of the dose. A person it does not protect gets no protection against infection, infectiousness or disease, and, for [`RingVaccination`](@ref), no post-exposure protection either. `infectiousness_efficacy` and `post_exposure_efficacy` are each read as the protection among people it protects.
+`all_or_nothing_efficacy` (default 1) is the share of vaccinated people the vaccine protects at all. Whether it protects a person is drawn first, once per dose, and applies to every effect of the dose. A person it does not protect gets no protection against infection or disease, and, for [`RingVaccination`](@ref), no post-exposure protection either. `post_exposure_efficacy` is read as the protection among people it protects. `infectiousness_efficacy` is not: it applies to every vaccinated case.
 
 `leaky_efficacy` is the reduction in the probability that an exposure infects a person the vaccine protects: each exposure is blocked independently with this probability from the person's immunity date on. The protection at time `dt` after immunity is `leaky_efficacy * leaky_waning(dt)`, and it ends at the draw of `all_or_nothing_duration`. A leaky vaccine has `all_or_nothing_efficacy = 1` and `leaky_efficacy < 1`: everyone vaccinated is partly protected. An all-or-nothing vaccine has `leaky_efficacy = 1` and `all_or_nothing_efficacy < 1`: some are fully protected and the rest not at all. With both below 1 the vaccine lies between the two. A person the vaccine does not protect gets nothing, although some models leave those people partly protected.
 
 # Against infection, infectiousness and disease
 
-A dose can act on three things, each with its own parameter: the vaccinated person's own infection (`leaky_efficacy`), the infections they cause once infected (`infectiousness_efficacy`) and the course of their disease (`disease_efficacy`). `infectiousness_efficacy` (default 0) is the probability that each onward transmission of a vaccinated case is blocked, for a person the vaccine protects, from their immunity date on. It is scaled by `leaky_waning` as `leaky_efficacy` is, and ends with `all_or_nothing_duration`. The built-in effect correlates the three only through whether the vaccine protects a person at all (`all_or_nothing_efficacy`): given that it does, each takes its own value, so a vaccine can stop infection without reducing infectiousness, or the reverse. A custom effect can tie them to a shared quantity (see [`AbstractVaccineEffect`](@ref)).
+A dose can act on three things, each with its own parameter: the vaccinated person's own infection (`leaky_efficacy`), the infections they cause once infected (`infectiousness_efficacy`) and the course of their disease (`disease_efficacy`). `infectiousness_efficacy` (default 0) is the probability that each onward transmission of a vaccinated case is blocked, from their immunity date on. It applies to every vaccinated case, including people the vaccine did not protect against infection, as efficacy for infectiousness is defined and measured: secondary attack rates from vaccinated cases compared with those from unvaccinated cases, over all vaccinated cases. It is scaled by `leaky_waning` as `leaky_efficacy` is, and `all_or_nothing_duration` does not end it. The built-in effect takes each effect's value on its own, so a vaccine can stop infection without reducing infectiousness, or the reverse. Protection against infectiousness that depends on the strength of a person's response needs a custom effect (see [`AbstractVaccineEffect`](@ref)). A custom effect can tie them to a shared quantity (see [`AbstractVaccineEffect`](@ref)).
 
 A vaccine whose protection varies between people, such as a per-exposure protection of `1 - x` with `x ~ Beta(a, b)`, takes the `Distribution` as `leaky_efficacy` and can then be simulated and fitted. A vaccine whose parts develop after different delays is a custom effect (see [`AbstractVaccineEffect`](@ref)).
 
@@ -232,14 +232,14 @@ new vaccination intervention (see [A custom vaccination](@ref)).
   person the vaccine protects. Each exposure is blocked independently with this
   probability once immune, scaled by `leaky_waning`.
 - `infectiousness_efficacy`: the probability that each onward transmission of a
-  vaccinated case the vaccine protects is blocked, once immune (default 0). A
-  number, a distribution or a function, drawn once per person, and scaled by
-  `leaky_waning` and ended by `all_or_nothing_duration` as `leaky_efficacy` is.
+  vaccinated case is blocked, once immune (default 0). It applies to every
+  vaccinated case, including people the vaccine did not protect against
+  infection. A number, a distribution or a function, drawn once per person, and
+  scaled by `leaky_waning`; `all_or_nothing_duration` does not end it.
 - `all_or_nothing_efficacy`: the share of vaccinated people the vaccine protects
   at all, a number in [0, 1] (default 1). Whether it protects a person is drawn
   first, once per dose, and applies to every effect of the dose: a person it
-  does not protect gets no protection against infection, infectiousness or
-  disease and, for [`RingVaccination`](@ref), no post-exposure protection. In the
+  does not protect gets no protection against infection or disease and, for [`RingVaccination`](@ref), no post-exposure protection. In the
   pairwise likelihoods, weight `all_or_nothing_efficacy` goes on the protected
   components and `1 - all_or_nothing_efficacy` on no protection.
 - `delay_to_immunity`: days from vaccination to immunity (default 0).
@@ -701,8 +701,16 @@ end
 blocked_probability(e::VaccineEffect, draw::VaccineDraw, dt) =
     _protection_at(e, draw, draw.leaky, dt)
 
-blocked_onward_probability(e::VaccineEffect, draw::VaccineDraw, dt) =
-    _protection_at(e, draw, draw.infectious, dt)
+# Infectiousness protection applies to every vaccinated case once immune,
+# whether or not the vaccine protected them against infection, and is not
+# ended by `all_or_nothing_duration`: it is the reduction in onward
+# transmission over all vaccinated cases.
+function blocked_onward_probability(e::VaccineEffect, draw::VaccineDraw, dt)
+    since_immunity = dt - draw.delay
+    protection = draw.infectious * _retained(e.leaky_waning, since_immunity)
+    since_immunity < 0 && return zero(protection)
+    return protection
+end
 
 immunity_delay(::VaccineEffect, draw::VaccineDraw) = draw.delay
 
@@ -875,10 +883,10 @@ end
 # As for the exposure side, a built-in effect with nothing changing over time is
 # one number once immune, and a person with no infectiousness protection builds no risk.
 function _onward_exposure_risk(effect::VaccineEffect, draw::VaccineDraw, v, parent, vacc_t)
-    eff = draw.protected * draw.infectious
+    eff = draw.infectious
     eff <= 0 && return nothing
     imm_t = _immunity_time(v, parent, vacc_t)
-    if effect.leaky_waning === nothing && _never_ends(draw.duration)
+    if effect.leaky_waning === nothing
         return Risk(event_time = imm_t, block_probability = eff)
     end
     return Risk(

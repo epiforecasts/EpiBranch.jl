@@ -134,7 +134,7 @@ infectiousness efficacies, the duration of their protection, their delay to immu
 before the run, under `:vaccine_efficacy`, has its draw built at creation. With
 `all_or_nothing_efficacy < 1`, whether the vaccine protects the person is drawn
 first, and a person it does not protect has `0.0` for [`vaccine_efficacy`](@ref)
-and no infectiousness, disease or post-exposure protection either. `:immunity_time` (the
+and no disease or post-exposure protection either; infectiousness protection applies to every vaccinated person. `:immunity_time` (the
 vaccination time plus the effect's `immunity_delay`, a draw from
 `delay_to_immunity` for the built-in effect) and `:post_exposure_efficacy` each
 hold one draw taken at vaccination, from a parameter that may be a number, a
@@ -464,8 +464,8 @@ compatible with these likelihoods. The built-in parts declare:
 | `Testing` | the infection likelihood yes; `progression_loglik` has no term for `Testing` |
 | `Isolation` | yes, complete or leaky |
 | `ContactTracing` with `Quarantine`, `FlagOnly` or `RecordOnly` | yes |
-| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `leaky_efficacy`. An `infectiousness_efficacy` is taken only as a number, with `all_or_nothing_efficacy = 1` and a numeric `all_or_nothing_duration` |
-| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `leaky_efficacy`, and no `post_exposure_efficacy`. An `infectiousness_efficacy` is taken only as a number, with `all_or_nothing_efficacy = 1` and a numeric `all_or_nothing_duration` |
+| `MassVaccination`, `GroupVaccination` | only with the default `dose_label` and a fixed (numeric) `leaky_efficacy`. An `infectiousness_efficacy` is taken only as a number |
+| `RingVaccination` | only with the default `dose_label`, a fixed (numeric) `leaky_efficacy`, and no `post_exposure_efficacy`. An `infectiousness_efficacy` is taken only as a number |
 | `Scheduled`, `CapacityConstrained` | as the intervention they hold |
 | Interventions and transitions of your own | no, unless declared |
 

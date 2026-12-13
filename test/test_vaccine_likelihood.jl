@@ -642,17 +642,29 @@ end
                 -(cumh(1.0) + EpiBranch.quadgk(t -> 0.5 * (1 - x * wane(t - 1.0)), 1.0, 3.0)[1]) +
                 logh(3.0) + log(1 - x * wane(2.0)) rtol = 1.0e-6
 
-            # The protection ends after its duration, 2 days from immunity.
+            # all_or_nothing_duration does not end it.
             ending = VaccineEffect(
                 leaky_efficacy = 0.0, infectiousness_efficacy = x,
                 all_or_nothing_duration = 2.0
             )
             @test pairwise_surv_loglik(k, escaped; susceptibility = ending) ≈
-                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0)) + (cumh(5.0) - cumh(3.0)))
-            late = both_data(4.0; τi = 1.0)
-            @test pairwise_surv_loglik(k, late; susceptibility = ending) ≈
-                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0)) + (cumh(4.0) - cumh(3.0))) +
-                logh(4.0)
+                pairwise_surv_loglik(
+                k, escaped;
+                susceptibility = VaccineEffect(leaky_efficacy = 0.0, infectiousness_efficacy = x)
+            )
+        end
+
+        @testset "an all-or-nothing share does not change it" begin
+            # Every vaccinated infector's hazard is scaled, protected or not, so
+            # the reference is the same as with all_or_nothing_efficacy = 1.
+            vaccine = VaccineEffect(
+                leaky_efficacy = 0.0, infectiousness_efficacy = x,
+                all_or_nothing_efficacy = 0.5, all_or_nothing_duration = Exponential(3.0)
+            )
+            @test pairwise_surv_loglik(k, escaped; susceptibility = vaccine) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(5.0) - cumh(1.0)))
+            @test pairwise_surv_loglik(k, infected; susceptibility = vaccine) ≈
+                -(cumh(1.0) + (1 - x) * (cumh(3.0) - cumh(1.0))) + logh(3.0) + log(1 - x)
         end
 
         @testset "differentiable in the efficacy" begin
@@ -680,14 +692,9 @@ end
 
         @testset "what cannot be summed over one susceptible at a time is refused" begin
             for vaccine in (
-                    VaccineEffect(
-                        leaky_efficacy = 0.0, infectiousness_efficacy = 0.5,
-                        all_or_nothing_efficacy = 0.5
-                    ),
                     VaccineEffect(leaky_efficacy = 0.0, infectiousness_efficacy = Beta(2, 2)),
                     VaccineEffect(
-                        leaky_efficacy = 0.0, infectiousness_efficacy = 0.5,
-                        all_or_nothing_duration = Exponential(3.0)
+                        leaky_efficacy = 0.0, infectiousness_efficacy = (rng, ind) -> 0.5
                     ),
                 )
                 err = try

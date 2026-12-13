@@ -446,8 +446,9 @@ end
             onward(rv, ind),
         )
         outcomes = [effects(record(rv, i)) for i in 1:1000]
+        # Infectiousness protection applies to every vaccinated case.
         @test all(
-            o -> o == (0.5, 0.6, 1.0, 0.4, 0.3) || o == (0.0, 0.0, 0.0, 0.0, 0.0), outcomes
+            o -> o == (0.5, 0.6, 1.0, 0.4, 0.3) || o == (0.0, 0.0, 0.0, 0.0, 0.3), outcomes
         )
         @test 0.45 < count(==((0.5, 0.6, 1.0, 0.4, 0.3)), outcomes) / length(outcomes) < 0.55
 
@@ -468,7 +469,7 @@ end
         @test vaccine_efficacy(ind) == 0.0
         @test disease_efficacy(ind, :died) == 0.0
         @test EpiBranch._post_exposure_efficacy(none, ind) == 0.0
-        @test onward(none, ind) == 0.0
+        @test onward(none, ind) == 0.3
         everyone = RingVaccination(
             leaky_efficacy = 0.5, disease_efficacy = (died = 0.6,), post_exposure_efficacy = 0.4,
             infectiousness_efficacy = 0.3, all_or_nothing_efficacy = 1.0
@@ -1015,13 +1016,14 @@ end
         @test _blocked_share(only_onward()) ≈ 0.0 atol = 0.0
         @test _blocked_share(only_onward(infectiousness_efficacy = 1.0)) ≈ 1.0 atol = 0.0
         @test _blocked_share(only_onward(infectiousness_efficacy = 0.4)) ≈ 0.4 atol = 0.012
-        # The share the vaccine protects at all governs it, as for infection.
+        # It applies to every vaccinated case, including those the vaccine did
+        # not protect against infection.
         @test _blocked_share(
             only_onward(infectiousness_efficacy = 0.5, all_or_nothing_efficacy = 0.4)
-        ) ≈ 0.2 atol = 0.012
+        ) ≈ 0.5 atol = 0.012
         @test _blocked_share(
             only_onward(infectiousness_efficacy = 0.5, all_or_nothing_efficacy = 0.0)
-        ) ≈ 0.0 atol = 0.0
+        ) ≈ 0.5 atol = 0.012
     end
 
     @testset "a distribution is drawn once per person" begin
@@ -1039,7 +1041,7 @@ end
         @test all(0 .<= draws .<= 1)
     end
 
-    @testset "leaky_waning, a delay and all_or_nothing_duration apply as to infection" begin
+    @testset "leaky_waning and a delay apply as to infection, and all_or_nothing_duration does not end it" begin
         waned = only_onward(infectiousness_efficacy = 0.9, leaky_waning = dt -> exp(-dt / 10))
         @test _blocked_share(waned) ≈ 0.9 / 1.5 atol = 0.012
         delayed = only_onward(
@@ -1048,7 +1050,7 @@ end
         )
         @test _blocked_share(delayed) ≈ 0.9 * exp(-4 / 5) / 1.5 atol = 0.012
         fixed = only_onward(infectiousness_efficacy = 1.0, all_or_nothing_duration = 6.0)
-        @test _blocked_share(fixed) ≈ 1 - exp(-6 / 5) atol = 0.012
+        @test _blocked_share(fixed) ≈ 1.0 atol = 0.0
     end
 
     @testset "it acts with the effect on infection, each blocking independently" begin
@@ -1060,7 +1062,7 @@ end
         shared = mass(
             leaky_efficacy = 0.3, infectiousness_efficacy = 0.4, all_or_nothing_efficacy = 0.5
         )
-        @test _blocked_share(shared) ≈ 1 - (1 - 0.5 * 0.4) * (1 - 0.5 * 0.3) atol = 0.012
+        @test _blocked_share(shared) ≈ 1 - (1 - 0.4) * (1 - 0.5 * 0.3) atol = 0.012
     end
 
     @testset "the effects are correlated only through whether the vaccine protects a person" begin
@@ -1075,12 +1077,14 @@ end
         ]
         protected = [d.protected for d in draws]
         @test 0.45 < mean(protected) < 0.55
-        # The three act together or not at all.
+        # Protection against infection and disease act together or not at all;
+        # infectiousness protection applies to every vaccinated person.
         for d in draws
             infection = EpiBranch.blocked_probability(effect, d, 1.0)
             onward = EpiBranch.blocked_onward_probability(effect, d, 1.0)
             disease = EpiBranch.disease_protection(effect, d).died
-            @test (infection > 0) == (onward > 0) == (disease > 0) == d.protected
+            @test (infection > 0) == (disease > 0) == d.protected
+            @test onward > 0
         end
         # Given protection, each has its own value, so they are not tied together.
         kept = filter(d -> d.protected, draws)
