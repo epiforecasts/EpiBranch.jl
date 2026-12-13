@@ -465,11 +465,8 @@ is being called for, so a rule that subtracts it from a fixed end day will run
 longer than intended.
 
 `post_quarantine_transmission` is the fraction of normal transmission that
-continues during quarantine, between 0 and 1 (default 0, perfect quarantine;
-0.25 would be leaky quarantine at home with partial compliance). Like leaky
-[`Isolation`](@ref), it reduces transmission rather than closing the
-infectious period, so a leaky quarantine with no release still leaves the
-person transmitting at that fraction of their normal rate.
+continues during quarantine, between 0 and 1 (default 0, perfect quarantine).
+As with leaky [`Isolation`](@ref), the infectious period stays open.
 
 `prevents_contact` (default `true`) says whether a quarantined person has no
 contact with the people they would have infected, so the contacts the
@@ -1059,8 +1056,6 @@ their contacts during quarantine is blocked and they transmit again once
 released, as with [`Isolation`](@ref)."""
 function infectious_removal_time(t::_Tracing, ind::Individual)
     t_removal = Inf
-    # A leaky quarantine only reduces transmission, which a closed window
-    # cannot express; its per-contact risk below blocks the stretches instead.
     isone(removal_block_probability(t.action)) || return t_removal
     for key in _trace_removal_keys(t.action)
         t_removal = min(t_removal, permanent_removal_time(ind, key))

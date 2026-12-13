@@ -13,8 +13,8 @@ default) or [`AllCases`](@ref). It is a [`TraceEligibility`](@ref), so rules
 combine with `&`, `|` and `!` as there, and a [`TraceEligibility`](@ref) rule
 such as [`OnSymptomOnset`](@ref) can be given to [`Isolation`](@ref) in its
 place. A rule that reads state another step writes, such as
-[`OnIsolation`](@ref), sees it as it stands when the case is created. With the default [`AfterSymptomOnset`](@ref)
-trigger, isolation is timed from symptom onset and a case with no onset is never
+[`OnIsolation`](@ref), sees it as it stands when the case is created. With the
+default [`AfterSymptomOnset`](@ref) trigger, isolation is timed from symptom onset and a case with no onset is never
 isolated. [`AfterPositiveTest`](@ref) has no such limit. Whether an eligible case is
 isolated also depends on the `test_sensitivity` of the intervention.
 
@@ -34,7 +34,6 @@ function is_eligible_for_isolation(e::TraceEligibility, individual, state)
     return is_eligible(e, individual, nothing, state)::Bool
 end
 
-# An isolation rule read as a tracing rule asks about the case itself.
 function is_eligible(e::IsolationEligibility, infector, contact, state)
     return is_eligible_for_isolation(e, infector, state)
 end
@@ -155,8 +154,7 @@ end
 Base.:|(a::IsolationTrigger, b::IsolationTrigger) = FirstOf(a, b)
 Base.:&(a::IsolationTrigger, b::IsolationTrigger) = LastOf(a, b)
 
-# `NaN` counts as never, so a trigger that cannot happen neither wins a `min`
-# nor hides behind `NaN` propagation.
+# `NaN` counts as never.
 function _reference_or_never(t, individual, state)
     r = isolation_reference_time(t, individual, state)
     return isnan(r) ? oftype(r, Inf) : r
