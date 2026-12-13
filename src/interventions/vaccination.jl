@@ -395,8 +395,9 @@ vaccination protects, as given to [`VaccineEffect`](@ref): the probability that
 each exposure is blocked."""
 leaky_efficacy(v::AbstractVaccination) = _builtin_effect(v, :leaky_efficacy).leaky_efficacy
 
-"""Probability that each onward transmission of a vaccinated case the vaccination
-protects is blocked, as given to [`VaccineEffect`](@ref): a number, a
+"""Probability that each onward transmission of a vaccinated case is blocked,
+whether or not the vaccination protected them against infection, and not ended
+by `all_or_nothing_duration`, as given to [`VaccineEffect`](@ref): a number, a
 distribution or a function, drawn once per person when the dose is given."""
 infectiousness_efficacy(v::AbstractVaccination) =
     _builtin_effect(v, :infectiousness_efficacy).infectiousness_efficacy
