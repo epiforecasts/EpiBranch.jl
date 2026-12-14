@@ -1,0 +1,1 @@
+`state_from_cases` for a model over a fixed population now conditions on the table: the draws up to `now` are kept only if no host outside `cases` is infected by then. `parent_id`, `onset_time` and `isolation_time` are still refused for these models.

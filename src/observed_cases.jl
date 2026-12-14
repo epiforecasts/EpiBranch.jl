@@ -379,7 +379,8 @@ end
 
 # A model over a fixed population has named hosts, so the table seeds them: each
 # host in `cases` is infected at its listed time, and the model draws what
-# follows from them up to `now`.
+# follows from them up to `now`, keeping the draw only if no other host is
+# infected by then.
 function _initialise_observed_hosts(
         process::TransmissionModel, cases::AbstractDataFrame;
         interventions, attributes, progression, recorder, now, rng
@@ -395,9 +396,24 @@ function _initialise_observed_hosts(
     )
     validate_initial_cases(process, opts)
     validate_process_windows(process, progression)
-    return simulate_once(
-        process, opts; interventions, attributes, progression,
-        observation = NoObservation(), recorder, rng
+    listed = Set(ids)
+    for _ in 1:_MAX_CONDITIONING_ATTEMPTS
+        state = simulate_once(
+            process, opts; interventions, attributes, progression,
+            observation = NoObservation(), recorder, rng
+        )
+        all(
+            ind -> !get(ind.state, :infected, false) || ind.id in listed,
+            individuals(state)
+        ) && return state
+    end
+    throw(
+        ArgumentError(
+            "no host outside `cases` stayed uninfected up to time $now_ in " *
+                "$_MAX_CONDITIONING_ATTEMPTS draws, so the table is implausible under the " *
+                "model: it lists too few hosts for the transmission that the listed ones " *
+                "make. Check the table, or use a lower transmission rate"
+        )
     )
 end
 
@@ -486,9 +502,11 @@ For a model over a fixed population ([`HomogeneousProcess`](@ref),
 [`RoutedNetwork`](@ref)), `cases` has an `id` column naming the hosts, by their
 numbers in the population, and an `infection_time` column. Each named host is
 infected at its time as a chosen `initial_cases` host is, and the model draws
-the rest of the outbreak from them, up to `now`. The table is not conditioned
-on: infections it does not list can happen before `now`, and no other columns
-are read.
+the rest of the outbreak from them, up to `now`. The table is taken to list
+every host infected by `now`: the model's draws up to `now` are kept only if
+no other host is infected, and `ArgumentError` is raised after 100,000
+rejected draws. No other columns are read, so `parent_id`, `onset_time` and
+`isolation_time` are refused.
 
 ```julia
 model = ModelSpec(
