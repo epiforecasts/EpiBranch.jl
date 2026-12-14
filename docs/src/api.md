@@ -138,6 +138,8 @@ IsolationTrigger
 AfterSymptomOnset
 AfterPositiveTest
 AtTestTime
+FirstOf
+LastOf
 ```
 
 ### Contact tracing
