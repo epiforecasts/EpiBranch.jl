@@ -547,9 +547,9 @@ acts_on_population(::MassVaccination) = true
 Whether this intervention's actions need the model to name each case's
 contacts. The race narrows `intervention_actions`'s candidates to a case and
 the people it can still reach, through
-[`supplies_contacts`](@ref EpiBranch.supplies_contacts); the
-homogeneous and mixing models name none, so an intervention that needs them
-is never offered them there. The default is `true`, matching
+[`supplies_contacts`](@ref EpiBranch.supplies_contacts); on a
+model that names none, such as one with its own simulation loop, an
+intervention that needs them is never offered them. The default is `true`, matching
 [`RingVaccination`](@ref), whose candidates come from walking the contact
 graph. [`GroupVaccination`](@ref) declares `false`: its candidates are a
 case's group, found through its `group_key`, not through any contact. A
@@ -558,6 +558,11 @@ creates it, too, so a group's dose reaches a member created after it.
 """
 needs_contacts(::AbstractIntervention) = true
 needs_contacts(::GroupVaccination) = false
+
+# Whether a model must record each case's contacts for this intervention,
+# because the intervention traces them or proposes actions that need them.
+# Every route that records contacts uses this test.
+_reads_contacts(iv) = traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv))
 
 # Whether `id` belongs to this race and the race has not finalised it yet, so
 # that an action may still reach it. `pos` is the race's id-to-index map into

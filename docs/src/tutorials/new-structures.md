@@ -102,7 +102,7 @@ community route cut short by isolation, a funeral route. A
 
 ```julia
 RouteWindow(name; from = nothing, until = (), kernel, reach = name,
-            removed_by_interventions = false, contacts_from = :infection,
+            removed_by_interventions = true, contacts_from = :infection,
             traceable = 1.0)
 ```
 
@@ -115,7 +115,7 @@ RouteWindow(name; from = nothing, until = (), kernel, reach = name,
   their times. **A state listed by one route and not another ends only the
   first.** This is how a control measure cuts one route and leaves another.
 - `removed_by_interventions` marks a route that isolation and
-  quarantine end; see below.
+  quarantine end, `true` by default; see below.
 - `kernel` is the route's contact-interval distribution, measured from when the
   route opens.
 - `reach` says whom the route reaches; the model turns it into the route's
@@ -161,8 +161,8 @@ end
 Other states that end a route come from the natural history, but removal by an
 intervention cannot be read from a single recorded value: complete isolation
 takes a case out of transmission, while leaky isolation only reduces it, which
-a window cannot express. A route that isolation and quarantine should end is built with
-[`removed_by_interventions = true`](@ref EpiBranch.removed_by_interventions). The removal time
+a window cannot express. A route is ended by isolation and quarantine unless it is built with
+[`removed_by_interventions = false`](@ref EpiBranch.removed_by_interventions). The removal time
 then comes from each intervention's `infectious_removal_time`. `:isolated` in
 an `until` refers to a `Transition(:isolated, ...)` in the natural history
 instead.
@@ -172,10 +172,10 @@ Self-isolation is then two routes that differ in one keyword (a sketch;
 with whom):
 
 ```julia
-community = RouteWindow(:community;
-    until = (:recovered,), removed_by_interventions = true,
+community = RouteWindow(:community; until = (:recovered,),
     kernel = Exponential(12.0), reach = community_adjacency)
 household = RouteWindow(:household; until = (:recovered,),
+    removed_by_interventions = false,
     kernel = Weibull(1.5, 3.0), reach = household_adjacency)
 ```
 
@@ -507,12 +507,7 @@ defaults are left off ([`EpiBranch.honours_termination_controls`](@ref)), and
 [`EpiBranch.validate_process_windows`](@ref) warns when the window's `until`
 states miss a terminal state of the progression. The window is read from the
 fields `from` and `until`, or from a method of [`EpiBranch.process_window`](@ref)
-for a process that names them otherwise. Such a model takes `initial_cases` by
-defining `EpiBranch.supports_initial_cases(::MyModel) = true` and, to check the
-IDs against its population, a method of [`EpiBranch.validate_initial_cases`](@ref)
-that calls [`EpiBranch.validate_initial_case_ids`](@ref); its race seeds the
-chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref). Without the trait,
-`simulate` refuses `initial_cases` for it.
+for a process that names them otherwise. Such a model takes `initial_cases`: [`EpiBranch.supports_initial_cases`](@ref) is `true` for it, and [`EpiBranch.validate_initial_cases`](@ref) checks the IDs against [`EpiBranch.host_count`](@ref), which reads `population_size` unless it is not a number, when the structure defines it. Its race seeds the chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref).
 
 To evaluate the likelihood of a simulated outbreak with the pairwise survival likelihood, the model
 subtypes [`InfectionLayer`](@ref) and builds it from the simulated state with
@@ -696,16 +691,16 @@ struct MyInfections{T <: Real} <: InfectionLayer
     infectious_time::Vector{T}       # the infectious window opens
     removal_time::Vector{T}          # and closes (Inf if still open)
     is_index::Vector{Bool}           # introduced from outside
-    community_end::T                       # community introductions stop
+    community_end::T                 # community introductions stop
     followup_end::T                  # observation ends (optional; Inf if absent)
     host_times::NamedTuple           # per-host times a live kernel reads (optional; empty if absent)
 end
 EpiBranch.contact_structure(d::MyInfections) = d.contacts
 
-# MyContactModel: your structure-driven model, with `kernel` and
-# `external_hazard` fields
+# MyContactModel: your structure-driven model, with `kernel` and `hazard`
+# (the rate of its `IntroductionHazard`) fields
 Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
-    pairwise_surv_loglik(m.kernel, d; external_hazard = m.external_hazard)
+    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard)
 ```
 
 `HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
@@ -741,7 +736,7 @@ A sampler that moves one person's infection time at a time evaluates only the te
 
 These `EpiBranch` names are public but not exported (call them qualified, or import them). The network and household models use them, and a structure written outside the package can use the same ones: the test structure in `test/testutils/outside_structure.jl` reaches EpiBranch only through public names.
 
-The community hazard (`external_hazard`) is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
+A structure takes its infections from outside as an `introductions` field, an [`IntroducedCases`](@ref), an [`IntroductionHazard`](@ref) or a tuple of both, and declares `EpiBranch.introductions(::MyModel)` to return it. Its constructor passes the keyword through [`validate_introductions`](@ref EpiBranch.validate_introductions)`(introductions, n)`, which checks the forms and that a hazard covers `n` people. After the index cases and the hazard have seeded the race, [`seed_introductions!`](@ref EpiBranch.seed_introductions!)`(best, model, sim_opts, rng)` adds the introduced cases. The community hazard of an `IntroductionHazard` is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
 
 | Name | What it does |
 |---|---|
@@ -893,7 +888,7 @@ outside the population.
 
 Leaving out `initial_cases` keeps the default choice of index cases. A vector
 of ids replaces that rule and cannot be combined with `n_initial`, but it can
-be combined with an `external_hazard`: the chosen cases are infected at time
+be combined with an `IntroductionHazard`: the chosen cases are infected at time
 zero and the hazard acts on everyone else from the same moment, so an outbreak
 with known index cases can also receive background introductions. When the
 choice itself is random, make it in your own code with an explicit random

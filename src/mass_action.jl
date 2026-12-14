@@ -107,7 +107,8 @@ function MassAction(
     return MassAction(
         groups, group_of, float.(rates), max_susceptibility,
         zeros(Bool, length(groups), length(groups)),
-        Tuple{Int, _timetype(state)}[], calendar, from
+        Tuple{Int, _timetype(state)}[],
+        calendar, from
     )
 end
 
@@ -162,6 +163,37 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
     end
     return contacts
 end
+
+# A mass-action route that also keeps each case's drawn contacts as `(id,
+# time)` pairs, for tracing and ring vaccination to read. It is built only
+# when an intervention reads contacts; other runs keep nothing. A redraw on
+# resume goes through `propose_along` here and adds to the kept contacts.
+struct _RecordedContacts{M <: MassAction, U <: Real}
+    route::M
+    kept::Dict{Int, Vector{Tuple{Int, U}}}
+end
+function _RecordedContacts(m::MassAction{T, S, U}) where {T, S, U}
+    return _RecordedContacts(m, Dict{Int, Vector{Tuple{Int, U}}}())
+end
+
+proposes_own_contacts(::_RecordedContacts) = true
+route_pair_kernel(r::_RecordedContacts, infector_id, target_id, state) =
+    route_pair_kernel(r.route, infector_id, target_id, state)
+pending_beyond(r::_RecordedContacts, state, reinfects::Bool) =
+    pending_beyond(r.route, state, reinfects)
+resumable_route(r::_RecordedContacts) = resumable_route(r.route)
+resume_route!(r::_RecordedContacts, race, ri, old_max_time, traits) =
+    resume_route!(r.route, race, ri, old_max_time, traits, r)
+
+function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits)
+    contacts = propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
+    append!(get!(r.kept, infector_id, valtype(r.kept)()), contacts)
+    return contacts
+end
+
+# Source of a case's contacts for the race: nothing for a route that keeps none.
+_recorded_contacts(::Any) = nothing
+_recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 
 # Every pair in `group`, at rate `r` scaled by the member's susceptibility when
 # `traits` is set, sampled by the pairs with a contact in the window. A

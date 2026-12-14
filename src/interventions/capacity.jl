@@ -125,7 +125,8 @@ CapacityConstrained(GroupVaccination(leaky_efficacy = 0.9); budget_per_period = 
   starting on each calendar day `t`. A finite `period` is required with a
   schedule to determine the period start at which
   to read the budget. A [`PerGroup`](@ref) gives each group of the
-  population of the model its own number or schedule instead of one pool for everyone.
+  population of the model, or of an attribute of the people, its own number or
+  schedule instead of one pool for everyone.
 - `period`: length of a period in days, measured on the date each dose is
   actually given. `Inf` (default) gives a single budget for the whole
   outbreak.
@@ -156,8 +157,8 @@ label count against it; use different labels for separate budgets.
 [`capacity_usage`](@ref) reports the capacity used and available.
 
 By default all groups share one budget, in every model. A [`PerGroup`](@ref)
-`budget_per_period` splits it: each group of the population of the model (a
-district, a treatment centre) gets its own budget with the same `period`,
+`budget_per_period` splits it: each group (a district, a treatment centre), of
+the population of the model or named by an attribute of the people, gets its own budget with the same `period`,
 `unused_budget` and `priority`, tracked separately from the others. Pass the group
 name to `capacity_usage` to read the usage of one group.
 
@@ -165,32 +166,28 @@ name to `capacity_usage` to read the usage of one group.
 order: both check each action's own proposed date.
 
 !!! note "Supported models"
-    In network and household models, ring, group and mass vaccination can all
-    be capacity-limited, with any `eligibility_window`: a dose a network or
-    household race withdraws for falling outside the window (see
+    In network, household and mass-action models, ring, group and mass
+    vaccination can all be capacity-limited, with any `eligibility_window`: a
+    dose a network or household race withdraws for falling outside the window (see
     [`RingVaccination`](@ref)) counts against no capacity from then on, and
-    the budget it used becomes available to the next candidate. The
-    mass-action models,
-    [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref), do not trace
-    contacts, so ring vaccination cannot act in either.
+    the budget it used becomes available to the next candidate.
 
-    [`ContactTracing`](@ref) can be capacity-limited too, when its `action` is
-    a [`Quarantine`](@ref): a contact is still found and still grows a ring
+    [`ContactTracing`](@ref) and [`SourceTracing`](@ref) can be capacity-limited
+    too, when the `action` is a [`Quarantine`](@ref): a contact is still found and still grows a ring
     once budget runs out, but is not itself quarantined until a place frees
     up. `FlagOnly` and `RecordOnly` have no removal to ration. [`Isolation`](@ref) can also be
     capacity-limited, as a count of isolations admitted per period rather than
-    beds held at once: a case isolated once the period's budget is spent is
-    released again, the same way `Scheduled` releases one isolated outside
-    its window. For a cap on how many are isolated at once, see
-    [`HeldCapacity`](@ref).
+    beds held at once: a case turned away is not isolated, or with
+    [`DeferRefused`](@ref) is isolated in the first later period with room.
+    For a cap on how many are isolated at once, see [`HeldCapacity`](@ref).
 
 For extension authors: a new intervention can be capacity-limited by defining
 [`intervention_actions`](@ref EpiBranch.intervention_actions) and
 [`capacity_key`](@ref EpiBranch.capacity_key). Group vaccination offers every
 eligible member of a triggered group as a separate person to serve. One that
 instead sets its effect directly in
-[`resolve_individual!`](@ref EpiBranch.resolve_individual!), as `Isolation`
-does, defines [`intervention_time`](@ref EpiBranch.intervention_time),
+[`resolve_individual!`](@ref EpiBranch.resolve_individual!), and declares
+[`resolves_under_capacity`](@ref EpiBranch.resolves_under_capacity), defines [`intervention_time`](@ref EpiBranch.intervention_time),
 [`reset!`](@ref EpiBranch.reset!) and `capacity_key` instead:
 `CapacityConstrained` then undoes the effect once the budget is spent, the
 way `Scheduled` already undoes one outside its own window.
@@ -237,7 +234,8 @@ function _prepared_budget(budget::Real)
     )
     return Float64(budget)
 end
-_prepared_budget(pg::PerGroup) = PerGroup(pg.groups, Any[_prepared_budget(b) for b in pg.budgets])
+_prepared_budget(pg::PerGroup) =
+    PerGroup(pg.groups, Any[_prepared_budget(b) for b in pg.budgets], pg.group_key)
 _prepared_budget(schedule) = schedule
 
 """
@@ -309,12 +307,23 @@ _resource_budget(hc) = hc.capacity
 _resource_of(w::_CapacityWrapper, individual, state) =
     _split_resource(_resource_budget(w), individual, state)
 _split_resource(budget, individual, state) = nothing
-_split_resource(::PerGroup, individual, state) = _group_of(state, individual)
+_split_resource(pg::PerGroup, individual, state) = _group_of(pg, state, individual)
 
-# The name of the group `individual` belongs to in the population of `state`:
-# its type for a grouped population of types, and the values of the
-# `mixing_by` attributes of the model for one of mixing groups.
-function _group_of(state, individual)
+# The group of `individual`: its `group_key` attribute, or for `:type` its
+# group in the population of `state`.
+function _group_of(pg::PerGroup, state, individual)
+    pg.group_key === :type && return _population_group_of(state, individual)
+    group = get(individual.state, pg.group_key, nothing)
+    group === nothing && throw(
+        ArgumentError(
+            "PerGroup reads the group of each person from `:$(pg.group_key)`, " *
+                "which person $(individual.id) does not have"
+        )
+    )
+    return _group_name(group)
+end
+
+function _population_group_of(state, individual)
     names = _group_names(state.population)
     keys = get(state.scratch, :_mixing_by, ())
     isempty(keys) && return names[individual_type(individual)]
@@ -369,10 +378,9 @@ capacity_time_key(v::AbstractVaccination) = _vaccination_time_key(dose_label(v))
 capacity_key(::Isolation) = :_isolation_handle
 capacity_time_key(::Isolation) = :_isolation_start
 
-# `ContactTracing` proposes its follow-up as an `InterventionAction` (see
-# `_trace_action`) whose own resource key depends on what the action does:
-# a `Quarantine` has a removal to ration, `FlagOnly` does not.
-function capacity_key(ct::ContactTracing)
+# The resource key of a tracer depends on its action: a `Quarantine` has a
+# removal to ration, `FlagOnly` does not.
+function capacity_key(ct::_Tracing)
     key = capacity_key(ct.action)
     key === nothing && throw(
         ArgumentError(
@@ -383,7 +391,7 @@ function capacity_key(ct::ContactTracing)
     )
     return key
 end
-function capacity_time_key(ct::ContactTracing)
+function capacity_time_key(ct::_Tracing)
     key = capacity_time_key(ct.action)
     key === nothing && throw(
         ArgumentError(
@@ -414,6 +422,7 @@ _repeat_use_passes(::AbstractIntervention) = true
 _repeat_use_passes(ct::_Tracing) = _repeat_use_passes(ct.action)
 _repeat_use_passes(::TraceAction) = true
 _repeat_use_passes(::Quarantine) = false
+_repeat_use_passes(::Isolation) = false
 _repeat_use_passes(w::InterventionWrapper) = _repeat_use_passes(wrapped_intervention(w))
 
 function refused_action(p::DeferRefused, cc::CapacityConstrained, times, action)
@@ -468,6 +477,7 @@ function _dose_times_by_key(cc::CapacityConstrained, state)
     for (_, resource, t) in _capacity_uses(cc, state)
         push!(get!(Vector{Float64}, times, resource), t)
     end
+    _add_ledger_doses!(times, state, cc)
     foreach(sort!, values(times))
     return times
 end
@@ -685,7 +695,7 @@ function _fits_budget(cc::CapacityConstrained, times, extra, at)
     return true
 end
 
-function _capacity_usage(cc::CapacityConstrained, state, at = state.max_infection_time, key = nothing)
+function _capacity_usage(cc::CapacityConstrained, state, at, key)
     resource = _user_resource(cc.budget_per_period, key)
     return _usage_at(_for_resource(cc, resource), _dose_times(cc, state, resource), Float64[], at)
 end
@@ -739,12 +749,14 @@ function intervention_actions(w::_CapacityWrapper, state, candidates)
 end
 
 """
-    capacity_usage(cc::CapacityConstrained, state::SimulationState, key = nothing)
-        -> (used, available)
+    capacity_usage(cc::CapacityConstrained, state::SimulationState,
+                   at = state.max_infection_time, key = nothing) -> (used, available)
 
-The number of doses (or other units of capacity) dated by now, and the number
-that could have been given by now, at the end of a simulation or at the point
-`state` has reached. With [`CarryOver`](@ref) (the default) both count the
+The number of doses (or other units of capacity) dated by day `at`, and the
+number that could have been given by then. The default is the end of a
+simulation, or the point `state` has reached. The doses are those recorded on
+people and those a budgeted [`MassVaccination`](@ref) gave from its population
+ledger. With [`CarryOver`](@ref) (the default) both count the
 whole outbreak: `available` is `budget_per_period` for every period begun so
 far, each read off its own start when `budget_per_period` is a schedule, and
 `used` counts every dose dated no later than it. With [`ExpireUnused`](@ref)
@@ -757,8 +769,11 @@ capacity.
 `cc` into one per group: the name of the group. The default, `nothing`, is the
 one budget shared by everyone.
 """
-function capacity_usage(cc::CapacityConstrained, state::SimulationState, key = nothing)
-    return _capacity_usage(cc, state, state.max_infection_time, key)
+function capacity_usage(
+        cc::CapacityConstrained, state::SimulationState, at::Real = state.max_infection_time,
+        key = nothing
+    )
+    return _capacity_usage(cc, state, at, key)
 end
 
 # ── Delegation of every other hook ────────────────────────────────────
@@ -791,7 +806,9 @@ end
 # fit; a `HeldCapacity` also records the stay. An intervention that writes no
 # effect in `resolve_individual!` (a dose) goes through the action funnel.
 function resolve_individual!(w::_CapacityWrapper, ind, state)
-    resolve_individual!(w.intervention, ind, state)
+    _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
+        resolve_individual!(w.intervention, ind, state)
+    end
     resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
     return nothing
 end

@@ -1,0 +1,1 @@
+`ContactTracing` and `RingVaccination` now act on `HomogeneousProcess` and `MixingProcess`. The mass-action route keeps the contacts each case draws inside its infectious window and passes them to tracing. `supplies_contacts` is now true for every built-in model, so the warning that tracing has no contacts to act on no longer appears for them.

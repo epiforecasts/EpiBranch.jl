@@ -22,8 +22,14 @@ function initialise_individual!(x::_EventStep, individual, state)
     return nothing
 end
 
+_outcome_cuts_off(x, individual) = true
+function _outcome_cuts_off(::Reporting, individual)
+    return get(individual.state, :outcome, nothing) === :died
+end
+
 function censor_after_outcome!(x::_EventStep, individual)
     is_terminal(x) && return nothing
+    _outcome_cuts_off(x, individual) || return nothing
     flag_key, time_key = _event_keys(x)
     _censor_event!(individual, flag_key, time_key, x.from, _event_from_key(x))
     return nothing
@@ -51,7 +57,8 @@ function _event_loglik(
     flag = individual.state[flag_key]::Bool
     time = flag ? individual.state[time_key] : Inf
     # The outcome never cuts off a terminal step, because that step defines it.
-    cap = is_terminal(x) || _timed_from_outcome(individual, x.from, from_key) ?
+    cap = is_terminal(x) || !_outcome_cuts_off(x, individual) ||
+        _timed_from_outcome(individual, x.from, from_key) ?
         Inf : outcome_time(individual)
     cap = min(cap, followup_end)
     occurred = flag && time <= cap

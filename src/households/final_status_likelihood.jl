@@ -247,13 +247,13 @@ these multipliers for a simulation, but this likelihood ignores
 `model.attributes` entirely. Pass the multipliers it would have set directly
 through these keywords instead.
 
-`model` needs a community `external_hazard` with a finite `community_end`: without
+`model` needs an [`IntroductionHazard`](@ref) with a finite `until`: without
 one, nothing seeds a household's outbreak at all, because every household here
 starts from scratch rather than from a fixed set of index cases.
 
 # Calculation
 
-A community contact reaches each susceptible independently over `community_end`,
+A community contact reaches each susceptible independently over the hazard's `until`,
 and an infectious case's contact with each household-mate over the window
 either happens or not, independently of every other such contact (Ball 1986).
 Together these fix, for any subset of a household, the probability that it is
@@ -270,7 +270,7 @@ with what was observed, `2^k` of them for `k` members of unknown status.
 ```julia
 using EpiBranch, Distributions
 
-process = HouseholdProcess([3], Exponential(1 / 0.3); external_hazard = 0.1, community_end = 1.0)
+process = HouseholdProcess([3], Exponential(1 / 0.3); introductions = IntroductionHazard(rate = 0.1, until = 1.0))
 data = HouseholdFinalStatuses([true, false, missing])
 loglikelihood(data, process; window = 6.0)
 ```
@@ -286,22 +286,22 @@ function Distributions.loglikelihood(
     )
     _check_trait_length(susceptibility, n, "susceptibility")
     _check_trait_length(infectiousness, n, "infectiousness")
-    community_hazard_active(model.external_hazard) || throw(
+    community_hazard_active(_external_hazard(model)) || throw(
         ArgumentError(
             "loglikelihood(::HouseholdFinalStatuses, ...) needs a community " *
-                "`external_hazard`: without one nothing seeds a household's outbreak, " *
+                "`IntroductionHazard`: without one nothing seeds a household's outbreak, " *
                 "since every household here starts from scratch rather than from a " *
                 "fixed set of index cases"
         )
     )
-    check_finite_community_end(model.external_hazard, model.community_end)
+    check_finite_community_end(_external_hazard(model), _community_end(model))
 
     ll = 0.0
     for mem in model.members
         m = length(mem)
         pi_esc = [
             _community_escape(
-                model.external_hazard, mem[k], model.community_end,
+                _external_hazard(model), mem[k], _community_end(model),
                 _trait_value(susceptibility, mem[k])
             )
                 for k in 1:m

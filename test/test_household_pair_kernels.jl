@@ -69,8 +69,7 @@ end
     for seed in 1:25
         runs = map(kernels) do kernel
             process = HouseholdProcess(
-                [2, 3, 2], kernel; external_hazard = 0.1,
-                community_end = 10.0
+                [2, 3, 2], kernel; introductions = IntroductionHazard(rate = 0.1, until = 10.0)
             )
             state = simulate(ModelSpec(process; progression); rng = StableRNG(seed))
             [i.infection_time for i in individuals(state)]

@@ -31,8 +31,7 @@ decided, or earlier when tracing or an intervention's actions reach it.
 homogeneous and mixing models (the fixed-population models) create everyone at
 the start.
 
-On a model that can name a case's contacts (a branching process, network or
-household model, not the homogeneous or mixing one), `trace_contacts!` acts on
+On a model that can name a case's contacts (every built-in model), `trace_contacts!` acts on
 the case's contacts not yet infected. Contact tracing happens here, and
 `keep_active` chooses which traced contacts a ring grows from. Every
 intervention with an `intervention_actions` method is then offered the case and
@@ -138,8 +137,8 @@ Every model, built in or written against `generate_offspring` or
 `contacts_of`, decides each potential infection, a drawn time for an infector
 and a contact, in order of infection time, and calls every hook. A `Risk` can
 act on that infection, as can the end of the infectious period. Forward
-contact tracing needs a model that can name each case's contacts: every model
-can except the mass-action pools, homogeneous and mixing.
+contact tracing needs a model that can name the contacts of each case. Every
+built-in model can.
 
 In practice:
 
@@ -155,8 +154,7 @@ In practice:
   contact is drawn later. On a branching process, or for an exposure a model
   names through `contacts_of`, the blocked contact is lost.
 - [`SourceTracing`](@ref) quarantines whichever case it finds, so it is a
-  removal too, and reaches every built-in model, including the
-  mass-action pools [`ContactTracing`](@ref) cannot: a case's infector is read
+  removal too, and reaches every built-in model: a case's infector is read
   off the transmission tree rather than the model's own contact structure. It
   works on a branching process too: the infector's contacts are already drawn
   by the time it is found, but those not yet infected are blocked once it is
@@ -205,7 +203,7 @@ In practice:
   `time` is when each person became a contact, and `ContactTracing` starts that
   contact's trace delay no earlier than then. A network names a person's
   neighbours and a household its members; the homogeneous and mixing models
-  have no list of who met whom, so tracing does not happen there.
+  record the contacts drawn by each case in its infectious window.
 
 ### Order of steps on the two kinds of model
 
@@ -833,9 +831,10 @@ By default everyone draws on the same budget. To split it by the groups of the
 population, such as districts or treatment centres, pass
 `budget_per_period = PerGroup(...)` to `CapacityConstrained` (or `capacity =
 PerGroup(...)` to `HeldCapacity`). The wrapper finds each person's group
-itself. Your intervention needs no method for it. Each group gets its own
+itself, from the population of the model or, with `PerGroup(...; group_key =
+:district)`, from the attribute of that name. Your intervention needs no method for it. Each group gets its own
 budget with the same `period`, `unused_budget` and `priority`, tracked
-independently of every other. `capacity_usage(cc, state, group)` reads the
+independently of every other. `capacity_usage(cc, state, at, group)` reads the
 usage of one group. A model
 that keeps counts or compartments rather than individuals applies an
 intervention only if it defines `EpiBranch.gives_group_doses`; see [Interventions
@@ -866,9 +865,10 @@ HeldCapacity(
 Each admitted action takes a place from its own date for `hold` days, and is
 refused, or with `on_refusal = DeferRefused()` moved to the first date a place
 frees up, when that would put more than `capacity` people in a place at once.
-An intervention that sets its effect directly in `resolve_individual!`, such
-as `Isolation`, holds a place for as long as the effect lasts, which it
-reports through `EpiBranch.held_until(iv, individual)`. With the default
+An intervention whose action lasts a known time, such as `Isolation`, holds a
+place for that long and reports it through `EpiBranch.held_for(iv, action)`
+(and, for one that sets its effect directly in `resolve_individual!`, through
+`EpiBranch.held_until(iv, individual)`). With the default
 `hold = Inf` a place is kept until `release_capacity!(state, iv, person, at)`
 gives it back; the `effect!` of an action can return a further action dated
 when the stay ends that calls it. `held_usage(hc, state, at)` reports how many

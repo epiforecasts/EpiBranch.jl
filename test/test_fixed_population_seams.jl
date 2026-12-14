@@ -11,17 +11,11 @@ struct _RingProcess <: EpiBranch.FixedPopulationProcess
     closes::Tuple
 end
 EpiBranch.process_window(p::_RingProcess) = (p.opens, p.closes)
+EpiBranch.host_count(p::_RingProcess) = p.n
 
-struct _SeededRing <: EpiBranch.FixedPopulationProcess
-    n::Int
-end
-EpiBranch.supports_initial_cases(::_SeededRing) = true
-function EpiBranch.validate_initial_cases(m::_SeededRing, opts::SimOpts)
-    invoke(
-        EpiBranch.validate_initial_cases, Tuple{TransmissionModel, SimOpts}, m, opts
-    )
-    return EpiBranch.validate_initial_case_ids(opts, m.n)
-end
+# A structure whose population size is not a number must say how many hosts it
+# has before `initial_cases` can be checked.
+struct _UncountedRing <: EpiBranch.FixedPopulationProcess end
 
 struct _UndeclaredIntervention <: AbstractIntervention end
 
@@ -82,16 +76,21 @@ struct _UndeclaredIntervention <: AbstractIntervention end
         opts = SimOpts(1, [2, 4], nothing, AbstractStoppingRule[Extinction()])
         none = SimOpts(1, nothing, nothing, AbstractStoppingRule[Extinction()])
         ring = _RingProcess(10, nothing, (:recovered,))
-        @test !EpiBranch.supports_initial_cases(ring)
-        @test_throws ArgumentError EpiBranch.validate_initial_cases(ring, opts)
+        @test EpiBranch.supports_initial_cases(ring)
+        @test EpiBranch.validate_initial_cases(ring, opts) === nothing
         @test EpiBranch.validate_initial_cases(ring, none) === nothing
-
-        seeded = _SeededRing(10)
-        @test EpiBranch.supports_initial_cases(seeded)
-        @test EpiBranch.validate_initial_cases(seeded, opts) === nothing
         @test_throws ArgumentError EpiBranch.validate_initial_cases(
-            _SeededRing(3), opts
+            _RingProcess(3, nothing, (:recovered,)), opts
         )
+        @test EpiBranch.validate_initial_cases(_UncountedRing(), none) === nothing
+        @test_throws "host_count" EpiBranch.validate_initial_cases(_UncountedRing(), opts)
+        for model in (
+                HomogeneousProcess(; transmission_rate = 1.0, population_size = 10),
+                NetworkProcess([[2], [1, 3], [2]], Exponential(1.0)),
+                HouseholdProcess([2, 3], Exponential(1.0)),
+            )
+            @test EpiBranch.supports_initial_cases(model)
+        end
 
         best = fill(Inf, 3)
         EpiBranch.seed_initial_cases!(best, [3, 4, 5], [4, 9])

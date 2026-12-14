@@ -17,9 +17,9 @@
 # one falls out of which windows were cut and when.
 
 """
-    RouteWindow(name; from = nothing, until = (), kernel, reach = name,
-                removed_by_interventions = false, contacts_from = :infection,
-                traceable = 1.0)
+    RouteWindow(name; from = nothing, until = (), kernel, calendar = nothing,
+                reach = name, removed_by_interventions = true,
+                contacts_from = :infection, traceable = 1.0)
 
 A route of transmission, such as community, household or funeral, with its
 own start, end and timing over a case's natural history. Used with
@@ -38,9 +38,16 @@ people in the network.
   measure can end one route and leave another open.
 - `removed_by_interventions` marks a route that the interventions in the model
   (isolation, or quarantine after being traced) end; see
-  [`removed_by_interventions`](@ref EpiBranch.removed_by_interventions).
+  [`removed_by_interventions`](@ref EpiBranch.removed_by_interventions). It is
+  `true` by default; set it to `false` for a route that isolation leaves open,
+  such as a household.
 - `kernel` is the contact interval on this route: the time in days from the
   route opening to a contact that would infect if the route were still open.
+- `calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+  `t -> multiplier`, scales the route's rate of transmission by its value on
+  the calendar day, as the `calendar` of a [`PairKernel`](@ref) does. It is built
+  into the `kernel`, which must then be a distribution, a function of the pair or
+  a `PairKernel` without a calendar of its own.
 - `reach` tells the model who the route reaches. `RoutedNetwork`
   needs the route's contact list here (`reach[i]` lists the people `i` can
   infect on this route); a model of your own can read another value, such as
@@ -76,10 +83,10 @@ the people it lives with:
 
 ```julia
 community = RouteWindow(:community; from = :infectious,
-    until = (:recovered,), removed_by_interventions = true,
-    kernel = Exponential(4.0), reach = community_contacts)
+    until = (:recovered,), kernel = Exponential(4.0), reach = community_contacts)
 household = RouteWindow(:household; from = :infectious,
-    until = (:recovered,), kernel = Weibull(1.5, 3.0), reach = household_contacts)
+    until = (:recovered,), removed_by_interventions = false,
+    kernel = Weibull(1.5, 3.0), reach = household_contacts)
 ```
 
 Ebola transmission at funerals, a route that only opens once the case has died
@@ -99,7 +106,7 @@ one in five:
 
 ```julia
 community = RouteWindow(:community;
-    until = (:recovered,), removed_by_interventions = true,
+    until = (:recovered,),
     kernel = Exponential(4.0), traceable = 0.2, reach = community_contacts)
 ```
 """
@@ -133,11 +140,12 @@ end
 
 function RouteWindow(
         name::Symbol; from::Union{Symbol, Nothing} = nothing, until::Tuple = (),
-        kernel, reach = name, removed_by_interventions::Bool = false,
+        kernel, calendar = nothing, reach = name,
+        removed_by_interventions::Bool = true,
         contacts_from::Symbol = :infection, traceable::Real = 1.0
     )
     return RouteWindow(
-        name, from, until, kernel, reach, removed_by_interventions, contacts_from,
+        name, from, until, _with_calendar(kernel, calendar), reach, removed_by_interventions, contacts_from,
         traceable
     )
 end
@@ -147,8 +155,8 @@ end
 
 Whether the interventions in the model end transmission along `route`. Such a
 route stops when they remove the case (perfect isolation, or quarantine after
-tracing). It is `false` for a [`RouteWindow`](@ref) unless built with
-`removed_by_interventions = true`, and for `nothing`, an infection from
+tracing). It is `true` for a [`RouteWindow`](@ref) unless built with
+`removed_by_interventions = false`, and `false` for `nothing`, an infection from
 outside the population.
 """
 removed_by_interventions(w::RouteWindow) = w.removed_by_interventions
@@ -159,7 +167,7 @@ function Base.show(io::IO, w::RouteWindow)
         io, "RouteWindow(:", w.name, ", from=", repr(w.from),
         ", until=", w.until, ", kernel=", nameof(typeof(w.kernel))
     )
-    w.removed_by_interventions && print(io, ", removed_by_interventions=true")
+    w.removed_by_interventions || print(io, ", removed_by_interventions=false")
     w.contacts_from === :infection || print(io, ", contacts_from=:", w.contacts_from)
     w.traceable == 1 || print(io, ", traceable=", w.traceable)
     return print(io, ")")

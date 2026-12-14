@@ -34,8 +34,8 @@ HeldCapacity(
   places that open or close over the outbreak, read at each day as for the
   `budget_per_period` of [`CapacityConstrained`](@ref). A smooth schedule is
   refused because the days the capacity changes must be known.
-  [`PerGroup`](@ref) gives each group of the population its own number or
-  schedule.
+  [`PerGroup`](@ref) gives each group of the population, or of an attribute of
+  the people, its own number or schedule.
 - `hold`: how long a place is kept once taken, in days: a number, a
   `Distribution` or an `(rng, individual)` callable, as a delay is anywhere
   else. The default, `Inf`, keeps it until [`release_capacity!`](@ref) gives it
@@ -81,7 +81,7 @@ function _prepared_capacity(capacity::Real)
     return Float64(capacity)
 end
 function _prepared_capacity(pg::PerGroup)
-    return PerGroup(pg.groups, Any[_prepared_capacity(c) for c in pg.budgets])
+    return PerGroup(pg.groups, Any[_prepared_capacity(c) for c in pg.budgets], pg.group_key)
 end
 # A schedule validates its own values when it is built. Its breaks must be
 # known to check a stay across them, so a smooth one is refused.
@@ -264,7 +264,9 @@ function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
         for i in order
             action = group[i]
             haskey(stays, action.individual.id) && continue
-            duration = _hold_duration(hc, action.individual, state)
+            duration = min(
+                _hold_duration(hc, action.individual, state), held_for(hc.intervention, action)
+            )
             occ = _occupancy_on(stays, resource)
             places = _places(hc, resource)
             if !_fits_stay(places, occ, action.time, action.time + duration)
@@ -306,14 +308,18 @@ function release_capacity!(state, intervention, person, at::Real)
 end
 
 """
-    held_usage(hc::HeldCapacity, state::SimulationState, at, key = nothing)
-        -> (held, capacity)
+    held_usage(hc::HeldCapacity, state::SimulationState,
+               at = state.max_infection_time, key = nothing) -> (held, capacity)
 
-The number of places held at day `at` and the number there are. `key` selects
+The number of places held at day `at` and the number there are. `at` defaults
+to the end of a simulation, as for [`capacity_usage`](@ref). `key` selects
 one budget when `capacity` is a [`PerGroup`](@ref): the name of the group. The
 default, `nothing`, is the one budget everyone shares.
 """
-function held_usage(hc::HeldCapacity, state::SimulationState, at::Real, key = nothing)
+function held_usage(
+        hc::HeldCapacity, state::SimulationState, at::Real = state.max_infection_time,
+        key = nothing
+    )
     resource = _user_resource(hc.capacity, key)
     occ = _occupancy_on(_held_stays(state, capacity_key(hc.intervention)), resource)
     return (
@@ -355,11 +361,22 @@ end
 For extension authors: the day the effect `intervention` set directly on
 `individual` in `resolve_individual!` ends, which is when a
 [`HeldCapacity`](@ref) gets the place back. The default, `Inf`, holds it until
-[`release_capacity!`](@ref) or the `hold` given to the wrapper. Defined for
-[`Isolation`](@ref), where the stay ends at the release time of the isolation.
+[`release_capacity!`](@ref) or the `hold` given to the wrapper.
 """
 held_until(::AbstractIntervention, ind) = Inf
-held_until(::Isolation, ind) = isolation_release_time(ind)
+
+"""
+    held_for(intervention, action) -> Float64
+
+For extension authors: how many days the place for `action`, one of the
+[`InterventionAction`](@ref EpiBranch.InterventionAction)s `intervention`
+proposes, is held once it is admitted. A [`HeldCapacity`](@ref) holds it for
+the shorter of this and its `hold`. The default, `Inf`, leaves the length to
+`hold`. Defined for [`Isolation`](@ref), where the place is held for the
+isolation itself.
+"""
+held_for(::AbstractIntervention, action) = Inf
+held_for(::Isolation, action) = action.claim!.duration
 
 # The cap on places held at once is counted across the whole population.
 gates_on_population_clock(::HeldCapacity) = true
