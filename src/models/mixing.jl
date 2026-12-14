@@ -12,9 +12,11 @@
 
 """
     MixingProcess(; population, mixing_by = (), mixing, q = 1.0, calendar = nothing,
-                 from = nothing, until = (:recovered, :died, :isolated))
+                 introductions = nothing, from = nothing,
+                 until = (:recovered, :died, :isolated))
     MixingProcess(; population, mixing_by = (), rate, calendar = nothing,
-                 from = nothing, until = (:recovered, :died, :isolated))
+                 introductions = nothing, from = nothing,
+                 until = (:recovered, :died, :isolated))
 
 A closed population, split into mixing groups by `mixing_by`, a tuple of
 attribute keys on each individual (`:age_band`, `:ses`, `:patch`). A member's
@@ -54,6 +56,10 @@ hazard. `Steps` and `Seasonal` have a known largest value, so the route keeps
 sampling at a bound, at a cost per contact. A callable has none; every
 member of each group is sampled directly instead, which costs O(N) per case.
 
+`introductions` feeds the run from outside: an [`IntroducedCases`](@ref), an
+[`IntroductionHazard`](@ref), or a tuple of both. With a hazard in force, the
+`n_initial` index cases are not placed; see [`IntroductionHazard`](@ref).
+
 The process describes the transmission alone. The natural history is a
 `progression` of [`Transition`](@ref)s attached with a [`ModelSpec`](@ref),
 exactly as for [`HomogeneousProcess`](@ref): `from` is the state the
@@ -87,11 +93,12 @@ model = ModelSpec(
 state = simulate(model; n_initial = 5)
 ```
 """
-struct MixingProcess{P <: Union{SinglePopulation, GroupedPopulation}, F, C} <: FixedPopulationProcess
+struct MixingProcess{P <: Union{SinglePopulation, GroupedPopulation}, F, C, I <: Tuple} <: FixedPopulationProcess
     population::P
     mixing_by::Tuple
     rate::F
     calendar::C
+    introductions::I
     from::Union{Symbol, Nothing}
     until::Tuple
 end
@@ -104,24 +111,26 @@ function MixingProcess(;
         q = 1.0,
         rate = nothing,
         calendar = nothing,
+        introductions = nothing,
         from = nothing,
         until = (:recovered, :died, :isolated)
     )
     pop = _closed_population(population, population_size)
     rate, pop = _resolve_rate(mixing, rate, q, pop, mixing_by)
-    return MixingProcess(pop, mixing_by, rate, calendar, from, Tuple(until))
+    intros = validate_introductions(introductions, total_size(pop))
+    return MixingProcess(pop, mixing_by, rate, calendar, intros, from, Tuple(until))
 end
 
 population(m::MixingProcess) = m.population
 
-_time_type(m::MixingProcess) = _rate_time_type(m.rate)
-population_size(m::MixingProcess) = total_size(m.population)
-
-supports_initial_cases(::MixingProcess) = true
-
-function validate_initial_cases(model::MixingProcess, opts::SimOpts)
-    return validate_initial_case_ids(opts, population_size(model))
+function _time_type(m::MixingProcess)
+    return promote_type(
+        _rate_time_type(m.rate), _rate_time_type(m.calendar),
+        _external_time_type(_external_hazard(m))
+    )
 end
+population_size(m::MixingProcess) = total_size(m.population)
+introductions(m::MixingProcess) = m.introductions
 
 function Base.show(io::IO, m::MixingProcess)
     groups = isempty(m.mixing_by) ? "()" : string(m.mixing_by)

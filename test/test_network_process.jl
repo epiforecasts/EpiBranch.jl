@@ -79,7 +79,7 @@ end
         m32 = NetworkProcess(ring32, Exponential(2.0))
         @test m32.adjacency isa Vector{Vector{Int}}
         @test m32.adjacency == ring
-        @test m.external_hazard == 0.0
+        @test isempty(introductions(m))
         @test EpiBranch.population_size(m) isa EpiBranch.NoPopulation
 
         # with no latent transition the window opens at :infection
@@ -96,28 +96,28 @@ end
         @test EpiBranch.infectious_from(seir) === :infectious
 
         # a scalar and a distribution external hazard are both accepted
-        @test NetworkProcess(ring, Exponential(2.0); external_hazard = 0.05) isa
+        @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.05)) isa
             NetworkProcess
-        @test NetworkProcess(ring, Exponential(2.0); external_hazard = Exponential(20.0)) isa
+        @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = Exponential(20.0))) isa
             NetworkProcess
         @test_throws ArgumentError NetworkProcess(
             ring, Exponential(2.0);
-            external_hazard = -1.0
+            introductions = IntroductionHazard(rate = -1.0)
         )
 
         # so is a vector with one entry per node, or a function of a node's
         # number, for a community hazard that differs between them
         @test NetworkProcess(
-            ring, Exponential(2.0); external_hazard = fill(0.05, 5)
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 5))
         ) isa NetworkProcess
         @test NetworkProcess(
-            ring, Exponential(2.0); external_hazard = j -> j <= 2 ? 0.05 : 0.01
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.05 : 0.01)
         ) isa NetworkProcess
         @test_throws ArgumentError NetworkProcess(
-            ring, Exponential(2.0); external_hazard = [0.05, -0.01, 0.0, 0.0, 0.0]
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = [0.05, -0.01, 0.0, 0.0, 0.0])
         )
         @test_throws DimensionMismatch NetworkProcess(
-            ring, Exponential(2.0); external_hazard = fill(0.05, 4)
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 4))
         )
 
         # a matrix builds the same ring structure
@@ -136,10 +136,10 @@ end
         @test_throws ArgumentError NetworkProcess(ring, bad)
 
         # community_end must be non-negative (Inf allowed); negative and NaN are rejected
-        @test NetworkProcess(ring, Exponential(2.0); community_end = Inf) isa NetworkProcess
-        @test NetworkProcess(ring, Exponential(2.0); community_end = 0.0) isa NetworkProcess
-        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); community_end = -1.0)
-        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); community_end = NaN)
+        @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = Inf)) isa NetworkProcess
+        @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = 0.0)) isa NetworkProcess
+        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = -1.0))
+        @test_throws ArgumentError NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = NaN))
 
     end
 
@@ -474,7 +474,7 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = 0.05, community_end = 30.0
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
             );
             progression = _sir(6.0)
         )
@@ -497,7 +497,7 @@ end
                 # community introductions
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    external_hazard = ext, community_end = 30.0
+                    introductions = IntroductionHazard(rate = ext, until = 30.0)
                 );
                 progression = _sir(6.0), interventions = ivs,
                 attributes = transmission_traits(; susceptibility)
@@ -523,7 +523,7 @@ end
             m = ModelSpec(
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    external_hazard = 0.05, community_end = 30.0
+                    introductions = IntroductionHazard(rate = 0.05, until = 30.0)
                 );
                 progression = _sir(6.0), interventions = ivs, attributes = clinical
             )
@@ -608,7 +608,7 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = Uniform(0.0, 20.0), community_end = 25.0
+                introductions = IntroductionHazard(rate = Uniform(0.0, 20.0), until = 25.0)
             );
             progression = _sir(6.0)
         )
@@ -619,7 +619,7 @@ end
         # over an unbounded window it would seed every node
         @test_throws ArgumentError simulate(
             ModelSpec(
-                NetworkProcess(ring_adjacency(n), Exponential(2.0); external_hazard = 0.05);
+                NetworkProcess(ring_adjacency(n), Exponential(2.0); introductions = IntroductionHazard(rate = 0.05));
                 progression = _sir(6.0)
             );
             rng = StableRNG(14)
@@ -631,13 +631,13 @@ end
         # show, with and without an active external hazard
         @test occursin("NetworkProcess", repr(NetworkProcess(ring, Exponential(2.0))))
         @test occursin(
-            "external_hazard",
-            repr(NetworkProcess(ring, Exponential(2.0); external_hazard = 0.05))
+            "IntroductionHazard",
+            repr(NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.05)))
         )
         # an external hazard that is neither a number nor a distribution is rejected
         @test_throws ArgumentError NetworkProcess(
             ring, Exponential(2.0);
-            external_hazard = "not a hazard"
+            introductions = IntroductionHazard(rate = "not a hazard")
         )
     end
 
@@ -755,7 +755,7 @@ end
         @test all(ismissing, index_df.infection_route[index_df.index])
 
         m = ModelSpec(
-            RoutedNetwork(routes; external_hazard = 0.02, community_end = 30.0);
+            RoutedNetwork(routes; introductions = IntroductionHazard(rate = 0.02, until = 30.0));
             progression = _sir(10.0)
         )
         state = simulate(m; n_initial = 2, rng = StableRNG(7))
@@ -797,7 +797,7 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                external_hazard = 0.05, community_end = 30.0
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
             );
             progression = _sir(6.0)
         )
@@ -872,13 +872,13 @@ end
             ]
         )
         # as on NetworkProcess, the importation window must be non-negative
-        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; community_end = -1.0)
-        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; community_end = NaN)
+        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; introductions = IntroductionHazard(rate = 0.0, until = -1.0))
+        @test_throws ArgumentError RoutedNetwork([w(:a, a)]; introductions = IntroductionHazard(rate = 0.0, until = NaN))
         # an external_hazard vector not matching the node count is rejected
-        @test RoutedNetwork([w(:a, a)]; external_hazard = fill(0.01, 6)) isa
+        @test RoutedNetwork([w(:a, a)]; introductions = IntroductionHazard(rate = fill(0.01, 6))) isa
             RoutedNetwork
         @test_throws DimensionMismatch RoutedNetwork(
-            [w(:a, a)]; external_hazard = fill(0.01, 5)
+            [w(:a, a)]; introductions = IntroductionHazard(rate = fill(0.01, 5))
         )
     end
 
@@ -1917,7 +1917,7 @@ end
 
 @testset "Chosen initial cases with an external hazard" begin
     adjacency = [Int[] for _ in 1:5]
-    external = NetworkProcess(adjacency, Exponential(1.0); external_hazard = 0.5, community_end = 5.0)
+    external = NetworkProcess(adjacency, Exponential(1.0); introductions = IntroductionHazard(rate = 0.5, until = 5.0))
     state = simulate(external; initial_cases = [2], rng = StableRNG(7))
     @test is_infected(individuals(state)[2]) && individuals(state)[2].infection_time == 0
     # With the external hazard active on the rest of the network, some other
@@ -1996,7 +1996,7 @@ end
 @testset "Chosen initial cases are infected whatever the risks" begin
     adjacency = [Int[] for _ in 1:6]
     process = NetworkProcess(
-        adjacency, Exponential(1.0); external_hazard = 0.001, community_end = 50.0
+        adjacency, Exponential(1.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0)
     )
     vaccine = MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)
     state = simulate(
@@ -2019,7 +2019,7 @@ end
     reach = [Int[] for _ in 1:n]
     process = RoutedNetwork(
         [RouteWindow(:a; until = (:recovered,), kernel = Exponential(1.0), reach = reach)];
-        external_hazard = 0.001, community_end = 50.0
+        introductions = IntroductionHazard(rate = 0.001, until = 50.0)
     )
     m = ModelSpec(
         process;
@@ -2035,7 +2035,7 @@ end
     @test findall(routed_network_infections(state, m).seeded) == [1, 4]
 
     nm = ModelSpec(
-        NetworkProcess(reach, Exponential(1.0); external_hazard = 0.001, community_end = 50.0);
+        NetworkProcess(reach, Exponential(1.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0));
         progression = [Transition(:recovered; delay = 5.0, terminal = true)]
     )
     ndata = network_infections(simulate(nm; initial_cases = [2], rng = StableRNG(2)), nm)
