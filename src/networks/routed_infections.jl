@@ -75,8 +75,8 @@ end
 Log-likelihood of routed-network outbreak data under the route windows and
 community hazard of `model`, conditioning on index cases according to `condition_on`:
 `pairwise_surv_loglik(model.windows, data, layout; external_hazard,
-susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as `external_hazard`. For a `ModelSpec`, every intervention
-must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
+susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
+`external_hazard`. For a `ModelSpec`, every intervention must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
 interventions of the model. `layout`, as for the household likelihood, is a layout
 built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
 model; `condition_on` is then ignored.

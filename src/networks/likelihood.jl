@@ -115,8 +115,9 @@ end
 
 Log-likelihood of network outbreak data under `model`'s contact interval and
 community hazard, conditioning on index cases according to `condition_on`:
-`pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard, susceptibility)`, with the rate of the
-model's [`IntroductionHazard`](@ref) as `external_hazard`.
+`pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard,
+susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
+`external_hazard`.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.
