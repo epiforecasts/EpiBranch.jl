@@ -24,16 +24,20 @@ explains every other infection. Read one from a simulation with
 [`household_infections`](@ref), or build it from data, imputing unobserved
 infection times in inference.
 """
-struct HouseholdInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
-    household_of::Vector{Int}
-    infection_time::Vector{T}
-    infectious_time::Vector{T}
-    removal_time::Vector{T}
-    is_index::Vector{Bool}
+struct HouseholdInfections{
+        T <: Real, H <: NamedTuple, VI <: AbstractVector,
+        VT <: AbstractVector, VF <: AbstractVector, VR <: AbstractVector,
+        VB <: AbstractVector, VS <: AbstractVector,
+    } <: InfectionLayer
+    household_of::VI
+    infection_time::VT
+    infectious_time::VF
+    removal_time::VR
+    is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::Vector{Bool}
+    seeded::VS
 end
 
 function HouseholdInfections(

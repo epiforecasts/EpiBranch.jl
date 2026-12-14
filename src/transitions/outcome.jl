@@ -1,5 +1,5 @@
 """
-    Recovery(; delay, from = :onset_time)
+    Recovery(; delay = …, rate = …, from = :onset_time)
 
 Recovery, a step that ends the case: every case that reaches `from` (symptom
 onset by default) recovers `delay` days later, unless an earlier terminal step
@@ -8,7 +8,9 @@ becomes the case's `:outcome` and `:outcome_time`.
 
 `delay` is a distribution, a fixed number of days or a function of the random
 number generator and the individual, `(rng, ind) -> ...` (for example a
-recovery delay that depends on age). `from` takes the same forms as in
+recovery delay that depends on age); `rate = r` instead of `delay` gives
+`delay = Exponential(1 / r)`. `from` counts from symptom onset by default,
+unlike [`Transition`](@ref), and takes the same forms as in
 [`Reporting`](@ref); cases that never reached it get no recovery time.
 `Recovery` has no `probability`: it always happens once `from` is reached.
 
@@ -19,9 +21,13 @@ recovery delay that depends on age). `from` takes the same forms as in
 Recovery(delay = Gamma(4.0, 2.5))
 ```
 """
-Base.@kwdef struct Recovery{D, F} <: AbstractClinicalTransition
+struct Recovery{D, F} <: AbstractClinicalTransition
     delay::D
-    from::F = :onset_time
+    from::F
+end
+
+function Recovery(; delay = nothing, rate = nothing, from = :onset_time)
+    return Recovery(_transition_delay(delay, rate, "Recovery"), from)
 end
 
 required_fields(r::Recovery) = _from_required(r.from)
@@ -94,7 +100,7 @@ function transition_loglik(
 end
 
 """
-    Death(; delay, probability, from = :onset_time)
+    Death(; delay = …, rate = …, probability, from = :onset_time)
 
 Death, a step that ends the case: a case dies with probability `probability`,
 `delay` days after symptom onset (or after `from`), unless an earlier terminal
@@ -134,18 +140,24 @@ Death(delay = LogNormal(2.5, 0.4),
       probability = (rng, ind) -> ind.state[:age] >= 80 ? 0.3 : 0.02)
 ```
 
-`delay` is a distribution, a fixed number of days or such a function. `from`
-takes the same forms as in [`Reporting`](@ref).
+`delay` is a distribution, a fixed number of days or such a function; `rate = r`
+instead of `delay` gives `delay = Exponential(1 / r)`. `from` counts from
+symptom onset by default, unlike [`Transition`](@ref), and takes the same forms
+as in [`Reporting`](@ref).
 
 A vaccine that lowers mortality names the state in its `disease_efficacy`, for
 example `RingVaccination(leaky_efficacy = 0.6, disease_efficacy = (died = 0.7,))`.
 `probability` is then multiplied by `1 - 0.7` for a case that is immune when the
 step starts, whatever `probability` is; the step reads nothing of the vaccine.
 """
-Base.@kwdef struct Death{D, P, F} <: AbstractClinicalTransition
+struct Death{D, P, F} <: AbstractClinicalTransition
     delay::D
     probability::P
-    from::F = :onset_time
+    from::F
+end
+
+function Death(; delay = nothing, rate = nothing, probability, from = :onset_time)
+    return Death(_transition_delay(delay, rate, "Death"), probability, from)
 end
 
 required_fields(d::Death) = _from_required(d.from)

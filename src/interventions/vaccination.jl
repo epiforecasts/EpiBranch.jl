@@ -1186,6 +1186,16 @@ contact not yet settled has their dose moved to the earliest trace found
 rather than staying at the first; a settled contact's dose, and a dose
 another vaccination already gave, keep their date.
 
+A person traced only after their own infection has settled gets no dose, or no
+earlier dose. Their infection, onset and onward transmission are not revised,
+so `post_exposure_efficacy` and `infectiousness_efficacy` understate the effect of the
+dose for them. On a random network of 300 nodes with a mean of six contacts,
+`ContactTracing` (`depth = 2`) from symptom onset and both efficacies 0.8, this
+concerned 2% of cases with 90% of contacts traced and 11% with 50% traced. At
+most 3% of cases were infected by these people after a dose could have taken
+effect. The final size is therefore overstated by at most that share times
+`infectiousness_efficacy`.
+
 `leaky_waning` scales `leaky_efficacy`, `infectiousness_efficacy` and `post_exposure_efficacy` by
 the time since this contact became immune. Post-exposure protection acts the
 moment immunity arrives and uses `leaky_waning(0)`, so a `leaky_waning` that builds up

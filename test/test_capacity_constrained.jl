@@ -273,8 +273,8 @@ end
 
         @test is_isolated(a)
         @test is_isolated(b)
-        @test capacity_usage(cc, state, :A).used == 1
-        @test capacity_usage(cc, state, :B).used == 1
+        @test capacity_usage(cc, state, state.max_infection_time, :A).used == 1
+        @test capacity_usage(cc, state, state.max_infection_time, :B).used == 1
     end
 
     @testset "Rations a quarantine, leaving the trace itself unrationed" begin
@@ -1041,9 +1041,9 @@ end
         @test !get(a2.state, :attended, false)
         @test get(b1.state, :attended, false)
 
-        @test capacity_usage(cc, state, :A).used == 1
-        @test capacity_usage(cc, state, :B).used == 1
-        @test_throws ArgumentError capacity_usage(cc, state, :C)
+        @test capacity_usage(cc, state, state.max_infection_time, :A).used == 1
+        @test capacity_usage(cc, state, state.max_infection_time, :B).used == 1
+        @test_throws ArgumentError capacity_usage(cc, state, state.max_infection_time, :C)
     end
 
     @testset "Fewer doses under a binding capacity constraint than without one" begin
@@ -1133,4 +1133,61 @@ end
     @test !EpiBranch.gates_on_population_clock(
         SourceTracing(probability = 1.0, delay = Exponential(1.0), action = FlagOnly())
     )
+end
+
+@testset "capacity_usage reads doses a population ledger gave" begin
+    campaign = CapacityConstrained(
+        MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0);
+        budget_per_period = 50.0, period = 1.0
+    )
+    spec = ModelSpec(
+        BranchingProcess(Poisson(2.0), Gamma(3.0, 1.0); population_size = 2000);
+        interventions = [campaign]
+    )
+    state = simulate(spec; n_initial = 10, max_time = 20.0, rng = StableRNG(1))
+    given = only(state.scratch[EpiBranch._MASS_LEDGERS_KEY]).used
+    @test only(given) > 0
+    usage = capacity_usage(campaign, state)
+    @test usage.used == only(given)
+    @test usage.available == 50.0 * ceil(state.max_infection_time)
+    # Asked for a time, it counts the doses dated by then.
+    @test capacity_usage(campaign, state, 0.5).used == 50
+    @test capacity_usage(campaign, state, 3.5) == (used = 200, available = 200.0)
+end
+
+@testset "SourceTracing takes its capacity_key from its action" begin
+    @test EpiBranch.capacity_key(
+        SourceTracing(TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf))
+    ) == EpiBranch.capacity_key(Quarantine(duration = Inf))
+    @test_throws ArgumentError EpiBranch.capacity_key(
+        SourceTracing(TraceEveryone(), 1.0, Dirac(0.0), FlagOnly())
+    )
+
+    # Two cases each trace back to their own infector; one place serves one.
+    function trace_back(wrapper)
+        state = empty_state()
+        sources = [Individual(id = 1), Individual(id = 3)]
+        cases = [
+            Individual(id = 2, parent_id = 1, infection_time = 1.0),
+            Individual(id = 4, parent_id = 3, infection_time = 1.0),
+        ]
+        for case in cases
+            set_isolated!(case, 2.0; release_time = Inf)
+        end
+        append!(individuals(state), [sources[1], cases[1], sources[2], cases[2]])
+        state.max_infection_time = 2.0
+        for (case, source) in zip(cases, sources)
+            EpiBranch.trace_contacts!(wrapper, state, case, [source])
+        end
+        return state, sources
+    end
+    st = SourceTracing(TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf))
+    cc = CapacityConstrained(st; budget_per_period = 1.0)
+    state, sources = trace_back(cc)
+    @test count(is_quarantined, sources) == 1
+    @test capacity_usage(cc, state).used == 1
+    hc = HeldCapacity(st; capacity = 1)
+    state, sources = trace_back(hc)
+    @test count(is_quarantined, sources) == 1
+    @test held_usage(hc, state, 3.0).held == 1
 end

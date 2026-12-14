@@ -956,3 +956,33 @@ end
         end
     end
 end
+
+@testset "AD through the kernel of a RoutedNetwork" begin
+    reach = [[j for j in 1:6 if j != i] for i in 1:6]
+    prog = [Transition(:recovered; delay = 6.0, terminal = true)]
+    total_time(state) = sum(
+        i.infection_time for i in individuals(state) if isfinite(i.infection_time)
+    )
+    network(r) = total_time(
+        simulate(
+            ModelSpec(NetworkProcess(reach, Exponential(r)); progression = prog);
+            initial_cases = [1], rng = Xoshiro(1)
+        )
+    )
+    routed(r) = total_time(
+        simulate(
+            ModelSpec(
+                RoutedNetwork(
+                    [
+                        RouteWindow(
+                            :only; until = (:recovered,),
+                            kernel = Exponential(r), reach = reach
+                        ),
+                    ]
+                ); progression = prog
+            );
+            initial_cases = [1], rng = Xoshiro(1)
+        )
+    )
+    @test ForwardDiff.derivative(routed, 3.0) ≈ ForwardDiff.derivative(network, 3.0)
+end

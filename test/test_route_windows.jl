@@ -1,6 +1,12 @@
 # Route windows: the unit that lets one case carry several transmission routes,
 # each opening and closing on different states of its natural history.
 
+# A model with its own simulation loop that names no contacts.
+struct OwnLoopModel <: EpiBranch.TransmissionModel end
+function EpiBranch.simulate_once(::OwnLoopModel, sim_opts::EpiBranch.SimOpts; layers...)
+    return nothing
+end
+
 # Blocks every transmission out of one named infector, whatever the time: the
 # smallest per-contact competing risk there is, and one an outside user could
 # have written without touching the package.
@@ -148,24 +154,24 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
 
         # defaults: start derived from the progression, never censored, reach
         # follows the name
-        d = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2], [1]])
+        d = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0), reach = [[2], [1]])
         @test d.from === nothing
         @test occursin("from=nothing", repr(d))
         @test d.until == ()
         @test d.reach == [[2], [1]]
 
-        # a route is not removed by interventions unless it says so
-        @test !EpiBranch.removed_by_interventions(w)
+        # a route is removed by interventions unless it says otherwise
+        @test EpiBranch.removed_by_interventions(w)
         @test !occursin("removed_by_interventions", repr(w))
-        r = RouteWindow(:community; kernel = Exponential(1.0), removed_by_interventions = true)
-        @test EpiBranch.removed_by_interventions(r)
-        @test occursin("removed_by_interventions=true", repr(r))
+        r = RouteWindow(:community; kernel = Exponential(1.0), removed_by_interventions = false)
+        @test !EpiBranch.removed_by_interventions(r)
+        @test occursin("removed_by_interventions=false", repr(r))
         @test !EpiBranch.removed_by_interventions(nothing)
     end
 
     @testset "traceability is a validated probability" begin
         # every contact is nameable unless the route says otherwise
-        w = RouteWindow(:household; kernel = Exponential(1.0))
+        w = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0))
         @test w.traceable === 1.0
         @test !occursin("traceable", repr(w))
 
@@ -236,7 +242,31 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test isolation_time(ind) == Inf
     end
 
-    @testset "removed_by_interventions is opt-in per route" begin
+    @testset "isolation cuts a single route as it does a NetworkProcess" begin
+        n = 300
+        reach = [[mod1(i + d, n) for d in (-2, -1, 1, 2)] for i in 1:n]
+        attrs = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
+        prog = [Transition(:recovered; delay = 10.0, terminal = true)]
+        iso = Isolation(delay = 0.0, duration = Inf)
+        window = RouteWindow(
+            :only; until = (:recovered,), kernel = Exponential(5.0), reach = reach
+        )
+        size(model, ivs) = simulate(
+            ModelSpec(
+                model; progression = prog, attributes = attrs, interventions = ivs
+            ); initial_cases = [1], rng = Xoshiro(1)
+        ).cumulative_cases
+        @test size(RoutedNetwork([window]), []) > 100
+        @test size(RoutedNetwork([window]), [iso]) < 20
+        @test size(NetworkProcess(reach, Exponential(5.0)), [iso]) < 20
+        kept = RouteWindow(
+            :only; until = (:recovered,), removed_by_interventions = false,
+            kernel = Exponential(5.0), reach = reach
+        )
+        @test size(RoutedNetwork([kept]), [iso]) > 100
+    end
+
+    @testset "removed_by_interventions can be turned off per route" begin
         # Two routes differing only in whether the interventions
         # remove them. That is how a control measure can cut
         # one route and leaving another: the household route survives isolation,
@@ -247,7 +277,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         ind.state[:recovered_time] = 10.0
         set_isolated!(ind, 3.0; release_time = Inf, key = EpiBranch.ISOLATION_STRETCHES_KEY)
 
-        household = RouteWindow(:household; until = (:recovered,), kernel = nothing)
+        household = RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = nothing)
         community = RouteWindow(
             :community;
             until = (:recovered,), removed_by_interventions = true, kernel = nothing
@@ -303,7 +333,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             ((to, Dirac(5.0)),) : ()
 
         community = RouteWindow(:community; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(5.0))
-        household = RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0))
+        household = RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0))
         routes = ((community, edge(2)), (household, edge(3)))
         isolate = [Isolation(delay = Dirac(0.0), duration = Inf)]
 
@@ -406,7 +436,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             end
             routes = (
                 (
-                    RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0)),
+                    RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0)),
                     edge(1, 2, 5.0),
                 ),
                 (
@@ -435,9 +465,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         # with no contacts supplied there is nothing to trace along
         @test infected(race([iso, ct])) == [true, true, true]
 
-        # A homogeneous model names no contacts for tracing to walk.
-        nameless = HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
-        @test !EpiBranch.supplies_contacts(nameless)
+        # A model with its own simulation loop names no contacts unless it says so.
+        @test !EpiBranch.supplies_contacts(OwnLoopModel())
+        @test EpiBranch.supplies_contacts(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
+        )
     end
 
     @testset "a per-contact risk thins the pair's hazard" begin
@@ -695,7 +727,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
                     edge(2),
                 ),
                 (
-                    RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0)),
+                    RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0)),
                     edge(3),
                 ),
             )
@@ -728,7 +760,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         # Isolation and quarantine follow whether the route is removed by interventions; a vaccine,
         # including its effect on onward transmission, does not.
         for route in (
-                nothing, RouteWindow(:household; until = (:recovered,), kernel = Dirac(1.0)),
+                nothing, RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(1.0)),
                 RouteWindow(:community; removed_by_interventions = true, kernel = Dirac(1.0)),
             )
             removes = EpiBranch.removed_by_interventions(route)
@@ -1279,7 +1311,7 @@ end
     ind = Individual(id = 1)
     ind.infection_time = 0.0
     nb(w, adj, i) = adj[i]
-    household = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2, 3]])
+    household = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0), reach = [[2, 3]])
     community = RouteWindow(
         :community; kernel = Exponential(1.0), reach = [[3, 4]], traceable = 0.3
     )

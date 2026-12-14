@@ -78,10 +78,11 @@ of about 2.8 days. `Exponential(θ)` has mean θ days. Each row of the line list
 is a case, with the date of each event it reached and its final outcome.
 
 `Reporting` and `Hospitalisation` draw their own time independently of
-`Death` and `Recovery`, so a draw can fall after the case's outcome, although a
-report or an admission cannot happen to a person who has already died or
-recovered. The simulation resets such an event to "did not occur"
-(`:reported`/`:admitted` back to `false`, their time back to `Inf`): see
+`Death` and `Recovery`, so a draw can fall after the case's outcome. An
+admission cannot happen to a person who has already died or recovered, and a
+report cannot happen to one who has died, so the simulation resets such an
+event to "did not occur" (`:reported`/`:admitted` back to `false`, their time
+back to `Inf`). A report due after recovery stands: see
 [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
 
 Where admission is meant to change the outcome rather than sit alongside

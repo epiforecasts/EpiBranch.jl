@@ -108,8 +108,30 @@ _pg_mixing_vaccinated(state, name) = count(
             stopping_rules = [Extinction(), MaxGenerations(3)]
         )
         cc = only(EpiBranch.interventions(spec))
-        @test capacity_usage(cc, state, :under5) == (used = 40, available = 40.0)
-        @test capacity_usage(cc, state, "over5") == (used = 70, available = 70.0)
+        @test capacity_usage(cc, state, state.max_infection_time, :under5) == (used = 40, available = 40.0)
+        @test capacity_usage(cc, state, state.max_infection_time, "over5") == (used = 70, available = 70.0)
+    end
+
+    @testset "a one-group PerGroup reports the doses of its group" begin
+        cc = CapacityConstrained(
+            MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0);
+            budget_per_period = PerGroup(:a => 5.0)
+        )
+        spec = ModelSpec(
+            BranchingProcess(
+                Poisson(1.5), Dirac(14.0); population = Population([1000]; groups = ["a"])
+            );
+            interventions = [cc],
+            attributes = clinical_presentation(
+                incubation_period = Dirac(0.0), prob_asymptomatic = 0.0
+            )
+        )
+        state = simulate(
+            spec; n_initial = 10, max_generations = 3, rng = StableRNG(1),
+            stopping_rules = [Extinction(), MaxGenerations(3)]
+        )
+        @test capacity_usage(cc, state, state.max_infection_time, "a") ==
+            (used = 5, available = 5.0)
     end
 
     @testset "a population without groups has none to name" begin
@@ -201,4 +223,84 @@ _pg_mixing_vaccinated(state, name) = count(
             spec(PerGroup(:under5 => 100.0, :other => 30.0, :over5 => 1.0))
         )
     end
+end
+
+@testset "A budget per group read from an attribute" begin
+    clinical = clinical_presentation(incubation_period = Dirac(0.0), prob_asymptomatic = 0.0)
+    process = BranchingProcess(Poisson(2.0), Exponential(3.0))
+    district(person) = person.state[:district]
+
+    @testset "doses per district, on a model with no population" begin
+        budget = PerGroup(1 => 3.0, 2 => 5.0; group_key = :district)
+        cc = CapacityConstrained(
+            _pg_gv(:district; eligibility = OnSymptomOnset()); budget_per_period = budget
+        )
+        spec = ModelSpec(
+            process; interventions = [cc],
+            attributes = [clinical, groups(2; key = :district)]
+        )
+        state = simulate(spec; n_initial = 10, max_cases = 300, rng = StableRNG(1))
+        vaccinated = filter(is_vaccinated, individuals(state))
+        @test count(p -> district(p) == 1, vaccinated) == 3
+        @test count(p -> district(p) == 2, vaccinated) == 5
+        @test capacity_usage(cc, state, state.max_infection_time, 1) ==
+            (used = 3, available = 3.0)
+        @test capacity_usage(cc, state, state.max_infection_time, 2) ==
+            (used = 5, available = 5.0)
+    end
+
+    @testset "places per district" begin
+        hc = HeldCapacity(
+            Isolation(delay = Exponential(1.0), duration = 6.0);
+            capacity = PerGroup(1 => 1, 2 => 2; group_key = :district)
+        )
+        spec = ModelSpec(
+            process; interventions = [hc],
+            attributes = [clinical, groups(2; key = :district)]
+        )
+        for seed in 1:3
+            state = simulate(spec; n_initial = 10, max_cases = 200, rng = StableRNG(seed))
+            for t in 0.0:1.0:30.0
+                @test held_usage(hc, state, t, 1).held <= 1
+                @test held_usage(hc, state, t, 2).held <= 2
+            end
+            @test any(p -> district(p) == 2 && isfinite(isolation_time(p)), individuals(state))
+        end
+    end
+
+    @testset "a person with no such attribute, or a group without a budget, is an error" begin
+        cc(budget) = CapacityConstrained(
+            _pg_gv(:district; eligibility = OnSymptomOnset()); budget_per_period = budget
+        )
+        run(ivs, attributes) = simulate(
+            ModelSpec(process; interventions = ivs, attributes);
+            n_initial = 10, max_cases = 50, rng = StableRNG(1)
+        )
+        @test_throws ArgumentError run(
+            [cc(PerGroup(1 => 1.0; group_key = :district))], [clinical, groups(2; key = :district)]
+        )
+        @test_throws ArgumentError run(
+            [cc(PerGroup(1 => 1.0, 2 => 1.0; group_key = :ward))],
+            [clinical, groups(2; key = :district)]
+        )
+    end
+end
+
+@testset "A budget per attribute group is refused where a campaign doses types" begin
+    spec(budget) = ModelSpec(
+        BranchingProcess(
+            _PG_MATRIX, R -> Poisson(R), DiscreteNonParametric([14], [1.0]);
+            population = Population([40_000, 160_000]; groups = _PG_NAMES)
+        );
+        interventions = [CapacityConstrained(_pg_gv(:type); budget_per_period = budget)]
+    )
+    err = try
+        EpiBranch.count_rule(
+            spec(PerGroup(:under5 => 100.0, :over5 => 30.0; group_key = :age))
+        )
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("group_key = :type", err.msg)
 end

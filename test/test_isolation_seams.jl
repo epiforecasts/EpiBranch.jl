@@ -46,7 +46,7 @@ EpiBranch.infectious_removal_time(f::FixedRemoval, ::Individual) = f.time
             @test isolation_time(parent) == 6.0
             @test is_isolated(parent)
 
-            EpiBranch._isolate!(iso, parent, (rng = StableRNG(1),), 18.0)
+            EpiBranch._isolate!(iso, parent, (rng = StableRNG(1),), 18.0, 4.0)
             risks = EpiBranch.competing_risk(iso, parent, contact, nothing)
             @test [(r.event_time, r.release_time) for r in risks] == [(18.0, 22.0)]
             @test EpiBranch.infectious_removal_time(iso, parent) == Inf
@@ -64,7 +64,7 @@ EpiBranch.infectious_removal_time(f::FixedRemoval, ::Individual) = f.time
             @test EpiBranch.competing_risk(iso, parent, contact, nothing) === nothing
             @test isolation_release_time(parent) == release
             permanent = Isolation(delay = 0.0, duration = Inf)
-            EpiBranch._isolate!(permanent, parent, (rng = StableRNG(1),), 25.0)
+            EpiBranch._isolate!(permanent, parent, (rng = StableRNG(1),), 25.0, Inf)
             @test EpiBranch.infectious_removal_time(permanent, parent) == 25.0
             clear_isolated!(parent)
             @test EpiBranch.infectious_removal_time(permanent, parent) == Inf
