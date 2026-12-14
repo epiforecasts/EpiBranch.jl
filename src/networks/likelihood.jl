@@ -22,16 +22,20 @@ likelihood conditions on even when a community hazard explains every other
 infection. Read one from a simulation with [`network_infections`](@ref), or build it from
 data, imputing unobserved infection times in inference.
 """
-struct NetworkInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
-    contacts::Vector{Vector{Int}}
-    infection_time::Vector{T}
-    infectious_time::Vector{T}
-    removal_time::Vector{T}
-    is_index::Vector{Bool}
+struct NetworkInfections{
+        T <: Real, H <: NamedTuple, C <: AbstractVector{<:AbstractVector},
+        VT <: AbstractVector, VF <: AbstractVector, VR <: AbstractVector,
+        VB <: AbstractVector, VS <: AbstractVector,
+    } <: InfectionLayer
+    contacts::C
+    infection_time::VT
+    infectious_time::VF
+    removal_time::VR
+    is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::Vector{Bool}
+    seeded::VS
 end
 
 function NetworkInfections(
@@ -56,7 +60,7 @@ seeded_hosts(d::NetworkInfections) = d.seeded
 
 """
     network_infections(state, model::ModelSpec{<:NetworkProcess};
-                       community_end = model.process.community_end, followup_end = Inf,
+                       community_end = _community_end(model.process), followup_end = Inf,
                        host_times = ()) -> NetworkInfections
     network_infections(state, process::NetworkProcess) -> NetworkInfections
 
@@ -79,7 +83,7 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function network_infections(
         state::SimulationState,
-        model::ModelSpec{<:NetworkProcess}; community_end = model.process.community_end,
+        model::ModelSpec{<:NetworkProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
     )
     adjacency = model.process.adjacency
@@ -109,7 +113,8 @@ end
 
 Log-likelihood of network outbreak data under `model`'s contact interval and
 community hazard:
-`pairwise_surv_loglik(model.edge_kernel, data; external_hazard = model.external_hazard, susceptibility)`.
+`pairwise_surv_loglik(model.edge_kernel, data; external_hazard, susceptibility)`, with the rate of the
+model's [`IntroductionHazard`](@ref) as `external_hazard`.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.
@@ -120,7 +125,7 @@ function Distributions.loglikelihood(
     )
     return pairwise_surv_loglik(
         model.edge_kernel, data;
-        external_hazard = model.external_hazard, susceptibility
+        external_hazard = _external_hazard(model), susceptibility
     )
 end
 

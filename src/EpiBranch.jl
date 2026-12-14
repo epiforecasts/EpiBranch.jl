@@ -29,8 +29,8 @@ include("streams.jl")
 
 # Intervention interface (must come before models that use it)
 include("interventions/interface.jl")
-include("interventions/isolation.jl")
 include("interventions/contact_tracing.jl")
+include("interventions/isolation.jl")
 include("interventions/vaccination.jl")
 include("interventions/wrapper.jl")
 include("interventions/scheduled.jl")
@@ -94,6 +94,7 @@ end
 include("observation_models.jl")
 include("contact_recorder.jl")
 include("model_inputs.jl")
+include("introductions.jl")
 
 # Transmission models
 include("models/branching_process.jl")
@@ -214,7 +215,7 @@ export SimOpts
 export AbstractStoppingRule, Extinction, MaxCases, MaxGenerations, MaxTime, should_stop
 export AbstractIntervention, Isolation, ContactTracing, SourceTracing
 export IsolationEligibility, SymptomaticOnly, AllCases
-export IsolationTrigger, AfterSymptomOnset, AfterPositiveTest, AtTestTime
+export IsolationTrigger, AfterSymptomOnset, AfterPositiveTest, AtTestTime, FirstOf, LastOf
 export is_eligible_for_isolation
 export TraceEligibility, SymptomaticParent
 export OnSymptomOnset, OnLabConfirmation, OnIsolation, TraceEveryone, TraceNobody
@@ -308,6 +309,7 @@ export GeneratingFunctionOffspring
 # Real-time mixture: per-cluster "is finished?" weight
 export end_of_outbreak_probability, end_of_outbreak_inputs
 # Pairwise survival likelihood over a contact structure
+export IntroducedCases, IntroductionHazard, introductions
 export PairKernel, PairContext, Steps, Seasonal, record_kernel, LayerHost
 export RoutedInfections, RoutedMassActionHazard
 export InfectionLayer, PairwiseSurvivalData, ContactPairsLayout, MassActionHazard, SumHazard
@@ -326,7 +328,7 @@ export serial_interval
 export NetworkProcess, RoutedNetwork
 export NetworkInfections, network_infections
 export RoutedNetworkInfections, routed_network_infections
-export HouseholdProcess, household_sizes, household_members, external_hazard, community_end
+export HouseholdProcess, household_sizes, household_members
 export HouseholdInfections, household_infections
 export HouseholdPairsLayout, compile_household_pairs
 export HouseholdOffspring, household_offspring, household_offspring_law

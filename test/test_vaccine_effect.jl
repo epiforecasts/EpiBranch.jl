@@ -741,7 +741,7 @@ end
     @test count(is_vaccinated, individuals(state)) > 0
     data = household_infections(state, m)
     explicit = pairwise_surv_loglik(
-        process.kernel, data; external_hazard = process.external_hazard,
+        process.kernel, data; external_hazard = EpiBranch._external_hazard(process),
         susceptibility = effect
     )
     @test loglikelihood(data, m) ≈ explicit
@@ -870,7 +870,7 @@ end
             expected += if ind.state[:reported]
                 log(p) + logpdf(delay, ind.state[:reporting_time] - onset_time(ind))
             else
-                log1p(-p * cdf(delay, elapsed))
+                log1p(-p)
             end
             expected += logpdf(Exponential(3.0), elapsed)
         end

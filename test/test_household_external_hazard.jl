@@ -5,52 +5,52 @@
 
     @testset "a vector or a function of the person is accepted" begin
         @test HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = arm, community_end = 60.0
+            sizes, Exponential(3.0); introductions = IntroductionHazard(rate = arm, until = 60.0)
         ) isa HouseholdProcess
         @test HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = j -> arm[j], community_end = 60.0
+            sizes, Exponential(3.0); introductions = IntroductionHazard(rate = j -> arm[j], until = 60.0)
         ) isa HouseholdProcess
         @test HouseholdProcess(
             sizes, Exponential(3.0);
-            external_hazard = [fill(Exponential(100.0), 20); fill(0.005, 20)],
-            community_end = 60.0
+            introductions = IntroductionHazard(rate = [fill(Exponential(100.0), 20); fill(0.005, 20)], until = 60.0)
         ) isa HouseholdProcess
         @test_throws DimensionMismatch HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = arm[1:39], community_end = 60.0
+            sizes, Exponential(3.0); introductions = IntroductionHazard(rate = arm[1:39], until = 60.0)
         )
         @test_throws ArgumentError HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = [arm[1:39]; -1.0], community_end = 60.0
+            sizes, Exponential(3.0); introductions = IntroductionHazard(rate = [arm[1:39]; -1.0], until = 60.0)
         )
         # a function is checked for every person at construction, as a vector's
         # entries already are, rather than only once the model is simulated
         @test_throws ArgumentError HouseholdProcess(
-            sizes, Exponential(3.0); external_hazard = j -> "not a hazard", community_end = 60.0
+            sizes, Exponential(3.0); introductions = IntroductionHazard(rate = j -> "not a hazard", until = 60.0)
         )
     end
 
     @testset "community_end must be non-negative, Inf allowed" begin
         for bad in (-5.0, NaN)
             @test_throws ArgumentError HouseholdProcess(
-                fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = bad
+                fill(3, 5), Exponential(2.0); introductions = IntroductionHazard(rate = 0.01, until = bad)
             )
         end
-        @test HouseholdProcess(
-            fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = Inf
-        ).community_end == Inf
-        @test HouseholdProcess(
-            fill(3, 5), Exponential(2.0); external_hazard = 0.01, community_end = 0
-        ).community_end == 0.0
+        for until in (Inf, 0.0)
+            process = HouseholdProcess(
+                fill(3, 5), Exponential(2.0);
+                introductions = IntroductionHazard(rate = 0.01, until = until)
+            )
+            @test only(introductions(process)).until == until
+        end
     end
 
     @testset "the same rate for everyone matches the shared rate" begin
         shared = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = 0.02, community_end = 30.0);
+            HouseholdProcess(sizes, Exponential(3.0); introductions = IntroductionHazard(rate = 0.02, until = 30.0));
             progression = sir
         )
         for source in (fill(0.02, 40), j -> 0.02)
             per_person = ModelSpec(
                 HouseholdProcess(
-                    sizes, Exponential(3.0); external_hazard = source, community_end = 30.0
+                    sizes, Exponential(3.0); introductions = IntroductionHazard(rate = source, until = 30.0)
                 );
                 progression = sir
             )
@@ -68,7 +68,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 fill(4, 400), Exponential(3.0);
-                external_hazard = j -> j <= 800 ? α[1] : α[2], community_end = 30.0
+                introductions = IntroductionHazard(rate = j -> j <= 800 ? α[1] : α[2], until = 30.0)
             );
             progression = sir
         )
@@ -80,7 +80,7 @@
             ) for a in α
         ]
         mixed = pairwise_surv_loglik_by_component(
-            Exponential(3.0), data, layout; external_hazard = model.process.external_hazard
+            Exponential(3.0), data, layout; external_hazard = EpiBranch._external_hazard(model.process)
         )
         @test mixed[1:200] ≈ per_arm[1][1:200]
         @test mixed[201:400] ≈ per_arm[2][201:400]
@@ -93,7 +93,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(3.0);
-                external_hazard = [fill(0.5, 4); zeros(36)], community_end = 30.0
+                introductions = IntroductionHazard(rate = [fill(0.5, 4); zeros(36)], until = 30.0)
             );
             progression = sir
         )
@@ -115,7 +115,7 @@
         model = ModelSpec(
             HouseholdProcess(
                 fill(4, n), Exponential(3.0);
-                external_hazard = hazard(true_θ), community_end = 30.0
+                introductions = IntroductionHazard(rate = hazard(true_θ), until = 30.0)
             );
             progression = sir
         )
@@ -141,7 +141,7 @@
             model = ModelSpec(
                 HouseholdProcess(
                     fill(1, n), Exponential(1.0);
-                    external_hazard = fill(0.001, n), community_end = 100.0
+                    introductions = IntroductionHazard(rate = fill(0.001, n), until = 100.0)
                 );
                 progression = sir
             )
@@ -163,13 +163,13 @@ end
     @testset "a schedule with one value everywhere matches the shared rate" begin
         α = 0.02
         shared = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = α, community_end = 30.0);
+            HouseholdProcess(sizes, Exponential(3.0); introductions = IntroductionHazard(rate = α, until = 30.0));
             progression = sir
         )
         scheduled = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(3.0);
-                external_hazard = Steps([10.0], [α, α]), community_end = 30.0
+                introductions = IntroductionHazard(rate = Steps([10.0], [α, α]), until = 30.0)
             );
             progression = sir
         )
@@ -183,7 +183,7 @@ end
         model = ModelSpec(
             HouseholdProcess(
                 sizes, Exponential(1.0);
-                external_hazard = Steps([7.0], [0.002, 0.0005]), community_end = 30.0
+                introductions = IntroductionHazard(rate = Steps([7.0], [0.002, 0.0005]), until = 30.0)
             );
             progression = sir
         )
@@ -201,7 +201,7 @@ end
         for source in ([fill(early, 100); fill(late, 100)], j -> j <= 100 ? early : late)
             model = ModelSpec(
                 HouseholdProcess(
-                    sizes, Exponential(3.0); external_hazard = source, community_end = 30.0
+                    sizes, Exponential(3.0); introductions = IntroductionHazard(rate = source, until = 30.0)
                 );
                 progression = sir
             )
@@ -214,7 +214,7 @@ end
             ]
             mixed = pairwise_surv_loglik_by_component(
                 Exponential(3.0), data, layout;
-                external_hazard = model.process.external_hazard
+                external_hazard = EpiBranch._external_hazard(model.process)
             )
             @test mixed[1:100] ≈ per_schedule[1][1:100]
             @test mixed[101:200] ≈ per_schedule[2][101:200]
@@ -237,10 +237,11 @@ end
         )
         model = HouseholdProcess(
             [2, 1], Exponential(2.0);
-            external_hazard = MassActionHazard(; transmission_rate = β, population_size = N),
-            community_end = 5.0
+            introductions = IntroductionHazard(rate = MassActionHazard(; transmission_rate = β, population_size = N), until = 5.0)
         )
         @test loglikelihood(data, model) ≈
-            pairwise_surv_loglik(model.kernel, data; external_hazard = model.external_hazard)
+            pairwise_surv_loglik(
+            model.kernel, data; external_hazard = EpiBranch._external_hazard(model)
+        )
     end
 end
