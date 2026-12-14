@@ -365,3 +365,10 @@ supports_initial_cases(::RoutedNetwork) = true
 function validate_initial_cases(model::RoutedNetwork, opts::SimOpts)
     return validate_initial_case_ids(opts, model.n)
 end
+
+function _time_type(m::RoutedNetwork)
+    return promote_type(
+        mapreduce(w -> _kernel_time_type(w.kernel), promote_type, m.windows; init = Float64),
+        _external_time_type(m.external_hazard)
+    )
+end

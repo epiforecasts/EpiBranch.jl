@@ -22,17 +22,22 @@ they describe the person. `seeded`, a mask like
 `is_index`, marks chosen initial cases, which the likelihood conditions on even
 when a community hazard explains every other infection.
 """
-struct RoutedInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
-    route_names::Vector{Symbol}
-    contacts::Vector{Vector{Vector{Int}}}
-    infectious_time::Vector{Vector{T}}
-    removal_time::Vector{Vector{T}}
-    infection_time::Vector{T}
-    is_index::Vector{Bool}
+struct RoutedInfections{
+        T <: Real, H <: NamedTuple, N <: AbstractVector,
+        C <: AbstractVector{<:AbstractVector{<:AbstractVector}},
+        VF <: AbstractVector{<:AbstractVector}, VR <: AbstractVector{<:AbstractVector},
+        VT <: AbstractVector, VB <: AbstractVector, VS <: AbstractVector,
+    } <: InfectionLayer
+    route_names::N
+    contacts::C
+    infectious_time::VF
+    removal_time::VR
+    infection_time::VT
+    is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::Vector{Bool}
+    seeded::VS
 end
 
 function RoutedInfections(
@@ -89,12 +94,12 @@ function RoutedInfections(
         (eltype(v) for v in infectious_time)..., (eltype(v) for v in removal_time)...
     )
     adj = [Vector{Int}[Int.(nb) for nb in route] for route in contacts]
-    return RoutedInfections{T, typeof(host_times)}(
+    return RoutedInfections(
         Vector{Symbol}(route_names), adj,
         [Vector{T}(v) for v in infectious_time], [Vector{T}(v) for v in removal_time],
         Vector{T}(infection_time), Vector{Bool}(is_index),
         T(community_end), T(followup_end), host_times,
-        seeded === nothing ? falses(n) : Vector{Bool}(seeded)
+        seeded === nothing ? zeros(Bool, n) : Vector{Bool}(seeded)
     )
 end
 

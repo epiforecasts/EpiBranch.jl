@@ -1,0 +1,1 @@
+`HouseholdInfections`, `NetworkInfections`, `RoutedInfections`, `PairwiseSurvivalData` and `ContactPairsLayout` now take the types of their arrays as type parameters instead of fixing them to `Vector`.
