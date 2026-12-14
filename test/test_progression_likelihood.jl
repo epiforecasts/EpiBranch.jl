@@ -44,8 +44,6 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             get(ind.state, :infected, false) || continue
             onset = onset_time(ind)
             isfinite(onset) || continue
-            # Recovery does not stop a report, so an unreported case failed
-            # its own gate.
             elapsed = ind.state[:recovery_candidate_time] - onset
             expected += if ind.state[:reported]
                 log(0.7) + logpdf(reporting_delay, ind.state[:reporting_time] - onset)

@@ -21,8 +21,7 @@ onset time is `NaN`. The time measured from must be one that the model's
 `attributes` set or that a step in its `progression` records; the simulation
 checks this when it starts, and stops with an error if neither does. A report
 drawn for a time after the case has died is reset to "not reported". A
-report due after recovery stands, since recovery does not stop a case being
-reported.
+report due after recovery stands.
 
 `simulate`, [`progression_loglik`](@ref), the chain-size likelihood and
 [`end_of_outbreak_probability`](@ref) all read this step's reporting

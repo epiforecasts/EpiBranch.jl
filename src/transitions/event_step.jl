@@ -22,8 +22,6 @@ function initialise_individual!(x::_EventStep, individual, state)
     return nothing
 end
 
-# Whether the case's outcome cuts off a later event of this step. Only death
-# stops a report: a recovered case can still be reported.
 _outcome_cuts_off(::_EventStep, individual) = true
 function _outcome_cuts_off(::Reporting, individual)
     return get(individual.state, :outcome, nothing) === :died
