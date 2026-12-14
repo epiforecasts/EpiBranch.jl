@@ -3,8 +3,7 @@ using EpiBranch
 using Reactant
 using StableRNGs
 
-# An exponential kernel holding one traced number, since the `Distributions`
-# constructors need a `Real`.
+# `Distributions` constructors need a `Real`, so the kernel is hand-written.
 struct ExponentialRate{T} <: ContinuousUnivariateDistribution
     rate::T
 end
@@ -48,13 +47,7 @@ Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
     @test rpairs isa EpiBranch.PairwiseSurvivalData
     @test Array(rpairs.stop) == pairs.stop
 
-    # Compiling `pairwise_surv_loglik` itself does not work yet: its group
-    # totals are a `Vector` of numbers that Reactant would have to trace, and
-    # it branches on the value of a traced log-likelihood (`-Inf` marks an
-    # impossible group) and of the running log-sum-exp maximum. Compiling
-    # `compile_contact_pairs` is out as well, since it branches on the data.
-    # The test records the failure; when the likelihood compiles it will
-    # start to pass and should gain a gradient comparison with ForwardDiff.
+    # Compiling the likelihood does not work yet; this passes unexpectedly once it does.
     loglik(rate) = pairwise_surv_loglik(ExponentialRate(rate), data, layout)
     rate = ConcreteRNumber(0.25)
     @test_broken begin
