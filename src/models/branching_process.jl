@@ -2,7 +2,8 @@
 
 """
     Infectiousness(offspring; from = :infection, until = (), kernel = NoGenerationTime(),
-                   calendar = nothing, name = :transmission)
+                   calendar = nothing, name = :transmission, contacts_from = :infection,
+                   traceable = 1.0)
 
 When, and how much, a case transmits by one route. `offspring` is the
 distribution of the number of people infected by this route; transmission
@@ -62,6 +63,15 @@ different routes, such as community and funeral transmission of Ebola.
   windows its own name, for example `:community` and `:household`, so
   wrapping a measure in [`OnRoutes`](@ref) can act on one and leave the rest
   open.
+- `contacts_from`: the state from which the people this window reaches are the
+  case's contacts for contact tracing. The default, `:infection`, suits a
+  household; `:died` for a funeral means its contacts are traced only if the
+  death happens before the window closes. As on a [`RouteWindow`](@ref).
+- `traceable`: the probability that a case can name a given contact made on this
+  window. It multiplies the tracing probability of [`ContactTracing`](@ref), and
+  each contact is named or not once. As on a [`RouteWindow`](@ref).
+
+Isolation and quarantine end every window unless [`OnRoutes`](@ref) narrows them.
 
 See also [`HazardKernel`](@ref) for a `kernel` with a rate that follows
 something computed per case, such as a within-host trajectory, rather than a
@@ -94,12 +104,24 @@ struct Infectiousness{O, F, U, K, C}
     kernel::K
     calendar::C
     name::Symbol
+    contacts_from::Symbol
+    traceable::Float64
 end
 function Infectiousness(
         offspring; from = :infection, until = (),
-        kernel = NoGenerationTime(), calendar = nothing, name::Symbol = :transmission
+        kernel = NoGenerationTime(), calendar = nothing, name::Symbol = :transmission,
+        contacts_from::Symbol = :infection, traceable::Real = 1.0
     )
-    return Infectiousness(offspring, from, _from_key(from), until, kernel, calendar, name)
+    0 <= traceable <= 1 || throw(
+        ArgumentError(
+            "window :$name has traceable = $traceable; it is a probability and " *
+                "must lie in [0, 1]"
+        )
+    )
+    return Infectiousness(
+        offspring, from, _from_key(from), until, kernel, calendar, name,
+        contacts_from, Float64(traceable)
+    )
 end
 
 """
@@ -276,9 +298,9 @@ end
 
 """
     BranchingProcess(offspring, generation_time; n_types = 1, population = NoPopulation(),
-                     importations = nothing)
+                     introductions = nothing, calendar = nothing)
     BranchingProcess(offspring)
-    BranchingProcess(windows::Infectiousness...; n_types = 1)
+    BranchingProcess(windows::Infectiousness...; n_types = 1, introductions = nothing)
 
 A stochastic branching process: each case independently infects a random
 number of others, drawn from the offspring distribution `offspring`, and the
@@ -300,22 +322,19 @@ multi-type model (an offspring function or a contact matrix) takes the size of
 each type's population, `Population(sizes)`, and depletes each type against
 its own size. The `immune` of the population are never infected.
 
-`importations` is a vector of times at which further index cases arrive,
-or a rate of arrivals per day: a number, a [`Steps`](@ref) schedule giving
-the rate on each day, or a function of the day returning it. A
-[`Seasonal`](@ref) has no scale and gives about one arrival a day. To scale
-it, use a function, `t -> 5 * EpiBranch.calendar_multiplier(Seasonal(...), t)`.
-A rate needs `max_time` and draws the
-arrivals as a Poisson process over it. A function of the day is bounded by
-its largest value on a 1001-point grid over `max_time`. A peak narrower than
-the grid spacing can be missed. An arrival on a day when the rate exceeds
-that bound raises an `ArgumentError`. Imports come in addition to the
-`n_initial` index cases at time 0, and their `:infection_route` is
-`:external`. In a multi-type model each import's type is drawn uniformly from
-the types; `index_types` applies only to the index cases at time 0. Only the
-offspring route of `BranchingProcess` reads `importations`; a model with its
-own `initialise_state` does not. Starting from observed cases raises an
-`ArgumentError` for a model with `importations`.
+`introductions` is an [`IntroducedCases`](@ref): cases arriving from outside at
+given times or at a rate per day, in addition to the `n_initial` index cases at
+time 0. A rate needs `max_time` or `until`. Each arrival's `:infection_route` is
+`:external`, and in a multi-type model its type is drawn uniformly from the
+types; `index_types` applies only to the index cases at time 0. Only the
+offspring route of `BranchingProcess` reads `introductions`; a model with its
+own `initialise_state` does not. A [`IntroductionHazard`](@ref) is refused,
+because a branching process has no susceptibles. Starting from observed cases
+raises an `ArgumentError` for a model with `introductions`.
+
+`calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+`t -> multiplier`, scales the transmission rate by its value on each calendar
+day, as for [`Infectiousness`](@ref).
 
 The transmission model describes only who infects whom and when. Add the
 natural history, interventions, population characteristics and reporting
@@ -337,11 +356,12 @@ M = [1.2 0.4; 0.3 0.9]
 BranchingProcess(M, R -> NegBin(R, 0.16), LogNormal(1.6, 0.5))
 
 # one index case at time 0 and imports on days 7 and 21
-BranchingProcess(NegBin(0.9, 0.5), LogNormal(1.6, 0.5); importations = [7.0, 21.0])
+BranchingProcess(NegBin(0.9, 0.5), LogNormal(1.6, 0.5);
+    introductions = IntroducedCases(times = [7.0, 21.0]))
 
 # imports at 0.2 a day, falling to 0.05 a day from day 30 (needs `max_time`)
 BranchingProcess(NegBin(0.9, 0.5), LogNormal(1.6, 0.5);
-    importations = Steps([30.0], [0.2, 0.05]))
+    introductions = IntroducedCases(rate = Steps([30.0], [0.2, 0.05])))
 
 # add isolation with a ModelSpec
 ModelSpec(BranchingProcess(NegBin(2.5, 0.16), LogNormal(1.6, 0.5));
@@ -353,72 +373,38 @@ For transmission by several routes, or starting and stopping at points in
 the natural history, build the process from [`Infectiousness`](@ref)
 windows. The forms above make a single one that starts at infection.
 """
-struct BranchingProcess{W <: Tuple, P, L, I} <: TransmissionModel
+struct BranchingProcess{W <: Tuple, P, L, I <: Tuple} <: TransmissionModel
     infectiousness::W
     population::P
     n_types::Int
     type_labels::L
-    importations::I
+    introductions::I
 end
 
 function BranchingProcess(windows::Tuple, population, n_types::Int, type_labels)
-    return BranchingProcess(windows, population, n_types, type_labels, nothing)
+    return BranchingProcess(windows, population, n_types, type_labels, ())
 end
 
-_check_importations(::Nothing) = nothing
-function _check_importations(times::AbstractVector{<:Real})
-    all(t -> isfinite(t) && t >= 0, times) || throw(
-        ArgumentError("`importations` must be finite, non-negative times")
-    )
-    return collect(times)
-end
-function _check_importations(rate::Real)
-    isfinite(rate) && rate >= 0 || throw(
-        ArgumentError("an `importations` rate must be finite and non-negative")
-    )
-    return Float64(rate)
-end
-function _check_importations(schedule)
-    hasmethod(calendar_multiplier, Tuple{typeof(schedule), Float64}) || throw(
+# A BranchingProcess has no susceptibles to expose, so it takes introduced
+# cases only.
+function _branching_introductions(introductions)
+    parts = _introduction_tuple(introductions)
+    any(p -> p isa IntroductionHazard, parts) && throw(
         ArgumentError(
-            "`importations` must be a vector of times, a rate, a " *
-                "`Steps` schedule or a function of time, got $(typeof(schedule))"
+            "a BranchingProcess has no susceptibles, so it does not take an " *
+                "IntroductionHazard; use IntroducedCases for cases arriving from outside"
         )
     )
-    return schedule
+    return parts
 end
+
+introductions(m::BranchingProcess) = m.introductions
 
 _import_times(::TransmissionModel, ::SimOpts, rng) = ()
 function _import_times(m::BranchingProcess, opts::SimOpts, rng)
-    imp = m.importations
-    imp === nothing && return ()
-    imp isa AbstractVector && return imp
-    horizon = Float64(minimum(time_bound, opts.stopping_rules; init = Inf))
-    isfinite(horizon) || throw(
-        ArgumentError(
-            "importations at a rate need a finite time limit: pass `max_time`"
-        )
-    )
-    rate_at(t) = imp isa Real ? Float64(imp) : Float64(calendar_multiplier(imp, t))
-    bound = imp isa Real ? Float64(imp) : calendar_bound(imp)
-    bound === nothing && (bound = 1.1 * maximum(rate_at, range(0.0, horizon; length = 1001)))
-    times = Float64[]
-    bound > 0 || return times
-    t = randexp(rng) / bound
-    while t < horizon
-        rate = rate_at(t)
-        rate <= bound || throw(
-            ArgumentError(
-                "the `importations` rate $rate on day $t exceeds its bound $bound; " *
-                    "a function of the day is bounded by its largest value on a grid " *
-                    "over `max_time`, so use a `Steps` schedule for a " *
-                    "narrow peak"
-            )
-        )
-        rand(rng) * bound <= rate && push!(times, t)
-        t += randexp(rng) / bound
-    end
-    return times
+    cases = _find_introduction(IntroducedCases, m)
+    cases === nothing && return ()
+    return _arrival_times(cases, opts, rng)
 end
 
 # The population a process is built with, from the `population` keyword or
@@ -626,10 +612,12 @@ end
 function BranchingProcess(
         offspring::Distribution, gt;
         population = NoPopulation(), population_size = NoPopulation(),
-        importations = nothing
+        introductions = nothing,
+        calendar = nothing
     )
     return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt),); population, population_size, importations
+        (Infectiousness(offspring; kernel = gt, calendar),); population, population_size,
+        introductions
     )
 end
 
@@ -637,10 +625,11 @@ end
 function BranchingProcess(
         offspring::Distribution;
         population = NoPopulation(), population_size = NoPopulation(),
-        importations = nothing
+        introductions = nothing,
+        calendar = nothing
     )
     return BranchingProcess(
-        (Infectiousness(offspring),); population, population_size, importations
+        (Infectiousness(offspring; calendar),); population, population_size, introductions
     )
 end
 
@@ -649,11 +638,12 @@ function BranchingProcess(
         offspring, gt;
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        importations = nothing
+        introductions = nothing,
+        calendar = nothing
     )
     return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt),); n_types, population, population_size,
-        type_labels, importations
+        (Infectiousness(offspring; kernel = gt, calendar),); n_types, population,
+        population_size, type_labels, introductions
     )
 end
 
@@ -662,12 +652,12 @@ function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        importations = nothing
+        introductions = nothing
     )
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),
-        _check_importations(importations)
+        _branching_introductions(introductions)
     )
 end
 function BranchingProcess(window::Infectiousness, windows::Infectiousness...; kwargs...)

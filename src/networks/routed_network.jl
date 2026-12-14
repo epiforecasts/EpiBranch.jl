@@ -11,7 +11,7 @@
 # ending states, so isolation can cut one route and leave another running.
 
 """
-    RoutedNetwork(windows; from = nothing, external_hazard = 0.0, community_end = Inf, n = nothing)
+    RoutedNetwork(windows; from = nothing, introductions = nothing, n = nothing)
 
 Transmission over a contact network with several routes, such as household and
 community, each with its own contacts, timing and response to control
@@ -29,9 +29,9 @@ household route running. In this example `household_adjacency` and
 using EpiBranch, Distributions
 
 household = RouteWindow(:household; until = (:recovered,),
-    kernel = Weibull(1.5, 3.0), reach = household_adjacency)
-community = RouteWindow(:community;
-    until = (:recovered,), removed_by_interventions = true,
+    removed_by_interventions = false, kernel = Weibull(1.5, 3.0),
+    reach = household_adjacency)
+community = RouteWindow(:community; until = (:recovered,),
     kernel = Exponential(12.0), reach = community_adjacency)
 
 model = ModelSpec(RoutedNetwork([household, community]);
@@ -41,7 +41,7 @@ model = ModelSpec(RoutedNetwork([household, community]);
     attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)))
 ```
 
-Because the household route is not `removed_by_interventions`, a case who
+Because the household route has `removed_by_interventions = false`, a case who
 isolates keeps infecting their household to the end of their infectious
 period, as self-isolation at home does. Each route's kernel describes
 transmission as if the case were never removed; the realised number of
@@ -69,7 +69,7 @@ secondary cases falls according to which routes isolation cuts.
 - `until`: the states that end transmission on this route, so one route can be
   cut and another left alone;
 - `removed_by_interventions`: whether isolation or quarantine ends the route
-  (default `false`);
+  (default `true`);
 - `from`: when the route's infectiousness starts. The default, `nothing`, takes
   the model's `from` or, if that is also `nothing`, the start the progression
   implies (`:infectious` when a latent period produces it). Name `:infection`
@@ -88,7 +88,7 @@ All routes cover the same people, so every adjacency `reach` must have the
 same length. `n`, the number of nodes, is read from one of those lists when
 any route has one, and must agree with it if given; with no adjacency
 list anywhere, because every route proposes its own contacts, pass `n`
-yourself. `external_hazard` and `community_end` are as for [`NetworkProcess`](@ref).
+yourself. `introductions` is as for [`NetworkProcess`](@ref).
 
 A route that proposes its own contacts is traced on what it actually
 proposed, read back from the same call `propose_along` made for
@@ -115,17 +115,16 @@ with the number of people reached. A route for which `reach` proposes its own co
 susceptibility directly, rather than through the race, so it should realise
 the target first with [`EpiBranch.realise!`](@ref)`(state, target_id)` where it does.
 """
-struct RoutedNetwork{W <: AbstractVector, E} <: TransmissionModel
+struct RoutedNetwork{W <: AbstractVector, I <: Tuple} <: TransmissionModel
     windows::W                       # RouteWindows; each `reach` is an adjacency list
     from::Union{Symbol, Nothing}     # override the derived infectious start
-    external_hazard::E               # community force of infection (0 = none)
-    community_end::Float64                 # end of the community-importation window
+    introductions::I                 # IntroducedCases and IntroductionHazard
     n::Int                           # node count, shared by every route
 end
 
 function RoutedNetwork(
         windows::AbstractVector{<:RouteWindow};
-        from = nothing, external_hazard = 0.0, community_end = Inf, n = nothing
+        from = nothing, introductions = nothing, n = nothing
     )
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
@@ -176,16 +175,20 @@ function RoutedNetwork(
     # route's own adjacency. A route that proposes its own contacts has no
     # kernel to validate.
     windows = [_validate_route_kernel(w) for w in windows]
-    hazard, community_end_value = validate_community_hazard(external_hazard, n, community_end)
+    intros = validate_introductions(introductions, n)
     # A model-level start applies to every route that leaves its own unset, so
     # the stored routes are the ones the simulation runs and `window_open` on
     # them agrees with it.
     if from !== nothing
         windows = [_start_unset(w, from) for w in windows]
     end
-    return RoutedNetwork(
-        windows, from, hazard,
-        community_end_value, n
+    return RoutedNetwork(windows, from, intros, n)
+end
+
+function _time_type(m::RoutedNetwork)
+    return mapreduce(
+        w -> _kernel_time_type(w.kernel), promote_type, m.windows;
+        init = _external_time_type(_external_hazard(m))
     )
 end
 
@@ -247,7 +250,7 @@ function Base.show(io::IO, m::RoutedNetwork)
     routes = join([":$(w.name)" for w in m.windows], ", ")
     return print(
         io, "RoutedNetwork(nodes=$(m.n), routes=[$routes]",
-        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end
 
@@ -258,12 +261,12 @@ function simulate_once(
     # Every route that did not name its own start takes the model's, or the one
     # the progression implies, so a latent period delays all of them together.
     derived = something(model.from, infectious_from(progression))
-    Tobs = model.community_end
+    Tobs = _community_end(model)
 
     state = new_state(model, progression, attributes, rng; interventions)
     lazily_populate!(state, model.n, interventions)
 
-    check_finite_community_end(model.external_hazard, Tobs)
+    check_finite_community_end(_external_hazard(model), Tobs)
 
     windows = [_start_unset(w, derived) for w in model.windows]
     # A route that proposes its own contacts records what it proposed only
@@ -271,11 +274,7 @@ function simulate_once(
     # proposed actions need them (`_apply_case_actions!` also reaches a
     # case's contacts via `_route_contacts`). Interventions never change
     # over a run, so this is decided once.
-    tracing = any(
-        iv -> traces_contacts(iv) ||
-            (proposes_actions(iv) && needs_contacts(iv)),
-        interventions
-    )
+    tracing = any(_reads_contacts, interventions)
     routes = Tuple((w, _route_targets(w, tracing)) for w in windows)
 
     sellke_race!(
@@ -284,19 +283,22 @@ function simulate_once(
         watches = Tuple(watched_records(w.kernel) for w in windows),
         projections = Tuple(kernel_projection(w.kernel) for w in windows),
         risks = transmission_risks(model), recorder = recorder,
-        seed! = (best, members, r) -> _seed_network!(
-            best, members, state, model.external_hazard, sim_opts.n_initial, Tobs, r;
-            initial_cases = sim_opts.initial_cases,
-            n_initial_given = sim_opts.n_initial_given
-        ),
-        introduction = community_hazard_active(model.external_hazard) ?
-            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+        seed! = (best, members, r) -> begin
+            _seed_network!(
+                best, members, state, _external_hazard(model), sim_opts.n_initial, Tobs, r;
+                initial_cases = sim_opts.initial_cases,
+                n_initial_given = sim_opts.n_initial_given
+            )
+            seed_introductions!(best, model, sim_opts, r)
+        end,
+        introduction = _race_introduction(model),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng
         )
     )
 
+    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end
@@ -364,4 +366,11 @@ supports_initial_cases(::RoutedNetwork) = true
 
 function validate_initial_cases(model::RoutedNetwork, opts::SimOpts)
     return validate_initial_case_ids(opts, model.n)
+end
+
+introductions(m::RoutedNetwork) = m.introductions
+host_count(m::RoutedNetwork) = m.n
+
+function _initialise_observed(process::RoutedNetwork, cases::AbstractDataFrame; kwargs...)
+    return _initialise_observed_hosts(process, cases; kwargs...)
 end

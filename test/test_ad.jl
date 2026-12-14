@@ -845,11 +845,11 @@ end
     )
     quiet = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)]
     household(hazard) = θ -> ModelSpec(
-        HouseholdProcess([3, 2], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        HouseholdProcess([3, 2], Exponential(1.0); introductions = IntroductionHazard(rate = hazard(θ), until = 20.0));
         progression = quiet
     )
     network(hazard) = θ -> ModelSpec(
-        NetworkProcess([[2], [1, 3], [2]], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        NetworkProcess([[2], [1, 3], [2]], Exponential(1.0); introductions = IntroductionHazard(rate = hazard(θ), until = 20.0));
         progression = quiet
     )
     cases = [
@@ -955,4 +955,34 @@ end
             ) isa Real
         end
     end
+end
+
+@testset "AD through the kernel of a RoutedNetwork" begin
+    reach = [[j for j in 1:6 if j != i] for i in 1:6]
+    prog = [Transition(:recovered; delay = 6.0, terminal = true)]
+    total_time(state) = sum(
+        i.infection_time for i in individuals(state) if isfinite(i.infection_time)
+    )
+    network(r) = total_time(
+        simulate(
+            ModelSpec(NetworkProcess(reach, Exponential(r)); progression = prog);
+            initial_cases = [1], rng = Xoshiro(1)
+        )
+    )
+    routed(r) = total_time(
+        simulate(
+            ModelSpec(
+                RoutedNetwork(
+                    [
+                        RouteWindow(
+                            :only; until = (:recovered,),
+                            kernel = Exponential(r), reach = reach
+                        ),
+                    ]
+                ); progression = prog
+            );
+            initial_cases = [1], rng = Xoshiro(1)
+        )
+    )
+    @test ForwardDiff.derivative(routed, 3.0) ≈ ForwardDiff.derivative(network, 3.0)
 end

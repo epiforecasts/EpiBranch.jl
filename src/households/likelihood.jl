@@ -24,16 +24,20 @@ explains every other infection. Read one from a simulation with
 [`household_infections`](@ref), or build it from data, imputing unobserved
 infection times in inference.
 """
-struct HouseholdInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
-    household_of::Vector{Int}
-    infection_time::Vector{T}
-    infectious_time::Vector{T}
-    removal_time::Vector{T}
-    is_index::Vector{Bool}
+struct HouseholdInfections{
+        T <: Real, H <: NamedTuple, VI <: AbstractVector,
+        VT <: AbstractVector, VF <: AbstractVector, VR <: AbstractVector,
+        VB <: AbstractVector, VS <: AbstractVector,
+    } <: InfectionLayer
+    household_of::VI
+    infection_time::VT
+    infectious_time::VF
+    removal_time::VR
+    is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::Vector{Bool}
+    seeded::VS
 end
 
 function HouseholdInfections(
@@ -55,7 +59,7 @@ contact_structure(d::HouseholdInfections) = d.household_of
 seeded_hosts(d::HouseholdInfections) = d.seeded
 
 """
-    household_infections(state, model::ModelSpec; community_end = model.process.community_end,
+    household_infections(state, model::ModelSpec; community_end = _community_end(model.process),
                          followup_end = Inf, host_times = ()) -> HouseholdInfections
 
 Collect who was infected when from a household outbreak simulated from
@@ -77,7 +81,7 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function household_infections(
         state::SimulationState,
-        model::ModelSpec{<:HouseholdProcess}; community_end = model.process.community_end,
+        model::ModelSpec{<:HouseholdProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
     )
     _warn_uncovered_episodes(state)
@@ -123,14 +127,15 @@ end
 Log-likelihood of household outbreak data under `model`'s contact interval and
 community hazard, conditioning on index cases as `condition_on` says (see
 [`compile_household_pairs`](@ref)). It is
-`pairwise_surv_loglik(model.kernel, data, layout; external_hazard = model.external_hazard, susceptibility)`.
+`pairwise_surv_loglik(model.kernel, data, layout; external_hazard, susceptibility)`, with the rate of the
+model's [`IntroductionHazard`](@ref) as `external_hazard`.
 For a `ModelSpec`, `susceptibility` is the interventions of the model, so a
 vaccination in the model is evaluated from the immunity times
 [`household_infections`](@ref) recorded.
 
 The pair layout is rebuilt on every call unless `layout` supplies one. In a
 fitting loop, build it once with [`compile_household_pairs`](@ref) and pass it
-as `layout`, together with the `external_hazard` of the model; `condition_on` is then
+as `layout`, together with the rate of the model's [`IntroductionHazard`](@ref); `condition_on` is then
 ignored. A layout is fixed to the data it was built from. Rebuild it when the set of infected members
 changes, and at every evaluation with `condition_on = EarliestInfected()`.
 """
@@ -141,11 +146,11 @@ function Distributions.loglikelihood(
     )
     if layout === nothing
         layout = compile_household_pairs(
-            data; external_hazard = model.external_hazard, condition_on
+            data; external_hazard = _external_hazard(model), condition_on
         )
     end
     return pairwise_surv_loglik(
-        model.kernel, data, layout; external_hazard = model.external_hazard, susceptibility
+        model.kernel, data, layout; external_hazard = _external_hazard(model), susceptibility
     )
 end
 

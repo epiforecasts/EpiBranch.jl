@@ -657,18 +657,18 @@ Whether a model knows each case's contacts (its offspring, household members
 or network neighbours), so that contact tracing, and actions that need a
 case's contacts, have people to act on (see
 [`trace_contacts!`](@ref EpiBranch.trace_contacts!)). True for the branching,
-household and network processes and for a model written against
-[`generate_offspring`](@ref) or [`contacts_of`](@ref); false for the
-mass-action models (`HomogeneousProcess`, `MixingProcess`), whose random
-mixing has no list of contacts. A model with a simulation loop of its own
+household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
+processes and for a model written against
+[`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
 pass a `contacts` function to `_sellke_race!`.
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
 
-# Warn once per run about an intervention that cannot act on a model naming no
-# contacts: one that traces, or proposes actions that need a case's contacts.
+# Warn once per run about an intervention that cannot act on a model with a
+# simulation loop of its own that names no contacts: one that traces, or
+# proposes actions that need a case's contacts.
 # Its hooks on the case itself, such as isolating it, still apply.
 function _warn_contactless(model, interventions)
     supplies_contacts(model) && return nothing
@@ -676,7 +676,7 @@ function _warn_contactless(model, interventions)
         String[
             string(nameof(typeof(_innermost(iv))))
                 for iv in interventions
-                if traces_contacts(iv) || (proposes_actions(iv) && needs_contacts(iv))
+                if _reads_contacts(iv)
         ]
     )
     isempty(names) && return nothing
@@ -2161,7 +2161,7 @@ model seeded its members from: the contact-interval distribution of an
 introduction from outside the population, and the time the introduction window
 closes. The kernel can also differ between people, as a vector indexed by
 host id or a function of the host id, each giving a rate or a distribution,
-as `external_hazard` takes them. It says that a seeded time is a community
+as an [`IntroductionHazard`](@ref)'s `rate` takes them. It says that a seeded time is a community
 introduction rather than an index case, so the risks that act on the person are resolved against it — a
 vaccinated person is protected from the community as from a neighbour — and a
 blocked introduction is followed by the next one from the same hazard. The risks

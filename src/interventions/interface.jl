@@ -589,9 +589,9 @@ time_aware(iv::AbstractIntervention) = _stored_traits(typeof(iv)).time_aware
     resolves_under_capacity(intervention) -> Bool
 
 Whether `intervention` writes its effect directly in
-[`resolve_individual!`](@ref EpiBranch.resolve_individual!), as [`Isolation`](@ref)
-does, or proposes it as an [`InterventionAction`](@ref
-EpiBranch.InterventionAction), as a dose does. [`CapacityConstrained`](@ref) and
+[`resolve_individual!`](@ref EpiBranch.resolve_individual!), or proposes it as
+an [`InterventionAction`](@ref EpiBranch.InterventionAction), as a dose and
+[`Isolation`](@ref) do. [`CapacityConstrained`](@ref) and
 [`HeldCapacity`](@ref) ration the first kind by calling
 [`reset!`](@ref EpiBranch.reset!) to undo the effect for anyone the budget turns
 away. They ration the second kind through the action funnel.

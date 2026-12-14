@@ -15,7 +15,7 @@
 
 """
     HouseholdProcess(sizes, kernel; from = nothing, until = (:recovered, :died, :isolated),
-                     external_hazard = 0.0, community_end = Inf)
+                     introductions = nothing, calendar = nothing)
 
 Transmission within households: each infectious person infects their household
 members after a random delay, provided they are still infectious by then, and
@@ -39,20 +39,28 @@ the contact interval is measured. Left as `nothing`, it is `:infectious` when a
 latent period produces that state and `:infection` otherwise. `until` names
 the states that end the infectious period.
 
-`external_hazard` is infection from the community: a constant rate per person
-per day, a distribution of the time (in days) at which each person would be
-infected from outside, or a piecewise-constant calendar schedule such as
-[`Steps`](@ref) giving the daily rate directly, for example one read off
+`introductions` feeds the run from outside the households. An
+[`IntroductionHazard`](@ref) is infection from the community: a constant rate
+per person per day, a distribution of the time (in days) at which each person
+would be infected from outside, or a piecewise-constant calendar schedule such
+as [`Steps`](@ref) giving the daily rate directly, for example one read off
 weekly incidence. To let it differ between people, households or trial arms,
 give a vector with one rate, distribution or schedule per person, or a
 function `j -> rate, distribution or schedule` of person `j`'s number, as the
 kernel is a function of two people's numbers. Each cluster in a multi-site
 trial can then have its own calendar of community incidence, for example. A
 person with a zero rate is never infected from outside. These introductions
-happen only in the first `community_end` days, which must be finite when
-`external_hazard` is used. Without an external hazard, each household starts
-with one index case at day 0, unless `initial_cases` is given, in which case
-only those people are infected at day 0.
+happen only until the hazard's `until` day, which must be finite. Without a
+hazard, each household starts with one index case at day 0, unless
+`initial_cases` is given, in which case only those people are infected at day
+0. [`IntroducedCases`](@ref) infect further randomly chosen people on their
+arrival days, in addition to those index cases.
+
+`calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+`t -> multiplier`, scales every contact's rate by its value on the calendar
+day, as the `calendar` of a [`PairKernel`](@ref) does. It is built into the
+kernel, so `kernel` must be a distribution, a function of the pair or a
+`PairKernel` without a calendar of its own.
 
 A `progression` listing `Transition(:susceptible_again; from = :recovered, delay = …)`
 lets a household member be infected again once their immunity has waned: a
@@ -64,7 +72,7 @@ at most once.
 
 !!! warning "What isolation means here"
     The only transmission this process represents is *within* a household;
-    community infection enters as `external_hazard` introductions, and there is
+    community infection enters as an `IntroductionHazard`, and there is
     no contact between households. An intervention that ends a case's
     infectious period here therefore stops them infecting their own household,
     which physically means removing them from the household: hospitalisation,
@@ -122,25 +130,24 @@ model = ModelSpec(HouseholdProcess([3, 4, 2], Weibull(1.5, 3.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct HouseholdProcess{K, E} <: FixedPopulationProcess
+struct HouseholdProcess{K, I <: Tuple} <: FixedPopulationProcess
     household_of::Vector{Int}        # household_of[i] = household id of individual i
     members::Vector{Vector{Int}}     # members[h] = individual ids in household h
     kernel::K                        # within-household contact interval (required)
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
-    external_hazard::E               # community force of infection (0 = none)
-    community_end::Float64                 # end of the community-importation window
+    introductions::I                 # IntroducedCases and IntroductionHazard
 end
 
 function HouseholdProcess(
         sizes::AbstractVector{<:Integer}, kernel;
         from = nothing,
         until = (:recovered, :died, :isolated),
-        external_hazard = 0.0,
-        community_end = Inf
+        introductions = nothing,
+        calendar = nothing
     )
     all(s -> s >= 1, sizes) || throw(ArgumentError("household sizes must be ≥ 1"))
-    hazard, community_end_value = validate_community_hazard(external_hazard, sum(sizes), community_end)
+    intros = validate_introductions(introductions, sum(sizes))
 
     household_of = Int[]
     members = Vector{Int}[]
@@ -156,8 +163,7 @@ function HouseholdProcess(
     end
 
     return HouseholdProcess(
-        household_of, members, kernel, from, Tuple(until),
-        hazard, community_end_value
+        household_of, members, _with_calendar(kernel, calendar), from, Tuple(until), intros
     )
 end
 
@@ -176,25 +182,11 @@ The individual ids belonging to each household in `model`, so
 """
 household_members(m::HouseholdProcess) = m.members
 
-"""
-    external_hazard(model)
-
-The community force of infection in `model`: a constant rate, a distribution
-of introduction times, or a per-person vector or function of those, as given
-to [`HouseholdProcess`](@ref). Zero means no community introductions.
-"""
-external_hazard(m::HouseholdProcess) = m.external_hazard
-
-"""
-    community_end(model) -> Float64
-
-The end, in days, of the window in which `model`'s community introductions can
-happen. `Inf` when `model` has no `external_hazard`.
-"""
-community_end(m::HouseholdProcess) = m.community_end
+introductions(m::HouseholdProcess) = m.introductions
+host_count(m::HouseholdProcess) = length(m.household_of)
 
 function _time_type(m::HouseholdProcess)
-    return promote_type(_kernel_time_type(m.kernel), _external_time_type(m.external_hazard))
+    return promote_type(_kernel_time_type(m.kernel), _external_time_type(_external_hazard(m)))
 end
 
 # A case's contacts are its household-mates, so contact tracing has a set to act
@@ -209,6 +201,6 @@ function Base.show(io::IO, m::HouseholdProcess)
         io, "HouseholdProcess($nh households, $n individuals, ",
         "kernel=$(m.kernel isa Distribution ? nameof(typeof(m.kernel)) : "Function")",
         from,
-        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end

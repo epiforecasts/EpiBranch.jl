@@ -120,8 +120,8 @@ struct _Bare <: EpiBranch.AbstractIntervention end
     end
 
     @testset "resolves_under_capacity" begin
-        @test EpiBranch.resolves_under_capacity(iso)
-        @test EpiBranch.resolves_under_capacity(Scheduled(iso; start_time = 1.0))
+        @test !EpiBranch.resolves_under_capacity(iso)
+        @test !EpiBranch.resolves_under_capacity(Scheduled(iso; start_time = 1.0))
         @test !EpiBranch.resolves_under_capacity(RingVaccination(leaky_efficacy = 0.8))
         @test !EpiBranch.resolves_under_capacity(
             Scheduled(RingVaccination(leaky_efficacy = 0.8); start_time = 1.0)
@@ -161,8 +161,9 @@ struct _Bare <: EpiBranch.AbstractIntervention end
         ring = RingVaccination(leaky_efficacy = 0.8)
         @test EpiBranch.proposes_actions(ring)
         @test EpiBranch.proposes_actions(Scheduled(ring; start_time = 1.0))
-        # Isolation is rationed through `resolve_individual!`, not the funnel.
-        @test !EpiBranch.proposes_actions(
+        # Isolation proposes its isolation as an action, so it is rationed
+        # through the funnel as a dose is.
+        @test EpiBranch.proposes_actions(
             CapacityConstrained(iso; budget_per_period = 1.0)
         )
     end

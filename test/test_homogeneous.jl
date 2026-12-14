@@ -786,13 +786,15 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         )
     end
 
-    @testset "transmission_rate as a calendar schedule" begin
-        # A `Steps` schedule stands for β itself, so it must not be checked
-        # with `isfinite`, which only a plain number supports.
+    @testset "a calendar schedule scales β" begin
         p = HomogeneousProcess(;
+            transmission_rate = 0.4, calendar = Steps([30.0], [1.0, 0.5]),
+            population_size = 1000
+        )
+        @test p.calendar isa Steps
+        @test_throws "calendar" HomogeneousProcess(;
             transmission_rate = Steps([30.0], [0.4, 0.2]), population_size = 1000
         )
-        @test p.transmission_rate isa Steps
 
         N = 3000
         β = 2.0
@@ -810,7 +812,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # constant rate in disguise, so it reproduces the same final-size law
         # as a plain β (z ≈ 0.7968 at R0 = 2, mean infectious period 1).
         steady = HomogeneousProcess(;
-            transmission_rate = Steps([1.0e6], [β, β]), population_size = N
+            transmission_rate = 1.0, calendar = Steps([1.0e6], [β, β]), population_size = N
         )
         finals = [attack_rate(steady, s) for s in 1:40]
         major = filter(>(0.3), finals)
@@ -820,7 +822,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # A lockdown that turns transmission off shortly after the outbreak
         # starts leaves far fewer cases than one that never does.
         lockdown = HomogeneousProcess(;
-            transmission_rate = Steps([0.2], [β, 0.0]), population_size = N
+            transmission_rate = 1.0, calendar = Steps([0.2], [β, 0.0]), population_size = N
         )
         unrestricted = HomogeneousProcess(; transmission_rate = β, population_size = N)
         cut = mean(attack_rate(lockdown, s) for s in 1:40)
@@ -845,7 +847,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
             is_infected,
             simulate(
                 ModelSpec(
-                    HomogeneousProcess(; transmission_rate = rate, population_size = N);
+                    HomogeneousProcess(; transmission_rate = 1.0, calendar = rate, population_size = N);
                     progression = prog
                 );
                 n_initial = 5, rng = StableRNG(s)
@@ -865,7 +867,9 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # own window opening.
         N = 10
         schedule = Steps([1.5], [1.0, 0.25])
-        process = HomogeneousProcess(; transmission_rate = schedule, population_size = N)
+        process = HomogeneousProcess(;
+            transmission_rate = 1.0, calendar = schedule, population_size = N
+        )
         state = EpiBranch.new_state(process, Transition[], NoAttributes(), StableRNG(1))
         EpiBranch.add_individuals!(
             state, N, AbstractIntervention[]; setup = (ind, i) -> nothing
@@ -1228,31 +1232,55 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
     end
 end
 
-@testset "Tracing on a model that names no contacts is reported" begin
-    ct = ContactTracing(
-        probability = 0.5, delay = Exponential(1.0),
-        action = Quarantine(duration = Inf)
-    )
-    iso = Isolation(delay = Exponential(1.0), duration = Inf)
-    attrs = clinical_presentation(
-        incubation_period = LogNormal(1.4, 0.5), prob_asymptomatic = 0.0
-    )
+@testset "Tracing and ring vaccination act on the contacts a mass-action case drew" begin
+    attrs = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
     pool = HomogeneousProcess(; transmission_rate = 0.5, population_size = 200)
-    for ivs in ([ct], [Scheduled(ct; start_time = 5.0)])
-        @test_logs (:warn, r"names no contacts.*ContactTracing") match_mode = :any simulate(
-            ModelSpec(pool; interventions = ivs, attributes = attrs); rng = StableRNG(1)
-        )
-    end
-    # Isolation acts on each case itself, and a branching process names its
-    # contacts, so neither is reported.
-    @test_logs simulate(
-        ModelSpec(pool; interventions = [iso], attributes = attrs); rng = StableRNG(1)
+    mixed = MixingProcess(;
+        population = Population([100, 100]), mixing_by = (:band,),
+        mixing = FrequencyDependent([0.25 0.25; 0.25 0.25])
     )
-    @test_logs simulate(
+    progression = [Transition(:recovered; rate = 0.2, terminal = true)]
+    ct = ContactTracing(OnIsolation(), 1.0, 0.0, Quarantine(duration = 14.0))
+    iso = Isolation(delay = 1.0, duration = Inf)
+    @test EpiBranch.supplies_contacts(pool)
+    @test EpiBranch.supplies_contacts(mixed)
+    for process in (pool, mixed)
+        spec = ModelSpec(
+            process; progression, attributes = attrs, interventions = [iso, ct]
+        )
+        state = @test_logs simulate(spec; n_initial = 5, rng = StableRNG(1))
+        traced = filter(is_traced, EpiBranch.individuals(state))
+        @test !isempty(traced)
+        @test all(ind -> is_quarantined(ind) || is_infected(ind), traced)
+    end
+    # Tracing contacts cuts onward spread below isolation alone.
+    sizes(ivs) = [
+        count(
+            is_infected, EpiBranch.individuals(
+                simulate(
+                    ModelSpec(
+                        pool; progression, attributes = attrs, interventions = ivs
+                    ); n_initial = 5, rng = StableRNG(s)
+                )
+            )
+        )
+            for s in 1:20
+    ]
+    @test sum(sizes([iso, ct])) < sum(sizes([iso]))
+    # Ring vaccination reaches contacts too.
+    state = simulate(
         ModelSpec(
-            BranchingProcess(Poisson(1.5), Gamma(4.0, 1.0));
-            interventions = [ct, iso], attributes = attrs
-        );
-        max_cases = 100, rng = StableRNG(1)
+            pool; progression, attributes = attrs,
+            interventions = [iso, ct, RingVaccination(leaky_efficacy = 0.8)]
+        ); n_initial = 5, rng = StableRNG(1)
+    )
+    @test any(ind -> is_vaccinated(ind), EpiBranch.individuals(state))
+    # Contacts are recorded only for an intervention that reads them.
+    @test !EpiBranch._reads_contacts(iso)
+    @test EpiBranch._reads_contacts(ct)
+    @test EpiBranch._reads_contacts(RingVaccination(leaky_efficacy = 0.8))
+    @test_logs simulate(
+        ModelSpec(pool; progression, attributes = attrs, interventions = [iso]);
+        n_initial = 5, rng = StableRNG(1)
     )
 end
