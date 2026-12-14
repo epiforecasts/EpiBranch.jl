@@ -234,7 +234,7 @@ function records(household_of, onset, is_index)
 end
 ```
 
-The Turing model samples the delay from infection to onset and the infectious period of each case, and adds the pairwise log-likelihood of the infection times. Starting values must give every case a possible infector, or the likelihood is zero: `starting_delays` places each household's later infections between the first infection and their own onsets.
+The Turing model samples the delay from infection to onset and the infectious period of each case, and adds the pairwise log-likelihood of the infection times. The likelihood conditions on the recruited index cases, as the simulation recruits them: each index case is infected first in its household, and every other infection must come from someone infectious at the time. Starting values must satisfy this, or the likelihood is zero. `starting_delays` infects each index case before every onset in its household and the others while it is still infectious.
 
 ```julia
 @model function household_reference(household_of, onset, is_index, infected)
@@ -249,18 +249,19 @@ The Turing model samples the delay from infection to onset and the infectious pe
     removal_time[infected] .= infection_time[infected] .+ infectious .* period
     data = HouseholdInfections(household_of, infection_time, infection_time, removal_time,
         is_index)
-    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    layout = compile_household_pairs(data)
     Turing.@addlogprob! pairwise_surv_loglik(Weibull(1.5, scale), data, layout)
 end
 
-function starting_delays(rng, household_of, onset, infected; window = 9.0)
+function starting_delays(rng, household_of, onset, is_index, infected; window = 9.0)
     delay = zeros(length(infected))
     for h in unique(household_of[infected])
         cases = filter(k -> household_of[infected[k]] == h, eachindex(infected))
-        sort!(cases; by = k -> onset[infected[k]])
-        first_infection = onset[infected[cases[1]]] - rand(rng, LogNormal(1.2, 0.4))
-        delay[cases[1]] = onset[infected[cases[1]]] - first_infection
-        for k in cases[2:end]
+        index = only(filter(k -> is_index[infected[k]], cases))
+        first_infection = minimum(onset[infected[cases]]) - rand(rng, LogNormal(1.2, 0.4))
+        delay[index] = onset[infected[index]] - first_infection
+        for k in cases
+            k == index && continue
             latest = min(first_infection + window, onset[infected[k]])
             delay[k] = onset[infected[k]] -
                        (first_infection + rand(rng) * (latest - first_infection))
@@ -272,7 +273,7 @@ end
 function reference_chain(rng, household_of, onset, is_index; draws = 4000, burnin = 1000)
     infected = findall(!isnan, onset)
     start = InitFromParams((; scale = 6.0, infectious = 9.5,
-        delay = starting_delays(rng, household_of, onset, infected),
+        delay = starting_delays(rng, household_of, onset, is_index, infected),
         period = ones(length(infected))))
     chain = sample(rng, household_reference(household_of, onset, is_index, infected),
         externalsampler(RandPermGibbs(SliceSteppingOut(1.0))), draws;
@@ -303,7 +304,7 @@ end
 
 ![Posterior medians and 90% intervals from the slice sampler and the neural estimator for 10 fully reported data sets, with the true values](../assets/tutorials/npe-reference.png)
 
-The two agree closely. For the contact-interval scale the 5%, 50% and 95% quantiles differ by at most 0.4 days, and all but one by 0.2 days or less. For the infectious period the neural estimator's intervals are sometimes wider at the lower end, by up to 0.7 days. Both fits miss the true infectious period in data sets 4 and 9 in the same way. Two misses among 20 intervals of 90% is what correct posteriors give. The chains gave R-hat at most 1.05 and at least 80 effective draws per parameter, enough to compare quantiles to within a few tenths of a day. Each data set took 20 to 50 minutes for the two chains, against under a second for the neural estimator once trained.
+The two agree closely. For the contact-interval scale the 5%, 50% and 95% quantiles differ by 0.15 days or less in eight data sets; in data set 7 the estimator's 95% point is 0.6 days higher, and in data set 2 its 5% point is 0.3 days lower. For the infectious period the quantiles differ by at most 0.5 days, and the neural estimator's intervals are usually a little wider at the lower end, by up to 0.3 days. Both fits miss the true infectious period in data sets 4 and 9 in the same way. Two misses among 20 intervals of 90% is what correct posteriors give. The chains gave R-hat at most 1.01 and at least 97 effective draws per parameter, enough to compare quantiles to within a few tenths of a day. Each chain took 25 to 40 minutes, against under a second for the neural estimator once trained.
 
 ## If the checks fail
 
