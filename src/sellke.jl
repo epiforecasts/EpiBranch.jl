@@ -2157,7 +2157,7 @@ model seeded its members from: the contact-interval distribution of an
 introduction from outside the population, and the time the introduction window
 closes. The kernel can also differ between people, as a vector indexed by
 host id or a function of the host id, each giving a rate or a distribution,
-as `external_hazard` takes them. It says that a seeded time is a community
+as an [`IntroductionHazard`](@ref)'s `rate` takes them. It says that a seeded time is a community
 introduction rather than an index case, so the risks that act on the person are resolved against it — a
 vaccinated person is protected from the community as from a neighbour — and a
 blocked introduction is followed by the next one from the same hazard. The risks

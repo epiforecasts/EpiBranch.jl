@@ -845,11 +845,11 @@ end
     )
     quiet = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)]
     household(hazard) = θ -> ModelSpec(
-        HouseholdProcess([3, 2], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        HouseholdProcess([3, 2], Exponential(1.0); introductions = IntroductionHazard(rate = hazard(θ), until = 20.0));
         progression = quiet
     )
     network(hazard) = θ -> ModelSpec(
-        NetworkProcess([[2], [1, 3], [2]], Exponential(1.0); external_hazard = hazard(θ), community_end = 20.0);
+        NetworkProcess([[2], [1, 3], [2]], Exponential(1.0); introductions = IntroductionHazard(rate = hazard(θ), until = 20.0));
         progression = quiet
     )
     cases = [

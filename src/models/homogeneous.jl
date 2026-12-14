@@ -11,7 +11,8 @@
 # is resolved from that progression when the model is simulated.
 
 """
-    HomogeneousProcess(; transmission_rate, population,
+    HomogeneousProcess(; transmission_rate, population, calendar = nothing,
+                       introductions = nothing,
                        from = nothing, until = (:recovered, :died, :isolated))
 
 A closed population of individuals that mix homogeneously, given as
@@ -22,14 +23,17 @@ same rate, which reproduces the exact stochastic SIR final-size law.
 Transmission is the per-infective rate `transmission_rate` (β, so β/N to each
 susceptible).
 
-`transmission_rate` is a fixed β by default, but it may also be a calendar
-schedule ([`Steps`](@ref), [`Seasonal`](@ref), or a callable
-`t -> β(t)`) giving β as a function of calendar day, for a lockdown or a
-seasonal rate. With a schedule, contacts are still drawn exactly, from the
-schedule's integrated hazard. `Steps` and `Seasonal` have a known largest
+`calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+`t -> multiplier`, scales β by its value on each calendar day, for a lockdown
+or a seasonal rate. With a calendar, contacts are still drawn exactly, from
+the schedule's integrated hazard. `Steps` and `Seasonal` have a known largest
 value, so the route keeps sampling at a bound, at a cost per contact. A
-callable has none; every member of the population is sampled directly
+function has none; every member of the population is sampled directly
 instead, which costs O(N) per case.
+
+`introductions` feeds the run from outside: an [`IntroducedCases`](@ref), an
+[`IntroductionHazard`](@ref), or a tuple of both. With a hazard in force, the
+`n_initial` index cases are not placed; see [`IntroductionHazard`](@ref).
 
 The natural history comes from the `progression` of a [`ModelSpec`](@ref),
 as for a [`BranchingProcess`](@ref). With only a recovery step,
@@ -79,9 +83,11 @@ model = ModelSpec(
 state = simulate(model; n_initial = 5)
 ```
 """
-struct HomogeneousProcess{T <: Real, R} <: FixedPopulationProcess
+struct HomogeneousProcess{T <: Real, R <: Real, C, I <: Tuple} <: FixedPopulationProcess
     population_size::Int
-    transmission_rate::R            # β, fixed or a calendar schedule
+    transmission_rate::R            # β
+    calendar::C                    # nothing, or a schedule scaling β
+    introductions::I               # IntroducedCases and IntroductionHazard
     from::Union{Symbol, Nothing}   # infectious-window start; nothing → derive
     until::Tuple                   # removal states that close the infectious window
 end
@@ -90,49 +96,46 @@ function HomogeneousProcess(;
         transmission_rate,
         population = NoPopulation(),
         population_size = NoPopulation(),
+        calendar = nothing,
+        introductions = nothing,
         from = nothing,
         until = (:recovered, :died, :isolated)
     )
     pop = _single_population(_closed_population(population, population_size), "HomogeneousProcess")
     rate = _prepared_transmission_rate(transmission_rate)
-    T = _rate_time_type(rate)
-    return HomogeneousProcess{T, typeof(rate)}(
-        pop.size, rate, from, Tuple(until)
+    intros = validate_introductions(introductions, pop.size)
+    T = promote_type(typeof(rate), _rate_time_type(calendar), _external_time_type(_hazard_rate(intros)))
+    return HomogeneousProcess{T, typeof(rate), typeof(calendar), typeof(intros)}(
+        pop.size, rate, calendar, intros, from, Tuple(until)
     )
 end
 
-# A fixed β is validated and floated; a calendar schedule validates
-# itself when it is built (`Steps`'s own values, say), so nothing further is
-# checked here.
 function _prepared_transmission_rate(β::Real)
     (isfinite(β) && β >= 0) || throw(
-        ArgumentError(
-            "transmission_rate must be a finite, non-negative number (β ≥ 0), " *
-                "or a calendar schedule (a `Steps`, a `Seasonal`, or a function of time)"
-        )
+        ArgumentError("transmission_rate must be a finite, non-negative number (β ≥ 0)")
     )
     # Keep β at whatever real type it comes in as — a dual under automatic
     # differentiation — so a gradient with respect to β flows into the infection
     # times.
     return float(β)
 end
-_prepared_transmission_rate(schedule) = schedule
+function _prepared_transmission_rate(schedule)
+    throw(
+        ArgumentError(
+            "transmission_rate must be a number; give a schedule of β as `calendar`, " *
+                "a multiplier of it"
+        )
+    )
+end
 
-# A rate's timing type: a fixed β's own type, or a schedule's, where one is
-# declared (`Steps`, `Seasonal`); a plain callable declares none, so its
-# contacts are timed in `Float64`.
+# A calendar's timing type, where one is declared (`Steps`, `Seasonal`); a plain
+# function declares none, so its contacts are timed in `Float64`.
 _rate_time_type(β::Real) = typeof(β)
 _rate_time_type(s::Steps{T}) where {T} = T
 _rate_time_type(s::Seasonal{T}) where {T} = T
 _rate_time_type(schedule) = Float64
 
-# The mass-action route's own rate and calendar for β: a fixed β is the route's
-# rate, with no calendar; a schedule stands for β itself, so the route samples
-# at a constant 1/N and reads β(t) off the schedule.
-_homogeneous_rate(β::Real, N) = (_, _) -> β / N
-_homogeneous_rate(schedule, N) = (_, _) -> 1 / N
-_homogeneous_calendar(::Real) = nothing
-_homogeneous_calendar(schedule) = schedule
+introductions(m::HomogeneousProcess) = m.introductions
 
 population_size(m::HomogeneousProcess) = m.population_size
 
@@ -141,8 +144,7 @@ population_size(m::HomogeneousProcess) = m.population_size
 _time_type(::HomogeneousProcess{T}) where {T} = T
 
 function Base.show(io::IO, m::HomogeneousProcess)
-    β = m.transmission_rate isa AbstractFloat ?
-        round(m.transmission_rate; digits = 4) : m.transmission_rate
+    β = round(m.transmission_rate; digits = 4)
     from = m.from === nothing ? "" : ", from=:$(m.from)"
     return print(io, "HomogeneousProcess(population_size=$(m.population_size), β=$β", from, ")")
 end
@@ -160,14 +162,11 @@ function simulate_once(
         model::HomogeneousProcess, sim_opts::SimOpts; layers...
     )
     # Homogeneous mixing is mass action with a single group: every pair meets at
-    # β/N, scaled by the two members' infectiousness and susceptibility. A
-    # schedule stands for β itself, so the route's own rate is just 1/N and the
-    # schedule supplies the calendar day's value.
+    # β/N, scaled by the two members' infectiousness and susceptibility.
     β = model.transmission_rate
     N = model.population_size
     return _simulate_mass_action(
-        model, sim_opts, (), _homogeneous_rate(β, N), _homogeneous_calendar(β);
-        layers...
+        model, sim_opts, (), (_, _) -> β / N, model.calendar; layers...
     )
 end
 
@@ -205,22 +204,28 @@ function _simulate_mass_action(
         setup = (ind, i) -> nothing, assign = _group_assignment(pop, mixing_by)
     )
 
+    hazard, until = _external_hazard(model), _community_end(model)
+    check_finite_community_end(hazard, until)
+
     members = 1:N
     mass_action = MassAction(state, members; mixing_by, rate, calendar, from)
     route = any(_reads_contacts, interventions) ? _RecordedContacts(mass_action) : mass_action
     sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, m, r) -> if chosen === nothing
-            best[_distinct_draw(r, N, n_initial)] .= 0
-        else
-            seed_initial_cases!(best, m, chosen)
+        seed! = (best, m, r) -> begin
+            seed_candidates!(best, m, state, hazard, until, r, chosen) do b, _, rr
+                b[_distinct_draw(rr, N, n_initial)] .= 0
+            end
+            seed_introductions!(best, model, sim_opts, r)
         end,
+        introduction = _race_introduction(model), seeded = chosen,
         targets = route,
         contacts = _recorded_contacts(route),
         from = from, until = model.until, interventions,
         risks = transmission_risks(model), recorder
     )
 
+    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end

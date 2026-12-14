@@ -46,7 +46,7 @@ days throughout.
   and `MixingProcess` only, the IDs of the people infected at time
   zero (an empty vector is allowed). It replaces the random choice of index
   cases. Give either `initial_cases` or `n_initial`, not both; IDs outside
-  the population raise an error. With an `external_hazard`, everyone else can
+  the population raise an error. With an [`IntroductionHazard`](@ref), everyone else can
   still be infected from outside from time zero. Other models raise an error
   when given a vector here.
 - `index_types`: for a multi-type [`BranchingProcess`](@ref) only, the types of

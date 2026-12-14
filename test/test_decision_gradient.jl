@@ -241,7 +241,7 @@ end
         external(θ) = ModelSpec(
             RoutedNetwork(
                 [RouteWindow(:c; until = (:recovered,), kernel = Exponential(2.0), reach = adj)];
-                external_hazard = θ[1]
+                introductions = IntroductionHazard(rate = θ[1])
             ); progression = _recovery(5.0)
         )
         for build in (kernel_rate, external)

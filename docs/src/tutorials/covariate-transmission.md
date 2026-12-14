@@ -494,6 +494,6 @@ them still runs, but fits a different model from the one you meant.
 - The rule cannot use future outcomes, such as when the susceptible will
   eventually be infected, or read them from an outside table.
 - Infections from outside the network or households, such as community
-  introductions, use `external_hazard` (see
+  introductions, use `IntroductionHazard` (see
   [Community introductions](@ref)). The rules on this page describe
   transmission within the network or household.
