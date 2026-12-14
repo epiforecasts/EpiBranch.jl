@@ -909,6 +909,7 @@ EpiBranch.capacity_time_key
 EpiBranch.record_capacity_use!
 EpiBranch.refused_action
 EpiBranch.held_until
+EpiBranch.held_for
 EpiBranch.protected_by_doses
 EpiBranch.gives_group_doses
 EpiBranch.dose_group_key

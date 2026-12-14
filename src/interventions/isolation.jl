@@ -324,10 +324,12 @@ required_fields(iso::Isolation) = union(
 intervention_time(::Isolation, ind::Individual) =
     _state_real(ind.state, :_isolation_start, Inf)
 
-# Its effect is written in `resolve_individual!` and undone by `reset!`.
 time_aware(::Isolation) = true
-resolves_under_capacity(::Isolation) = true
+resolves_under_capacity(::Isolation) = false
 discovers_actions(::Isolation) = false
+# Isolation acts on the case itself and needs no contacts, so a capacity
+# wrapper around it gives no warning on a model without contacts.
+needs_contacts(::Isolation) = false
 has_competing_risk(::Isolation) = true
 
 # Perfect isolation removes a case from onward transmission at its isolation
@@ -480,7 +482,7 @@ function resolve_individual!(iso::Isolation, individual, state)
         is_test_positive(individual) || return nothing
         self_t = _self_isolation_time(iso, individual, state)
         isfinite(self_t) || return nothing
-        _isolate!(iso, individual, state, self_t)
+        _propose_isolation!(iso, individual, state, self_t)
         return nothing
     end
 
@@ -508,7 +510,28 @@ function resolve_individual!(iso::Isolation, individual, state)
     isnan(test_time) && (test_time = Inf)
     final = min(test_time, traced_time)
     isfinite(final) || return nothing
-    _isolate!(iso, individual, state, final)
+    _propose_isolation!(iso, individual, state, final)
+    return nothing
+end
+
+# The isolation as an action. Its duration is drawn here so `held_for` can read it.
+struct _IsolateClaim{I <: Isolation, D <: Real}
+    iso::I
+    duration::D
+end
+function (c::_IsolateClaim)(individual, time, state)
+    _isolate!(c.iso, individual, state, time, c.duration)
+    return nothing
+end
+
+function _propose_isolation!(iso::Isolation, individual, state, time)
+    duration = _removal_duration(
+        iso.duration, state.rng, individual, "`Isolation`'s `duration`"
+    )
+    action = InterventionAction(
+        individual, time, (person, at, state) -> nothing; claim! = _IsolateClaim(iso, duration)
+    )
+    admit_trace_actions!(iso, state, [action])
     return nothing
 end
 
@@ -519,10 +542,7 @@ end
 # where they do not: the later of the two, because a disjoint one earlier than
 # `time` is already spent. The handle this entry gets is kept so a `reset!`
 # can later withdraw exactly it, leaving any other entry be.
-function _isolate!(iso::Isolation, individual, state, time)
-    duration = _removal_duration(
-        iso.duration, state.rng, individual, "`Isolation`'s `duration`"
-    )
+function _isolate!(iso::Isolation, individual, state, time, duration)
     release = time + duration
     unrecorded = !records_isolation(iso.eligibility, individual, state, time)
     handle = _set_isolated!(

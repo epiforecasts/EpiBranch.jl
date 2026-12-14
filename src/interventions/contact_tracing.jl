@@ -960,8 +960,9 @@ end
 # The `InterventionAction` that follows up `ind` at `trace_time`, exactly as
 # `apply_trace!` always has, so `Scheduled` and `CapacityConstrained` can
 # admit it the same way they admit a dose.
-function _trace_action(ct::ContactTracing, ind, trace_time)
-    effect! = (person, at, state) -> _apply_trace!(ct.action, person, state, at, state.rng, :contact)
+function _trace_action(t::_Tracing, ind, trace_time)
+    owner = _tracer_owner(t)
+    effect! = (person, at, state) -> _apply_trace!(t.action, person, state, at, state.rng, owner)
     return InterventionAction(ind, trace_time, effect!)
 end
 
@@ -1244,6 +1245,7 @@ eligibility, probability, delay and action [`ContactTracing`](@ref) would use
 for a forward trace, applied instead to the single contact offered here."""
 function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = nothing)
     rng = state.rng
+    actions = InterventionAction[]
     for (i, source) in enumerate(contacts)
         # The race also calls every intervention's `trace_contacts!`
         # unconditionally in the ordinary *forward* role, with `case`'s real
@@ -1265,12 +1267,17 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         # an action reading the contact's own state, such as a `Quarantine`
         # `duration` function, can see it.
         _record_trace_time!(source, trace_time, :source)
-        _apply_trace!(st.action, source, state, trace_time, rng, :source)
+        if isfinite(trace_time)
+            push!(actions, _trace_action(st, source, trace_time))
+        else
+            _apply_trace!(st.action, source, state, trace_time, rng, :source)
+        end
         # The reverse of `ContactTracing`'s `:traced_by`: `source` was found
         # through `case`, a later-infected node, so it is kept under its own
         # key rather than break `compute_trace_level!`'s invariant that
         # `:traced_by` always points to an earlier one.
         source.state[:source_traced_by] = case.id
     end
+    admit_trace_actions!(st, state, actions)
     return nothing
 end
