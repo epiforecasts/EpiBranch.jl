@@ -23,12 +23,12 @@ infectious period (`from`) is taken from the `progression`. Returns an EpiBranch
 `SimulationState`; `linelist(state)` turns it into a table with one row per
 case.
 
-With no external hazard each household starts with one index case at day 0
-and spreads only within the household. With an `external_hazard` (a positive
-rate or a distribution of the time of infection from outside), community
-introductions happen over the first `model.community_end` days, which must be
-finite. Chosen `initial_cases` are infected at day 0 regardless, and any
-external hazard still acts on everyone else from day 0.
+With no [`IntroductionHazard`](@ref) each household starts with one index case
+at day 0 and spreads only within the household. With one, community
+introductions happen over its first `until` days, which must be finite. Chosen
+`initial_cases` are infected at day 0 regardless, and the hazard still acts on
+everyone else from day 0. [`IntroducedCases`](@ref) infect further randomly
+chosen people on their arrival days.
 """
 function simulate_once(
         model::HouseholdProcess, sim_opts::SimOpts;
@@ -41,9 +41,9 @@ function simulate_once(
         )
     )
     from = something(model.from, infectious_from(progression))
-    Tobs = model.community_end
+    Tobs = _community_end(model)
 
-    check_finite_community_end(model.external_hazard, Tobs)
+    check_finite_community_end(_external_hazard(model), Tobs)
 
     state = new_state(model, progression, attributes, rng; interventions)
     add_individuals!(
@@ -66,11 +66,11 @@ function simulate_once(
         from = from, until = model.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched,), projections = (projection,), recorder = recorder,
-        seed! = (best, members, r) -> _seed_household_race!(
-            best, members, model, state, Tobs, r, initial_cases
-        ),
-        introduction = community_hazard_active(model.external_hazard) ?
-            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+        seed! = (best, members, r) -> begin
+            _seed_household_race!(best, members, model, state, Tobs, r, initial_cases)
+            seed_introductions!(best, model, sim_opts, r)
+        end,
+        introduction = _race_introduction(model),
         seeded = initial_cases,
         targets = (inf, st) -> (
             (oid, state_pair_kernel(model.kernel, inf, oid, st, from))
@@ -83,6 +83,7 @@ function simulate_once(
         )
     )
 
+    _mark_external!(state, model)
     # Apply the observation model (under-reporting, report delays), as core
     # `simulate` does. A no-op for the default `NoObservation`.
     apply_observation!(observation, state, rng)
@@ -102,19 +103,13 @@ function _seed_clique!(
     return nothing
 end
 
-supports_initial_cases(::HouseholdProcess) = true
-
-function validate_initial_cases(model::HouseholdProcess, opts::SimOpts)
-    return validate_initial_case_ids(opts, length(model.household_of))
-end
-
 # The race's `members` are every person in id order, so a household's ids are
 # also its positions in `best`. Each household is seeded as its own clique, in
 # household order, rather than drawing one index case across the population.
 function _seed_household_race!(best, members, model, state, Tobs, rng, initial_cases)
     for hh in model.members
         _seed_clique!(
-            view(best, hh), view(members, hh), state, model.external_hazard, Tobs,
+            view(best, hh), view(members, hh), state, _external_hazard(model), Tobs,
             rng; initial_cases
         )
     end

@@ -57,7 +57,9 @@ using StableRNGs
 
         homog = simulate(
             ModelSpec(
-                HomogeneousProcess(; transmission_rate = schedule, population_size = N);
+                HomogeneousProcess(;
+                    transmission_rate = 1.0, calendar = schedule, population_size = N
+                );
                 progression = prog
             );
             n_initial = 5, rng = StableRNG(1)

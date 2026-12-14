@@ -81,17 +81,16 @@ struct _MaskLessRule <: ConditionOn end
         @test m.members[1] == [1, 2, 3]
         @test m.members[3] == [8, 9]
         @test m.from === nothing              # window start derived from the progression
-        @test m.external_hazard == 0.0
+        @test isempty(introductions(m))
 
         @test household_members(m) == m.members
-        @test external_hazard(m) == m.external_hazard
-        @test community_end(m) == Inf
+        @test introductions(m) == ()
 
         with_hazard = HouseholdProcess(
-            [2, 3], Exponential(2.0); external_hazard = 0.1, community_end = 30.0
+            [2, 3], Exponential(2.0);
+            introductions = IntroductionHazard(rate = 0.1, until = 30.0)
         )
-        @test external_hazard(with_hazard) == 0.1
-        @test community_end(with_hazard) == 30.0
+        @test only(introductions(with_hazard)) == IntroductionHazard(rate = 0.1, until = 30.0)
 
         # with no latent transition the window opens at :infection
         @test EpiBranch.infectious_from(_sir(6.0)) === :infection
@@ -107,32 +106,32 @@ struct _MaskLessRule <: ConditionOn end
         @test EpiBranch.infectious_from(seir) === :infectious
 
         # a scalar and a distribution external hazard are both accepted
-        @test HouseholdProcess([2], Exponential(1.0); external_hazard = 0.05) isa
+        @test HouseholdProcess([2], Exponential(1.0); introductions = IntroductionHazard(rate = 0.05)) isa
             HouseholdProcess
         @test HouseholdProcess(
-            [2], Exponential(1.0); external_hazard = Exponential(20.0)
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = Exponential(20.0))
         ) isa
             HouseholdProcess
 
         # so is a vector with one entry per person, or a function of a person's
         # number, for a community hazard that differs between people
         @test HouseholdProcess(
-            [2, 3], Exponential(1.0); external_hazard = [0.01, 0.01, 0.02, 0.02, 0.02]
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.01, 0.02, 0.02, 0.02])
         ) isa HouseholdProcess
         @test HouseholdProcess(
-            [2, 3], Exponential(1.0); external_hazard = j -> j <= 2 ? 0.01 : 0.02
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.01 : 0.02)
         ) isa HouseholdProcess
 
         @test_throws ArgumentError HouseholdProcess([0, 2], Exponential(1.0))
         @test_throws ArgumentError HouseholdProcess(
-            [2], Exponential(1.0); external_hazard = -1.0
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = -1.0)
         )
         @test_throws ArgumentError HouseholdProcess(
-            [2], Exponential(1.0); external_hazard = [0.01, -0.02]
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, -0.02])
         )
         # a vector must have one entry per person, not per household
         @test_throws DimensionMismatch HouseholdProcess(
-            [2, 3], Exponential(1.0); external_hazard = [0.01, 0.02]
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.02])
         )
     end
 
@@ -404,7 +403,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, community_end = 30.0
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
             );
             progression = _sir(6.0)
         )
@@ -419,7 +418,7 @@ struct _MaskLessRule <: ConditionOn end
         build(attrs, ivs) = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, community_end = 30.0
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
             );
             progression = _sir(6.0), attributes = attrs, interventions = ivs
         )
@@ -513,7 +512,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 1500), Exponential(true_scale);
-                external_hazard = 0.05, community_end = Tobs
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
             );
             progression = _sir(L)
         )
@@ -539,7 +538,7 @@ struct _MaskLessRule <: ConditionOn end
         rates = [j <= 4n_arm ? rate1 : rate2 for j in 1:n_people]
         Tobs = 30.0
         make(ext) = ModelSpec(
-            HouseholdProcess(sizes, Exponential(3.0); external_hazard = ext, community_end = Tobs);
+            HouseholdProcess(sizes, Exponential(3.0); introductions = IntroductionHazard(rate = ext, until = Tobs));
             progression = _sir(6.0)
         )
         m = make(rates)
@@ -571,7 +570,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                external_hazard = 0.1, community_end = Tobs
+                introductions = IntroductionHazard(rate = 0.1, until = Tobs)
             );
             progression = _sir(12.0)
         )
@@ -600,7 +599,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                external_hazard = 0.1, community_end = 2.0
+                introductions = IntroductionHazard(rate = 0.1, until = 2.0)
             );
             progression = _sir(12.0)
         )
@@ -728,7 +727,7 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 500), Exponential(3.0);
-                external_hazard = 0.05, community_end = Tobs
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
             );
             progression = _sir(6.0)
         )
@@ -882,7 +881,7 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, community_end = Tobs
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
             );
             progression = _sir(6.0)
         )
@@ -1066,7 +1065,7 @@ struct _MaskLessRule <: ConditionOn end
             m = ModelSpec(
                 HouseholdProcess(
                     rand(StableRNG(seed), 1:6, 200), Weibull(1.5, 4.0);
-                    external_hazard = ext, community_end = Tobs
+                    introductions = IntroductionHazard(rate = ext, until = Tobs)
                 );
                 progression = latent, interventions, attributes = clinical
             )
@@ -1137,7 +1136,7 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                external_hazard = 0.05, community_end = Tobs
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
             );
             progression = _sir(6.0)
         )

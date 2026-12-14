@@ -130,7 +130,7 @@ end
 
 function count_rule(model::BranchingProcess)
     isempty(transmission_risks(model)) || return nothing
-    model.importations === nothing || return nothing
+    isempty(introductions(model)) || return nothing
     _counts_population(population(model), n_types(model)) || return nothing
     windows = model.infectiousness
     all(w -> w.from === :infection && isempty(w.until) && w.calendar === nothing, windows) ||
