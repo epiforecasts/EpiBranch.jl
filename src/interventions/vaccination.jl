@@ -1907,7 +1907,7 @@ distribution becomes
 likewise, on its mean). Any other discrete offspring law is thinned through its
 generating function, which gives a [`GeneratingFunctionOffspring`](@ref). A
 `coverage`, `leaky_efficacy` or `all_or_nothing_efficacy` given as a distribution enters through
-its mean, since each person's draw only sets the probability of their own
+its mean, because each person's draw only sets the probability of their own
 Bernoulli outcome. `extinction_probability`, `probability_contain`,
 `chain_size_distribution` and the other analytical functions use this when
 `delay_to_immunity` is a number, `leaky_waning === nothing` and `all_or_nothing_duration`

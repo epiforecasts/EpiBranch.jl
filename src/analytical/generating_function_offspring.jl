@@ -97,8 +97,8 @@ function Distributions.pdf(o::GeneratingFunctionOffspring, k::Integer)
     return k < 0 ? 0.0 : o.pmf(k)
 end
 
-# Counts to read from `offspring`'s pmf: to its maximum, or until the mass left
-# is negligible. Uses `pdf` only, as `ccdf` has no derivative for a negative binomial.
+# Counts to read from the pmf of `offspring`: to its maximum, or until the mass left
+# is negligible. Uses `pdf` only, because `ccdf` has no derivative for a negative binomial.
 function _pmf_support(offspring; tail = 1.0e-14, cap = 100_000)
     lo = round(Int, minimum(offspring))
     hi = maximum(offspring)
