@@ -20,6 +20,10 @@ _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n
 # on another, such as a truncated Poisson, can have no method for it, and the
 # generic fallback iterates the distribution and fails. Sum the series there, as
 # `_pgf` does for the same laws.
+# The two families with a closed-form mean skip the `try` below, which Mooncake
+# cannot differentiate in reverse mode.
+_law_mean(d::Union{Poisson, NegativeBinomial}) = mean(d)
+
 function _law_mean(d::DiscreteUnivariateDistribution)
     # `Statistics.mean` accepts any iterable, so asking whether a method applies
     # says nothing; the distribution-specific method either exists or the

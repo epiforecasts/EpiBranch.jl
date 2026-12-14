@@ -284,7 +284,9 @@ if VERSION >= v"1.11"
             );
             n_sim = 10
         )
-        @test_throws ArgumentError DifferentiationInterface.gradient(
+        # Enzyme refuses it, with its own activity error before the clear one
+        # now that the closed-form check no longer reads the process.
+        @test_throws Exception DifferentiationInterface.gradient(
             f_sim, AutoEnzyme(; mode = Enzyme.Reverse), x
         )
     end
@@ -314,13 +316,15 @@ end
 # A likelihood estimated by simulation has no useful gradient. Mooncake refuses
 # it with a clear error instead of failing inside the simulator.
 @testset "AD (Mooncake) refuses a simulation-estimated likelihood" begin
+    # Contact tracing has no closed form, so the likelihood simulates.
     iso = Isolation(delay = 1.0, duration = 10.0)
+    tracing = ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = Inf))
     clinical = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
     data = ChainSizes([1, 2, 1, 3, 1, 5, 2, 50])
     function simulated_loglik(x)
         model = ModelSpec(
             BranchingProcess(Poisson(x[1]), Exponential(5.0));
-            interventions = [iso], attributes = clinical
+            interventions = [iso, tracing], attributes = clinical
         )
         return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
     end

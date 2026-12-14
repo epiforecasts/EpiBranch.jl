@@ -684,23 +684,30 @@ function _offspring_through_interventions(model, offspring)
     return offspring
 end
 
-# The single-type offspring law after each intervention's closed-form effect, or
-# `nothing` if the model is structured, its law is reshaped by something other
-# than interventions (see `offspring_law_unchanged`), or an intervention has no
-# closed form.
-function _closed_form_offspring(model)
+# Whether the model has a single-type offspring law after each intervention's
+# closed-form effect: it is not structured, nothing but interventions reshapes
+# its law (see `offspring_law_unchanged`), and every intervention has a closed
+# form. The answer is a `Bool` that no parameter enters, so the AD extensions
+# treat it as inactive; the `try` is one Mooncake's reverse mode would refuse.
+@noinline function _has_closed_form_law(model)
     proc = process(model)
     has_single_type_law(proc) && offspring_law_unchanged(proc) &&
         offspring_law_unchanged(attributes(model)) &&
-        all(offspring_law_unchanged, progression(model)) || return nothing
-    offspring = single_type_offspring(proc)
+        all(offspring_law_unchanged, progression(model)) || return false
     try
-        return _offspring_through_interventions(model, offspring)
+        _offspring_through_interventions(model, single_type_offspring(proc))
+        return true
     catch err
-        err isa ArgumentError && return nothing
+        err isa ArgumentError && return false
         rethrow()
     end
 end
+
+# The offspring law after the closed-form effect of the model's interventions.
+# Read it only where `_has_closed_form_law` holds.
+_closed_form_law(model) = _offspring_through_interventions(
+    model, single_type_offspring(process(model))
+)
 
 # The closed forms that read a model's offspring law as a plain distribution
 # (end-of-outbreak and containment probabilities, the superspreading

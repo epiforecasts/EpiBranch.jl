@@ -2607,13 +2607,13 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
         )
         # Neither intervention thins a law given by its generating function.
         # Without a closed form, the likelihood simulates.
-        @test EpiBranch._closed_form_offspring(spec) === nothing
+        @test !EpiBranch._has_closed_form_law(spec)
         reversed = ModelSpec(
             BranchingProcess(Binomial(5, 0.3), Gamma(2.0, 2.5));
             attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
             interventions = [iso, mv]
         )
-        @test EpiBranch._closed_form_offspring(reversed) === nothing
+        @test !EpiBranch._has_closed_form_law(reversed)
         @test_throws ArgumentError reproduction_number(spec)
     end
 

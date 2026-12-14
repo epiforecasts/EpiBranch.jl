@@ -275,9 +275,9 @@ function chain_size_distribution(
         m::Union{TransmissionModel, ModelSpec};
         seeds = nothing, prob_concluded = nothing, kwargs...
     )
-    offspring = seeds === nothing && prob_concluded === nothing && isempty(kwargs) ?
-        _closed_form_offspring(m) : nothing
-    if offspring !== nothing
+    if seeds === nothing && prob_concluded === nothing && isempty(kwargs) &&
+            _has_closed_form_law(m)
+        offspring = _closed_form_law(m)
         if isempty(progression(m)) && _has_exact_chain_size(offspring)
             return observe(chain_size_distribution(offspring), observation(m))
         end

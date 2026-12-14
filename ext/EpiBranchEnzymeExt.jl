@@ -12,6 +12,8 @@ end
 EnzymeRules.inactive(::typeof(EpiBranch._resolved_key), args...) = nothing
 EnzymeRules.inactive(::typeof(EpiBranch._reporting_closed_form_readable), args...) = nothing
 EnzymeRules.inactive(::typeof(EpiBranch.has_single_type_law), args...) = nothing
+EnzymeRules.inactive(::typeof(EpiBranch._has_closed_form_law), args...) = nothing
+EnzymeRules.inactive(::typeof(EpiBranch._has_exact_chain_size), args...) = nothing
 
 function _refuse_simulation()
     throw(
