@@ -189,6 +189,13 @@ function RoutedNetwork(
     )
 end
 
+function _time_type(m::RoutedNetwork)
+    return mapreduce(
+        w -> _kernel_time_type(w.kernel), promote_type, m.windows;
+        init = _external_time_type(m.external_hazard)
+    )
+end
+
 # A route that leaves its start unset takes `from`.
 function _start_unset(w::RouteWindow, from)
     w.from === nothing || return w
