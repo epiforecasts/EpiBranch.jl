@@ -54,7 +54,7 @@ state restored afterwards. Needs `StochasticAD` loaded.
 Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter of a pair's contact kernel
-(on a network or in households) is estimated through whether the contact falls
+(on a `NetworkProcess`) is estimated through whether the contact falls
 inside the infectious window, which is a decision with the probability the
 kernel gives. The kernel needs a differentiable `logccdf` and `invlogccdf`.
 The estimate leaves out the derivative through the contact times. An

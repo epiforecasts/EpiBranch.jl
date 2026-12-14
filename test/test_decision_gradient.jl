@@ -359,6 +359,16 @@ end
         @test r.stderr == [0.0]
     end
 
+    @testset "a kernel parameter in a household process is refused" begin
+        build(θ) = ModelSpec(
+            HouseholdProcess(fill(3, 2), Exponential(1 / θ[1]));
+            progression = _recovery(2.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            build, [1.0], _infected; n_runs = 4, seed, n_initial = 1
+        )
+    end
+
     @testset "inputs are checked" begin
         build(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(1.0));

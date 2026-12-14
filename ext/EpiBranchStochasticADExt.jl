@@ -138,16 +138,16 @@ function _check_untimed(model)
 end
 
 # A parameter in a transmission rate or kernel gets a derivative only through
-# the pair kernel of a network or household process. Other processes compare
-# values and would report a zero or biased derivative.
+# the pair kernel of a network process. Other processes compare values and
+# would report a zero or biased derivative.
 function _check_process(process)
-    process isa Union{EpiBranch.NetworkProcess, EpiBranch.HouseholdProcess} && return nothing
+    process isa EpiBranch.NetworkProcess && return nothing
     _has_triple(process) || return nothing
     throw(
         ArgumentError(
             "decision_gradient differentiates a parameter in a transmission rate " *
-                "or kernel only for the pair kernel of a `NetworkProcess` or " *
-                "`HouseholdProcess`. Keep it out of the process in `build`."
+                "or kernel only for the pair kernel of a `NetworkProcess`. " *
+                "Keep it out of the process in `build`."
         )
     )
 end
