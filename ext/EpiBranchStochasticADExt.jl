@@ -137,9 +137,9 @@ function _check_untimed(model)
     return nothing
 end
 
-# A parameter in a transmission rate or kernel is estimated only for a pair's
-# kernel on a network or in households. Other processes keep their comparisons
-# on values and would report a zero or biased derivative.
+# A parameter in a transmission rate or kernel gets a derivative only through
+# the pair kernel of a network or household process. Other processes compare
+# values and would report a zero or biased derivative.
 function _check_process(process)
     process isa Union{EpiBranch.NetworkProcess, EpiBranch.HouseholdProcess} && return nothing
     _has_triple(process) || return nothing
