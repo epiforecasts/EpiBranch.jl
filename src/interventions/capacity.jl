@@ -414,6 +414,7 @@ _repeat_use_passes(::AbstractIntervention) = true
 _repeat_use_passes(ct::_Tracing) = _repeat_use_passes(ct.action)
 _repeat_use_passes(::TraceAction) = true
 _repeat_use_passes(::Quarantine) = false
+_repeat_use_passes(::Isolation) = false
 _repeat_use_passes(w::InterventionWrapper) = _repeat_use_passes(wrapped_intervention(w))
 
 function refused_action(p::DeferRefused, cc::CapacityConstrained, times, action)
@@ -797,7 +798,9 @@ end
 # fit; a `HeldCapacity` also records the stay. An intervention that writes no
 # effect in `resolve_individual!` (a dose) goes through the action funnel.
 function resolve_individual!(w::_CapacityWrapper, ind, state)
-    resolve_individual!(w.intervention, ind, state)
+    _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
+        resolve_individual!(w.intervention, ind, state)
+    end
     resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
     return nothing
 end

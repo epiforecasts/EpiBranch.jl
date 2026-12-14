@@ -264,7 +264,9 @@ function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
         for i in order
             action = group[i]
             haskey(stays, action.individual.id) && continue
-            duration = _hold_duration(hc, action.individual, state)
+            duration = min(
+                _hold_duration(hc, action.individual, state), held_for(hc.intervention, action)
+            )
             occ = _occupancy_on(stays, resource)
             places = _places(hc, resource)
             if !_fits_stay(places, occ, action.time, action.time + duration)
@@ -359,11 +361,22 @@ end
 For extension authors: the day the effect `intervention` set directly on
 `individual` in `resolve_individual!` ends, which is when a
 [`HeldCapacity`](@ref) gets the place back. The default, `Inf`, holds it until
-[`release_capacity!`](@ref) or the `hold` given to the wrapper. Defined for
-[`Isolation`](@ref), where the stay ends at the release time of the isolation.
+[`release_capacity!`](@ref) or the `hold` given to the wrapper.
 """
 held_until(::AbstractIntervention, ind) = Inf
-held_until(::Isolation, ind) = isolation_release_time(ind)
+
+"""
+    held_for(intervention, action) -> Float64
+
+For extension authors: how many days the place for `action`, one of the
+[`InterventionAction`](@ref EpiBranch.InterventionAction)s `intervention`
+proposes, is held once it is admitted. A [`HeldCapacity`](@ref) holds it for
+the shorter of this and its `hold`. The default, `Inf`, leaves the length to
+`hold`. Defined for [`Isolation`](@ref), where the place is held for the
+isolation itself.
+"""
+held_for(::AbstractIntervention, action) = Inf
+held_for(::Isolation, action) = action.claim!.duration
 
 # The cap on places held at once is counted across the whole population.
 gates_on_population_clock(::HeldCapacity) = true

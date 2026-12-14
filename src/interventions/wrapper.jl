@@ -108,6 +108,7 @@ risk_applies(w::InterventionWrapper, route) = risk_applies(wrapped_intervention(
 capacity_key(w::InterventionWrapper) = capacity_key(wrapped_intervention(w))
 capacity_time_key(w::InterventionWrapper) = capacity_time_key(wrapped_intervention(w))
 held_until(w::InterventionWrapper, ind) = held_until(wrapped_intervention(w), ind)
+held_for(w::InterventionWrapper, action) = held_for(wrapped_intervention(w), action)
 intervention_actions(w::InterventionWrapper, state, candidates) = intervention_actions(wrapped_intervention(w), state, candidates)
 may_revise(w::InterventionWrapper, prior, new) = may_revise(wrapped_intervention(w), prior, new)
 acts_on_population(w::InterventionWrapper) = acts_on_population(wrapped_intervention(w))
