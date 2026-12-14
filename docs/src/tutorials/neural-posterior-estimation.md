@@ -164,8 +164,10 @@ lower, upper = band(level)
 fig = Figure(size = (1150, 340))
 labels = ["contact-interval scale", "mean infectious period", "reporting probability"]
 for i in 1:3
-    ax = Axis(fig[1, i]; title = labels[i], xlabel = "fractional rank")
+    ax = Axis(fig[1, i]; title = labels[i], xlabel = "fractional rank",
+        ylabel = i == 1 ? "ECDF difference" : "")
     band!(ax, collect(grid), lower, upper; color = (:grey, 0.3))
+    hlines!(ax, 0; color = :grey50)
     for r in results
         lines!(ax, collect(grid), ecdf_difference(r.ranks[i, :]); label = "$(r.n) households")
     end
@@ -300,6 +302,24 @@ comparison = map(1:10) do r
         mcmc = [quantile(vec(mcmc[:, i, :]), q) for i in 1:2],
         npe = [quantile(npe[i, :], q) for i in 1:2])
 end
+
+fig = Figure(size = (900, 340))
+for (i, label) in enumerate(labels[1:2])
+    ax = Axis(fig[1, i]; title = label, xlabel = "data set", ylabel = i == 1 ? "days" : "",
+        xticks = 1:10)
+    for (k, c) in enumerate(comparison)
+        for (fit, shift, colour) in ((c.mcmc, -0.15, :black), (c.npe, 0.15, Makie.wong_colors()[1]))
+            rangebars!(ax, [k + shift], [fit[i][1]], [fit[i][3]]; color = colour, linewidth = 2)
+            scatter!(ax, [k + shift], [fit[i][2]]; color = colour)
+        end
+        scatter!(ax, [k], [c.θ[i]]; marker = :xcross, color = Makie.wong_colors()[6], markersize = 9)
+    end
+end
+Legend(fig[1, 3],
+    [LineElement(color = :black, linewidth = 2), LineElement(color = Makie.wong_colors()[1], linewidth = 2),
+        MarkerElement(marker = :xcross, color = Makie.wong_colors()[6])],
+    ["slice sampler", "neural estimator", "true value"]; framevisible = false)
+fig
 ```
 
 ![Posterior medians and 90% intervals from the slice sampler and the neural estimator for 10 fully reported data sets, with the true values](../assets/tutorials/npe-reference.png)
