@@ -29,7 +29,7 @@ A model qualifies when nothing about an individual feeds back on
 transmission, apart from the depletion of a finite population by type, which
 may start with immune people, and the vaccination campaigns, which are applied
 to the counts as doses, and its generation time is a distribution on whole
-days, as is every delay of a [`ModelSpec`](@ref)'s attributes and progression.
+days, as is every delay in the attributes and progression of a [`ModelSpec`](@ref).
 A [`BranchingProcess`](@ref) may have several infectiousness windows or
 several types. A method for a new model type gives it the count-level path.
 The rule is a [`CountRule`](@ref), or a [`CountRules`](@ref) for several
