@@ -109,24 +109,30 @@ struct _MaskLessRule <: ConditionOn end
         @test HouseholdProcess([2], Exponential(1.0); introductions = IntroductionHazard(rate = 0.05)) isa
             HouseholdProcess
         @test HouseholdProcess(
-            [2], Exponential(1.0); introductions = IntroductionHazard(rate = Exponential(20.0))) isa
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = Exponential(20.0))
+        ) isa
             HouseholdProcess
 
         # so is a vector with one entry per person, or a function of a person's
         # number, for a community hazard that differs between people
         @test HouseholdProcess(
-            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.01, 0.02, 0.02, 0.02])) isa HouseholdProcess
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.01, 0.02, 0.02, 0.02])
+        ) isa HouseholdProcess
         @test HouseholdProcess(
-            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.01 : 0.02)) isa HouseholdProcess
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.01 : 0.02)
+        ) isa HouseholdProcess
 
         @test_throws ArgumentError HouseholdProcess([0, 2], Exponential(1.0))
         @test_throws ArgumentError HouseholdProcess(
-            [2], Exponential(1.0); introductions = IntroductionHazard(rate = -1.0))
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = -1.0)
+        )
         @test_throws ArgumentError HouseholdProcess(
-            [2], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, -0.02]))
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, -0.02])
+        )
         # a vector must have one entry per person, not per household
         @test_throws DimensionMismatch HouseholdProcess(
-            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.02]))
+            [2, 3], Exponential(1.0); introductions = IntroductionHazard(rate = [0.01, 0.02])
+        )
     end
 
     @testset "uncovered terminal state warns" begin
@@ -397,7 +403,8 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                introductions = IntroductionHazard(rate = 0.05, until = 30.0));
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
+            );
             progression = _sir(6.0)
         )
         df = linelist(simulate(m; rng = StableRNG(5)))
@@ -411,7 +418,8 @@ struct _MaskLessRule <: ConditionOn end
         build(attrs, ivs) = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                introductions = IntroductionHazard(rate = 0.05, until = 30.0));
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
+            );
             progression = _sir(6.0), attributes = attrs, interventions = ivs
         )
         @test !any(
@@ -504,7 +512,8 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 1500), Exponential(true_scale);
-                introductions = IntroductionHazard(rate = 0.05, until = Tobs));
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
+            );
             progression = _sir(L)
         )
         state = simulate(m; rng = StableRNG(7))
@@ -561,7 +570,8 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                introductions = IntroductionHazard(rate = 0.1, until = Tobs));
+                introductions = IntroductionHazard(rate = 0.1, until = Tobs)
+            );
             progression = _sir(12.0)
         )
         data = household_infections(simulate(m; rng = StableRNG(71)), m)
@@ -589,7 +599,8 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(6, 1500), Exponential(10.0);
-                introductions = IntroductionHazard(rate = 0.1, until = 2.0));
+                introductions = IntroductionHazard(rate = 0.1, until = 2.0)
+            );
             progression = _sir(12.0)
         )
         state = simulate(m; rng = StableRNG(71))
@@ -716,7 +727,8 @@ struct _MaskLessRule <: ConditionOn end
         m = ModelSpec(
             HouseholdProcess(
                 fill(4, 500), Exponential(3.0);
-                introductions = IntroductionHazard(rate = 0.05, until = Tobs));
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
+            );
             progression = _sir(6.0)
         )
         state = simulate(m; rng = StableRNG(102))
@@ -869,7 +881,8 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                introductions = IntroductionHazard(rate = 0.05, until = Tobs));
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
+            );
             progression = _sir(6.0)
         )
         de = household_infections(simulate(me; rng = StableRNG(106)), me)
@@ -1052,7 +1065,8 @@ struct _MaskLessRule <: ConditionOn end
             m = ModelSpec(
                 HouseholdProcess(
                     rand(StableRNG(seed), 1:6, 200), Weibull(1.5, 4.0);
-                    introductions = IntroductionHazard(rate = ext, until = Tobs));
+                    introductions = IntroductionHazard(rate = ext, until = Tobs)
+                );
                 progression = latent, interventions, attributes = clinical
             )
             d = household_infections(simulate(m; rng = StableRNG(seed)), m)
@@ -1122,7 +1136,8 @@ struct _MaskLessRule <: ConditionOn end
         me = ModelSpec(
             HouseholdProcess(
                 fill(4, 300), Exponential(3.0);
-                introductions = IntroductionHazard(rate = 0.05, until = Tobs));
+                introductions = IntroductionHazard(rate = 0.05, until = Tobs)
+            );
             progression = _sir(6.0)
         )
         de = household_infections(simulate(me; rng = StableRNG(106)), me)

@@ -123,12 +123,14 @@ honoured_without_should_stop(::MaxGenerations) = true
 
 """
     SimOpts(; n_initial, initial_cases, index_types, max_cases, max_generations,
-            max_time, stopping_rules)
+            max_time, stopping_rules, initial_times)
 
 Settings for how a simulation starts (`n_initial` index cases, or the
 `initial_cases` IDs, with `index_types` setting their types on a multi-type
 model) and when it stops. [`simulate`](@ref) takes the same keywords and
-builds this for you. Natural history, population characteristics and
+builds this for you. `initial_times`, one day for each of the `initial_cases`,
+infects those hosts at those times rather than at day 0, as
+[`state_from_cases`](@ref) does for a model of a fixed population. Natural history, population characteristics and
 interventions are set with a [`ModelSpec`](@ref).
 
 The run stops at the first generation at which any of the

@@ -369,3 +369,8 @@ function validate_initial_cases(model::RoutedNetwork, opts::SimOpts)
 end
 
 introductions(m::RoutedNetwork) = m.introductions
+host_count(m::RoutedNetwork) = m.n
+
+function _initialise_observed(process::RoutedNetwork, cases::AbstractDataFrame; kwargs...)
+    return _initialise_observed_hosts(process, cases; kwargs...)
+end

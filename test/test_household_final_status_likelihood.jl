@@ -22,7 +22,8 @@
     @testset "two people: matches Ball's construction by hand" begin
         α, T, β, L = 0.15, 4.0, 0.6, 2.0
         process = HouseholdProcess(
-            [2], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [2], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         π_esc = exp(-α * T)       # escapes the community
         q = exp(-β * L)           # escapes a single household-mate's contact
 
@@ -50,7 +51,8 @@
     @testset "complete patterns of a household sum to one" begin
         α, T, β, L = 0.1, 5.0, 0.4, 3.0
         process = HouseholdProcess(
-            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         total = sum(
             exp(loglikelihood(HouseholdFinalStatuses(collect(pattern)), process; window = L))
                 for pattern in Iterators.product(fill((true, false), 3)...)
@@ -70,7 +72,8 @@
         infected = reshape(is_infected.(individuals(state)), 3, n)
 
         process = HouseholdProcess(
-            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         for pattern in ([true, false, false], [true, true, false], [true, true, true])
             observed = count(k -> infected[:, k] == pattern, 1:n) / n
             expected = exp(
@@ -84,7 +87,8 @@
     @testset "random window: one infector's contacts share its window" begin
         α, T, β, θ = 0.15, 4.0, 0.3, 5.0
         process = HouseholdProcess(
-            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         π_esc = exp(-α * T)
         # Only person 1 infected: they escape both household-mates' contacts
         # over one shared window, E[exp(-2βW)] = (1/θ) / (1/θ + 2β) for W ~
@@ -105,7 +109,8 @@
     @testset "susceptibility and infectiousness shift the probability of spread" begin
         α, T, β, L = 0.1, 4.0, 0.5, 2.0
         process = HouseholdProcess(
-            [2], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [2], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         data = HouseholdFinalStatuses([true, true])
         base = loglikelihood(data, process; window = L)
         less_susceptible = loglikelihood(
@@ -144,7 +149,8 @@
     @testset "reads the window from a ModelSpec's progression" begin
         α, T, β, L = 0.1, 5.0, 0.4, 2.0
         process = HouseholdProcess(
-            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T))
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
         m = ModelSpec(
             process;
             progression = [Transition(:recovered; from = :infection, delay = L, terminal = true)]
@@ -176,13 +182,15 @@
         )
 
         unbounded = HouseholdProcess(
-            [2], Exponential(1.0); introductions = IntroductionHazard(rate = 0.1, until = Inf))
+            [2], Exponential(1.0); introductions = IntroductionHazard(rate = 0.1, until = Inf)
+        )
         @test_throws ArgumentError loglikelihood(
             HouseholdFinalStatuses([true, false]), unbounded; window = 2.0
         )
 
         pk = HouseholdProcess(
-            [2], PairKernel(ctx -> Exponential(1.0)); introductions = IntroductionHazard(rate = 0.1, until = 5.0))
+            [2], PairKernel(ctx -> Exponential(1.0)); introductions = IntroductionHazard(rate = 0.1, until = 5.0)
+        )
         @test_throws ArgumentError loglikelihood(
             HouseholdFinalStatuses([true, false]), pk; window = 2.0
         )
@@ -191,10 +199,12 @@
     @testset "calendar external hazard" begin
         data = HouseholdFinalStatuses([true, false, false])
         flat = HouseholdProcess(
-            [3], Exponential(3.0); introductions = IntroductionHazard(rate = 0.05, until = 10.0))
+            [3], Exponential(3.0); introductions = IntroductionHazard(rate = 0.05, until = 10.0)
+        )
         steps = HouseholdProcess(
             [3], Exponential(3.0);
-            introductions = IntroductionHazard(rate = Steps([5.0], [0.05, 0.05]), until = 10.0))
+            introductions = IntroductionHazard(rate = Steps([5.0], [0.05, 0.05]), until = 10.0)
+        )
         @test loglikelihood(data, steps; window = 6.0) ≈
             loglikelihood(data, flat; window = 6.0)
     end

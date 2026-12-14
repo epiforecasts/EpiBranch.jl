@@ -194,7 +194,8 @@ end
             adj = _random_graph(400, 900, StableRNG(seed))
             m = ModelSpec(
                 NetworkProcess(
-                    adj, Weibull(1.5, 4.0); introductions = IntroductionHazard(rate = ext, until = Tobs));
+                    adj, Weibull(1.5, 4.0); introductions = IntroductionHazard(rate = ext, until = Tobs)
+                );
                 progression = _seir(5.0), interventions, attributes = clinical
             )
             d = network_infections(simulate(m; n_initial = 3, rng = StableRNG(seed)), m)
@@ -239,7 +240,8 @@ end
         θ = [log(6.0), log(0.004), log(3.0)]
         m = ModelSpec(
             NetworkProcess(
-                adj, Exponential(6.0); introductions = IntroductionHazard(rate = hazard(θ), until = 40.0));
+                adj, Exponential(6.0); introductions = IntroductionHazard(rate = hazard(θ), until = 40.0)
+            );
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(13)), m)

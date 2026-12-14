@@ -213,11 +213,11 @@ end
         spec = ModelSpec(build(IntroducedCases(rate = 0.1, until = 20.0)); progression = sir)
         counts = [
             length(
-                    filter(
-                        i -> get(i.state, :infection_route, nothing) === :external,
-                        infected(simulate(spec; initial_cases = [1], max_time = 50.0, rng = StableRNG(s)))
-                    )
+                filter(
+                    i -> get(i.state, :infection_route, nothing) === :external,
+                    infected(simulate(spec; initial_cases = [1], max_time = 50.0, rng = StableRNG(s)))
                 )
+            )
                 for s in 1:200
         ]
         @test isapprox(sum(counts) / 200, 2.0; atol = 0.4)

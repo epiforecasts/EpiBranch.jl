@@ -12,7 +12,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            introductions = IntroductionHazard(rate = 0.05, until = 200.0));
+            introductions = IntroductionHazard(rate = 0.05, until = 200.0)
+        );
         progression = _waning_progression()
     )
     state = simulate(model; rng = StableRNG(1))
@@ -43,7 +44,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(1, n), Exponential(1.5);
-            introductions = IntroductionHazard(rate = rates, until = 200.0));
+            introductions = IntroductionHazard(rate = rates, until = 200.0)
+        );
         progression = _waning_progression()
     )
     state = simulate(model; rng = StableRNG(1))
@@ -74,7 +76,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            introductions = IntroductionHazard(rate = 0.05, until = 200.0));
+            introductions = IntroductionHazard(rate = 0.05, until = 200.0)
+        );
         progression = _waning_progression(),
         interventions = [recorder]
     )
@@ -90,7 +93,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            introductions = IntroductionHazard(rate = 0.05, until = 200.0));
+            introductions = IntroductionHazard(rate = 0.05, until = 200.0)
+        );
         progression = [Transition(:recovered; from = :infection, delay = 2.0)]
     )
     state = simulate(model; rng = StableRNG(1))
@@ -104,7 +108,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            introductions = IntroductionHazard(rate = 0.05, until = 200.0));
+            introductions = IntroductionHazard(rate = 0.05, until = 200.0)
+        );
         progression = [
             Transition(:recovered; from = :infection, delay = 2.0),
             Transition(:susceptible_again; from = :recovered, delay = 3.0, probability = 0.5),
@@ -120,7 +125,8 @@ end
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
-            introductions = IntroductionHazard(rate = 0.05, until = 200.0));
+            introductions = IntroductionHazard(rate = 0.05, until = 200.0)
+        );
         progression = _waning_progression()
     )
     state = simulate(model; rng = StableRNG(1))

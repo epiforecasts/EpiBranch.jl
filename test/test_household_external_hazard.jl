@@ -12,7 +12,8 @@
         ) isa HouseholdProcess
         @test HouseholdProcess(
             sizes, Exponential(3.0);
-            introductions = IntroductionHazard(rate = [fill(Exponential(100.0), 20); fill(0.005, 20)], until = 60.0)) isa HouseholdProcess
+            introductions = IntroductionHazard(rate = [fill(Exponential(100.0), 20); fill(0.005, 20)], until = 60.0)
+        ) isa HouseholdProcess
         @test_throws DimensionMismatch HouseholdProcess(
             sizes, Exponential(3.0); introductions = IntroductionHazard(rate = arm[1:39], until = 60.0)
         )
@@ -236,10 +237,11 @@ end
         )
         model = HouseholdProcess(
             [2, 1], Exponential(2.0);
-            introductions = IntroductionHazard(rate = MassActionHazard(; transmission_rate = β, population_size = N), until = 5.0))
+            introductions = IntroductionHazard(rate = MassActionHazard(; transmission_rate = β, population_size = N), until = 5.0)
+        )
         @test loglikelihood(data, model) ≈
             pairwise_surv_loglik(
-                model.kernel, data; external_hazard = EpiBranch._external_hazard(model)
-            )
+            model.kernel, data; external_hazard = EpiBranch._external_hazard(model)
+        )
     end
 end

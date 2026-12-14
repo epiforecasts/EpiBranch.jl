@@ -17,7 +17,7 @@ using Graphs: SimpleDiGraph, add_edge!, complete_graph, nv, path_graph
 
     # Keyword arguments pass through to the adjacency-list constructor.
     mh = NetworkProcess(g, Exponential(2.0); introductions = IntroductionHazard(rate = 0.05))
-    @test mh.external_hazard == 0.05
+    @test only(introductions(mh)).rate == 0.05
 
     # The graph is the population, and a fast kernel on a clique reaches every
     # node, so an outbreak saturates at the node count.

@@ -455,6 +455,21 @@ function _draw_counts!(
     return nothing
 end
 
+# The contact offsets of each type, for `state_from_cases` to give a multi-type
+# window the later contacts it conditioned on, whose times are already known.
+struct _TypedOffsets{T <: Real}
+    times::Vector{Vector{T}}
+end
+_window_kernel(::_TypedOffsets, window_kernel, ind) = NoGenerationTime()
+function _draw_counts!(
+        o::_Offspring, race, ind, offsets::_TypedOffsets, from_t, kernel, born
+    )
+    for (type_idx, times) in enumerate(offsets.times), Δt in times
+        _draw_contact!(o, race, ind, from_t, _FixedOffset(Δt), type_idx, born)
+    end
+    return nothing
+end
+
 # A window timed from a later state, such as onset, can draw a time before the
 # case's own infection. No exposure happens then, so the draw gets no place.
 function _draw_contact!(o::_Offspring, race, ind, from_t, kernel, type_idx, born)

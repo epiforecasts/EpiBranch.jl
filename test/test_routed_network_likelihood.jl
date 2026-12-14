@@ -128,7 +128,8 @@ end
         @test pairwise_surv_loglik(windows, data; external_hazard = silent) !=
             loglikelihood(data, shared)
         @test_throws DimensionMismatch RoutedNetwork(
-            windows; introductions = IntroductionHazard(rate = fill(0.01, 119), until = 20.0))
+            windows; introductions = IntroductionHazard(rate = fill(0.01, 119), until = 20.0)
+        )
     end
 
     @testset "simulate → loglikelihood recovers both routes' kernel scales jointly" begin

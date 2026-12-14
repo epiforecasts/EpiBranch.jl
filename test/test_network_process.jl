@@ -102,18 +102,23 @@ end
             NetworkProcess
         @test_throws ArgumentError NetworkProcess(
             ring, Exponential(2.0);
-            introductions = IntroductionHazard(rate = -1.0))
+            introductions = IntroductionHazard(rate = -1.0)
+        )
 
         # so is a vector with one entry per node, or a function of a node's
         # number, for a community hazard that differs between them
         @test NetworkProcess(
-            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 5))) isa NetworkProcess
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 5))
+        ) isa NetworkProcess
         @test NetworkProcess(
-            ring, Exponential(2.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.05 : 0.01)) isa NetworkProcess
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = j -> j <= 2 ? 0.05 : 0.01)
+        ) isa NetworkProcess
         @test_throws ArgumentError NetworkProcess(
-            ring, Exponential(2.0); introductions = IntroductionHazard(rate = [0.05, -0.01, 0.0, 0.0, 0.0]))
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = [0.05, -0.01, 0.0, 0.0, 0.0])
+        )
         @test_throws DimensionMismatch NetworkProcess(
-            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 4)))
+            ring, Exponential(2.0); introductions = IntroductionHazard(rate = fill(0.05, 4))
+        )
 
         # a matrix builds the same ring structure
         A = zeros(5, 5)
@@ -469,7 +474,8 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                introductions = IntroductionHazard(rate = 0.05, until = 30.0));
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
+            );
             progression = _sir(6.0)
         )
         state = simulate(m; rng = StableRNG(5))
@@ -491,7 +497,8 @@ end
                 # community introductions
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    introductions = IntroductionHazard(rate = ext, until = 30.0));
+                    introductions = IntroductionHazard(rate = ext, until = 30.0)
+                );
                 progression = _sir(6.0), interventions = ivs,
                 attributes = transmission_traits(; susceptibility)
             )
@@ -516,7 +523,8 @@ end
             m = ModelSpec(
                 NetworkProcess(
                     ring_adjacency(n), Exponential(1.0e6);
-                    introductions = IntroductionHazard(rate = 0.05, until = 30.0));
+                    introductions = IntroductionHazard(rate = 0.05, until = 30.0)
+                );
                 progression = _sir(6.0), interventions = ivs, attributes = clinical
             )
             return sum(infected(simulate(m; rng = StableRNG(s))) for s in 1:5) / 5
@@ -600,7 +608,8 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                introductions = IntroductionHazard(rate = Uniform(0.0, 20.0), until = 25.0));
+                introductions = IntroductionHazard(rate = Uniform(0.0, 20.0), until = 25.0)
+            );
             progression = _sir(6.0)
         )
         df = linelist(simulate(m; rng = StableRNG(13)))
@@ -628,7 +637,8 @@ end
         # an external hazard that is neither a number nor a distribution is rejected
         @test_throws ArgumentError NetworkProcess(
             ring, Exponential(2.0);
-            introductions = IntroductionHazard(rate = "not a hazard"))
+            introductions = IntroductionHazard(rate = "not a hazard")
+        )
     end
 
     @testset "conditioned simulation" begin
@@ -787,7 +797,8 @@ end
         m = ModelSpec(
             NetworkProcess(
                 ring_adjacency(n), Exponential(2.0);
-                introductions = IntroductionHazard(rate = 0.05, until = 30.0));
+                introductions = IntroductionHazard(rate = 0.05, until = 30.0)
+            );
             progression = _sir(6.0)
         )
         state = simulate(m; rng = StableRNG(5))
@@ -867,7 +878,8 @@ end
         @test RoutedNetwork([w(:a, a)]; introductions = IntroductionHazard(rate = fill(0.01, 6))) isa
             RoutedNetwork
         @test_throws DimensionMismatch RoutedNetwork(
-            [w(:a, a)]; introductions = IntroductionHazard(rate = fill(0.01, 5)))
+            [w(:a, a)]; introductions = IntroductionHazard(rate = fill(0.01, 5))
+        )
     end
 
     @testset "RoutedNetwork: lazy population" begin
@@ -1984,7 +1996,8 @@ end
 @testset "Chosen initial cases are infected whatever the risks" begin
     adjacency = [Int[] for _ in 1:6]
     process = NetworkProcess(
-        adjacency, Exponential(1.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0))
+        adjacency, Exponential(1.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0)
+    )
     vaccine = MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)
     state = simulate(
         ModelSpec(
@@ -2006,7 +2019,8 @@ end
     reach = [Int[] for _ in 1:n]
     process = RoutedNetwork(
         [RouteWindow(:a; until = (:recovered,), kernel = Exponential(1.0), reach = reach)];
-        introductions = IntroductionHazard(rate = 0.001, until = 50.0))
+        introductions = IntroductionHazard(rate = 0.001, until = 50.0)
+    )
     m = ModelSpec(
         process;
         progression = [Transition(:recovered; delay = 5.0, terminal = true)],

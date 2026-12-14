@@ -49,7 +49,8 @@ end
     prog = [Transition(:recovered; delay = 5.0, terminal = true)]
     vaccine = MassVaccination(eligibility_time = -30.0, leaky_efficacy = 1.0)
     process = HouseholdProcess(
-        fill(3, 10), Exponential(2.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0))
+        fill(3, 10), Exponential(2.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0)
+    )
     state = simulate(
         ModelSpec(process; progression = prog, interventions = [vaccine]);
         initial_cases = [1, 4], rng = StableRNG(1)
