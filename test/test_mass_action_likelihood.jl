@@ -110,6 +110,25 @@ end
         )
     end
 
+    @testset "introductions are refused rather than ignored" begin
+        intro = IntroductionHazard(rate = 0.05)
+        @test_throws ArgumentError loglikelihood(
+            data,
+            HomogeneousProcess(;
+                transmission_rate = β, population_size = N, introductions = intro
+            )
+        )
+        @test_throws ArgumentError loglikelihood(
+            data,
+            ModelSpec(
+                HomogeneousProcess(;
+                    transmission_rate = β, population_size = N,
+                    calendar = nothing, introductions = intro
+                ); progression = prog
+            )
+        )
+    end
+
     @testset "components the layer cannot represent are refused" begin
         spec = ModelSpec(
             HomogeneousProcess(; transmission_rate = β, population_size = N);

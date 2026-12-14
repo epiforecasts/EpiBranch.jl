@@ -100,6 +100,7 @@ function Distributions.loglikelihood(
     )
     N = model.population_size
     length(data) == N || _population_mismatch(length(data), N)
+    _refuse_introductions(model)
     if model.calendar !== nothing
         return _clique_loglik(
             data, (_, _) -> model.transmission_rate / N, model.calendar, susceptibility
@@ -125,6 +126,7 @@ function Distributions.loglikelihood(
     )
     length(data) == population_size(model) ||
         _population_mismatch(length(data), population_size(model))
+    _refuse_introductions(model)
     return _clique_loglik(data, model.rate, model.calendar, susceptibility)
 end
 
@@ -134,6 +136,16 @@ function Distributions.loglikelihood(
     )
     validate_infection_likelihood(model)
     return loglikelihood(data, model.process; susceptibility = model.interventions)
+end
+
+function _refuse_introductions(model)
+    isempty(introductions(model)) || throw(
+        ArgumentError(
+            "the mass-action likelihood does not apply `introductions`: " *
+                "build the model without them"
+        )
+    )
+    return nothing
 end
 
 function _population_mismatch(n, N)
