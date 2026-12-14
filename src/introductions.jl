@@ -230,8 +230,6 @@ function _arrival_times(cases::IntroducedCases, opts::SimOpts, rng)
     return times
 end
 
-# The days on which a model's introduced cases arrive, for the race to place
-# each on a host still susceptible then.
 function _import_times(model, opts::SimOpts, rng)
     cases = _find_introduction(IntroducedCases, model)
     cases === nothing && return ()

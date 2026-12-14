@@ -1103,8 +1103,6 @@ function _sellke_race_typed!(
     # ring reaches it.
     case_contacts = _case_contacts(contacts, rts, race, max_generation)
     if resume === nothing
-        # An arrival is an event on member 0 with a negative reference, which
-        # no deferred action has.
         for t in arrivals
             _enqueue!(queue, _Event(T(t), 0, -1))
         end
@@ -1751,9 +1749,6 @@ function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
     return collect(chosen)
 end
 
-# An introduced case arriving at `t` infects a member chosen at random from
-# those not yet infected then, so one that contact has infected earlier is not
-# picked. Nothing happens once everyone is infected.
 function _arrive!(race, t)
     processed = race.processed
     k = 0
@@ -2195,10 +2190,9 @@ blocked introduction is followed by the next one from the same hazard. The risks
 of isolation and quarantine are not: they
 stand in for removing an infector, and the source of an introduction is outside
 the population. Omit `introduction` for a model whose seeds are index cases, which
-are put to no risk at all. `arrivals`, a vector of days, are introduced cases from outside the population:
-each infects a member chosen at random from those not yet infected on its day,
-and is recorded as an introduction like a seeded time when `introduction` is
-given. `seeded`, the ids of chosen initial cases, are
+are put to no risk at all. `arrivals`, a vector of days, are introduced cases:
+each infects a member chosen at random from those not yet infected on its day.
+`seeded`, the ids of chosen initial cases, are
 seeded as index cases even when `introduction` is given: infected at the seed
 whatever the risks, and recorded with `:seeded` set rather than as
 introductions. A model that gives `introduction` and also seeds chosen initial
