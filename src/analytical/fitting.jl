@@ -363,8 +363,8 @@ criticality, and large `n_sim` is needed to estimate R tightly. Where the
 model has a closed form, prefer it.
 """
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
-    # The closed form is read before the model's parts go to the simulating
-    # core, so the exact path never passes the process through a call that
+    # Take the closed form before the parts of the model go to the simulating
+    # core. The exact path then never passes the process through a call that
     # only the simulation needs.
     if _has_closed_form_law(m)
         folded = _exact_reported_chain_size(
@@ -379,8 +379,8 @@ function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec};
     )
 end
 
-# The simulation keywords are accepted and ignored so that both paths take the
-# same ones; only `prob_concluded` matters to the exact law.
+# Both paths accept the same keywords. The simulation ones are ignored here;
+# only `prob_concluded` matters to the exact law.
 function _chain_size_closed_loglik(
         data::ChainSizes, dist;
         max_cases::Union{Int, Nothing, Missing} = missing,
@@ -408,8 +408,8 @@ function _check_prob_concluded(prob_concluded, data::ChainSizes)
 end
 
 # Shared core: evaluate `data` against `process` with the modelling layers
-# passed explicitly, so a bare process supplies its own and a `ModelSpec`
-# supplies the spec's. It simulates; the exact path is taken before it.
+# passed explicitly. A bare process supplies its own layers and a `ModelSpec`
+# supplies those of the spec. It simulates; the exact path is taken before it.
 function _chain_size_model_loglik(
         data::ChainSizes, process, ivs, attrs, prog, obs, rec;
         max_cases::Union{Int, Nothing, Missing} = missing,
