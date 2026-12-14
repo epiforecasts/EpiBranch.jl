@@ -641,7 +641,7 @@ HouseholdFinalStatuses
 ```@docs
 mass_action_infections
 MassActionInfections
-Distributions.loglikelihood(::MassActionInfections, ::MixingProcess)
+Distributions.loglikelihood(::MassActionInfections, ::HomogeneousProcess)
 ```
 
 #### Network data
