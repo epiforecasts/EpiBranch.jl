@@ -580,8 +580,7 @@ EpiBranch.gates_on_population_clock(::_DeclaredIntervention) = false
         external = ModelSpec(
             HouseholdProcess(
                 fill(4, 10), Exponential(1 / β);
-                external_hazard = 0.01, community_end = 30.0
-            );
+                introductions = IntroductionHazard(rate = 0.01, until = 30.0));
             progression = [
                 Transition(
                     :recovered; from = :infection, rate = γ,

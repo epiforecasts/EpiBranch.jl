@@ -23,8 +23,8 @@ _as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
 
 """
     NetworkProcess(adjacency, kernel; from = nothing,
-                   until = (:recovered, :died, :isolated), external_hazard = 0.0,
-                   community_end = Inf)
+                   until = (:recovered, :died, :isolated), introductions = nothing,
+                   calendar = nothing)
 
 Transmission over a fixed contact network: who can infect whom is set by the
 network, and each infectious person infects a neighbour after a random delay,
@@ -58,14 +58,17 @@ latent period produces that state and `:infection` otherwise. `until` names
 the states that end the infectious period, so adding a
 `Transition(:isolated, …)` cuts onward transmission.
 
-`external_hazard` adds infections from outside the network: a constant rate
-per person per day, a continuous distribution of the time (in days) at which
-each person would be infected from outside, or a piecewise-constant calendar
-schedule such as `Steps` giving the daily rate directly. To let it differ
-between people, give a vector with one rate, distribution or schedule per
-node, or a function `j -> rate, distribution or schedule` of node `j`'s
-number. These introductions happen only in the first `community_end` days, which
-must be finite when `external_hazard` is used.
+`introductions` feeds the run from outside the network: an
+[`IntroducedCases`](@ref), whose cases each infect a node chosen at random, an
+[`IntroductionHazard`](@ref), the rate per person per day at which a node is
+infected from outside (which can differ between nodes), or a tuple of both. The
+hazard acts only until its `until` day, which must be finite.
+
+`calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+`t -> multiplier`, scales every contact's rate by its value on the calendar
+day, as the `calendar` of a [`PairKernel`](@ref) does. It is built into the
+kernel, so `kernel` must be a distribution, a function of the pair or a
+`PairKernel` without a calendar of its own.
 
 Each node is created only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
@@ -84,13 +87,12 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{K, E} <: FixedPopulationProcess
+struct NetworkProcess{K, I <: Tuple} <: FixedPopulationProcess
     adjacency::Vector{Vector{Int}}   # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
-    external_hazard::E               # community force of infection (0 = none)
-    community_end::Float64                 # end of the community-importation window
+    introductions::I                 # IntroducedCases and IntroductionHazard
 end
 
 function NetworkProcess(
@@ -98,17 +100,14 @@ function NetworkProcess(
         kernel;
         from = nothing,
         until = (:recovered, :died, :isolated),
-        external_hazard = 0.0,
-        community_end = Inf
+        introductions = nothing,
+        calendar = nothing
     )
     adj = _as_adjacency(adjacency)
-    edge_kernel = _validate_kernel(kernel, adj)
-    hazard, community_end_value = validate_community_hazard(external_hazard, length(adj), community_end)
+    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adj)
+    intros = validate_introductions(introductions, length(adj))
 
-    return NetworkProcess(
-        adj, edge_kernel, from, Tuple(until),
-        hazard, community_end_value
-    )
+    return NetworkProcess(adj, edge_kernel, from, Tuple(until), intros)
 end
 
 """
@@ -138,11 +137,13 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
 end
 
 function _time_type(m::NetworkProcess)
-    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(m.external_hazard))
+    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(_external_hazard(m)))
 end
 
 # The population is the graph; there is no separate finite susceptible pool.
 population_size(::NetworkProcess) = NoPopulation()
+host_count(m::NetworkProcess) = length(m.adjacency)
+introductions(m::NetworkProcess) = m.introductions
 
 # A node's contacts are its graph neighbours, so contact tracing has a set to
 # act along here (see `trace_contacts!`).
@@ -156,7 +157,7 @@ function Base.show(io::IO, m::NetworkProcess)
     from = m.from === nothing ? "" : ", from=:$(m.from)"
     return print(
         io, "NetworkProcess(nodes=$n, edges=$n_edges, kernel=$kstr", from,
-        community_hazard_active(m.external_hazard) ? ", external_hazard=$(m.external_hazard))" : ")"
+        community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end
 

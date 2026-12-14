@@ -786,13 +786,15 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         )
     end
 
-    @testset "transmission_rate as a calendar schedule" begin
-        # A `Steps` schedule stands for β itself, so it must not be checked
-        # with `isfinite`, which only a plain number supports.
+    @testset "a calendar schedule scales β" begin
         p = HomogeneousProcess(;
+            transmission_rate = 0.4, calendar = Steps([30.0], [1.0, 0.5]),
+            population_size = 1000
+        )
+        @test p.calendar isa Steps
+        @test_throws "calendar" HomogeneousProcess(;
             transmission_rate = Steps([30.0], [0.4, 0.2]), population_size = 1000
         )
-        @test p.transmission_rate isa Steps
 
         N = 3000
         β = 2.0
@@ -810,7 +812,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # constant rate in disguise, so it reproduces the same final-size law
         # as a plain β (z ≈ 0.7968 at R0 = 2, mean infectious period 1).
         steady = HomogeneousProcess(;
-            transmission_rate = Steps([1.0e6], [β, β]), population_size = N
+            transmission_rate = 1.0, calendar = Steps([1.0e6], [β, β]), population_size = N
         )
         finals = [attack_rate(steady, s) for s in 1:40]
         major = filter(>(0.3), finals)
@@ -820,7 +822,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # A lockdown that turns transmission off shortly after the outbreak
         # starts leaves far fewer cases than one that never does.
         lockdown = HomogeneousProcess(;
-            transmission_rate = Steps([0.2], [β, 0.0]), population_size = N
+            transmission_rate = 1.0, calendar = Steps([0.2], [β, 0.0]), population_size = N
         )
         unrestricted = HomogeneousProcess(; transmission_rate = β, population_size = N)
         cut = mean(attack_rate(lockdown, s) for s in 1:40)
@@ -845,7 +847,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
             is_infected,
             simulate(
                 ModelSpec(
-                    HomogeneousProcess(; transmission_rate = rate, population_size = N);
+                    HomogeneousProcess(; transmission_rate = 1.0, calendar = rate, population_size = N);
                     progression = prog
                 );
                 n_initial = 5, rng = StableRNG(s)
@@ -865,7 +867,9 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         # own window opening.
         N = 10
         schedule = Steps([1.5], [1.0, 0.25])
-        process = HomogeneousProcess(; transmission_rate = schedule, population_size = N)
+        process = HomogeneousProcess(;
+            transmission_rate = 1.0, calendar = schedule, population_size = N
+        )
         state = EpiBranch.new_state(process, Transition[], NoAttributes(), StableRNG(1))
         EpiBranch.add_individuals!(
             state, N, AbstractIntervention[]; setup = (ind, i) -> nothing

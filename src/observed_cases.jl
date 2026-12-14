@@ -194,9 +194,9 @@ function _initialise_observed(
             "starting from observed cases is not supported for a multi-type process"
         )
     )
-    process.importations === nothing || throw(
+    isempty(process.introductions) || throw(
         ArgumentError(
-            "starting from observed cases does not apply `importations`: " *
+            "starting from observed cases does not apply `introductions`: " *
                 "build the process without them"
         )
     )

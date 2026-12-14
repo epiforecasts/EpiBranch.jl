@@ -150,11 +150,16 @@ struct SimOpts
     initial_cases::Union{Nothing, Vector{Int}}
     index_types::Union{Nothing, Vector{Int}, Distribution}
     stopping_rules::Vector{AbstractStoppingRule}
+    initial_times::Union{Nothing, Vector{Float64}}
 end
 
 # Positional form without `n_initial_given`; `n_initial_given` is then false.
 function SimOpts(n_initial, initial_cases, index_types, stopping_rules)
-    return SimOpts(n_initial, false, initial_cases, index_types, stopping_rules)
+    return SimOpts(n_initial, false, initial_cases, index_types, stopping_rules, nothing)
+end
+
+function SimOpts(n_initial, n_initial_given, initial_cases, index_types, stopping_rules)
+    return SimOpts(n_initial, n_initial_given, initial_cases, index_types, stopping_rules, nothing)
 end
 
 function SimOpts(;
@@ -164,8 +169,18 @@ function SimOpts(;
         max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
         max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
         max_time::Union{Real, Nothing} = nothing,
-        stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing
+        stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
+        initial_times::Union{AbstractVector{<:Real}, Nothing} = nothing
     )
+    initial_times === nothing || (
+        initial_cases !== nothing && length(initial_times) == length(initial_cases) &&
+            all(t -> isfinite(t) && t >= 0, initial_times)
+    ) || throw(
+        ArgumentError(
+            "initial_times needs initial_cases, one finite, non-negative time for each"
+        )
+    )
+    times = initial_times === nothing ? nothing : collect(Float64, initial_times)
     initial_cases !== nothing && n_initial !== nothing &&
         throw(ArgumentError("provide either initial_cases or n_initial, not both"))
     index_types isa AbstractVector && n_initial !== nothing && throw(
@@ -198,13 +213,13 @@ function SimOpts(;
         # vector, leaving the caller's untouched.
         rules = collect(AbstractStoppingRule, stopping_rules)
         any(r -> r isa Extinction, rules) || pushfirst!(rules, Extinction())
-        return SimOpts(count, n_initial !== nothing, ids, types, rules)
+        return SimOpts(count, n_initial !== nothing, ids, types, rules, times)
     end
     rules = AbstractStoppingRule[Extinction()]
     max_cases !== nothing && push!(rules, MaxCases(max_cases))
     max_generations !== nothing && push!(rules, MaxGenerations(max_generations))
     max_time !== nothing && push!(rules, MaxTime(Float64(max_time)))
-    return SimOpts(count, n_initial !== nothing, ids, types, rules)
+    return SimOpts(count, n_initial !== nothing, ids, types, rules, times)
 end
 
 """The case cap set by `opts` (`typemax(Int)` if none), used to flag

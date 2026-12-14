@@ -194,9 +194,7 @@ end
             adj = _random_graph(400, 900, StableRNG(seed))
             m = ModelSpec(
                 NetworkProcess(
-                    adj, Weibull(1.5, 4.0); external_hazard = ext,
-                    community_end = Tobs
-                );
+                    adj, Weibull(1.5, 4.0); introductions = IntroductionHazard(rate = ext, until = Tobs));
                 progression = _seir(5.0), interventions, attributes = clinical
             )
             d = network_infections(simulate(m; n_initial = 3, rng = StableRNG(seed)), m)
@@ -211,7 +209,7 @@ end
     @testset "community hazard" begin
         adj = _random_graph(1000, 3000, StableRNG(10))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(6.0); external_hazard = 0.005, community_end = 40.0);
+            NetworkProcess(adj, Exponential(6.0); introductions = IntroductionHazard(rate = 0.005, until = 40.0));
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(11)), m)
@@ -241,8 +239,7 @@ end
         θ = [log(6.0), log(0.004), log(3.0)]
         m = ModelSpec(
             NetworkProcess(
-                adj, Exponential(6.0); external_hazard = hazard(θ), community_end = 40.0
-            );
+                adj, Exponential(6.0); introductions = IntroductionHazard(rate = hazard(θ), until = 40.0));
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(13)), m)
@@ -268,7 +265,7 @@ end
         # over their neighbours' whole windows, as the simulation does
         adj = _random_graph(2000, 4000, StableRNG(16))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, community_end = 10.0);
+            NetworkProcess(adj, Exponential(8.0); introductions = IntroductionHazard(rate = 0.01, until = 10.0));
             progression = _seir(4.0)
         )
         data = network_infections(simulate(m; rng = StableRNG(17)), m)
@@ -290,7 +287,7 @@ end
         # open recorded as `Inf`
         adj = _random_graph(2000, 4000, StableRNG(16))
         m = ModelSpec(
-            NetworkProcess(adj, Exponential(8.0); external_hazard = 0.01, community_end = 10.0);
+            NetworkProcess(adj, Exponential(8.0); introductions = IntroductionHazard(rate = 0.01, until = 10.0));
             progression = _seir(4.0)
         )
         state = simulate(m; rng = StableRNG(17))
