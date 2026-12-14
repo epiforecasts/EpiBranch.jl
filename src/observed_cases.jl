@@ -380,7 +380,7 @@ end
 # A model over a fixed population has named hosts, so the table seeds them: each
 # host in `cases` is infected at its listed time, and the model draws what
 # follows from them up to `now`, keeping the draw only if no other host is
-# infected by then.
+# infected.
 function _initialise_observed_hosts(
         process::TransmissionModel, cases::AbstractDataFrame;
         interventions, attributes, progression, recorder, now, rng
@@ -409,10 +409,8 @@ function _initialise_observed_hosts(
     end
     throw(
         ArgumentError(
-            "no host outside `cases` stayed uninfected up to time $now_ in " *
-                "$_MAX_CONDITIONING_ATTEMPTS draws, so the table is implausible under the " *
-                "model: it lists too few hosts for the transmission that the listed ones " *
-                "make. Check the table, or use a lower transmission rate"
+            "every one of $_MAX_CONDITIONING_ATTEMPTS draws up to time $now_ infected a host " *
+                "outside `cases`, so the table is implausible under the model"
         )
     )
 end
@@ -503,10 +501,9 @@ For a model over a fixed population ([`HomogeneousProcess`](@ref),
 numbers in the population, and an `infection_time` column. Each named host is
 infected at its time as a chosen `initial_cases` host is, and the model draws
 the rest of the outbreak from them, up to `now`. The table is taken to list
-every host infected by `now`: the model's draws up to `now` are kept only if
-no other host is infected, and `ArgumentError` is raised after 100,000
-rejected draws. No other columns are read, so `parent_id`, `onset_time` and
-`isolation_time` are refused.
+every host infected by `now`: draws with any other host infected are rejected,
+and `ArgumentError` is raised after 100,000 rejections. No other columns are
+read.
 
 ```julia
 model = ModelSpec(
