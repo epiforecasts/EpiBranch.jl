@@ -518,40 +518,30 @@ over many calls should match a reference derivative.
     checked so far only against the parts of the simulation below, not the whole
     of `simulate`.
 
-The offspring distributions already compose with it, with no change needed in
-EpiBranch: `draw_offspring` calls `rand(rng, offspring)` on a plain
-Distributions.jl object, and StochasticAD overloads `rand` for `Poisson`
-directly and for `NegativeBinomial` (what `NegBin` returns) through its own
-Gamma-Poisson mixture. Averaging many single-draw estimates gives the
-derivative of the mean offspring count with respect to R:
+StochasticAD overloads `rand` for `Poisson`, `Bernoulli`, `Binomial`, `Geometric` and `Categorical` distributions whose parameter is a stochastic triple, so a negative binomial offspring count is written as its Gamma-Poisson mixture: a gamma-distributed rate that does not depend on the parameter, then a Poisson draw whose mean is `R` times that rate. Averaging many single-draw estimates gives the derivative of the mean offspring count with respect to R:
 
 ```@example inference
 using StochasticAD
 
+function negbin_offspring(rng, R, k)
+    rate = rand(rng, Gamma(k, 1 / k))
+    return rand(rng, Poisson(R * rate))
+end
+
 R0, k0 = 2.5, 0.5
 rng_sad = StableRNG(1)
 negbin_grad = mean(
-    StochasticAD.derivative_estimate(R -> rand(rng_sad, NegBin(R, k0)), R0)
+    StochasticAD.derivative_estimate(R -> negbin_offspring(rng_sad, R, k0), R0)
         for _ in 1:4000
 )
 println("d(mean offspring)/dR ≈ $(round(negbin_grad, digits = 2)) (exact: 1.0)")
 ```
 
-The competing-risk draw, which decides whether host
-susceptibility, infector infectiousness or an intervention's leaky effect
-blocks a transmission, draws from `Bernoulli(prob)` rather than comparing a
-raw uniform against `prob`, so `prob` is already free to be a
-`StochasticTriple`. That alone is not enough: the decision that follows the
-draw is itself a step function of `prob`, and StochasticAD refuses to branch
-on a triple directly. `StochasticAD.propagate` reruns a decision like that on
-each alternative the draw represents, instead of comparing against it:
+The competing-risk draw, which decides whether host susceptibility, infector infectiousness or an intervention's leaky effect blocks a transmission, draws from `Bernoulli(prob)` rather than comparing a raw uniform against `prob`, so `prob` is already free to be a `StochasticTriple`. That alone is not enough: StochasticAD refuses to branch on a triple, so a decision such as `blocked == 0 ? 1.0 : 0.0` raises an error. The decision has to be written as arithmetic on the draw instead, here `1 - blocked`:
 
 ```@example inference
-_survives(blocked::Integer) = blocked == 0 ? 1.0 : 0.0
-_survives(x::StochasticAD.StochasticTriple) = StochasticAD.propagate(_survives, x)
-
 function contacts_surviving(rng, prob, n)
-    return sum(_survives(rand(rng, Bernoulli(prob))) for _ in 1:n)
+    return sum(1 - rand(rng, Bernoulli(prob)) for _ in 1:n)
 end
 
 p0, n_contacts = 0.3, 2000
