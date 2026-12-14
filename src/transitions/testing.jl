@@ -38,9 +38,7 @@ function within_host(trajectory; key::Symbol = :trajectory)
     return WithinHost(trajectory, key)
 end
 
-"""Callable attribute builder `within_host` returns. Has a type, rather than
-being a bare closure, so [`EpiBranch.infection_likelihood_compatible`](@ref)
-can recognise it as leaving infection alone."""
+"""Callable attribute builder that `within_host` returns."""
 struct WithinHost{F}
     trajectory::F
     key::Symbol
@@ -51,7 +49,6 @@ function (w::WithinHost)(rng, ind)
     return nothing
 end
 
-# The trajectory can feed a kernel, so the offspring law is not assumed unchanged.
 offspring_law_unchanged(::WithinHost) = false
 
 """

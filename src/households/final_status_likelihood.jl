@@ -247,16 +247,12 @@ these multipliers for a simulation, but this likelihood ignores
 `model.attributes` entirely. Pass the multipliers it would have set directly
 through these keywords instead.
 
-For a `ModelSpec`, the interventions of the model give each person a further
-multiplier on susceptibility and infectiousness, read through
-[`susceptibility_components`](@ref EpiBranch.susceptibility_components) and
-[`infectiousness_scaling`](@ref EpiBranch.infectiousness_scaling) as the infection layers
-read them, from the per-person event times in `host_times` (such as
-`(immunity_time = [...],)`, `missing` for a person without one). With no infection times,
-an effect counts only when it is constant and in place from the start of follow-up (an
-event time at or before 0, and no waning, end or mixture of states). Any other effect, and
-any intervention that changes the infectious window, such as isolation, is refused with
-the reason.
+For a `ModelSpec`, the interventions of the model multiply each person's
+susceptibility and infectiousness, read from the per-person event times in
+`host_times` (such as `(immunity_time = [...],)`, `missing` for a person without
+one). An effect counts only when it is constant and in place from the start of
+follow-up. Any other effect, and any intervention that changes the infectious
+window, such as isolation, is refused.
 
 `model` needs a community `external_hazard` with a finite `community_end`: without
 one, nothing seeds a household's outbreak at all, because every household here
@@ -331,17 +327,12 @@ function Distributions.loglikelihood(
     return ll
 end
 
-# Whether `iv` leaves every case's infectious window as the progression sets
-# it: it does not override `infectious_removal_time`, nor does what it wraps.
 function _leaves_window(iv)
     iv isa InterventionWrapper && return _leaves_window(wrapped_intervention(iv))
     default = which(infectious_removal_time, Tuple{AbstractIntervention, Individual})
     return which(infectious_removal_time, Tuple{typeof(iv), Individual}) === default
 end
 
-# One person's constant multiplier from an effect on a hazard. With no times
-# observed, an effect is a multiplier only when it is in place from the start of
-# follow-up, with nothing that changes it afterwards.
 _final_status_factor(::Nothing, ::Int, ::String) = 1.0
 function _final_status_factor(s::HazardScaling, id::Int, what::String)
     (s.start <= 0 && s.factor isa Real && isinf(s.duration)) && return Float64(s.factor)
@@ -356,9 +347,6 @@ function _final_status_factor(s::HazardScaling, id::Int, what::String)
     )
 end
 
-# Each person's multiplier from the model's interventions, read through
-# `susceptibility_components` and `infectiousness_scaling` as the infection layers
-# read them, from the event times in `host_times` (such as `:immunity_time`).
 function _intervention_factors(interventions, n::Int, host_times::NamedTuple)
     for (key, col) in pairs(host_times)
         length(col) == n || throw(

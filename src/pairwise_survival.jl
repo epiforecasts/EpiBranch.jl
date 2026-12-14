@@ -612,7 +612,6 @@ infected whom; see [`InfectionLayer`](@ref).
 infection_likelihood_compatible(component) = false
 infection_likelihood_compatible(::NoAttributes) = true
 infection_likelihood_compatible(::ClinicalPresentation) = true
-# Characteristics and a trajectory that nothing in the likelihood reads.
 infection_likelihood_compatible(::Union{Demographics, Groups, GroupAttribute, WithinHost}) = true
 function infection_likelihood_compatible(components::Union{Tuple, AbstractVector})
     return all(infection_likelihood_compatible, components)
@@ -623,8 +622,6 @@ infection_likelihood_compatible(::Isolation) = true
 function infection_likelihood_compatible(ct::_Tracing)
     return infection_likelihood_compatible(ct.action)
 end
-# The likelihood reads removal for each route, so a route-narrowed intervention
-# is as compatible as the one it narrows.
 function infection_likelihood_compatible(o::OnRoutes)
     return infection_likelihood_compatible(o.intervention)
 end
