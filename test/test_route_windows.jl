@@ -16,9 +16,9 @@ end
 function EpiBranch.competing_risk(b::BlockFrom, parent, contact, state)
     return parent.id == b.id ? Risk(block_probability = 1.0) : nothing
 end
-# Its block stands in for taking the infector out of circulation.
+# Its block stands in for taking the infector out of every route but the household.
 function EpiBranch.risk_applies(::BlockFrom, route)
-    return EpiBranch.removed_by_interventions(route)
+    return route !== nothing && route.name !== :household
 end
 
 # Blocks every transmission into one named contact: a protection that belongs to
@@ -154,24 +154,26 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
 
         # defaults: start derived from the progression, never censored, reach
         # follows the name
-        d = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0), reach = [[2], [1]])
+        d = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2], [1]])
         @test d.from === nothing
         @test occursin("from=nothing", repr(d))
         @test d.until == ()
         @test d.reach == [[2], [1]]
 
-        # a route is removed by interventions unless it says otherwise
+        # every route is removed by interventions; only `OnRoutes` narrows that
         @test EpiBranch.removed_by_interventions(w)
-        @test !occursin("removed_by_interventions", repr(w))
-        r = RouteWindow(:community; kernel = Exponential(1.0), removed_by_interventions = false)
-        @test !EpiBranch.removed_by_interventions(r)
-        @test occursin("removed_by_interventions=false", repr(r))
         @test !EpiBranch.removed_by_interventions(nothing)
+        @test_throws "OnRoutes" RouteWindow(
+            :community; kernel = Exponential(1.0), removed_by_interventions = false
+        )
+        @test_throws "OnRoutes" RouteWindow(
+            :community; kernel = Exponential(1.0), removed_by_interventions = true
+        )
     end
 
     @testset "traceability is a validated probability" begin
         # every contact is nameable unless the route says otherwise
-        w = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0))
+        w = RouteWindow(:household; kernel = Exponential(1.0))
         @test w.traceable === 1.0
         @test !occursin("traceable", repr(w))
 
@@ -189,7 +191,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test_throws ArgumentError RouteWindow(:a; kernel = nothing, traceable = NaN)
         # the positional form validates too, so no construction path skips it
         @test_throws ArgumentError RouteWindow(
-            :a, nothing, (), nothing, :a, false,
+            :a, nothing, (), nothing, :a,
             :infection, 2.0
         )
     end
@@ -226,7 +228,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test window_close(ind, RouteWindow(:c; kernel = nothing)) == Inf
     end
 
-    @testset "isolation reaches a window only through removed_by_interventions" begin
+    @testset "isolation does not close a window that lists :isolated" begin
         ind = Individual(id = 1)
         set_isolated!(ind, 4.0; release_time = Inf)
         @test is_isolated(ind)
@@ -259,48 +261,44 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test size(RoutedNetwork([window]), []) > 100
         @test size(RoutedNetwork([window]), [iso]) < 20
         @test size(NetworkProcess(reach, Exponential(5.0)), [iso]) < 20
-        kept = RouteWindow(
-            :only; until = (:recovered,), removed_by_interventions = false,
-            kernel = Exponential(5.0), reach = reach
-        )
-        @test size(RoutedNetwork([kept]), [iso]) > 100
+        @test size(RoutedNetwork([window]), [OnRoutes(iso, (:other,))]) > 100
     end
 
-    @testset "removed_by_interventions can be turned off per route" begin
-        # Two routes differing only in whether the interventions
-        # remove them. That is how a control measure can cut
-        # one route and leaving another: the household route survives isolation,
-        # the community route does not.
+    @testset "OnRoutes cuts one route and leaves another" begin
+        # Isolation narrowed to the community route cuts it and leaves the
+        # household route running.
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         ind = Individual(id = 1)
         ind.infection_time = 0.0
         ind.state[:recovered_time] = 10.0
         set_isolated!(ind, 3.0; release_time = Inf, key = EpiBranch.ISOLATION_STRETCHES_KEY)
 
-        household = RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = nothing)
+        household = RouteWindow(:household; until = (:recovered,), kernel = nothing)
         community = RouteWindow(
             :community;
-            until = (:recovered,), removed_by_interventions = true, kernel = nothing
+            until = (:recovered,), kernel = nothing
         )
 
-        @test EpiBranch._route_close(ind, household, (iso,)) == 10.0   # not cut
-        @test EpiBranch._route_close(ind, community, (iso,)) == 3.0    # cut at isolation
+        at_home = OnRoutes(iso, (:community,))
+        @test EpiBranch._route_close(ind, household, (at_home,)) == 10.0   # not cut
+        @test EpiBranch._route_close(ind, community, (at_home,)) == 3.0    # cut at isolation
+        @test EpiBranch._route_close(ind, household, (iso,)) == 3.0
 
-        # Leaky isolation removes no one, so even the opted-in route runs on.
+        # Leaky isolation removes no one, so the route runs on.
         leaky = Isolation(
             delay = Exponential(1.0),
             post_isolation_transmission = 0.3, duration = Inf
         )
         @test EpiBranch._route_close(ind, community, (leaky,)) == 10.0
 
-        # With no interventions composed, opting in changes nothing.
+        # With no interventions composed, nothing cuts the route.
         @test EpiBranch._route_close(ind, community, ()) == 10.0
 
         # The public accessor gives the close the race uses once it is handed
         # the same interventions.
-        @test window_close(ind, community, (iso,)) == 3.0
+        @test window_close(ind, community, (at_home,)) == 3.0
         @test window_close(ind, community) == 10.0
-        @test window_close(ind, household, (iso,)) == 10.0
+        @test window_close(ind, household, (at_home,)) == 10.0
     end
 
     @testset "the race censors each route on its own window" begin
@@ -332,10 +330,10 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             !get(individuals(st)[to].state, :infected, false) ?
             ((to, Dirac(5.0)),) : ()
 
-        community = RouteWindow(:community; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(5.0))
-        household = RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0))
+        community = RouteWindow(:community; until = (:recovered,), kernel = Dirac(5.0))
+        household = RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0))
         routes = ((community, edge(2)), (household, edge(3)))
-        isolate = [Isolation(delay = Dirac(0.0), duration = Inf)]
+        isolate = [OnRoutes(Isolation(delay = Dirac(0.0), duration = Inf), (:community,))]
 
         @test infected_after(routes, AbstractIntervention[]) == [true, true, true]
         # isolation at 1 cuts the community contact at 5; the household one runs on
@@ -353,11 +351,8 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
     end
 
     @testset "OnRoutes narrows an intervention to only the named routes" begin
-        # Both routes are removed by interventions here, so a bare isolation
-        # closes both before either contact, due at 5. Wrapping it in
-        # `OnRoutes` leaves every route it does not name running, the same
-        # outcome the household route above gets by never opting in, but
-        # chosen by the intervention instead of the window.
+        # A bare isolation closes both routes before either contact, due at 5.
+        # Wrapping it in `OnRoutes` leaves every route it does not name running.
         prog = sir(10.0)
         onsets = clinical_presentation(
             incubation_period = Dirac(1.0), prob_asymptomatic = 0.0
@@ -374,11 +369,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
                 ((to, Dirac(5.0)),) : ()
             routes = (
                 (
-                    RouteWindow(:community; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(5.0)),
+                    RouteWindow(:community; until = (:recovered,), kernel = Dirac(5.0)),
                     edge(2),
                 ),
                 (
-                    RouteWindow(:household; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(5.0)),
+                    RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0)),
                     edge(3),
                 ),
             )
@@ -436,11 +431,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             end
             routes = (
                 (
-                    RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0)),
+                    RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0)),
                     edge(1, 2, 5.0),
                 ),
                 (
-                    RouteWindow(:community; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(0.5)),
+                    RouteWindow(:community; until = (:recovered,), kernel = Dirac(0.5)),
                     edge(2, 3, 0.5),
                 ),
             )
@@ -451,7 +446,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             return state
         end
         infected(state) = [get(ind.state, :infected, false) for ind in individuals(state)]
-        iso = Isolation(delay = Dirac(0.0), duration = Inf)
+        iso = OnRoutes(Isolation(delay = Dirac(0.0), duration = Inf), (:community,))
         ct = ContactTracing(
             probability = 1.0, delay = Dirac(0.0),
             action = Quarantine(duration = Inf)
@@ -705,11 +700,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test individuals(neutral)[3].infection_time == 2.0
     end
 
-    @testset "an intervention's risks reach only the routes it can cut" begin
+    @testset "an intervention's risks reach only the routes it selects" begin
         # Node 1 is seeded at 0 and reaches node 2 on a community route and node
         # 3 on a household route, each at 5. An intervention whose block stands in
-        # for removing node 1 takes out the community contact; the household
-        # route never opted into intervention removal, so it runs on.
+        # for removing node 1 from every route but the household takes out the community contact;
+        # the household route runs on.
         prog = sir(10.0)
         function infected_after(interventions)
             rng = StableRNG(1)
@@ -723,11 +718,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
                 ((to, Dirac(5.0)),) : ()
             routes = (
                 (
-                    RouteWindow(:community; until = (:recovered,), removed_by_interventions = true, kernel = Dirac(5.0)),
+                    RouteWindow(:community; until = (:recovered,), kernel = Dirac(5.0)),
                     edge(2),
                 ),
                 (
-                    RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(5.0)),
+                    RouteWindow(:household; until = (:recovered,), kernel = Dirac(5.0)),
                     edge(3),
                 ),
             )
@@ -757,11 +752,11 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             ]
         ) == [true, false, true]
         @test !EpiBranch.risk_applies(ProtectOnRoute(:household), nothing)
-        # Isolation and quarantine follow whether the route is removed by interventions; a vaccine,
-        # including its effect on onward transmission, does not.
+        # Isolation and quarantine reach every route but an outside infection; a
+        # vaccine, including its effect on onward transmission, reaches that too.
         for route in (
-                nothing, RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Dirac(1.0)),
-                RouteWindow(:community; removed_by_interventions = true, kernel = Dirac(1.0)),
+                nothing, RouteWindow(:household; until = (:recovered,), kernel = Dirac(1.0)),
+                RouteWindow(:community; kernel = Dirac(1.0)),
             )
             removes = EpiBranch.removed_by_interventions(route)
             @test EpiBranch.risk_applies(Isolation(delay = Dirac(1.0), duration = Inf), route) ==
@@ -1311,7 +1306,7 @@ end
     ind = Individual(id = 1)
     ind.infection_time = 0.0
     nb(w, adj, i) = adj[i]
-    household = RouteWindow(:household; removed_by_interventions = false, kernel = Exponential(1.0), reach = [[2, 3]])
+    household = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2, 3]])
     community = RouteWindow(
         :community; kernel = Exponential(1.0), reach = [[3, 4]], traceable = 0.3
     )

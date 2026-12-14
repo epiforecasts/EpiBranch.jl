@@ -197,9 +197,8 @@ keyword; a release of `Inf` means the isolation never ends. These two describe t
 is what a detection reads. The full history, which a likelihood needs, is the
 lists of stretches under `:_isolation_stretches` (perfect isolation) and
 `:_removal_stretches` (the shared default key), because one pair of times cannot
-record that a person was quarantined, released and later isolated again. A
-window that isolation should end has
-[`removed_by_interventions`](@ref EpiBranch.removed_by_interventions) set (see [Transmission routes](new-structures.md#Transmission-routes)), which respects leaky
+record that a person was quarantined, released and later isolated again. Isolation
+ends every window unless [`OnRoutes`](@ref) narrows it (see [Transmission routes](new-structures.md#Transmission-routes)), and respects leaky
 isolation. `:isolated` in an `until` refers to a `Transition(:isolated, …)` in
 the natural history. Set and undo isolation with `set_isolated!` and
 `clear_isolated!`.
@@ -329,19 +328,18 @@ model](@ref)).
 - **Choosing routes.** [`EpiBranch.risk_applies`](@ref) chooses which routes an
   intervention's risk acts on. It receives the route window, or `nothing` for
   an introduction from outside. Its default `true` keeps vaccine protection on
-  every route. Isolation and contact tracing test
-  `EpiBranch.removed_by_interventions(route)`, and `Scheduled` and
+  every route. Isolation and contact tracing reach every route, `OnRoutes` narrows an
+  intervention to the routes it names, and `Scheduled` and
   `CapacityConstrained` pass the question on to the intervention they hold.
   An intervention of your own can choose any set of routes, for example only
-  the routes that intervention removal ends:
+  the routes of one name:
 
   ```julia
   EpiBranch.risk_applies(::MyLeakyQuarantine, route) =
-      EpiBranch.removed_by_interventions(route)
+      route !== nothing && route.name === :community
   ```
 
-  A branching process asks the same of each infectiousness window, as a route
-  that intervention removal ends; a model written against `generate_offspring`
+  A branching process asks the same of each infectiousness window; a model written against `generate_offspring`
   or `contacts_of` applies every risk to every contact. Risks from the model
   itself and per-person multipliers apply on every route.
 - **Permanent blocks.** [`EpiBranch.standing_block`](@ref) tells a

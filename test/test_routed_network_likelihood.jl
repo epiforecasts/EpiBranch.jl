@@ -20,7 +20,7 @@ end
     @testset "routed_network_infections reads one window per route" begin
         hh, comm = _routed_adjacency(20, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
@@ -46,7 +46,7 @@ end
     @testset "pairwise_surv_loglik, the bare process and ModelSpec agree" begin
         hh, comm = _routed_adjacency(30, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         process = RoutedNetwork(windows)
@@ -73,7 +73,7 @@ end
                 for i in eachindex(hh)
         ]
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = per_edge, reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = per_edge, reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         process = RoutedNetwork(windows)
@@ -88,14 +88,14 @@ end
     @testset "a route kernel past its truncation bound has zero hazard, not NaN" begin
         hh, comm = _routed_adjacency(20, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
         data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
         cut = [
             RouteWindow(
-                :household; removed_by_interventions = false, until = (:recovered,),
+                :household; until = (:recovered,),
                 kernel = truncated(Weibull(1.5, 4.0), 0.0, 0.5), reach = hh
             ),
             windows[2],
@@ -106,7 +106,7 @@ end
     @testset "a community hazard per node matches a shared one when all equal" begin
         hh, comm = _routed_adjacency(30, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         shared = ModelSpec(
@@ -139,7 +139,7 @@ end
         true_household, true_community = 3.0, 6.0
         hh, comm = _routed_adjacency(250, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(true_household), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(true_household), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(true_community), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
@@ -149,7 +149,7 @@ end
 
         g(θ) = pairwise_surv_loglik(
             [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
                 RouteWindow(:community; until = (:recovered,), kernel = Exponential(exp(θ[2])), reach = comm),
             ],
             data
@@ -159,17 +159,15 @@ end
         @test all(abs.(θhat - θ) .< 3 .* se)
     end
 
-    @testset "a lapsing isolation gated to the community route leaves the household route alone" begin
+    @testset "a lapsing isolation takes exposure out of every route" begin
         # `Isolation(duration = 7.0)` releases rather than permanently removing,
-        # so the window stays open and the stretch is read from `host_times`;
-        # since only the community route is removed by interventions, the
-        # household route's exposure must be unaffected by it.
+        # so the window stays open and the stretch is read from `host_times`.
         true_household, true_community = 3.0, 6.0
         hh, comm = _routed_adjacency(300, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(true_household), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(true_household), reach = hh),
             RouteWindow(
-                :community; until = (:recovered,), removed_by_interventions = true,
+                :community; until = (:recovered,),
                 kernel = Exponential(true_community), reach = comm
             ),
         ]
@@ -190,16 +188,16 @@ end
         @test any(!ismissing, data.host_times[EpiBranch.REMOVAL_STRETCHES_KEY])
         # a lapsing isolation never permanently closes a window; the stretch it
         # records takes the exposure out instead, so both routes close at the
-        # same recovery time, whichever is removed by interventions
+        # same recovery time
         infected = findall(!isnan, data.infection_time)
         @test data.removal_time[1][infected] == data.infection_time[infected] .+ 10.0
         @test data.removal_time[2][infected] == data.infection_time[infected] .+ 10.0
 
         g(θ) = pairwise_surv_loglik(
             [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
                 RouteWindow(
-                    :community; until = (:recovered,), removed_by_interventions = true,
+                    :community; until = (:recovered,),
                     kernel = Exponential(exp(θ[2])), reach = comm
                 ),
             ],
@@ -210,14 +208,14 @@ end
         @test all(abs.(θhat - θ) .< 3 .* se)
     end
 
-    @testset "a leaky isolation thins the gated route's hazard in the likelihood" begin
+    @testset "a leaky isolation thins every route's hazard in the likelihood" begin
         true_household, true_community = 3.0, 6.0
         hh, comm = _routed_adjacency(300, 4)
         LEAKY = EpiBranch.LEAKY_REMOVAL_STRETCHES_KEY
-        mkwindows(θ, comm_removed) = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
+        mkwindows(θ) = [
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
             RouteWindow(
-                :community; until = (:recovered,), removed_by_interventions = comm_removed,
+                :community; until = (:recovered,),
                 kernel = Exponential(exp(θ[2])), reach = comm
             ),
         ]
@@ -231,7 +229,7 @@ end
         )
         θ = [log(true_household), log(true_community)]
         m = ModelSpec(
-            RoutedNetwork(mkwindows(θ, true)); progression = _sir(10.0),
+            RoutedNetwork(mkwindows(θ)); progression = _sir(10.0),
             interventions = [iso], attributes = clinical
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(4))
@@ -246,15 +244,11 @@ end
             host_times = Base.structdiff(data.host_times, NamedTuple{(LEAKY,)}((nothing,)))
         )
         @test !haskey(stripped.host_times, LEAKY)
-        ll_leaky = pairwise_surv_loglik(mkwindows(θ, true), data)
-        @test ll_leaky != pairwise_surv_loglik(mkwindows(θ, true), stripped)
+        ll_leaky = pairwise_surv_loglik(mkwindows(θ), data)
+        @test ll_leaky != pairwise_surv_loglik(mkwindows(θ), stripped)
         @test loglikelihood(data, m) == ll_leaky
 
-        # a route that is not removed by interventions ignores the leak
-        @test pairwise_surv_loglik(mkwindows(θ, false), data) ==
-            pairwise_surv_loglik(mkwindows(θ, false), stripped)
-
-        g(φ) = pairwise_surv_loglik(mkwindows(φ, true), data)
+        g(φ) = pairwise_surv_loglik(mkwindows(φ), data)
         θhat, se = _newton_mle_joint(g, θ)
         @test all(abs.(θhat - θ) .< 3 .* se)
     end
@@ -287,7 +281,7 @@ end
         # must agree on (see the core likelihood's own boundary test)
         empty_contacts = [Int[], Int[]]
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
         data = RoutedNetworkInfections(
@@ -316,7 +310,7 @@ end
     @testset "seeded hosts are conditioned on" begin
         empty_contacts = [Int[], Int[]]
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
         args = (
@@ -345,7 +339,7 @@ end
         # to the generic calendar-schedule fallback's bare MethodError.
         hh, comm = _routed_adjacency(5, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(1.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = comm),
         ]
         routed = RoutedMassActionHazard(
@@ -384,7 +378,7 @@ end
         # still infectious on the household route.
         empty_contacts = [Int[], Int[]]
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
         data = RoutedNetworkInfections(
@@ -404,7 +398,7 @@ end
     @testset "a vaccination's change in susceptibility is evaluated structurally" begin
         hh, comm = _routed_adjacency(20, 4)
         windows = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
@@ -491,7 +485,7 @@ end
             true_efficacy = 0.6
             hh2, comm2 = _routed_adjacency(150, 4)
             windows2 = [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(3.0), reach = hh2),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh2),
                 RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm2),
             ]
             rv = RingVaccination(leaky_efficacy = true_efficacy)
@@ -521,9 +515,9 @@ end
             # reach the survival and event terms in that function, which an
             # unvaccinated host's plain sum goes through with no modifier.
             windows3 = [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
                 RouteWindow(
-                    :community; until = (:recovered,), removed_by_interventions = true,
+                    :community; until = (:recovered,),
                     kernel = Exponential(10.0), reach = comm
                 ),
             ]
@@ -554,7 +548,7 @@ end
     @testset "differentiable in the route kernels' parameters (ForwardDiff)" begin
         hh, comm = _routed_adjacency(30, 4)
         windows(θ) = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(exp(θ[2])), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows([log(3.0), log(10.0)])); progression = _sir(8.0))
@@ -574,7 +568,7 @@ end
         # `Dual` from differentiating the kernels rather than the mixture.
         hh, comm = _routed_adjacency(30, 4)
         windows(θ) = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(exp(θ[1])), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(exp(θ[2])), reach = comm),
         ]
         ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly())
@@ -604,9 +598,9 @@ end
         # the external hazard is a `Dual` from being differentiated.
         hh, comm = _routed_adjacency(30, 4)
         ws = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
             RouteWindow(
-                :community; until = (:recovered,), removed_by_interventions = true,
+                :community; until = (:recovered,),
                 kernel = Exponential(10.0), reach = comm
             ),
         ]

@@ -356,17 +356,13 @@ rule for when transmission along them stops. Each kind of contact is a
 *route*, given as a [`RouteWindow`](@ref). Self-isolation can then stop
 community transmission while household transmission continues.
 
-The `removed_by_interventions` argument of each route sets whether isolation stops
-transmission on this route. The `until` argument names the states that otherwise end it; the trailing comma
-is needed to make a list of one item.
-
-- `until = (:recovered,)`, or with `removed_by_interventions = true`, the default: yes. Transmission
-  on this route stops while the case is isolated or quarantined, and ends at
-  recovery. With `duration = Inf` isolation ends it for good; with a finite
-  `duration`, a case who is still infectious when released transmits on this
-  route again.
-- `until = (:recovered,), removed_by_interventions = false`: no. Only recovery ends transmission on this route.
-  For a household route this is self-isolation at home.
+The `until` argument of each route names the states that end it; the trailing
+comma is needed to make a list of one item. Isolation and quarantine also stop
+transmission on every route while the case is isolated or quarantined, and
+with `duration = Inf` they end it for good; with a finite `duration`, a case
+who is still infectious when released transmits again. To leave a route such as
+a household open, wrap the intervention in [`OnRoutes`](@ref) naming the routes
+it cuts: `OnRoutes(iso, (:community,))` is self-isolation at home.
 
 The population below has 150 households of four, in which everyone is in
 contact with everyone else, plus a sparser random network of community
@@ -404,16 +400,14 @@ clinical2 = clinical_presentation(incubation_period = LogNormal(0.5, 0.3),
 iso2 = Isolation(delay = Exponential(1.0), test_sensitivity = 1.0,
     duration = Inf)
 
-stopped_by_isolation = true
-not_stopped_by_isolation = false
-
 # The scenarios differ only in whether isolation stops household
 # transmission. Isolation always stops community transmission.
-routes(household_removed) = [
+routes() = [
     RouteWindow(:household; until = (:recovered,),
-        removed_by_interventions = household_removed, kernel = Weibull(1.5, 4.0), reach = hh_adj),
+        kernel = Weibull(1.5, 4.0), reach = hh_adj),
     RouteWindow(:community; until = (:recovered,),
-        removed_by_interventions = stopped_by_isolation, kernel = Exponential(30.0), reach = comm_adj)]
+        kernel = Exponential(30.0), reach = comm_adj)]
+iso2_at_home = OnRoutes(iso2, (:community,))
 
 # Mean final size over 80 simulated outbreaks, each started by 3 index cases
 function mean_size(route_list, interventions)
@@ -427,11 +421,11 @@ function mean_size(route_list, interventions)
 end
 
 println("no control:                                 ",
-    mean_size(routes(not_stopped_by_isolation), AbstractIntervention[]))
+    mean_size(routes(), AbstractIntervention[]))
 println("isolation away from home (all routes stop): ",
-    mean_size(routes(stopped_by_isolation), [iso2]))
+    mean_size(routes(), [iso2]))
 println("self-isolation at home:                     ",
-    mean_size(routes(not_stopped_by_isolation), [iso2]))
+    mean_size(routes(), [iso2_at_home]))
 ```
 
 The household contact interval is `Weibull(1.5, 4.0)` (shape 1.5 and scale 4
@@ -470,9 +464,9 @@ ct3 = ContactTracing(probability = 0.9, delay = Exponential(0.5),
     action = Quarantine(duration = Inf))
 traced_routes(community_traceable) = [
     RouteWindow(:household; until = (:recovered,),
-        removed_by_interventions = stopped_by_isolation, kernel = Weibull(1.5, 4.0), reach = hh_adj),
+        kernel = Weibull(1.5, 4.0), reach = hh_adj),
     RouteWindow(:community; until = (:recovered,),
-        removed_by_interventions = stopped_by_isolation, kernel = Exponential(15.0), reach = comm_adj,
+        kernel = Exponential(15.0), reach = comm_adj,
         traceable = community_traceable)]
 
 println("isolation only:                               ",
@@ -626,7 +620,7 @@ the household route's estimate is not biased by ignoring the community
 route's contribution, or the other way round.
 
 ```@example networks
-truth2 = ModelSpec(RoutedNetwork(routes(not_stopped_by_isolation));
+truth2 = ModelSpec(RoutedNetwork(routes());
     progression = [Transition(:recovered; from = :infection, delay = 10.0,
         terminal = true)])
 data2 = routed_network_infections(
@@ -637,9 +631,9 @@ data2 = routed_network_infections(
 ll2(community_scale) = pairwise_surv_loglik(
     [
         RouteWindow(:household; until = (:recovered,),
-            removed_by_interventions = not_stopped_by_isolation, kernel = Weibull(1.5, 4.0), reach = hh_adj),
+            kernel = Weibull(1.5, 4.0), reach = hh_adj),
         RouteWindow(:community; until = (:recovered,),
-            removed_by_interventions = stopped_by_isolation, kernel = Exponential(community_scale), reach = comm_adj),
+            kernel = Exponential(community_scale), reach = comm_adj),
     ],
     data2
 )
@@ -653,9 +647,9 @@ close to the 30-day mean `routes` simulated the community route with.
 isolation here. Had it been simulated with a lapsing isolation instead, one
 with a finite `duration` such as `iso` above (`duration = 7.0`) rather than
 `iso2`'s permanent one, `pairwise_surv_loglik` would take it out of each
-route's exposure the way the simulation applies it: only a route with
-`removed_by_interventions` loses exposure during the
-stretch a case is isolated for, and has it back once released.
+route's exposure the way the simulation applies it: every route loses
+exposure during the stretch a case is isolated for, and has it back once
+released. An isolation wrapped in `OnRoutes` is not read this way.
 
 !!! warning "Data that stop before the outbreak ends (right-censoring)"
     If your data stop at a date, pass that date as `followup_end` to

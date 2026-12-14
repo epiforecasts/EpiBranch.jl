@@ -509,7 +509,7 @@ function _simulated_person_time(
     # likelihood closes each case's window as the simulator does.
     window = RouteWindow(
         :transmission; from, until = something(process.until, ()),
-        removed_by_interventions = true, kernel = nothing
+        kernel = nothing
     )
     # A removal that lapses, such as a finite-duration isolation or quarantine,
     # does not close the window (see `infectious_removal_time`); the fraction
