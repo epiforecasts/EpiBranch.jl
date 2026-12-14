@@ -119,9 +119,8 @@ required_fields(::AbstractClinicalTransition) = Symbol[]
     censor_after_outcome!(transition::AbstractClinicalTransition, individual)
 
 Reset `transition`'s own event to "did not occur" if the time it recorded
-falls after `individual`'s `:outcome_time`: once a case has died or
-died, nothing else can happen to it. Default: no-op. Called only when the
-outcome ends the clinical course ([`ends_clinical_course`](@ref)), and never
+falls after `individual`'s `:outcome_time`. Default: no-op. Called only when the
+outcome ends the clinical course ([`ends_clinical_course`](@ref)); never
 reset for [`Reporting`](@ref).
 
 Called once the simulation has resolved every transition for an
@@ -589,8 +588,8 @@ function _finalise_terminal!(individual, transitions)
 end
 
 # The earliest terminal event over `transitions`, folded through `best`, the
-# `(time, label, time_key, found, ends_course)` so far. A `Tuple` is walked by recursion, as
-# in `_each`.
+# `(time, label, time_key, found, ends_course)` so far. A `Tuple` is walked by
+# recursion, as in `_each`.
 @inline function _earlier_terminal(t, individual, best)
     is_terminal(t) || return best
     ev = terminal_event(t, individual)
