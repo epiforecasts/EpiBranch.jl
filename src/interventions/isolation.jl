@@ -277,6 +277,9 @@ intervention_time(::Isolation, ind::Individual) =
 time_aware(::Isolation) = true
 resolves_under_capacity(::Isolation) = false
 discovers_actions(::Isolation) = false
+# It isolates the case itself, so a model naming no contacts leaves it nothing
+# to lack, and a capacity wrapper around it is not warned about on one.
+needs_contacts(::Isolation) = false
 has_competing_risk(::Isolation) = true
 
 # Perfect isolation removes a case from onward transmission at its isolation
