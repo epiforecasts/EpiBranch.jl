@@ -138,8 +138,8 @@ function _check_untimed(model)
 end
 
 # A parameter in a transmission rate or kernel gets a derivative only through
-# the pair kernel of a network process. Other processes compare values and
-# would report a zero or biased derivative.
+# the pair kernel of a network process. Other processes compare values
+# directly and give a zero or biased derivative.
 function _check_process(process)
     process isa EpiBranch.NetworkProcess && return nothing
     _has_triple(process) || return nothing
