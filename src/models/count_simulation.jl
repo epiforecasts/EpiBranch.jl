@@ -29,8 +29,8 @@ A model qualifies when nothing about an individual feeds back on
 transmission, apart from the depletion of a finite population by type, which
 may start with immune people, and the vaccination campaigns, which are applied
 to the counts as doses, and its generation time is a distribution on whole
-days, as is every delay of a [`ModelSpec`](@ref)'s attributes and progression
-(a continuous incubation period or reporting delay sends it to individuals). A [`BranchingProcess`](@ref) may have several infectiousness windows or
+days, as is every delay of a [`ModelSpec`](@ref)'s attributes and progression.
+A [`BranchingProcess`](@ref) may have several infectiousness windows or
 several types. A method for a new model type gives it the count-level path.
 The rule is a [`CountRule`](@ref), or a [`CountRules`](@ref) for several
 windows or types.
@@ -106,10 +106,6 @@ _as_rules(rule::AbstractCountRule) = CountRules(fill(rule, 1, 1), [ones(1, 1)])
 _as_rules(rules::CountRules) = rules
 _max_lag(rules::CountRules) = maximum(c -> length(c.g), rules.channels)
 
-# Whether every delay in `x` (an attribute, a progression transition or a
-# collection of them) is on whole days. The people realised from counts have
-# whole-day infection times, so a continuous delay after them would only
-# approximate the continuous model.
 whole_day_delays(::Any) = true
 whole_day_delays(xs::Union{Tuple, AbstractVector}) = all(whole_day_delays, xs)
 whole_day_delays(c::ClinicalPresentation) = _whole_day(c.incubation_period)
@@ -122,8 +118,7 @@ _whole_day(::DiscreteUnivariateDistribution) = true
 _whole_day(_) = false
 
 # A `ModelSpec` qualifies when the layers it adds do not act on transmission,
-# apart from vaccination campaigns on a finite population, and every delay it
-# adds is on whole days.
+# apart from vaccination campaigns on a finite population.
 function count_rule(spec::ModelSpec)
     spec.case_definition === nothing || return nothing
     spec.recorder isa NoContactRecorder || return nothing

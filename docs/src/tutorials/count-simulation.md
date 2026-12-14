@@ -68,7 +68,7 @@ first(linelist(state), 5)
 
 ## Discretising the other delays
 
-The people built from counts have whole-day infection times, so the incubation period, the reporting delay and any other progression delay must be on whole days too. Discretise each as the generation time above, with the infector's infection time uniform within its day and the event recorded as a whole day, and keep the mass on day 0 where the event can fall on the day of infection:
+The incubation period, the reporting delay and any other progression delay must be on whole days. Discretise each as the generation time above, keeping the mass on day 0:
 
 ```julia
 function discretise(delay, upper)
@@ -86,7 +86,7 @@ spec = ModelSpec(
 )
 ```
 
-The result is still an approximation of the continuous model: the uniform-within-day assumption is wrong whenever incidence grows or falls, and every onset, report and admission inherits the error. Check the counts against the individual path, which takes the continuous delays as they are, before relying on them.
+The result approximates the continuous model. Check the counts against the individual path, which takes continuous delays as they are.
 
 ## Continuing a run
 
