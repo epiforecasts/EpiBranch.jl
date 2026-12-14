@@ -251,6 +251,31 @@ EpiBranch.observation(m::SingleSpawnModel) = m.observation
         end
     end
 
+    @testset "A report due after recovery stands, one due after death does not" begin
+        model = BranchingProcess(Poisson(1.5), Exponential(5.0))
+        rep = Reporting(delay = (rng, ind) -> 10.0, from = :infection)
+        recovered = Transition(
+            :recovered; from = :infection, delay = 5.0, terminal = true
+        )
+        state = tsim(
+            model; attributes = clinical, transitions = [recovered, rep],
+            max_cases = 50, rng = StableRNG(31)
+        )
+        for ind in filter(is_infected, individuals(state))
+            @test ind.state[:reported]
+            @test ind.state[:reporting_time] ≈ ind.infection_time + 10.0
+        end
+        died = Death(delay = 5.0, probability = 1.0, from = :infection)
+        state2 = tsim(
+            model; attributes = clinical, transitions = [died, rep],
+            max_cases = 50, rng = StableRNG(32)
+        )
+        for ind in filter(is_infected, individuals(state2))
+            @test !ind.state[:reported]
+            @test ind.state[:reporting_time] == Inf
+        end
+    end
+
     @testset "Required-field validation catches missing :onset_time" begin
         model = BranchingProcess(Poisson(1.0), Exponential(5.0))
         rep = Reporting(delay = LogNormal(1.0, 0.3))

@@ -44,15 +44,13 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             get(ind.state, :infected, false) || continue
             onset = onset_time(ind)
             isfinite(onset) || continue
-            # Recovery is unconditional, so it is always the outcome: a report
-            # not reaching this individual either failed its own gate or would
-            # have landed after recovery and was censored there, which the
-            # general formula covers either way.
+            # Recovery does not stop a report, so an unreported case failed
+            # its own gate.
             elapsed = ind.state[:recovery_candidate_time] - onset
             expected += if ind.state[:reported]
                 log(0.7) + logpdf(reporting_delay, ind.state[:reporting_time] - onset)
             else
-                log1p(-0.7 * cdf(reporting_delay, elapsed))
+                log1p(-0.7)
             end
             expected += logpdf(recovery_delay, elapsed)
         end
@@ -87,7 +85,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             expected += if ind.state[:reported]
                 log(p) + logpdf(reporting_for(ind), ind.state[:reporting_time] - onset)
             else
-                log1p(-p * cdf(reporting_for(ind), elapsed))
+                log1p(-p)
             end
             expected += logpdf(recovery_for(ind), elapsed)
         end
