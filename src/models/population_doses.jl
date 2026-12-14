@@ -97,7 +97,7 @@ end
 function _add_ledger_doses!(times, state, cc)
     for l in get(state.scratch, _MASS_LEDGERS_KEY, ())
         l.owner === cc || continue
-        resources = length(l.used) == 1 ? [nothing] : _group_names(state.population)
+        resources = l.campaign.budget isa AbstractVector ? _group_names(state.population) : [nothing]
         for (t, doses) in zip(l.times, l.given), (resource, n) in zip(resources, doses)
             append!(get!(Vector{Float64}, times, resource), fill(t, n))
         end

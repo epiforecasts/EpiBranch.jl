@@ -112,6 +112,28 @@ _pg_mixing_vaccinated(state, name) = count(
         @test capacity_usage(cc, state, state.max_infection_time, "over5") == (used = 70, available = 70.0)
     end
 
+    @testset "a one-group PerGroup reports the doses of its group" begin
+        cc = CapacityConstrained(
+            MassVaccination(leaky_efficacy = 0.9, eligibility_time = 0.0);
+            budget_per_period = PerGroup(:a => 5.0)
+        )
+        spec = ModelSpec(
+            BranchingProcess(
+                Poisson(1.5), Dirac(14.0); population = Population([1000]; groups = ["a"])
+            );
+            interventions = [cc],
+            attributes = clinical_presentation(
+                incubation_period = Dirac(0.0), prob_asymptomatic = 0.0
+            )
+        )
+        state = simulate(
+            spec; n_initial = 10, max_generations = 3, rng = StableRNG(1),
+            stopping_rules = [Extinction(), MaxGenerations(3)]
+        )
+        @test capacity_usage(cc, state, state.max_infection_time, "a") ==
+            (used = 5, available = 5.0)
+    end
+
     @testset "a population without groups has none to name" begin
         spec = ModelSpec(
             BranchingProcess(Poisson(1.5), Dirac(14.0); population = Population(5_000));
