@@ -79,12 +79,12 @@ is a case, with the date of each event it reached and its final outcome.
 
 `Reporting` and `Hospitalisation` draw their own time independently of
 `Death` and `Recovery`, so a draw can fall after the case's outcome. An
-admission cannot happen to a person who has died, so when the outcome ends the
+admission cannot happen to a person who has died. When the outcome ends the
 clinical course ([`ends_clinical_course`](@ref), true of `Death` only by
-default) the simulation resets such an event to "did not occur" (`:admitted`
+default), the simulation resets such an event to "did not occur" (`:admitted`
 back to `false`, its time back to `Inf`). A recovery or a terminal
-`Transition` leaves later admissions standing, and no outcome cancels a report:
-see [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
+`Transition` leaves later admissions standing. No outcome cancels a report; see
+[`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
 
 Where admission is meant to change the outcome rather than sit alongside
 it, chain `Death`/`Recovery` onto `Hospitalisation` with `from =

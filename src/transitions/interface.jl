@@ -50,8 +50,8 @@ is_terminal(::AbstractClinicalTransition) = false
 
 Whether reaching this terminal step as a case's outcome ends the case's clinical
 course, cancelling every later event of its other steps except
-[`Reporting`](@ref). `true` for [`Death`](@ref) and `false` by default, so a
-recovery or a terminal [`Transition`](@ref) leaves later events standing.
+[`Reporting`](@ref). `true` for [`Death`](@ref) and `false` by default. A
+recovery or a terminal [`Transition`](@ref) therefore leaves later events standing.
 """
 ends_clinical_course(::AbstractClinicalTransition) = false
 
