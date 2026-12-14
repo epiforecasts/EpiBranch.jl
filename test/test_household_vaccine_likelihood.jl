@@ -39,7 +39,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
 
         explicit = pairwise_surv_loglik(
             m.process.kernel, data;
-            external_hazard = m.process.external_hazard,
+            external_hazard = EpiBranch._external_hazard(m.process),
             susceptibility = EpiBranch.vaccine_effect(rv)
         )
         @test loglikelihood(data, m) ≈ explicit
@@ -61,7 +61,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         data = household_infections(state, m)
         explicit = pairwise_surv_loglik(
             m.process.kernel, data;
-            external_hazard = m.process.external_hazard,
+            external_hazard = EpiBranch._external_hazard(m.process),
             susceptibility = EpiBranch.vaccine_effect(rv)
         )
         @test loglikelihood(data, m) ≈ explicit

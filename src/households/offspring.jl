@@ -88,7 +88,7 @@ The household sizes come from the model, as do the natural history and
 interventions: isolation shortens each case's infectious period in the
 community and lowers R* as it lowers transmission in a simulation. Each newly
 infected household starts with one index case, a member chosen at random, so
-the process must have no `external_hazard`.
+the process must have no [`IntroductionHazard`](@ref).
 
 # Example
 
@@ -165,11 +165,11 @@ function household_offspring(
         throw(ArgumentError("global_rate must be positive, got $global_rate"))
     n_samples >= 1 || throw(ArgumentError("n_samples must be ≥ 1"))
     process = spec.process
-    community_hazard_active(process.external_hazard) && throw(
+    community_hazard_active(_external_hazard(process)) && throw(
         ArgumentError(
             "the branching process over households starts each household from a single " *
                 "index case, as a newly infected household does; build the process without " *
-                "an `external_hazard`"
+                "an `IntroductionHazard`"
         )
     )
     # Every household in the branching process over households starts its own

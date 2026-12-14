@@ -24,13 +24,13 @@ The model works as follows:
   infectious period. If the infector has recovered by then, or is in
   isolation at the time, the
   contact does not infect.
-- Without `external_hazard`, a simulation starts each household from one
+- Without an `IntroductionHazard`, a simulation starts each household from one
   index case. Infection between households is not simulated person by person:
   it is either summarised by R\* (see
   [below](#The-reproduction-number-between-households)) or added as
-  introductions from the community (`external_hazard`). With
-  `external_hazard`, households are infected only by these introductions,
-  some not at all, and the process needs a finite `community_end`.
+  introductions from the community (`introductions = IntroductionHazard(...)`).
+  With a hazard, households are infected only by these introductions,
+  some not at all, and its `until` day must be finite.
 
 !!! warning "What isolation means here"
     A household model has a single infectious period per case. Isolating a
@@ -548,7 +548,7 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     going. Pass that date as `followup_end` to `household_infections` (or to
     `HouseholdInfections` when you build the data yourself). Infections and
     exposure after that date are then ignored, and cases still infectious at
-    that date are treated as not yet recovered. `community_end` is the day
+    that date are treated as not yet recovered. The hazard's `until` is the day
     community introductions stop.
 
     `progression_loglik` takes the same date as `followup_end` and treats a
@@ -719,15 +719,15 @@ quantile(gibbs_draws[201:end], [0.025, 0.5, 0.975])
 
 ### Fitting a community hazard
 
-`external_hazard` is the rate, per person per day, of infection from the
+The `rate` of an `IntroductionHazard` is the rate, per person per day, of infection from the
 community (outside the household). It can be fitted too, with one caution: a
 model with some community transmission and a model with none cannot be
-compared by letting `external_hazard` shrink towards zero. Fit the two
+compared by letting the rate shrink towards zero. Fit the two
 separately and compare them.
 
-The two models treat index cases differently. With `external_hazard = 0`,
+The two models treat index cases differently. With a rate of 0,
 index cases are taken as given and add nothing to the likelihood. With any
-positive `external_hazard`, written α, the model has to explain the index
+positive rate, written α, the model has to explain the index
 cases as community introductions: an index case infected at time `t` adds
 `log(α) - α t` to the log-likelihood. As α shrinks towards zero, introductions
 become so rare that the observed ones are explained ever worse, and the
@@ -748,7 +748,7 @@ cannot be read off near zero.
 
 In a cluster-randomised or case-triggered study, the community hazard is
 where an intervention's indirect effect shows, so each arm needs its own.
-`external_hazard` takes a vector with one rate or distribution per person,
+The `rate` of an `IntroductionHazard` takes a vector with one rate or distribution per person,
 or a function `j -> rate or distribution` of person `j`'s number, and the
 simulation and the likelihood both read it. A person given a rate of zero is
 never infected from outside. Here the second half of the households has its
@@ -762,7 +762,7 @@ hazard(θ) = exp(θ[2]) .* ifelse.(in_arm, exp(θ[3]), 1.0)
 
 model = ModelSpec(
     HouseholdProcess(fill(4, n), Exponential(3.0);
-        external_hazard = hazard([log(3.0), log(0.02), log(0.5)]), community_end = 30.0);
+        introductions = IntroductionHazard(rate = hazard([log(3.0), log(0.02), log(0.5)]), until = 30.0));
     progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
 )
 data = household_infections(simulate(model; rng = StableRNG(1)), model)
@@ -796,7 +796,7 @@ infection times at all; `missing` marks anyone not followed up.
 
 ```@example households
 final_truth = HouseholdProcess(fill(4, 300), Exponential(4.0);
-    external_hazard = 0.05, community_end = 30.0)
+    introductions = IntroductionHazard(rate = 0.05, until = 30.0))
 final_state = simulate(
     ModelSpec(final_truth;
         progression = [Transition(:recovered; from = :infection, delay = 6.0,
@@ -808,7 +808,7 @@ statuses = [is_infected(ind) for ind in individuals(final_state)]
 ll(scale) = loglikelihood(
     HouseholdFinalStatuses(statuses),
     HouseholdProcess(fill(4, 300), Exponential(scale);
-        external_hazard = 0.05, community_end = 30.0);
+        introductions = IntroductionHazard(rate = 0.05, until = 30.0));
     window = 6.0
 )
 grid = 2.0:0.5:6.0
