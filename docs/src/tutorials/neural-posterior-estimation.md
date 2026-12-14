@@ -303,7 +303,7 @@ end
 
 ![Posterior medians and 90% intervals from the slice sampler and the neural estimator for 10 fully reported data sets, with the true values](../assets/tutorials/npe-reference.png)
 
-The two agree closely. For the contact-interval scale the 5%, 50% and 95% quantiles differ by at most 0.4 days, and all but one by 0.2 days or less. For the infectious period the neural estimator's intervals are sometimes wider at the lower end, by up to 0.7 days. Both fits miss the true infectious period in data set 4 in the same way, which is what a correct posterior does in some data sets. The chains gave R-hat at most 1.05 and at least 80 effective draws per parameter, enough to compare quantiles to within a few tenths of a day. Each data set took 20 to 50 minutes for the two chains, against under a second for the neural estimator once trained.
+The two agree closely. For the contact-interval scale the 5%, 50% and 95% quantiles differ by at most 0.4 days, and all but one by 0.2 days or less. For the infectious period the neural estimator's intervals are sometimes wider at the lower end, by up to 0.7 days. Both fits miss the true infectious period in data sets 4 and 9 in the same way. Two misses among 20 intervals of 90% is what correct posteriors give. The chains gave R-hat at most 1.05 and at least 80 effective draws per parameter, enough to compare quantiles to within a few tenths of a day. Each data set took 20 to 50 minutes for the two chains, against under a second for the neural estimator once trained.
 
 ## If the checks fail
 
