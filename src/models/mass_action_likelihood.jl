@@ -45,7 +45,7 @@ seeded_hosts(d::MassActionInfections) = d.seeded
     mass_action_infections(state, process) -> MassActionInfections
 
 Read an outbreak simulated from `model` into a [`MassActionInfections`](@ref),
-recording the event times the model's interventions need (see
+recording the event times needed by the interventions of the model (see
 [`susceptibility_host_times`](@ref)) and any further `host_times`. A bare
 process is accepted too, with no interventions.
 """
@@ -86,12 +86,12 @@ _mixing_keys(m::MixingProcess) = m.mixing_by
 
 Log-likelihood of outbreak data under mass-action contacts, conditioning on the
 initial cases. For a `ModelSpec`, every component must declare
-[`infection_likelihood_compatible`](@ref) and the model's interventions are
+[`infection_likelihood_compatible`](@ref) and the interventions of the model are
 passed as `susceptibility`.
 
 A [`HomogeneousProcess`](@ref) with a fixed `transmission_rate` is evaluated as
 a [`MassActionHazard`](@ref), in time linear in the population. Any other model
-is evaluated over every pair of members, which costs the number of infected
+is evaluated over every pair of members, at a cost of the number of infected
 members times the population size.
 """
 function Distributions.loglikelihood(

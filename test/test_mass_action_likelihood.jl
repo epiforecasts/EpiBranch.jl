@@ -5,7 +5,7 @@ using StableRNGs
 # and MixingProcess: the layer read out of a simulation, agreement with a direct
 # evaluation of the density, and the fixed-β fast path against the pairwise one.
 
-# The density written out without the package's pairwise machinery: initial cases
+# The density written out without the pairwise machinery of the package: initial cases
 # are given, every other host contributes the log of its total hazard at its
 # infection time, and every host a hazard over the time it was exposed.
 function _mass_action_reference(data, rate)
