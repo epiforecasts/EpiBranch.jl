@@ -7,7 +7,7 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Bernoulli, Dirac, Distribution, logpdf
+using Distributions: Bernoulli, Dirac, Distribution, logpdf, params
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
@@ -67,6 +67,15 @@ EpiBranch._param_time_type(::StochasticTriple) = Float64
 function EpiBranch._sample_time(x, rec::_Recorder, args...)
     d = EpiBranch.resolve(x, args...)
     t = rand(rec, d)
+    if d isa Distribution && !(d isa Dirac) && !(t isa StochasticTriple)
+        any(p -> p isa StochasticTriple, params(d)) && throw(
+            ArgumentError(
+                "decision_gradient cannot differentiate a parameter of $(typeof(d)): " *
+                    "its draw does not carry the derivative. Use a law drawn as a " *
+                    "transform of a uniform or exponential, such as `Exponential`."
+            )
+        )
+    end
     t isa StochasticTriple || return float(t)
     (d isa Distribution && !(d isa Dirac)) || return EpiBranch._time_value(float(t))
     lp = logpdf(d, StochasticAD.value(t))

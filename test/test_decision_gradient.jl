@@ -165,6 +165,30 @@ end
         end
     end
 
+    @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
+        # Its draw is a plain float, so the run cannot carry the derivative.
+        struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
+            θ::T
+        end
+        Distributions.params(d::_StrippedLaw) = (d.θ,)
+        Base.rand(rng::AbstractRNG, d::_StrippedLaw) = 1.0 + 0.0 * rand(rng)
+        Distributions.logpdf(::_StrippedLaw, x::Real) = 0.0
+        adj = [[2], [1, 3], [2]]
+        shape(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = Inf)]
+        )
+        err = try
+            decision_gradient(shape, [2.0], _infected; n_runs = 5, seed, n_initial = 1, max_cases = 12)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("_StrippedLaw", err.msg)
+    end
+
     @testset "a parameter in a transmission rate is refused" begin
         adj = [[2], [1, 3], [2]]
         rate(θ) = ModelSpec(
