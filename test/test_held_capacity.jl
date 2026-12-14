@@ -69,7 +69,7 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
         @test count(<(5.0), days) == 2
         @test count(d -> 5.0 <= d < 10.0, days) == 2
         @test count(d -> 10.0 <= d < 15.0, days) == 1
-        @test capacity_usage(cc, state, nothing).used <= capacity_usage(cc, state).available
+        @test capacity_usage(cc, state, state.max_infection_time, nothing).used <= capacity_usage(cc, state).available
     end
 
     @testset "A refused person is dropped once max_periods are tried" begin

@@ -468,6 +468,7 @@ function _dose_times_by_key(cc::CapacityConstrained, state)
     for (_, resource, t) in _capacity_uses(cc, state)
         push!(get!(Vector{Float64}, times, resource), t)
     end
+    _add_ledger_doses!(times, state, cc)
     foreach(sort!, values(times))
     return times
 end
@@ -685,7 +686,7 @@ function _fits_budget(cc::CapacityConstrained, times, extra, at)
     return true
 end
 
-function _capacity_usage(cc::CapacityConstrained, state, at = state.max_infection_time, key = nothing)
+function _capacity_usage(cc::CapacityConstrained, state, at, key)
     resource = _user_resource(cc.budget_per_period, key)
     return _usage_at(_for_resource(cc, resource), _dose_times(cc, state, resource), Float64[], at)
 end
@@ -739,12 +740,14 @@ function intervention_actions(w::_CapacityWrapper, state, candidates)
 end
 
 """
-    capacity_usage(cc::CapacityConstrained, state::SimulationState, key = nothing)
-        -> (used, available)
+    capacity_usage(cc::CapacityConstrained, state::SimulationState,
+                   at = state.max_infection_time, key = nothing) -> (used, available)
 
-The number of doses (or other units of capacity) dated by now, and the number
-that could have been given by now, at the end of a simulation or at the point
-`state` has reached. With [`CarryOver`](@ref) (the default) both count the
+The number of doses (or other units of capacity) dated by day `at`, and the
+number that could have been given by then. The default is the end of a
+simulation, or the point `state` has reached. The doses are those recorded on
+people and those a budgeted [`MassVaccination`](@ref) gave from its population
+ledger. With [`CarryOver`](@ref) (the default) both count the
 whole outbreak: `available` is `budget_per_period` for every period begun so
 far, each read off its own start when `budget_per_period` is a schedule, and
 `used` counts every dose dated no later than it. With [`ExpireUnused`](@ref)
@@ -757,8 +760,11 @@ capacity.
 `cc` into one per group: the name of the group. The default, `nothing`, is the
 one budget shared by everyone.
 """
-function capacity_usage(cc::CapacityConstrained, state::SimulationState, key = nothing)
-    return _capacity_usage(cc, state, state.max_infection_time, key)
+function capacity_usage(
+        cc::CapacityConstrained, state::SimulationState, at::Real = state.max_infection_time,
+        key = nothing
+    )
+    return _capacity_usage(cc, state, at, key)
 end
 
 # ── Delegation of every other hook ────────────────────────────────────

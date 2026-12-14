@@ -108,8 +108,8 @@ _pg_mixing_vaccinated(state, name) = count(
             stopping_rules = [Extinction(), MaxGenerations(3)]
         )
         cc = only(EpiBranch.interventions(spec))
-        @test capacity_usage(cc, state, :under5) == (used = 40, available = 40.0)
-        @test capacity_usage(cc, state, "over5") == (used = 70, available = 70.0)
+        @test capacity_usage(cc, state, state.max_infection_time, :under5) == (used = 40, available = 40.0)
+        @test capacity_usage(cc, state, state.max_infection_time, "over5") == (used = 70, available = 70.0)
     end
 
     @testset "a population without groups has none to name" begin

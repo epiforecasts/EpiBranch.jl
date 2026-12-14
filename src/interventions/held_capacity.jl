@@ -306,14 +306,18 @@ function release_capacity!(state, intervention, person, at::Real)
 end
 
 """
-    held_usage(hc::HeldCapacity, state::SimulationState, at, key = nothing)
-        -> (held, capacity)
+    held_usage(hc::HeldCapacity, state::SimulationState,
+               at = state.max_infection_time, key = nothing) -> (held, capacity)
 
-The number of places held at day `at` and the number there are. `key` selects
+The number of places held at day `at` and the number there are. `at` defaults
+to the end of a simulation, as for [`capacity_usage`](@ref). `key` selects
 one budget when `capacity` is a [`PerGroup`](@ref): the name of the group. The
 default, `nothing`, is the one budget everyone shares.
 """
-function held_usage(hc::HeldCapacity, state::SimulationState, at::Real, key = nothing)
+function held_usage(
+        hc::HeldCapacity, state::SimulationState, at::Real = state.max_infection_time,
+        key = nothing
+    )
     resource = _user_resource(hc.capacity, key)
     occ = _occupancy_on(_held_stays(state, capacity_key(hc.intervention)), resource)
     return (
