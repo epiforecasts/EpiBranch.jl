@@ -221,7 +221,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             ind.state[:outcome_time] = 5.0
             return progression_loglik(spec, [ind])
         end
-        # Without `:outcome_ends_course`, it follows from the spec's `Death`.
+        # Without `:outcome_ends_course`, the likelihood derives it from the spec's `Death`.
         @test loglik(true, 6.0; set_flag = false) ≈ loglik(true, 6.0)
         recovery_term = logpdf(recovery_delay, 4.0)
 
