@@ -22,7 +22,7 @@ function initialise_individual!(x::_EventStep, individual, state)
     return nothing
 end
 
-_outcome_cuts_off(::_EventStep, individual) = true
+_outcome_cuts_off(x, individual) = true
 function _outcome_cuts_off(::Reporting, individual)
     return get(individual.state, :outcome, nothing) === :died
 end
