@@ -125,7 +125,10 @@ reset for [`Reporting`](@ref).
 
 Called once the simulation has resolved every transition for an
 individual, for every transition with `is_terminal(transition) == false`,
-right after `:outcome`/`:outcome_time` are set — a terminal transition's own
+right after `:outcome`/`:outcome_time` are set, and only when the winning
+outcome ends the clinical course. For any other outcome it is not called at
+all, so a custom step that censors itself here is left alone after a
+`Recovery` or a terminal `Transition`. A terminal transition's own
 candidate is exactly what decided the outcome (or lost to an earlier one),
 so it is never censored this way. The
 built-ins ([`Hospitalisation`](@ref), [`Reporting`](@ref), and a non-terminal
@@ -558,10 +561,11 @@ across all terminal transitions and set `:outcome` and `:outcome_time`
 to the earliest. It also records the winner under its own state and
 `<label>_time` keys. If no terminal transition occurs, none of them is set.
 
-Once the outcome is set, [`censor_after_outcome!`](@ref
+Once the outcome is set, and only if it ends the clinical course
+([`ends_clinical_course`](@ref)), [`censor_after_outcome!`](@ref
 EpiBranch.censor_after_outcome!) runs on every non-terminal transition: a
-non-terminal event recorded after the outcome describes something that could
-not have happened to this individual.
+non-terminal event recorded after such an outcome describes something that
+could not have happened to this individual.
 """
 function _finalise_terminal!(individual, transitions)
     best_time, best_label, best_time_key, has_any, ends_course = _earliest_terminal(

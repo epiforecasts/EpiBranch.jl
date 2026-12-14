@@ -767,7 +767,8 @@ ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
-the case died or recovered. Such a transition passes
+an outcome that ends the clinical course ([`EpiBranch.ends_clinical_course`](@ref),
+`Death` by default). Such a transition passes
 `censor = min(infection_aborted_time(ind), outcome_time(ind))` to
 `transition_term`, so the term is censored at whichever came first.
 
