@@ -238,7 +238,116 @@ using StableRNGs
             )
         )
         @test_throws ArgumentError state_from_cases(
-            two_windows, DataFrame(infection_time = [0.0])
+            two_windows,
+            DataFrame(infection_time = [0.0, 1.0], parent_id = [missing, 1])
+        )
+        @test_throws ArgumentError state_from_cases(
+            two_windows,
+            DataFrame(
+                infection_time = [0.0, 1.0], parent_id = [missing, 1],
+                window = [missing, :c]
+            )
+        )
+        @test_throws ArgumentError state_from_cases(
+            BranchingProcess(
+                (rng, ind) -> [1, 1], Gamma(2, 1); n_types = 2
+            ),
+            DataFrame(infection_time = [0.0])
+        )
+    end
+end
+
+@testset "state_from_cases reads a window and a type column" begin
+    # A window that makes no contacts cannot have made an observed one, and a
+    # window that does can: the rows are conditioned on per window.
+    two_windows = BranchingProcess(
+        (
+            Infectiousness(Poisson(0.9); kernel = Gamma(2, 1), name = :a),
+            Infectiousness(Poisson(0.0); kernel = Gamma(2, 1), name = :b),
+        )
+    )
+    rows(w) = DataFrame(
+        infection_time = [0.0, 2.0], parent_id = [missing, 1], window = [missing, w]
+    )
+    state = state_from_cases(two_windows, rows(:a); rng = StableRNG(1))
+    @test state.cumulative_cases == 2
+    @test state.individuals[1].secondary_case_ids == [2]
+    @test state_from_cases(two_windows, rows(1); rng = StableRNG(1)).cumulative_cases == 2
+    @test_throws "implausible" state_from_cases(two_windows, rows(:b); rng = StableRNG(1))
+    @test simulate(two_windows, state; max_time = 20.0, rng = StableRNG(2)) isa SimulationState
+
+    # Only type 1 makes contacts, and only of type 1, so a type 2 row is
+    # implausible and every contact drawn after `now` is of type 1 too.
+    typed = BranchingProcess(
+        (rng, ind) -> [ind.id == 1 ? 4 : 0, 0], Gamma(2, 1); n_types = 2
+    )
+    cases(t) = DataFrame(
+        infection_time = [0.0, 2.0], parent_id = [missing, 1], type = [1, t]
+    )
+    state = state_from_cases(typed, cases(1); now = 3.0, rng = StableRNG(3))
+    @test [individual_type(i) for i in state.individuals[1:2]] == [1, 1]
+    @test_throws "implausible" state_from_cases(typed, cases(2); rng = StableRNG(3))
+    @test_throws ArgumentError state_from_cases(typed, cases(3); rng = StableRNG(3))
+    state = state_from_cases(typed, cases(1); now = 3.0, rng = StableRNG(3))
+    later = simulate(typed, state; max_time = 40.0, rng = StableRNG(4))
+    # Of the four contacts of the first case, one is listed and three fall after `now`.
+    @test length(later.individuals) == 5
+    @test all(i -> individual_type(i) == 1, later.individuals)
+    labelled = BranchingProcess(
+        (rng, ind) -> [rand(rng, Poisson(0.9)), 0], Gamma(2, 1);
+        n_types = 2, population = Population([1000, 1000]), type_labels = ["child", "adult"]
+    )
+    named = DataFrame(infection_time = [0.0, 2.0], parent_id = [missing, 1], type = ["child", "child"])
+    @test state_from_cases(labelled, named; rng = StableRNG(3)).cumulative_cases == 2
+end
+
+@testset "state_from_cases seeds the named hosts of a fixed population" begin
+    sir = [Transition(:recovered; from = :infection, rate = 0.2, terminal = true)]
+    still = Exponential(1.0e9)
+    cases = DataFrame(id = [12, 31, 5], infection_time = [0.0, 1.5, 2.0])
+    models = Dict(
+        :homogeneous => HomogeneousProcess(; transmission_rate = 0.0, population_size = 40),
+        :mixing => MixingProcess(; population_size = 40, rate = (a, b) -> 0.0),
+        :network => NetworkProcess([[mod1(i + 1, 40)] for i in 1:40], still),
+        :household => HouseholdProcess(fill(4, 10), still),
+        :routed => RoutedNetwork(
+            [RouteWindow(:ring; kernel = still, reach = [[mod1(i + 1, 40)] for i in 1:40])]
+        ),
+    )
+    @testset "$name" for (name, process) in models
+        spec = ModelSpec(process; progression = sir)
+        state = state_from_cases(spec, cases; now = 4.0, rng = StableRNG(1))
+        infected = filter(i -> get(i.state, :infected, false), individuals(state))
+        @test Dict(i.id => i.infection_time for i in infected) ==
+            Dict(12 => 0.0, 31 => 1.5, 5 => 2.0)
+        @test all(i -> i.state[:index], infected)
+        # The state is cut at `now` and continues from it.
+        later = simulate(spec, state; max_time = 30.0, rng = StableRNG(2))
+        @test count(i -> get(i.state, :infected, false), individuals(later)) == 3
+    end
+
+    @testset "the model draws what follows from the hosts" begin
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 2.0, population_size = 200);
+            progression = sir
+        )
+        state = state_from_cases(spec, cases; now = 6.0, rng = StableRNG(1))
+        @test state.cumulative_cases > 3
+        @test maximum(i.infection_time for i in individuals(state) if get(i.state, :infected, false)) <= 6.0
+    end
+
+    @testset "invalid tables are refused" begin
+        spec = ModelSpec(models[:homogeneous]; progression = sir)
+        @test_throws ArgumentError state_from_cases(spec, DataFrame(infection_time = [0.0]))
+        @test_throws ArgumentError state_from_cases(spec, DataFrame(id = [41], infection_time = [0.0]))
+        @test_throws ArgumentError state_from_cases(spec, DataFrame(id = [1, 1], infection_time = [0.0, 1.0]))
+        @test_throws ArgumentError state_from_cases(
+            spec, DataFrame(id = [1], infection_time = [0.0], parent_id = [missing])
+        )
+        @test_throws ArgumentError state_from_cases(spec, cases; now = 1.0)
+        @test_throws ArgumentError state_from_cases(
+            ModelSpec(models[:homogeneous]; progression = sir),
+            DataFrame(id = ["a"], infection_time = [0.0])
         )
     end
 end

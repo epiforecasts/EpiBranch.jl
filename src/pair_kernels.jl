@@ -293,6 +293,30 @@ function PairKernel(callback; state = nothing, calendar = nothing, watches = not
     return PairKernel(callback, state, calendar, _kernel_watches(state, watches))
 end
 
+# A contact interval with `calendar` folded in, for the models and routes that
+# take a `calendar` keyword: the schedule becomes the calendar of a `PairKernel`
+# built around the kernel they were given. A kernel with a calendar of its own
+# or one listed per edge has no single place to put a second schedule.
+_with_calendar(kernel, calendar) = calendar === nothing ? kernel : _fold_calendar(kernel, calendar)
+_fold_calendar(kernel::ContinuousUnivariateDistribution, calendar) =
+    PairKernel(_ -> kernel, nothing, calendar, ())
+_fold_calendar(kernel::Function, calendar) =
+    PairKernel(ctx -> kernel(ctx.infector, ctx.susceptible), nothing, calendar, ())
+function _fold_calendar(kernel::PairKernel, calendar)
+    kernel.calendar === nothing || throw(
+        ArgumentError("the kernel is a PairKernel with its own calendar; give the calendar in one place")
+    )
+    return PairKernel(kernel.callback, kernel.state, calendar, kernel.watches)
+end
+function _fold_calendar(kernel, calendar)
+    throw(
+        ArgumentError(
+            "a `calendar` needs a kernel that is one distribution, a function of the pair " *
+                "or a PairKernel, not $(typeof(kernel)); put the schedule in a PairKernel"
+        )
+    )
+end
+
 # A kernel with no `state` reads no host state, and a vector of records is
 # fixed while a likelihood reads it, so neither has anything that can move and
 # neither has anything to declare. Refused rather than ignored: with no `state`
