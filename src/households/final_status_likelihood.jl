@@ -221,7 +221,7 @@ end
     loglikelihood(data::HouseholdFinalStatuses, model::HouseholdProcess;
                   window, susceptibility = 1.0, infectiousness = 1.0) -> Float64
     loglikelihood(data::HouseholdFinalStatuses, model::ModelSpec{<:HouseholdProcess};
-                  susceptibility = 1.0, infectiousness = 1.0) -> Float64
+                  susceptibility = 1.0, infectiousness = 1.0, host_times = (;)) -> Float64
 
 Log-likelihood of a household study's final statuses (who in each household
 was ever infected by the end of follow-up, with `missing` for anyone not
@@ -246,6 +246,17 @@ from its own population in simulation. Neither is read from `model`'s own
 these multipliers for a simulation, but this likelihood ignores
 `model.attributes` entirely. Pass the multipliers it would have set directly
 through these keywords instead.
+
+For a `ModelSpec`, the interventions of the model give each person a further
+multiplier on susceptibility and infectiousness, read through
+[`susceptibility_components`](@ref EpiBranch.susceptibility_components) and
+[`infectiousness_scaling`](@ref EpiBranch.infectiousness_scaling) as the infection layers
+read them, from the per-person event times in `host_times` (such as
+`(immunity_time = [...],)`, `missing` for a person without one). With no infection times,
+an effect counts only when it is constant and in place from the start of follow-up (an
+event time at or before 0, and no waning, end or mixture of states). Any other effect, and
+any intervention that changes the infectious window, such as isolation, is refused with
+the reason.
 
 `model` needs a community `external_hazard` with a finite `community_end`: without
 one, nothing seeds a household's outbreak at all, because every household here
@@ -320,11 +331,83 @@ function Distributions.loglikelihood(
     return ll
 end
 
+# Whether `iv` leaves every case's infectious window as the progression sets
+# it: it does not override `infectious_removal_time`, nor does what it wraps.
+function _leaves_window(iv)
+    iv isa InterventionWrapper && return _leaves_window(wrapped_intervention(iv))
+    default = which(infectious_removal_time, Tuple{AbstractIntervention, Individual})
+    return which(infectious_removal_time, Tuple{typeof(iv), Individual}) === default
+end
+
+# One person's constant multiplier from an effect on a hazard. With no times
+# observed, an effect is a multiplier only when it is in place from the start of
+# follow-up, with nothing that changes it afterwards.
+_final_status_factor(::Nothing, ::Int, ::String) = 1.0
+function _final_status_factor(s::HazardScaling, id::Int, what::String)
+    (s.start <= 0 && s.factor isa Real && isinf(s.duration)) && return Float64(s.factor)
+    throw(
+        ArgumentError(
+            "loglikelihood(::HouseholdFinalStatuses, ...) cannot represent the $what " *
+                "effect on person $id: final statuses carry no times, so an effect " *
+                "counts only when it is in place from the start of follow-up and " *
+                "constant (a `HazardScaling` starting at or before 0, with a numeric " *
+                "factor and no end)"
+        )
+    )
+end
+
+# Each person's multiplier from the model's interventions, read through
+# `susceptibility_components` and `infectiousness_scaling` as the infection layers
+# read them, from the event times in `host_times` (such as `:immunity_time`).
+function _intervention_factors(interventions, n::Int, host_times::NamedTuple)
+    for (key, col) in pairs(host_times)
+        length(col) == n || throw(
+            ArgumentError("host_times[:$key] must have one entry per person ($n), got $(length(col))")
+        )
+    end
+    susceptibility = ones(Float64, n)
+    infectiousness = ones(Float64, n)
+    for j in 1:n
+        host = LayerHost(j, NaN, _LayerHostState(host_times, j))
+        components = susceptibility_components(interventions, host)
+        if components !== nothing
+            (length(components) == 1 && first(components[1]) == 1) || throw(
+                ArgumentError(
+                    "loglikelihood(::HouseholdFinalStatuses, ...) cannot represent a " *
+                        "susceptibility effect on person $j that is a mixture of " *
+                        "possible states (as `all_or_nothing_efficacy` below 1 or a " *
+                        "distribution for the efficacy gives)"
+                )
+            )
+            susceptibility[j] = _final_status_factor(last(components[1]), j, "susceptibility")
+        end
+        infectiousness[j] = _final_status_factor(
+            infectiousness_scaling(interventions, host), j, "infectiousness"
+        )
+    end
+    return susceptibility, infectiousness
+end
+
 function Distributions.loglikelihood(
         data::HouseholdFinalStatuses, model::ModelSpec{<:HouseholdProcess};
-        susceptibility = 1.0, infectiousness = 1.0
+        susceptibility = 1.0, infectiousness = 1.0, host_times::NamedTuple = (;)
     )
-    window = _window_length_law(model)
+    for iv in model.interventions
+        _leaves_window(iv) && continue
+        throw(
+            ArgumentError(
+                "loglikelihood(::HouseholdFinalStatuses, ...) cannot represent " *
+                    "$(nameof(typeof(iv))): it changes the infectious window, and this " *
+                    "likelihood needs every case to have the same window. Interventions " *
+                    "that act only on susceptibility or infectiousness, such as " *
+                    "vaccination, are accepted."
+            )
+        )
+    end
+    validate_infection_likelihood(model)
+    window = _window_length_law(
+        ModelSpec(model.process; progression = model.progression, attributes = model.attributes)
+    )
     window === nothing && throw(
         ArgumentError(
             "loglikelihood(::HouseholdFinalStatuses, ...) needs a single fixed-length " *
@@ -333,7 +416,15 @@ function Distributions.loglikelihood(
                 "the progression to a single delay out of the infectious state"
         )
     )
+    n = length(model.process.household_of)
+    _check_trait_length(susceptibility, n, "susceptibility")
+    _check_trait_length(infectiousness, n, "infectiousness")
+    from_iv_susceptibility, from_iv_infectiousness = _intervention_factors(
+        model.interventions, n, host_times
+    )
     return loglikelihood(
-        data, model.process; window, susceptibility, infectiousness
+        data, model.process; window,
+        susceptibility = from_iv_susceptibility .* susceptibility,
+        infectiousness = from_iv_infectiousness .* infectiousness
     )
 end

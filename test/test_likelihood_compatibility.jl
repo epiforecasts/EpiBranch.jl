@@ -273,4 +273,32 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
         )
         @test_throws ArgumentError EpiBranch.layer_host_times(mini(lapsing), mismatched, ())
     end
+    @testset "components that leave infection alone" begin
+        @test compatible(demographics(age_distribution = Uniform(0, 80)))
+        @test compatible(groups(5))
+        @test compatible(group_attribute(:p; value = Beta(2, 2)))
+        @test compatible(within_host((rng, ind) -> t -> 1.0))
+        @test compatible(
+            Testing(assay = Assay(value = load -> 40.0 - 3.0 * load, detect = 2.0), delay = Exponential(1.0), name = :pcr)
+        )
+        quarantine = Quarantine(duration = Inf)
+        @test compatible(
+            SourceTracing(probability = 0.5, delay = Exponential(1.0), action = quarantine)
+        )
+        @test compatible(OnRoutes(iso, (:household,)))
+        @test !compatible(OnRoutes(Scheduled(iso; end_time = 1000.0), (:household,)))
+        @test !compatible(OnRoutes(MassVaccination(leaky_efficacy = 0.5, eligibility_time = 1.0, dose_label = :second), (:household,)))
+    end
+
+    @testset "the issue's model is accepted" begin
+        spec = ModelSpec(
+            HouseholdProcess(
+                fill(4, 20), Exponential(3.0); external_hazard = 0.02, community_end = 30.0
+            );
+            progression = [Transition(:recovered; delay = 6.0, terminal = true)],
+            attributes = demographics(age_distribution = Uniform(0, 80))
+        )
+        state = simulate(spec; rng = Xoshiro(1))
+        @test isfinite(loglikelihood(household_infections(state, spec), spec))
+    end
 end

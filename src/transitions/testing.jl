@@ -35,8 +35,24 @@ attributes = within_host(acute)
 ```
 """
 function within_host(trajectory; key::Symbol = :trajectory)
-    return (rng, ind) -> (ind.state[key] = trajectory(rng, ind); nothing)
+    return WithinHost(trajectory, key)
 end
+
+"""Callable attribute builder `within_host` returns. Has a type, rather than
+being a bare closure, so [`EpiBranch.infection_likelihood_compatible`](@ref)
+can recognise it as leaving infection alone."""
+struct WithinHost{F}
+    trajectory::F
+    key::Symbol
+end
+
+function (w::WithinHost)(rng, ind)
+    ind.state[w.key] = w.trajectory(rng, ind)
+    return nothing
+end
+
+# The trajectory can feed a kernel, so the offspring law is not assumed unchanged.
+offspring_law_unchanged(::WithinHost) = false
 
 """
     trajectory_value(ind, t; key = :trajectory) -> Float64

@@ -67,28 +67,43 @@ end
 
 """
     loglikelihood(data::RoutedNetworkInfections, model::RoutedNetwork;
-                  susceptibility = nothing) -> Real
-    loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork}) -> Real
+                  condition_on = RecruitedIndex(), susceptibility = nothing,
+                  layout = nothing) -> Real
+    loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork};
+                  condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of routed-network outbreak data under the route windows and
-community hazard of `model`: `pairwise_surv_loglik(model.windows, data; external_hazard
+community hazard of `model`, conditioning on index cases as `condition_on` says:
+`pairwise_surv_loglik(model.windows, data, layout; external_hazard
 = model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
 must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
-interventions of the model.
+interventions of the model. `layout`, as for the household likelihood, is a layout
+built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
+model; `condition_on` is then ignored.
 """
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections, model::RoutedNetwork;
-        susceptibility = nothing
+        condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
+        layout::Union{Nothing, ContactPairsLayout} = nothing
     )
+    if layout === nothing
+        layout = compile_contact_pairs(
+            data; external_hazard = model.external_hazard, condition_on
+        )
+    end
     return pairwise_surv_loglik(
-        model.windows, data; external_hazard = model.external_hazard, susceptibility
+        model.windows, data, layout; external_hazard = model.external_hazard, susceptibility
     )
 end
 
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections,
-        model::ModelSpec{<:RoutedNetwork}
+        model::ModelSpec{<:RoutedNetwork};
+        condition_on::ConditionOn = RecruitedIndex(),
+        layout::Union{Nothing, ContactPairsLayout} = nothing
     )
     validate_infection_likelihood(model)
-    return loglikelihood(data, model.process; susceptibility = model.interventions)
+    return loglikelihood(
+        data, model.process; condition_on, susceptibility = model.interventions, layout
+    )
 end
