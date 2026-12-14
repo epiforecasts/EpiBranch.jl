@@ -741,7 +741,7 @@ end
         end
         comm = ring_adjacency(n)
         routes = [
-            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = comm),
         ]
 
@@ -920,7 +920,7 @@ end
         # `n` is cross-checked against an adjacency route alongside it
         mixed = RoutedNetwork(
             [
-                RouteWindow(:household; until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
+                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
                 community(_EveryoneElse(0.05, 10)),
             ];
             n = 10
@@ -928,7 +928,7 @@ end
         @test mixed.n == 10
         @test_throws ArgumentError RoutedNetwork(
             [
-                RouteWindow(:household; until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
+                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
                 community(_EveryoneElse(0.05, 10)),
             ];
             n = 11
@@ -1375,7 +1375,7 @@ end
             kernel = Exponential(1.0), reach = [[2], [1], Int[]]
         )
         funeral = RouteWindow(
-            :funeral; from = :died, until = (),
+            :funeral; from = :died, until = (), removed_by_interventions = false,
             kernel = Exponential(1.0), reach = [[3], Int[], [1]], contacts_from = :died
         )
         m = ModelSpec(
@@ -1471,7 +1471,7 @@ end
         ind.infection_time = 0.0
         ind.state[:died_time] = 5.0
         standing = RouteWindow(
-            :household; kernel = Exponential(1.0),
+            :household; removed_by_interventions = false, kernel = Exponential(1.0),
             reach = [[2], [1]], traceable = 0.2
         )
         funeral = RouteWindow(
@@ -1521,7 +1521,7 @@ end
             RoutedNetwork(
                 [
                     RouteWindow(
-                        :household; until = (:recovered,),
+                        :household; removed_by_interventions = false, until = (:recovered,),
                         kernel = Weibull(1.5, 4.0), reach = hh
                     ),
                     RouteWindow(
@@ -1836,7 +1836,7 @@ end
         routed = RoutedNetwork(
             [
                 RouteWindow(
-                    :household; until = (:recovered,), reach = adjacency,
+                    :household; removed_by_interventions = false, until = (:recovered,), reach = adjacency,
                     kernel = Exponential(1.0)
                 ),
                 RouteWindow(
