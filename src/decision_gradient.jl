@@ -57,7 +57,7 @@ the leak of isolation, tracing coverage. A parameter of a pair's contact kernel
 (on a network or in households) is estimated through whether the contact falls
 inside the infectious window, which is a decision with the probability the
 kernel gives. The kernel needs a differentiable `logccdf` and `invlogccdf`.
-The estimate leaves out the derivative through the contact times, and an
+The estimate leaves out the derivative through the contact times. An
 `ArgumentError` refuses a model where that would bias it: two proposals
 competing to infect the same person, a risk that starts or ends at a time,
 contact tracing, ring vaccination, a capacity limit, a time horizon, and a
