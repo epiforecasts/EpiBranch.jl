@@ -198,7 +198,7 @@ A calibration check passes for the prior itself, because the prior is calibrated
 | 80         | 0.29  | 0.49              | 0.29      |
 | 160        | 0.23  | 0.42              | 0.23      |
 
-The posterior narrows as the study grows, least for the infectious period. A single network gave nearly the same results, except at 10 households, where its coverage for the scale was 0.85: too narrow, in the direction Hermans et al. warn of. The ensemble brought it to 0.88.
+The posterior narrows as the study grows, least for the infectious period. A single network gave nearly the same results from 40 households up. In smaller studies its intervals were too narrow for all three parameters, in the direction Hermans et al. warn of: at 10 households its coverage was 0.85, 0.88 and 0.86, against 0.88, 0.90 and 0.89 for the ensemble, and at 20 households it was about 0.88 for each, against about 0.90.
 
 ## Comparison with a likelihood-based fit
 
