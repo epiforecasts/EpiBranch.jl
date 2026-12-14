@@ -127,8 +127,8 @@ Called once the simulation has resolved every transition for an
 individual, for every transition with `is_terminal(transition) == false`,
 right after `:outcome`/`:outcome_time` are set, and only when the winning
 outcome ends the clinical course. For any other outcome it is not called at
-all, so a custom step that censors itself here is left alone after a
-`Recovery` or a terminal `Transition`. A terminal transition's own
+all. A custom step that censors itself here is left alone after a `Recovery`
+or a terminal `Transition`. A terminal transition's own
 candidate is exactly what decided the outcome (or lost to an earlier one),
 so it is never censored this way. The
 built-ins ([`Hospitalisation`](@ref), [`Reporting`](@ref), and a non-terminal
