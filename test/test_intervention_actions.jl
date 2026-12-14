@@ -719,27 +719,3 @@ end
     @test EpiBranch.infection_aborted_time(dosed) == EpiBranch.infection_aborted_time(plain)
     @test dosed.state[:onset_time] == plain.state[:onset_time]
 end
-
-@testset "A settled contact's dose comes from their earliest trace, not the earliest dose date" begin
-    model = ModelSpec(
-        HouseholdProcess([3], Exponential(0.001));
-        attributes = [clinical_presentation(incubation_period = 0.0)],
-        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
-        interventions = [
-            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
-            ContactTracing(;
-                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
-                action = RecordOnly(), depth = 1
-            ),
-            # A long delay after the day-2 trace, a short one after the day-20 trace.
-            RingVaccination(;
-                leaky_efficacy = 0.0,
-                dose_delay = (rng, ind) -> ind.state[:trace_time] < 10.0 ? 30.0 : 1.0
-            ),
-        ],
-    )
-    people = individuals(simulate(model; rng = StableRNG(1)))
-    person = only(filter(p -> p.id == 2, people))
-    @test person.state[:trace_time] ≈ 2.0 atol = 0.1
-    @test person.state[:vaccination_time] ≈ person.state[:trace_time] + 30.0
-end

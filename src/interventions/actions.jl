@@ -363,15 +363,9 @@ function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
     claim! = function (person, at, state)
         if get(person.state, _vaccinated_key(label), false)
-            # The earliest trigger sets the dose, whatever order the triggers
-            # are found in. A delay redrawn for that trigger can move the dose
-            # later. A dose with no recorded trigger moves only to an earlier date.
-            prior = get(action_cache(person), _trigger_cache_key(v), nothing)
-            if prior === nothing
-                at < person.state[_vaccination_time_key(label)] || return nothing
-            else
-                trigger < prior || return nothing
-            end
+            # A delay redrawn for the earlier trigger can land later than the
+            # recorded dose, which then keeps its date.
+            at < person.state[_vaccination_time_key(label)] || return nothing
             person.state[_vaccination_time_key(label)] = at
             person.state[_immunity_time_key(label)] = at +
                 _time_value(sample_value(delay_to_immunity(v), state.rng, person))
