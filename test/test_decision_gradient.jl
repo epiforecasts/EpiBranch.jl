@@ -166,7 +166,7 @@ end
     end
 
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
-        # Its draw is a plain float, so the run cannot carry the derivative.
+        # The draw is a plain float, which has no derivative to track.
         struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
             θ::T
         end
