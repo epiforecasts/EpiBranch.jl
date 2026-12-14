@@ -1192,12 +1192,13 @@ later trace. A dose given to a settled contact leaves their
 infection, onset and onward transmission unchanged. A dose another vaccination already
 gave keeps its date.
 
-A person traced only after their own infection has settled gets no dose, or no
-earlier dose. Their infection, onset and onward transmission are not revised,
-so `post_exposure_efficacy` and `infectiousness_efficacy` understate the effect of the
-dose for them. On a random network of 300 nodes with a mean of six contacts,
-`ContactTracing` (`depth = 2`) from symptom onset and both efficacies 0.8, this
-concerned 2% of cases with 90% of contacts traced and 11% with 50% traced. At
+A person traced only after their own infection has settled is given a dose, but
+it has no effect on their infection, onset or onward transmission, so
+`post_exposure_efficacy` and `infectiousness_efficacy` understate the effect of
+the dose for them. On a random network of 300 nodes with a mean of six contacts,
+`ContactTracing` (`depth = 2`) from symptom onset and both efficacies 0.8, such
+people were 2% of cases with 90% of contacts traced and 11% with 50% traced
+(measured before these contacts were given a dose). At
 most 3% of cases were infected by these people after a dose could have taken
 effect. The final size is therefore overstated by at most that share times
 `infectiousness_efficacy`.
