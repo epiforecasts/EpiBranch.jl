@@ -224,7 +224,7 @@
         # the times the intervention reads must be supplied
         @test_throws "host_times" loglikelihood(data, m)
 
-        # an infectiousness effect scales what each infector causes
+        # an infectiousness effect scales the infectiousness of each infector
         blocking = ModelSpec(
             process; progression,
             interventions = [

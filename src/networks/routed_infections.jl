@@ -73,7 +73,7 @@ end
                   condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of routed-network outbreak data under the route windows and
-community hazard of `model`, conditioning on index cases as `condition_on` says:
+community hazard of `model`, conditioning on index cases according to `condition_on`:
 `pairwise_surv_loglik(model.windows, data, layout; external_hazard
 = model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
 must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the

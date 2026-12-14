@@ -110,7 +110,7 @@ end
                   condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of network outbreak data under `model`'s contact interval and
-community hazard, conditioning on index cases as `condition_on` says:
+community hazard, conditioning on index cases according to `condition_on`:
 `pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard = model.external_hazard, susceptibility)`.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
