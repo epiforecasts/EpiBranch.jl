@@ -25,18 +25,23 @@ _infected(state) = count(ind -> isfinite(ind.infection_time), individuals(state)
 
 # Central finite difference of the mean outcome. Both ends use the same seeds,
 # giving the runs common random numbers.
+# Outcomes may be a tuple, giving one finite difference each from the same runs.
 function _fd_mean(build, θ, outcome, j, h; n_runs, seed, kwargs...)
+    outcomes = outcome isa Tuple ? outcome : (outcome,)
     function mean_at(t)
-        return mean(
-            outcome(simulate(build(t); rng = Random.Xoshiro(seed + i), kwargs...))
-                for i in 1:n_runs
-        )
+        sums = zeros(length(outcomes))
+        for i in 1:n_runs
+            state = simulate(build(t); rng = Random.Xoshiro(seed + i), kwargs...)
+            sums .+= [o(state) for o in outcomes]
+        end
+        return sums ./ n_runs
     end
     up = copy(θ)
     down = copy(θ)
     up[j] += h
     down[j] -= h
-    return (mean_at(up) - mean_at(down)) / 2h
+    d = (mean_at(up) - mean_at(down)) / 2h
+    return outcome isa Tuple ? d : only(d)
 end
 
 @testset "decision_gradient" begin
@@ -151,17 +156,18 @@ end
                 ),
             ]
         )
-        for (build, θ) in ((isolation_delay, [2.0]), (incubation, [2.0]), (tracing_delay, [2.0])),
-                outcome in (contained, _infected)
-            r = decision_gradient(
-                build, θ, outcome; n_runs = 8000, seed, n_initial = 1, max_cases = cap
-            )
-            fd = _fd_mean(
-                build, θ, outcome, 1, 0.2; n_runs = 20000, seed = 500,
+        for (build, θ) in ((isolation_delay, [2.0]), (incubation, [2.0]), (tracing_delay, [2.0]))
+            fds = _fd_mean(
+                build, θ, (contained, _infected), 1, 0.2; n_runs = 20000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
-            @test (outcome === contained ? -1 : 1) * r.gradient[1] > 0
-            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            for (outcome, fd) in zip((contained, _infected), fds)
+                r = decision_gradient(
+                    build, θ, outcome; n_runs = 8000, seed, n_initial = 1, max_cases = cap
+                )
+                @test (outcome === contained ? -1 : 1) * r.gradient[1] > 0
+                @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            end
         end
     end
 
@@ -313,17 +319,18 @@ end
                 ContactTracing(OnSymptomOnset(), θ[1], Dirac(0.0), Quarantine(duration = 20.0)),
             ]
         )
-        for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5])),
-                outcome in (contained, _infected)
-            r = decision_gradient(
-                build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
-            )
-            fd = _fd_mean(
-                build, θ, outcome, 1, 0.05; n_runs = 20000, seed = 500,
+        for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5]))
+            fds = _fd_mean(
+                build, θ, (contained, _infected), 1, 0.05; n_runs = 20000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
-            @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
-            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            for (outcome, fd) in zip((contained, _infected), fds)
+                r = decision_gradient(
+                    build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
+                )
+                @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
+                @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            end
         end
     end
 
