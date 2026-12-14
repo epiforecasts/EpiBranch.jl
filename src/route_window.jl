@@ -158,11 +158,8 @@ end
 """
     removed_by_interventions(route) -> Bool
 
-Whether the interventions in the model can end transmission along `route`. Such
-a route stops when they remove the case (perfect isolation, or quarantine after
-tracing). It is `true` for a [`RouteWindow`](@ref), and `false` for `nothing`,
-an infection from outside the population. [`OnRoutes`](@ref) narrows an
-intervention to some routes.
+Whether the interventions in the model can end transmission along `route`:
+`true` for a [`RouteWindow`](@ref), `false` for `nothing`.
 """
 removed_by_interventions(::RouteWindow) = true
 removed_by_interventions(::Nothing) = false
