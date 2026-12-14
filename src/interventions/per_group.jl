@@ -114,8 +114,6 @@ function _group_budgets(pg::PerGroup, names::AbstractVector)
     )
     return [pg.budgets[findfirst(isequal(n), pg.groups)] for n in names]
 end
-# An attribute names its own groups, so only the groups of the population are
-# checked against the entries.
 function _group_budgets(pg::PerGroup, population)
     pg.group_key === :type || return nothing
     return _group_budgets(pg, _group_names(population))

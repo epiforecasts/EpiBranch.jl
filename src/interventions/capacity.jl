@@ -312,10 +312,8 @@ _resource_of(w::_CapacityWrapper, individual, state) =
 _split_resource(budget, individual, state) = nothing
 _split_resource(pg::PerGroup, individual, state) = _group_of(pg, state, individual)
 
-# The name of the group `individual` belongs to: the value of its attribute
-# `group_key`, or, for `:type`, the group of the population of `state`: its type for a
-# grouped population of types, and the values of the `mixing_by` attributes of
-# the model for one of mixing groups.
+# The group of `individual`: its `group_key` attribute, or for `:type` its
+# group in the population of `state`.
 function _group_of(pg::PerGroup, state, individual)
     pg.group_key === :type && return _population_group_of(state, individual)
     group = get(individual.state, pg.group_key, nothing)
@@ -383,9 +381,8 @@ capacity_time_key(v::AbstractVaccination) = _vaccination_time_key(dose_label(v))
 capacity_key(::Isolation) = :_isolation_handle
 capacity_time_key(::Isolation) = :_isolation_start
 
-# `ContactTracing` and `SourceTracing` propose their follow-up as an `InterventionAction` (see
-# `_trace_action`) whose own resource key depends on what the action does:
-# a `Quarantine` has a removal to ration, `FlagOnly` does not.
+# The resource key of a tracer depends on its action: a `Quarantine` has a
+# removal to ration, `FlagOnly` does not.
 function capacity_key(ct::_Tracing)
     key = capacity_key(ct.action)
     key === nothing && throw(

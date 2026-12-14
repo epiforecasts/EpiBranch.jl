@@ -70,8 +70,7 @@ function protected_share end
 # next budget period to give (`next`) and, for each period given, the time
 # from which its doses count, the doses given for each budget and the number
 # protected in each group after it. A query at `t` reads the last entry dated
-# before `t`. `owner` is the `CapacityConstrained` whose doses these are, which
-# `capacity_usage` finds them by.
+# before `t`. `owner` is the `CapacityConstrained` whose doses these are.
 mutable struct _MassLedger{C <: _Campaign}
     campaign::C
     used::Vector{Int}
@@ -94,9 +93,7 @@ function _MassLedger(c::_Campaign, population, owner)
     )
 end
 
-# The date of every dose the ledgers of `cc` have given, added to `times` under
-# the resource each was given to: `nothing` for one budget, or the name of the
-# group.
+# Adds the date of every dose the ledgers of `cc` gave to `times`, by resource.
 function _add_ledger_doses!(times, state, cc)
     for l in get(state.scratch, _MASS_LEDGERS_KEY, ())
         l.owner === cc || continue

@@ -274,8 +274,6 @@ required_fields(iso::Isolation) = union(
 intervention_time(::Isolation, ind::Individual) =
     _state_real(ind.state, :_isolation_start, Inf)
 
-# `resolve_individual!` proposes the isolation as an action, which `reset!`
-# undoes, so a capacity wrapper rations it like any other action.
 time_aware(::Isolation) = true
 resolves_under_capacity(::Isolation) = false
 discovers_actions(::Isolation) = false
@@ -463,10 +461,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     return nothing
 end
 
-# The isolation as an action, recorded in `claim!` so that it stands before
-# the case transmits. The duration is drawn here, where the wrapper deciding
-# whether a place is free can read it (`held_for`), and a deferred action keeps
-# it.
+# The isolation as an action. Its duration is drawn here so `held_for` can read it.
 struct _IsolateClaim{I <: Isolation, D <: Real}
     iso::I
     duration::D
