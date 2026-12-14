@@ -126,12 +126,13 @@ function _orders_events(iv::EpiBranch.InterventionWrapper)
     return iv isa EpiBranch._CapacityWrapper || _orders_events(EpiBranch.wrapped_intervention(iv))
 end
 
-# Whether an intervention compares a contact's transmission time with a
-# calendar threshold. The default is the cautious answer, taken from
-# `gates_on_population_clock`: a wrapper that gates on the clock or a type that
-# does not say otherwise. A vaccination compares the time only when its dose
-# is not in force from time zero, or its protection wanes or ends. Isolation
-# and quarantine are caught where their risk is compared with a time.
+# Whether an intervention compares the transmission time of a contact with a
+# calendar threshold. The default is the cautious answer from
+# `gates_on_population_clock`. It is true for a wrapper that depends on the
+# clock and for a type that does not say otherwise. A vaccination compares the
+# time only if its dose is not in force from time zero or its protection wanes
+# or ends. Isolation and quarantine are caught where their risk is compared
+# with a time.
 _gates_on_time(iv) = EpiBranch.gates_on_population_clock(iv)
 function _gates_on_time(iv::EpiBranch.InterventionWrapper)
     return EpiBranch.gates_on_population_clock(iv) || _gates_on_time(EpiBranch.wrapped_intervention(iv))

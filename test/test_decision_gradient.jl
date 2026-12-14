@@ -175,7 +175,7 @@ end
         @test_throws ArgumentError decision_gradient(
             tracing, [3.0], _infected; n_runs = 20, seed, n_initial = 1
         )
-        # A calendar-gated vaccine or schedule compares the contact time.
+        # A vaccine or schedule tied to calendar time compares the contact time.
         path = [[2], [1, 3], [2, 4], [3, 5], [4]]
         gated(iv) = θ -> ModelSpec(
             NetworkProcess(path, Exponential(1 / θ[1])); progression = _recovery(5.0),
