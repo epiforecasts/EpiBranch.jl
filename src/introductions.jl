@@ -26,7 +26,7 @@ Arrivals come in addition to the index cases at time 0 and are recorded with
 `:infection_route = :external`. In a [`BranchingProcess`](@ref) each arrival's
 type is drawn uniformly from the types. In a model of a fixed population each
 arrival infects a host chosen at random from those not yet infected on its day,
-so an arrival never lands on a host that contact has infected earlier.
+never one that contact has infected earlier.
 
 ```julia
 IntroducedCases(times = [7.0, 21.0])

@@ -1,1 +1,1 @@
-Introduced cases on a fixed population arrive on a host still susceptible on their day, so none lands on a host that contact has infected earlier.
+Introduced cases on a fixed population arrive on a host still susceptible on their day. None arrives on a host that contact has infected earlier.
