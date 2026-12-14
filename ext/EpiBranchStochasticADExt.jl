@@ -7,7 +7,7 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Bernoulli
+using Distributions: Bernoulli, Dirac, Distribution, logpdf
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
@@ -20,15 +20,16 @@ mutable struct _Recorder{R <: AbstractRNG, T} <: AbstractRNG
     forced::Dict{Int, Int}
     indices::Vector{Int}
     draws::Vector{T}
+    score::Float64
 end
 
 _Recorder(rng::AbstractRNG, forced = Dict{Int, Int}()) =
-    _Recorder(rng, 0, forced, Int[], Any[])
+    _Recorder(rng, 0, forced, Int[], Any[], 0.0)
 
 Random.rng_native_52(r::_Recorder) = Random.rng_native_52(r.rng)
 Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
-    _Recorder(copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws))
+    _Recorder(copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.score)
 
 # The uniform is consumed whether or not the decision is forced. A replay
 # therefore stays on the stream of the original run.
@@ -61,13 +62,28 @@ EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 # Float64 because a state of triples would need a placeholder time to start from.
 EpiBranch._param_time_type(::StochasticTriple) = Float64
 
-# A parameter that reaches a time would be compared in the race on its value
-# alone, which reports a zero derivative without an error.
+# A parameter in the law of a sampled time (a delay or a duration) is
+# differentiated through the density of the draw, as the score-function
+# estimator is. The run reads the value of the draw and keeps the derivative of
+# its log-density. The race compares times on their values, so a derivative
+# kept on the time itself would report zero.
+function EpiBranch._sample_time(x, rec::_Recorder, args...)
+    d = EpiBranch.resolve(x, args...)
+    t = rand(rec, d)
+    t isa StochasticTriple || return float(t)
+    (d isa Distribution && !(d isa Dirac)) || return EpiBranch._time_value(float(t))
+    lp = logpdf(d, StochasticAD.value(t))
+    lp isa StochasticTriple && (rec.score += lp.δ)
+    return float(StochasticAD.value(t))
+end
+
+# A time that is a parameter itself, not the law of a draw, has no density to
+# differentiate through.
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
-        "decision_gradient differentiates probabilities only, but a parameter " *
-            "reaches a time (a delay, a window or a duration). Keep it out of " *
-            "`build`'s times until timed comparisons are supported."
+        "decision_gradient differentiates the parameters of a distribution of " *
+            "times and probabilities, but a parameter is a fixed time (a delay, " *
+            "a window or a duration). Give the time a distribution."
     )
 )
 
@@ -100,6 +116,7 @@ function EpiBranch._decision_run(
         build, θ::AbstractVector{<:Real}, outcome, seed::Integer; kwargs...
     )
     plain_model = build(θ)
+    scores = Float64[]
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
         spec = build(ϑ)
@@ -111,6 +128,7 @@ function EpiBranch._decision_run(
             )
         )
         base = float(outcome(_check_state(simulate(spec; rng = rec, kwargs...))))
+        push!(scores, rec.score)
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
         indices = rec.indices
@@ -134,7 +152,8 @@ function EpiBranch._decision_run(
     finally
         copy!(StochasticAD.RNG, saved)
     end
-    return _value(estimates[1]), map(_contribution, estimates)
+    value = _value(estimates[1])
+    return value, [_contribution(e) + value * s for (e, s) in zip(estimates, scores)]
 end
 
 end
