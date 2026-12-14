@@ -53,6 +53,11 @@ and `:outcome_time` counts as the other outcome not having happened by then,
 whether or not a candidate time for it is recorded: `p f_D(t) S_R(t)` for a
 death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 
+An `:outcome` that ends the clinical course ([`ends_clinical_course`](@ref))
+caps later events of other steps at the outcome time. Simulation records this
+as `:outcome_ends_course`; where an individual has an `:outcome` without that
+key, it is set from the terminal step whose `terminal_target` is the outcome.
+
 It covers natural history only. Who infected whom and when is the transmission
 part, evaluated by [`pairwise_surv_loglik`](@ref); add the two for the full
 log-likelihood of an outbreak with known infection times. Neither includes an
@@ -84,6 +89,7 @@ function progression_loglik(
     ll = 0.0
     for ind in individuals
         is_infected(ind) || continue
+        _ensure_outcome_ends_course!(spec, ind)
         for t in spec.progression
             # Only the keyword form is passed `followup_end`, so a custom
             # `transition_loglik` without the keyword still works when there
@@ -98,6 +104,19 @@ function progression_loglik(
         end
     end
     return ll
+end
+
+# A hand-built or line-list individual has `:outcome` but not the derived
+# `:outcome_ends_course` that simulation records, so it is filled in from the
+# terminal step whose `terminal_target` is the outcome.
+function _ensure_outcome_ends_course!(spec::ModelSpec, individual)
+    state = individual.state
+    haskey(state, :outcome) && !haskey(state, :outcome_ends_course) || return nothing
+    outcome = state[:outcome]
+    state[:outcome_ends_course] = any(spec.progression) do t
+        is_terminal(t) && terminal_target(t) == outcome && ends_clinical_course(t)
+    end
+    return nothing
 end
 
 function progression_loglik(spec::ModelSpec, state::SimulationState; kwargs...)

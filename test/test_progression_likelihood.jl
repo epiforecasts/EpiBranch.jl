@@ -209,7 +209,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             BranchingProcess(Poisson(0.0));
             progression = [hosp, recovery], attributes = clinical
         )
-        function loglik(admitted, admission_time)
+        function loglik(admitted, admission_time; set_flag = true)
             ind = Individual(id = 1, infection_time = 0.0)
             ind.state[:infected] = true
             ind.state[:onset_time] = 1.0
@@ -217,10 +217,12 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             ind.state[:admission_time] = admission_time
             ind.state[:death_candidate_time] = 5.0
             ind.state[:outcome] = :died
-            ind.state[:outcome_ends_course] = true
+            set_flag && (ind.state[:outcome_ends_course] = true)
             ind.state[:outcome_time] = 5.0
             return progression_loglik(spec, [ind])
         end
+        # Without `:outcome_ends_course`, it follows from the spec's `Death`.
+        @test loglik(true, 6.0; set_flag = false) ≈ loglik(true, 6.0)
         recovery_term = logpdf(recovery_delay, 4.0)
 
         # Admitted at 3.5, two and a half days after onset, before the outcome.
