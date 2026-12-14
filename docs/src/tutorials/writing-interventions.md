@@ -868,7 +868,7 @@ Each admitted action takes a place from its own date for `hold` days, and is
 refused, or with `on_refusal = DeferRefused()` moved to the first date a place
 frees up, when that would put more than `capacity` people in a place at once.
 An intervention whose action lasts a known time, such as `Isolation`, holds a
-place for that long, which it reports through `EpiBranch.held_for(iv, action)`
+place for that long and reports it through `EpiBranch.held_for(iv, action)`
 (and, for one that sets its effect directly in `resolve_individual!`, through
 `EpiBranch.held_until(iv, individual)`). With the default
 `hold = Inf` a place is kept until `release_capacity!(state, iv, person, at)`
