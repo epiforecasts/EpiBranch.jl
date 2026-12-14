@@ -126,6 +126,7 @@ const TEST_GROUPS = (
         "test_likelihood_dists.jl",
         "test_tabulated_loglik.jl",
         "test_pairwise_likelihood.jl",
+        "test_reactant.jl",
         "test_progression_likelihood.jl",
         "test_serial_interval.jl",
         "test_vaccine_likelihood.jl",
