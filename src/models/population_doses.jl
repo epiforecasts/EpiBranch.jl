@@ -52,7 +52,7 @@ function population_ledger(mv::MassVaccination, population, window = (0.0, Inf),
     c = _by_type(
         _campaign(mv, window, budget; engine = "a model of individuals"), population
     )
-    return _MassLedger(c, population)
+    return _MassLedger(c, population, budget)
 end
 
 """
@@ -68,24 +68,41 @@ function protected_share end
 
 # State of a campaign between exposures: the doses given so far (`used`), the
 # next budget period to give (`next`) and, for each period given, the time
-# from which its doses count and the number protected in each group after it.
-# A query at `t` reads the last entry dated before `t`.
+# from which its doses count, the doses given for each budget and the number
+# protected in each group after it. A query at `t` reads the last entry dated
+# before `t`. `owner` is the `CapacityConstrained` whose doses these are.
 mutable struct _MassLedger{C <: _Campaign}
     campaign::C
     used::Vector{Int}
     next::Int
     times::Vector{Float64}
+    given::Vector{Vector{Int}}
     history::Vector{Vector{Int}}
     sizes::Vector{Int}
+    owner::Any
 end
 
 _group_sizes(p::SinglePopulation) = [p.size]
 _group_sizes(p::GroupedPopulation) = p.sizes
 
-function _MassLedger(c::_Campaign, population)
+function _MassLedger(c::_Campaign, population, owner)
     sizes = _group_sizes(population)
     used = zeros(Int, c.budget isa AbstractVector ? length(c.budget) : 1)
-    return _MassLedger(c, used, 0, [-Inf], [zeros(Int, length(sizes))], sizes)
+    return _MassLedger(
+        c, used, 0, [-Inf], [copy(used)], [zeros(Int, length(sizes))], sizes, owner
+    )
+end
+
+# Adds the date of every dose the ledgers of `cc` gave to `times`, by resource.
+function _add_ledger_doses!(times, state, cc)
+    for l in get(state.scratch, _MASS_LEDGERS_KEY, ())
+        l.owner === cc || continue
+        resources = l.campaign.budget isa AbstractVector ? _group_names(state.population) : [nothing]
+        for (t, doses) in zip(l.times, l.given), (resource, n) in zip(resources, doses)
+            append!(get!(Vector{Float64}, times, resource), fill(t, n))
+        end
+    end
+    return times
 end
 
 # Moves the interventions that answer `population_ledger` out of `interventions`
@@ -141,7 +158,9 @@ function _give_period!(l::_MassLedger, state, t0, t1, dated)
             protected[g], l.sizes[g]
         )
     end
-    l.used .+= length(l.used) == 1 ? sum(by_type) : by_type
+    given = length(l.used) == 1 ? [sum(by_type)] : by_type
+    l.used .+= given
+    push!(l.given, given)
     push!(l.times, dated)
     push!(l.history, protected)
     return nothing

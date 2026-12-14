@@ -4,7 +4,7 @@ const RoutedNetworkInfections = RoutedInfections
 
 """
     routed_network_infections(state, model::ModelSpec{<:RoutedNetwork};
-                              community_end = model.process.community_end, followup_end = Inf)
+                              community_end = _community_end(model.process), followup_end = Inf)
         -> RoutedInfections
     routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
 
@@ -14,7 +14,7 @@ back as the simulation closed them.
 """
 function routed_network_infections(
         state::SimulationState,
-        model::ModelSpec{<:RoutedNetwork}; community_end = model.process.community_end,
+        model::ModelSpec{<:RoutedNetwork}; community_end = _community_end(model.process),
         followup_end = Inf
     )
     process = model.process
@@ -74,8 +74,8 @@ end
 
 Log-likelihood of routed-network outbreak data under the route windows and
 community hazard of `model`, conditioning on index cases according to `condition_on`:
-`pairwise_surv_loglik(model.windows, data, layout; external_hazard
-= model.external_hazard, susceptibility)`. For a `ModelSpec`, every intervention
+`pairwise_surv_loglik(model.windows, data, layout; external_hazard,
+susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as `external_hazard`. For a `ModelSpec`, every intervention
 must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
 interventions of the model. `layout`, as for the household likelihood, is a layout
 built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
@@ -88,11 +88,11 @@ function Distributions.loglikelihood(
     )
     if layout === nothing
         layout = compile_contact_pairs(
-            data; external_hazard = model.external_hazard, condition_on
+            data; external_hazard = _external_hazard(model), condition_on
         )
     end
     return pairwise_surv_loglik(
-        model.windows, data, layout; external_hazard = model.external_hazard, susceptibility
+        model.windows, data, layout; external_hazard = _external_hazard(model), susceptibility
     )
 end
 

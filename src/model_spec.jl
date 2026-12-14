@@ -554,6 +554,7 @@ without the layers composed onto `spec`."""
 process(s::ModelSpec) = s.process
 process(m::TransmissionModel) = m
 population_size(s::ModelSpec) = population_size(s.process)
+introductions(s::ModelSpec) = introductions(s.process)
 population(s::ModelSpec) = population(s.process)
 
 # Structural accessors delegate to the wrapped process, so the analytical

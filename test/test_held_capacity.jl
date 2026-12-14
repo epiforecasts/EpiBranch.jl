@@ -8,6 +8,13 @@ function _held_contact(iv, id, trace_time)
     return ind
 end
 
+# An intervention that writes its effect in `resolve_individual!`, so a refused
+# one can only be dropped.
+struct _SetsOwnEffect <: EpiBranch.AbstractIntervention end
+EpiBranch.capacity_key(::_SetsOwnEffect) = :_sets_own_effect
+EpiBranch.resolve_individual!(::_SetsOwnEffect, ind, state) = nothing
+EpiBranch.resolves_under_capacity(::_SetsOwnEffect) = true
+
 # A stay that ends by returning a further action, as the extending guide
 # describes for a bed: the place is taken when the visit is admitted and given
 # back when that action runs.
@@ -69,7 +76,7 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
         @test count(<(5.0), days) == 2
         @test count(d -> 5.0 <= d < 10.0, days) == 2
         @test count(d -> 10.0 <= d < 15.0, days) == 1
-        @test capacity_usage(cc, state, nothing).used <= capacity_usage(cc, state).available
+        @test capacity_usage(cc, state, state.max_infection_time, nothing).used <= capacity_usage(cc, state).available
     end
 
     @testset "A refused person is dropped once max_periods are tried" begin
@@ -82,9 +89,8 @@ EpiBranch.intervention_actions(::_Ward, state, candidates) = [
         @test_throws ArgumentError CapacityConstrained(
             rv; budget_per_period = 1.0, on_refusal = DeferRefused()
         )
-        iso = Isolation(delay = Dirac(0.0), duration = Inf)
         @test_throws ArgumentError CapacityConstrained(
-            iso; budget_per_period = 1.0, period = 1.0, on_refusal = DeferRefused()
+            _SetsOwnEffect(); budget_per_period = 1.0, period = 1.0, on_refusal = DeferRefused()
         )
         @test_throws ArgumentError DeferRefused(max_periods = 0)
     end
@@ -434,7 +440,75 @@ end
         @test_throws ArgumentError HeldCapacity(rv; capacity = -1)
         @test_throws ArgumentError HeldCapacity(rv; capacity = 1, hold = -1.0) |>
             x -> EpiBranch.apply_actions!(x, empty_state(), [_held_contact(rv, 1, 1.0)])
-        iso = Isolation(delay = Dirac(0.0), duration = Inf)
-        @test_throws ArgumentError HeldCapacity(iso; capacity = 1, on_refusal = DeferRefused())
+        @test_throws ArgumentError HeldCapacity(
+            _SetsOwnEffect(); capacity = 1, on_refusal = DeferRefused()
+        )
+    end
+end
+
+@testset "DeferRefused moves an isolation to a later day" begin
+    function onset_cases(onsets)
+        return [
+            Individual(
+                id = i, state = Dict{Symbol, Any}(
+                    :test_positive => true, :onset_time => t, :asymptomatic => false
+                )
+            ) for (i, t) in enumerate(onsets)
+        ]
+    end
+    iso = Isolation(delay = Dirac(0.0), duration = 5.0)
+
+    hc = HeldCapacity(iso; capacity = 1, on_refusal = DeferRefused())
+    state = empty_state()
+    people = onset_cases([1.0, 3.0, 7.0])
+    append!(individuals(state), people)
+    for p in people
+        EpiBranch.resolve_individual!(hc, p, state)
+    end
+    # Each waits for the place of the one before to be released.
+    @test isolation_time.(people) == [1.0, 6.0, 11.0]
+    @test all(t -> held_usage(hc, state, t).held <= 1, 0.0:0.5:20.0)
+
+    cc = CapacityConstrained(
+        iso; budget_per_period = 1.0, period = 1.0, unused_budget = ExpireUnused(),
+        on_refusal = DeferRefused()
+    )
+    state = empty_state()
+    people = onset_cases([1.2, 1.5, 1.7])
+    append!(individuals(state), people)
+    for p in people
+        EpiBranch.resolve_individual!(cc, p, state)
+    end
+    @test isolation_time.(people) == [1.2, 2.0, 3.0]
+end
+
+@testset "A simulation with deferred isolations never exceeds the cap" begin
+    cap = 2
+    spec(policy) = ModelSpec(
+        BranchingProcess(Poisson(3.0), Exponential(3.0));
+        interventions = [
+            HeldCapacity(
+                Isolation(delay = Exponential(1.0), duration = 6.0);
+                capacity = cap, on_refusal = policy
+            ),
+        ],
+        attributes = CLINICAL
+    )
+    isolations(state) = [
+        (isolation_time(c), isolation_release_time(c))
+            for c in individuals(state) if isfinite(isolation_time(c))
+    ]
+    for seed in 1:3
+        deferred = isolations(
+            simulate(spec(DeferRefused()); max_cases = 60, rng = StableRNG(seed))
+        )
+        dropped = isolations(
+            simulate(spec(DropRefused()); max_cases = 60, rng = StableRNG(seed))
+        )
+        @test !isempty(deferred)
+        for (s, _) in deferred
+            @test count(((a, b),) -> a <= s < b, deferred) <= cap
+        end
+        @test length(deferred) >= length(dropped)
     end
 end

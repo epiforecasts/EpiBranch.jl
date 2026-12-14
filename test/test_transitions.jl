@@ -251,6 +251,31 @@ EpiBranch.observation(m::SingleSpawnModel) = m.observation
         end
     end
 
+    @testset "A report due after recovery stands, one due after death does not" begin
+        model = BranchingProcess(Poisson(1.5), Exponential(5.0))
+        rep = Reporting(delay = (rng, ind) -> 10.0, from = :infection)
+        recovered = Transition(
+            :recovered; from = :infection, delay = 5.0, terminal = true
+        )
+        state = tsim(
+            model; attributes = clinical, transitions = [recovered, rep],
+            max_cases = 50, rng = StableRNG(31)
+        )
+        for ind in filter(is_infected, individuals(state))
+            @test ind.state[:reported]
+            @test ind.state[:reporting_time] ≈ ind.infection_time + 10.0
+        end
+        died = Death(delay = 5.0, probability = 1.0, from = :infection)
+        state2 = tsim(
+            model; attributes = clinical, transitions = [died, rep],
+            max_cases = 50, rng = StableRNG(32)
+        )
+        for ind in filter(is_infected, individuals(state2))
+            @test !ind.state[:reported]
+            @test ind.state[:reporting_time] == Inf
+        end
+    end
+
     @testset "Required-field validation catches missing :onset_time" begin
         model = BranchingProcess(Poisson(1.0), Exponential(5.0))
         rep = Reporting(delay = LogNormal(1.0, 0.3))
@@ -724,6 +749,27 @@ end
             :recovered; from = :infectious,
             delay = 6.0, rate = 1 / 6
         )
+    end
+end
+
+@testset "Named steps take rate as Transition does" begin
+    assay = Assay(value = load -> 40.0 - 3.3 * load, detect = 2.0)
+    @test Recovery(rate = 0.2).delay == Exponential(5.0)
+    @test Death(rate = 0.25, probability = 0.1).delay == Exponential(4.0)
+    @test Reporting(rate = 0.5).delay == Exponential(2.0)
+    @test Hospitalisation(rate = 0.1).delay == Exponential(10.0)
+    @test Testing(assay = assay, rate = 0.5).delay == Exponential(2.0)
+    @test Recovery(rate = 0.2).from === :onset_time
+    for make in (
+            (; kw...) -> Recovery(; kw...),
+            (; kw...) -> Death(; probability = 0.1, kw...),
+            (; kw...) -> Reporting(; kw...),
+            (; kw...) -> Hospitalisation(; kw...),
+            (; kw...) -> Testing(; assay = assay, kw...),
+        )
+        @test_throws ArgumentError make()
+        @test_throws ArgumentError make(delay = 5.0, rate = 0.2)
+        @test_throws ArgumentError make(rate = -1.0)
     end
 end
 

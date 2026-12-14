@@ -1,5 +1,5 @@
 """
-    PerGroup(group => budget, ...)
+    PerGroup(group => budget, ...; group_key = :type)
 
 A budget given for each group of a population rather than for everyone,
 accepted wherever a capacity wrapper takes a budget:
@@ -8,14 +8,19 @@ accepted wherever a capacity wrapper takes a budget:
 `budget_per_period`, a schedule such as [`Steps`](@ref) or [`Seasonal`](@ref).
 A budget given as a plain number or schedule is one pool shared by every group.
 
-The groups are those of the [`Population`](@ref) of the model: the
-`groups` of a grouped population, or `1, 2, ...` when it names none. A name
-written as a `Symbol` matches the same name written as a string. Every group of
-the population needs an entry. An entry naming no group is an error, so a
-misspelt group cannot become a scenario with no doses. A population with no groups
-has nothing to name, so `PerGroup` is refused there.
+With `group_key = :type` (the default) the groups are those of the
+[`Population`](@ref) of the model: the `groups` of a grouped population, or
+`1, 2, ...` when it names none. A name written as a `Symbol` matches the same
+name written as a string. Every group of the population needs an entry. An
+entry naming no group is an error, so a misspelt group cannot become a
+scenario with no doses. A population with no groups has nothing to name, so
+`PerGroup` is refused there.
 
-Every model that reads a budget reads this one the same way.
+Any other `group_key` names the attribute whose value is the group, which is
+read from each person as [`GroupVaccination`](@ref) reads its own `group_key`,
+and set by [`groups`](@ref) or an attribute of your own. That works on every
+model, with or without a population. A person with no value under `group_key`,
+or whose group has no entry, is an error when the run reaches them.
 
 # Examples
 ```julia
@@ -38,28 +43,31 @@ process = MixingProcess(
 struct PerGroup{V}
     groups::Vector{Any}
     budgets::Vector{V}
-    function PerGroup(groups::Vector{Any}, budgets::Vector{V}) where {V}
+    group_key::Symbol
+    function PerGroup(groups::Vector{Any}, budgets::Vector{V}, group_key::Symbol = :type) where {V}
         isempty(groups) && throw(ArgumentError("PerGroup needs at least one group"))
         length(groups) == length(budgets) ||
             throw(ArgumentError("PerGroup has $(length(groups)) groups for $(length(budgets)) budgets"))
         allunique(groups) || throw(
             ArgumentError("PerGroup names a group more than once: $(join(repr.(groups), ", "))")
         )
-        return new{V}(groups, budgets)
+        return new{V}(groups, budgets, group_key)
     end
 end
 
-function PerGroup(entries::Pair...)
+function PerGroup(entries::Pair...; group_key::Symbol = :type)
     isempty(entries) && throw(ArgumentError("PerGroup needs at least one group"))
     groups = Any[_group_name(first(e)) for e in entries]
     budgets = Any[last(e) for e in entries]
-    return PerGroup(groups, budgets)
+    return PerGroup(groups, budgets, group_key)
 end
-PerGroup(entries::AbstractDict) = PerGroup(collect(entries)...)
+PerGroup(entries::AbstractDict; group_key::Symbol = :type) =
+    PerGroup(collect(entries)...; group_key)
 
 function Base.show(io::IO, pg::PerGroup)
     print(io, "PerGroup(")
     join(io, (string(repr(g), " => ", b) for (g, b) in zip(pg.groups, pg.budgets)), ", ")
+    pg.group_key === :type || print(io, "; group_key = ", repr(pg.group_key))
     return print(io, ")")
 end
 
@@ -106,8 +114,10 @@ function _group_budgets(pg::PerGroup, names::AbstractVector)
     )
     return [pg.budgets[findfirst(isequal(n), pg.groups)] for n in names]
 end
-_group_budgets(pg::PerGroup, population::Population) = _group_budgets(pg, _group_names(population))
-_group_budgets(pg::PerGroup, ::NoPopulation) = _group_names(NoPopulation())
+function _group_budgets(pg::PerGroup, population)
+    pg.group_key === :type || return nothing
+    return _group_budgets(pg, _group_names(population))
+end
 
 # The budget of the group called `name`, as `_group_budgets` checked it.
 function _budget_of(pg::PerGroup, name)

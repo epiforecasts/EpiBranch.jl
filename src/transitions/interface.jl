@@ -16,7 +16,8 @@ step, such as loss to follow-up, needs the methods below.
 
 Once a case has reached its outcome, an event one of the other steps recorded
 for a later time is reset to "did not happen", since nothing more happens to a
-dead or recovered case.
+dead or recovered case. The exception is [`Reporting`](@ref), which only death
+cancels: a report due after recovery stands.
 
 # For extension authors
 
@@ -108,7 +109,8 @@ required_fields(::AbstractClinicalTransition) = Symbol[]
 
 Reset `transition`'s own event to "did not occur" if the time it recorded
 falls after `individual`'s `:outcome_time`: once a case has died or
-recovered, nothing else can happen to it. Default: no-op.
+recovered, nothing else can happen to it. Default: no-op. [`Reporting`](@ref)
+is reset only when the outcome is death; a report due after recovery stands.
 
 Called once the simulation has resolved every transition for an
 individual, for every transition with `is_terminal(transition) == false`,
