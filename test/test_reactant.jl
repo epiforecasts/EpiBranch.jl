@@ -3,7 +3,7 @@ using EpiBranch
 using Reactant
 using StableRNGs
 
-# `Distributions` constructors need a `Real`, so the kernel is hand-written.
+# The kernel is hand-written because `Distributions` constructors need a `Real`.
 struct ExponentialRate{T} <: ContinuousUnivariateDistribution
     rate::T
 end
@@ -47,7 +47,7 @@ Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
     @test rpairs isa EpiBranch.PairwiseSurvivalData
     @test Array(rpairs.stop) == pairs.stop
 
-    # Compiling the likelihood does not work yet; this passes unexpectedly once it does.
+    # Compiling the likelihood still fails. Once it works, this reports an unexpected pass.
     loglik(rate) = pairwise_surv_loglik(ExponentialRate(rate), data, layout)
     rate = ConcreteRNumber(0.25)
     @test_broken begin
