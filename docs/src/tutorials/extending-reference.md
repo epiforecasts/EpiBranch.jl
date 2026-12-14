@@ -65,7 +65,7 @@ underscore are internal.
 | `:_quarantine_start` | `Float64` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The start of the earliest quarantine entry still standing, which is the day a capacity is charged on |
 | `:_trace_offered` | `Set{Tuple{UInt,Int}}` | — | `ContactTracing` | `trace_contacts!`; internal. The `(tracer, contact)` pairs already offered forward tracing. A later walk of the same contacts skips them and draws no new random numbers for them |
 | `:test_positive` | `Bool` | `false` | `Isolation` | `initialise_individual!` and `initialise_episode!` |
-| `:_post_isolation_transmission` | `Float64` | — | `Isolation` | `initialise_individual!` and `initialise_episode!`; internal. The share of transmission that continues after isolation, drawn once per person when `post_isolation_transmission` is a `Distribution` or a function; absent when it is a number |
+| `:_post_isolation_transmission` | `Float64` | — | `Isolation` | `initialise_individual!` and `initialise_episode!`; internal. The share of transmission remaining after isolation. Drawn once per person if `post_isolation_transmission` is a `Distribution` or a function, and absent if it is a number |
 | `:case_classification` | any | — | `ModelSpec`'s `case_definition` | After the run. The classification at the end of it, from the events up to `max_time` when the run has one; absent for a case never classified |
 | `:_case_classification_changes` | `Vector{Tuple{Float64,Any}}` | — | `ModelSpec`'s `case_definition` | After the run; internal. Each change of classification with its time, read by `case_classification_changes` |
 | `:traced` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
