@@ -100,10 +100,11 @@ function Distributions.loglikelihood(
     )
     N = model.population_size
     length(data) == N || _population_mismatch(length(data), N)
-    model.calendar === nothing ||
+    if model.calendar !== nothing
         return _clique_loglik(
-        data, (_, _) -> model.transmission_rate / N, model.calendar, susceptibility
-    )
+            data, (_, _) -> model.transmission_rate / N, model.calendar, susceptibility
+        )
+    end
     return _homogeneous_loglik(data, model.transmission_rate, N, susceptibility)
 end
 
