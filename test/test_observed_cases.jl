@@ -336,7 +336,7 @@ end
             state = state_from_cases(spec, cases; now = 2.5, rng = StableRNG(seed))
             @test Set(i.id for i in infected(state)) == Set(cases.id)
         end
-        # The listed hosts are not the end: the model infects others after `now`.
+        # The model still infects other hosts after `now`.
         later = simulate(
             spec, state_from_cases(spec, cases; now = 2.5, rng = StableRNG(1));
             max_time = 40.0, rng = StableRNG(2)

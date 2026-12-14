@@ -501,8 +501,8 @@ For a model over a fixed population ([`HomogeneousProcess`](@ref),
 numbers in the population, and an `infection_time` column. Each named host is
 infected at its time as a chosen `initial_cases` host is, and the model draws
 the rest of the outbreak from them, up to `now`. The table is taken to list
-every host infected by `now`: draws with any other host infected are rejected,
-and `ArgumentError` is raised after 100,000 rejections. No other columns are
+every host infected by `now`: draws with any other host infected are rejected.
+After 100,000 rejections `ArgumentError` is thrown. No other columns are
 read.
 
 ```julia
