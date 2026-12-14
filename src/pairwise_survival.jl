@@ -169,7 +169,7 @@ forward tracing meet this. A removal that depends on the unobserved
 transmission tree, such as [`SourceTracing`](@ref), does not. It depends on who
 infected whom, and conditioning on it biases the contact-interval estimate.
 `infection_likelihood_compatible` accepts `SourceTracing` because it forwards to
-its action, but accepting it does not make the estimate unbiased.
+its action, but the contact-interval estimate stays biased.
 When building an `InfectionLayer` from real data, check that the removal
 mechanism does not depend on who infected whom.
 """
