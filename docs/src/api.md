@@ -110,6 +110,7 @@ EpiBranch.measure
 EpiBranch.measure_loglik
 exclusive_probabilities
 is_terminal
+ends_clinical_course
 terminal_event
 terminal_target
 EpiBranch.terminal_certainty

@@ -204,7 +204,7 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
         admission_delay = LogNormal(1.0, 0.4)
         recovery_delay = Exponential(3.0)
         hosp = Hospitalisation(delay = admission_delay, probability = 0.6)
-        recovery = Recovery(delay = recovery_delay)
+        recovery = Death(delay = recovery_delay, probability = 1.0)
         spec = ModelSpec(
             BranchingProcess(Poisson(0.0));
             progression = [hosp, recovery], attributes = clinical
@@ -215,8 +215,9 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
             ind.state[:onset_time] = 1.0
             ind.state[:admitted] = admitted
             ind.state[:admission_time] = admission_time
-            ind.state[:recovery_candidate_time] = 5.0
-            ind.state[:outcome] = :recovered
+            ind.state[:death_candidate_time] = 5.0
+            ind.state[:outcome] = :died
+            ind.state[:outcome_ends_course] = true
             ind.state[:outcome_time] = 5.0
             return progression_loglik(spec, [ind])
         end

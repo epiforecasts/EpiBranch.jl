@@ -163,6 +163,7 @@ end
 required_fields(d::Death) = _from_required(d.from)
 is_terminal(::Death) = true
 terminal_target(::Death) = :died
+ends_clinical_course(::Death) = true
 _terminal_time_key(::Death, label) = :died_time
 terminal_certainty(d::Death) = _certain_probability(d.probability)
 

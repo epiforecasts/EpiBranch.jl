@@ -14,10 +14,11 @@ Interventions are the policy applied to a case ([`AbstractIntervention`](@ref));
 progression steps are the biology that happens to it. Writing a new kind of
 step, such as loss to follow-up, needs the methods below.
 
-Once a case has reached its outcome, an event one of the other steps recorded
-for a later time is reset to "did not happen", since nothing more happens to a
-dead or recovered case. The exception is [`Reporting`](@ref), which only death
-cancels: a report due after recovery stands.
+Once a case has reached an outcome that ends its clinical course
+([`ends_clinical_course`](@ref), true of [`Death`](@ref) only by default), an
+event one of the other steps recorded for a later time is reset to "did not
+happen". A [`Reporting`](@ref) is never cancelled, and neither is any event
+after an outcome that leaves the course open, such as recovery.
 
 # For extension authors
 
@@ -43,6 +44,16 @@ resolve_individual!(::AbstractClinicalTransition, individual, state) = nothing
 
 """Whether this step ends the case (as death or recovery do). `false` by default."""
 is_terminal(::AbstractClinicalTransition) = false
+
+"""
+    ends_clinical_course(transition::AbstractClinicalTransition) -> Bool
+
+Whether reaching this terminal step as a case's outcome ends the case's clinical
+course, cancelling every later event of its other steps except
+[`Reporting`](@ref). `true` for [`Death`](@ref) and `false` by default, so a
+recovery or a terminal [`Transition`](@ref) leaves later events standing.
+"""
+ends_clinical_course(::AbstractClinicalTransition) = false
 
 """
     terminal_target(transition::AbstractClinicalTransition) -> Union{Nothing, Symbol}
@@ -109,8 +120,9 @@ required_fields(::AbstractClinicalTransition) = Symbol[]
 
 Reset `transition`'s own event to "did not occur" if the time it recorded
 falls after `individual`'s `:outcome_time`: once a case has died or
-recovered, nothing else can happen to it. Default: no-op. [`Reporting`](@ref)
-is reset only when the outcome is death; a report due after recovery stands.
+died, nothing else can happen to it. Default: no-op. Called only when the
+outcome ends the clinical course ([`ends_clinical_course`](@ref)), and never
+reset for [`Reporting`](@ref).
 
 Called once the simulation has resolved every transition for an
 individual, for every transition with `is_terminal(transition) == false`,
@@ -553,12 +565,13 @@ non-terminal event recorded after the outcome describes something that could
 not have happened to this individual.
 """
 function _finalise_terminal!(individual, transitions)
-    best_time, best_label, best_time_key, has_any = _earliest_terminal(
-        transitions, individual, (Inf, :none, nothing, false)
+    best_time, best_label, best_time_key, has_any, ends_course = _earliest_terminal(
+        transitions, individual, (Inf, :none, nothing, false, false)
     )
     if has_any
         individual.state[:outcome_time] = best_time
         individual.state[:outcome] = best_label
+        individual.state[:outcome_ends_course] = ends_course
         # The winning outcome's own state and `*_time` key, as a terminal
         # `Transition` writes them, so an infectious window listing the state
         # in `until` closes there. A losing candidate writes nothing, and a
@@ -567,7 +580,7 @@ function _finalise_terminal!(individual, transitions)
             individual.state[best_label] = true
             individual.state[best_time_key] = best_time
         end
-        _each(transitions) do t
+        ends_course && _each(transitions) do t
             is_terminal(t) || censor_after_outcome!(t, individual)
             return nothing
         end
@@ -576,7 +589,7 @@ function _finalise_terminal!(individual, transitions)
 end
 
 # The earliest terminal event over `transitions`, folded through `best`, the
-# `(time, label, time_key, found)` so far. A `Tuple` is walked by recursion, as
+# `(time, label, time_key, found, ends_course)` so far. A `Tuple` is walked by recursion, as
 # in `_each`.
 @inline function _earlier_terminal(t, individual, best)
     is_terminal(t) || return best
@@ -584,7 +597,7 @@ end
     ev === nothing && return best
     time, label = ev
     time < best[1] || return best
-    return (time, label, _terminal_time_key(t, label), true)
+    return (time, label, _terminal_time_key(t, label), true, ends_clinical_course(t))
 end
 
 # The `*_time` key `_finalise_terminal!` records a winning outcome under, or
