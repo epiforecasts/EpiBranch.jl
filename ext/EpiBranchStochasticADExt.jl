@@ -68,7 +68,8 @@ function EpiBranch._sample_time(x, rec::_Recorder, args...)
     d = EpiBranch.resolve(x, args...)
     t = rand(rec, d)
     if d isa Distribution && !(d isa Dirac) && !(t isa StochasticTriple)
-        any(p -> p isa StochasticTriple, params(d)) && throw(
+        hasmethod(params, Tuple{typeof(d)}) &&
+            any(p -> p isa StochasticTriple, params(d)) && throw(
             ArgumentError(
                 "decision_gradient cannot differentiate a parameter of $(typeof(d)): " *
                     "its draw does not carry the derivative. Use a law drawn as a " *
