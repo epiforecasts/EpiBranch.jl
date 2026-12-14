@@ -159,6 +159,9 @@ function validate_introductions(introductions, n::Integer)
     return parts
 end
 
+# A population not yet given has no size to check a per-person hazard against.
+validate_introductions(introductions, ::NoPopulation) = _introduction_tuple(introductions)
+
 """
     introductions(model) -> Tuple
 
