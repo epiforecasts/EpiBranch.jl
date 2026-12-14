@@ -261,5 +261,6 @@ public required_dose, has_required_dose, required_dose_labels
 public community_hazard_active, community_introduction_law,
     prepare_community_hazard, validate_community_hazard, check_finite_community_end
 public seeded_hosts, seeded_column, seed_candidates!
+public validate_introductions, seed_introductions!, host_count
 public infection_layer_fields, state_pair_kernel
 public merge_stretches

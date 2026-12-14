@@ -495,16 +495,17 @@ happens between people who cannot name each other.
 ## Community introductions
 
 Without introductions from outside, the outbreak starts from the index cases
-and spreads only along the network. `external_hazard` adds a constant force of
-infection from outside the network: the rate, per susceptible person per day,
-of being infected from the community. `external_hazard = 0.02` gives each
-susceptible person a chance of about 2% per day. `community_end` is the day after
-which no more introductions happen; spread along the network continues after
-it.
+and spreads only along the network. `introductions = IntroductionHazard(rate = 0.02, until = 30.0)`
+adds a constant force of infection from outside the network: the rate, per
+susceptible person per day, of being infected from the community, here a chance
+of about 2% per day. `until` is the day after which no more introductions
+happen; spread along the network continues after it. `IntroducedCases` brings
+in cases at given times or at a rate instead, each infecting a person chosen at
+random, in numbers that do not depend on how many susceptibles remain.
 
 ```@example networks
 model_ext = ModelSpec(NetworkProcess(adjacency, Exponential(3.0);
-        external_hazard = 0.02, community_end = 60.0);
+        introductions = IntroductionHazard(rate = 0.02, until = 60.0));
     progression = [Transition(:recovered; from = :infection, delay = 7.0, terminal = true)])
 state = simulate(model_ext; rng = StableRNG(11))
 df = linelist(state)
@@ -672,12 +673,12 @@ stretch a case is isolated for, and has it back once released.
     `progression_loglik` docstring.
 
 !!! note "Community introductions and index cases"
-    With an `external_hazard`, pass the same value to `pairwise_surv_loglik`
+    With an `IntroductionHazard`, pass its rate to `pairwise_surv_loglik`
     (`pairwise_surv_loglik(kernel, data; external_hazard = 0.02)`). The
     community then has to explain the cases with no infectious contact, up to
     the data's `community_end`. Without one, those index cases are taken as given. A
     model with some community transmission and a model with none cannot be
-    compared by letting `external_hazard` shrink towards zero: fit the two
+    compared by letting the hazard's rate shrink towards zero: fit the two
     separately. [Fitting a community hazard](@ref) explains why.
 
 !!! warning "What cannot be fitted yet"

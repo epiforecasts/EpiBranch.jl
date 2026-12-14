@@ -110,11 +110,11 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         shared = ModelSpec(
-            RoutedNetwork(windows; external_hazard = 0.01, community_end = 20.0);
+            RoutedNetwork(windows; introductions = IntroductionHazard(rate = 0.01, until = 20.0));
             progression = _sir(8.0)
         )
         per_node = ModelSpec(
-            RoutedNetwork(windows; external_hazard = fill(0.01, 120), community_end = 20.0);
+            RoutedNetwork(windows; introductions = IntroductionHazard(rate = fill(0.01, 120), until = 20.0));
             progression = _sir(8.0)
         )
         a = simulate(shared; rng = StableRNG(4))
@@ -128,7 +128,7 @@ end
         @test pairwise_surv_loglik(windows, data; external_hazard = silent) !=
             loglikelihood(data, shared)
         @test_throws DimensionMismatch RoutedNetwork(
-            windows; external_hazard = fill(0.01, 119), community_end = 20.0
+            windows; introductions = IntroductionHazard(rate = fill(0.01, 119), until = 20.0)
         )
     end
 
@@ -352,7 +352,7 @@ end
             :community, MassActionHazard(; transmission_rate = 1.0, population_size = 5)
         )
         m = ModelSpec(
-            RoutedNetwork(windows; external_hazard = routed, community_end = 10.0);
+            RoutedNetwork(windows; introductions = IntroductionHazard(rate = routed, until = 10.0));
             progression = _sir(8.0)
         )
         @test_throws ArgumentError simulate(m; rng = StableRNG(1))
@@ -532,7 +532,7 @@ end
                 test_sensitivity = 1.0, duration = 7.0
             )
             rv = RingVaccination(leaky_efficacy = 0.5)
-            process3 = RoutedNetwork(windows3; external_hazard = 0.02, community_end = 20.0)
+            process3 = RoutedNetwork(windows3; introductions = IntroductionHazard(rate = 0.02, until = 20.0))
             m = ModelSpec(
                 process3; progression = _sir(10.0), attributes = clinical,
                 interventions = [ct, rv, iso]
@@ -618,7 +618,7 @@ end
         )
         rv = RingVaccination(leaky_efficacy = 0.5)
         m = ModelSpec(
-            RoutedNetwork(ws; external_hazard = 0.02, community_end = 20.0);
+            RoutedNetwork(ws; introductions = IntroductionHazard(rate = 0.02, until = 20.0));
             progression = _sir(10.0), attributes = clinical, interventions = [ct, rv, iso]
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(10))
