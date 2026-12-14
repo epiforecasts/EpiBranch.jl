@@ -58,8 +58,9 @@ RoutedNetwork
 HouseholdProcess
 household_sizes
 household_members
-external_hazard
-community_end
+IntroducedCases
+IntroductionHazard
+introductions
 ModelSpec
 single_type_offspring
 EpiBranch.has_single_type_law
@@ -753,6 +754,8 @@ EpiBranch.community_hazard_active
 EpiBranch.community_introduction_law
 EpiBranch.prepare_community_hazard
 EpiBranch.validate_community_hazard
+EpiBranch.validate_introductions
+EpiBranch.seed_introductions!
 EpiBranch.check_finite_community_end
 EpiBranch.seed_candidates!
 EpiBranch.seeded_column
@@ -773,6 +776,7 @@ EpiBranch.FixedPopulationProcess
 EpiBranch.process_window
 EpiBranch.honours_termination_controls
 EpiBranch.supports_initial_cases
+EpiBranch.host_count
 EpiBranch.validate_initial_cases
 EpiBranch.validate_initial_case_ids
 EpiBranch.seed_initial_cases!

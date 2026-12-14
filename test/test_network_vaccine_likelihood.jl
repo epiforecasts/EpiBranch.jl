@@ -33,7 +33,7 @@ end
 
         explicit = pairwise_surv_loglik(
             m.process.edge_kernel, data;
-            external_hazard = m.process.external_hazard,
+            external_hazard = EpiBranch._external_hazard(m.process),
             susceptibility = EpiBranch.vaccine_effect(rv)
         )
         @test loglikelihood(data, m) ≈ explicit
@@ -53,7 +53,7 @@ end
         data = network_infections(state, m)
         explicit = pairwise_surv_loglik(
             m.process.edge_kernel, data;
-            external_hazard = m.process.external_hazard,
+            external_hazard = EpiBranch._external_hazard(m.process),
             susceptibility = EpiBranch.vaccine_effect(rv)
         )
         @test loglikelihood(data, m) ≈ explicit

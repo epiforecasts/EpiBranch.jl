@@ -741,7 +741,7 @@ end
     @test count(is_vaccinated, individuals(state)) > 0
     data = household_infections(state, m)
     explicit = pairwise_surv_loglik(
-        process.kernel, data; external_hazard = process.external_hazard,
+        process.kernel, data; external_hazard = EpiBranch._external_hazard(process),
         susceptibility = effect
     )
     @test loglikelihood(data, m) ≈ explicit

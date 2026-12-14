@@ -13,7 +13,12 @@ share:
 - [`validate_process_windows`](@ref EpiBranch.validate_process_windows) warns
   when the window's `until` states miss a terminal state of the progression;
 - [`infection_layer_columns`](@ref EpiBranch.infection_layer_columns) reads the
-  window from [`process_window`](@ref EpiBranch.process_window).
+  window from [`process_window`](@ref EpiBranch.process_window);
+- [`supports_initial_cases`](@ref EpiBranch.supports_initial_cases) is `true`,
+  because every host has a stable id, and
+  [`validate_initial_cases`](@ref EpiBranch.validate_initial_cases) checks the
+  ids against [`host_count`](@ref EpiBranch.host_count). A structure's race must
+  seed the chosen hosts with [`seed_initial_cases!`](@ref EpiBranch.seed_initial_cases!).
 
 A subtype with fields `from` (a `Symbol` or `nothing`) and `until` (a `Tuple` of
 states) needs nothing else. One that names them differently, or builds its
@@ -22,6 +27,31 @@ window another way, extends `process_window`.
 abstract type FixedPopulationProcess <: TransmissionModel end
 
 honours_termination_controls(::FixedPopulationProcess) = false
+
+supports_initial_cases(::FixedPopulationProcess) = true
+
+"""
+    host_count(process::FixedPopulationProcess) -> Int
+
+The number of hosts of `process`, which the ids of `initial_cases` are checked
+against. The default reads [`population_size`](@ref EpiBranch.population_size);
+a structure whose `population_size` is not a number defines this.
+"""
+host_count(process::FixedPopulationProcess) = _host_count(population_size(process), process)
+_host_count(n::Integer, process) = Int(n)
+function _host_count(::Any, process)
+    throw(
+        ArgumentError(
+            "$(nameof(typeof(process))) needs a method of `EpiBranch.host_count` " *
+                "to check initial_cases"
+        )
+    )
+end
+
+function validate_initial_cases(process::FixedPopulationProcess, opts::SimOpts)
+    opts.initial_cases === nothing && return nothing
+    return validate_initial_case_ids(opts, host_count(process))
+end
 
 """
     process_window(process::FixedPopulationProcess) -> (from, until)

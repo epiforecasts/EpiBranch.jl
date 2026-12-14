@@ -59,7 +59,7 @@ contact_structure(d::HouseholdInfections) = d.household_of
 seeded_hosts(d::HouseholdInfections) = d.seeded
 
 """
-    household_infections(state, model::ModelSpec; community_end = model.process.community_end,
+    household_infections(state, model::ModelSpec; community_end = _community_end(model.process),
                          followup_end = Inf, host_times = ()) -> HouseholdInfections
 
 Collect who was infected when from a household outbreak simulated from
@@ -81,7 +81,7 @@ need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
 """
 function household_infections(
         state::SimulationState,
-        model::ModelSpec{<:HouseholdProcess}; community_end = model.process.community_end,
+        model::ModelSpec{<:HouseholdProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
     )
     _warn_uncovered_episodes(state)
@@ -127,14 +127,15 @@ end
 Log-likelihood of household outbreak data under `model`'s contact interval and
 community hazard, conditioning on index cases as `condition_on` says (see
 [`compile_household_pairs`](@ref)). It is
-`pairwise_surv_loglik(model.kernel, data, layout; external_hazard = model.external_hazard, susceptibility)`.
+`pairwise_surv_loglik(model.kernel, data, layout; external_hazard, susceptibility)`, with the rate of the
+model's [`IntroductionHazard`](@ref) as `external_hazard`.
 For a `ModelSpec`, `susceptibility` is the interventions of the model, so a
 vaccination in the model is evaluated from the immunity times
 [`household_infections`](@ref) recorded.
 
 The pair layout is rebuilt on every call unless `layout` supplies one. In a
 fitting loop, build it once with [`compile_household_pairs`](@ref) and pass it
-as `layout`, together with the `external_hazard` of the model; `condition_on` is then
+as `layout`, together with the rate of the model's [`IntroductionHazard`](@ref); `condition_on` is then
 ignored. A layout is fixed to the data it was built from. Rebuild it when the set of infected members
 changes, and at every evaluation with `condition_on = EarliestInfected()`.
 """
@@ -145,11 +146,11 @@ function Distributions.loglikelihood(
     )
     if layout === nothing
         layout = compile_household_pairs(
-            data; external_hazard = model.external_hazard, condition_on
+            data; external_hazard = _external_hazard(model), condition_on
         )
     end
     return pairwise_surv_loglik(
-        model.kernel, data, layout; external_hazard = model.external_hazard, susceptibility
+        model.kernel, data, layout; external_hazard = _external_hazard(model), susceptibility
     )
 end
 

@@ -20,40 +20,42 @@ history and interventions supplied by the caller (a bare process, or a
 `progression`. Returns an EpiBranch `SimulationState`; `linelist(state)` turns
 it into a table.
 
-With no external hazard, `sim_opts.n_initial` different people are infected at
-day 0 and the outbreak spreads along the network. With an `external_hazard` (a
-positive rate or a distribution of the time of infection from outside),
-community introductions happen over the first `model.community_end` days, which must
-be finite (otherwise everyone would eventually be infected from outside).
-Chosen `initial_cases` are infected at day 0 regardless, and any external
-hazard still acts on everyone else from day 0.
+With no [`IntroductionHazard`](@ref), `sim_opts.n_initial` different people are
+infected at day 0 and the outbreak spreads along the network. With one,
+community introductions happen over its first `until` days, which must be finite
+(otherwise everyone would eventually be infected from outside). Chosen
+`initial_cases` are infected at day 0 regardless, and the hazard still acts on
+everyone else from day 0. [`IntroducedCases`](@ref) infect further randomly
+chosen people on their arrival days.
 """
 function simulate_once(
         model::NetworkProcess, sim_opts::SimOpts;
         interventions, attributes, progression, observation, recorder, rng
     )
     from = something(model.from, infectious_from(progression))
-    Tobs = model.community_end
+    Tobs = _community_end(model)
     n_initial = sim_opts.n_initial
 
     state = new_state(model, progression, attributes, rng; interventions)
     n = length(model.adjacency)
     lazily_populate!(state, n, interventions)
 
-    check_finite_community_end(model.external_hazard, Tobs)
+    check_finite_community_end(_external_hazard(model), Tobs)
     sellke_race!(
         state, 1:n, rng, sim_opts;
         from = from, until = model.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched_records(model.edge_kernel),),
         projections = (kernel_projection(model.edge_kernel),), recorder = recorder,
-        seed! = (best, members, r) -> _seed_network!(
-            best, members, state, model.external_hazard, n_initial, Tobs, r;
-            initial_cases = sim_opts.initial_cases,
-            n_initial_given = sim_opts.n_initial_given
-        ),
-        introduction = community_hazard_active(model.external_hazard) ?
-            (prepare_community_hazard(model.external_hazard), Tobs) : nothing,
+        seed! = (best, members, r) -> begin
+            _seed_network!(
+                best, members, state, _external_hazard(model), n_initial, Tobs, r;
+                initial_cases = sim_opts.initial_cases,
+                n_initial_given = sim_opts.n_initial_given
+            )
+            seed_introductions!(best, model, sim_opts, r)
+        end,
+        introduction = _race_introduction(model),
         seeded = sim_opts.initial_cases,
         targets = (inf, st) -> (
             (nb, _edge_kernel(model, inf, k, st, from))
@@ -65,6 +67,7 @@ function simulate_once(
         contacts = (inf, st) -> model.adjacency[inf]
     )
 
+    _mark_external!(state, model)
     # Apply the observation model (under-reporting, report delays), as core
     # `simulate` does. A no-op for the default `NoObservation`.
     apply_observation!(observation, state, rng)
@@ -87,10 +90,4 @@ function _seed_network!(
         end
     end
     return nothing
-end
-
-supports_initial_cases(::NetworkProcess) = true
-
-function validate_initial_cases(model::NetworkProcess, opts::SimOpts)
-    return validate_initial_case_ids(opts, length(model.adjacency))
 end
