@@ -240,7 +240,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
     @testset "natural history and observation are drawn with the line list" begin
         spec = ModelSpec(
             BranchingProcess(Poisson(1.4), gt);
-            attributes = clinical_presentation(incubation_period = Gamma(4.0, 1.0))
+            attributes = clinical_presentation(incubation_period = DiscreteNonParametric(2:6, fill(0.2, 5)))
         )
         state = count_run(spec; max_time = 12, rng = StableRNG(3))
         @test state isa CountSimulationState
@@ -254,7 +254,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
     @testset "continuation of a ModelSpec run" begin
         spec = ModelSpec(
             BranchingProcess(NegBin(1.4, 0.7), gt);
-            attributes = clinical_presentation(incubation_period = Gamma(4.0, 1.0))
+            attributes = clinical_presentation(incubation_period = DiscreteNonParametric(2:6, fill(0.2, 5)))
         )
         straight = count_run(spec; max_time = 20, rng = StableRNG(11))
         state = count_run(spec; max_time = 8, rng = StableRNG(11))
@@ -1050,6 +1050,34 @@ end
     spec(attrs) = ModelSpec(model; attributes = attrs)
     @test EpiBranch.count_rule(spec(transmission_traits())) !== nothing
     @test EpiBranch.count_rule(spec(transmission_traits(susceptibility = 0))) === nothing
+end
+
+@testset "count_rule needs every delay on whole days" begin
+    model = BranchingProcess(NegBin(2.0, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
+    whole = DiscreteNonParametric(2:6, fill(0.2, 5))
+    half = DiscreteNonParametric([1.5, 2.5], [0.5, 0.5])
+    counts(; kwargs...) = EpiBranch.count_rule(ModelSpec(model; kwargs...)) !== nothing
+    @test counts(attributes = clinical_presentation(incubation_period = whole))
+    @test counts(attributes = clinical_presentation(incubation_period = 3))
+    @test !counts(attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.4)))
+    @test !counts(attributes = clinical_presentation(incubation_period = half))
+    @test !counts(attributes = clinical_presentation(incubation_period = 2.5))
+    @test counts(progression = [Reporting(delay = Poisson(2.0))])
+    @test !counts(progression = [Reporting(delay = Gamma(2.0, 1.5))])
+    @test !counts(progression = [Transition(:recovered; rate = 0.2, terminal = true)])
+    @test !counts(
+        attributes = clinical_presentation(incubation_period = whole),
+        progression = [Reporting(delay = whole), Hospitalisation(delay = Gamma(2.0, 1.0))]
+    )
+    spec = ModelSpec(
+        model;
+        attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.4)),
+        progression = [Reporting(delay = Gamma(2.0, 1.5))]
+    )
+    state = simulate(
+        spec; n_initial = 5, max_time = 15.0, max_generations = 20, rng = Xoshiro(1)
+    )
+    @test state isa SimulationState
 end
 
 @testset "simulate(model, n) on the count path matches single runs" begin

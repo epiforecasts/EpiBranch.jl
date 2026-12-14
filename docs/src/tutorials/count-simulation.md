@@ -4,7 +4,7 @@ A branching process in which nothing about a person feeds back on transmission d
 
 ## Conditions for count-level runs
 
-The model must have a generation time that is a discrete distribution on whole days, starting at day 1 and ending at a largest value. Nothing about individuals may act on transmission, apart from the vaccination campaigns described below. The population is unlimited or finite: a finite one is depleted day by day, type by type. A model with several types qualifies when it has a population with a size for each type (`Population(sizes)`); a single `Population(size)` shared by several types runs as individuals. The offspring law is a `Poisson`, a negative binomial (`NegBin`), a [`PoissonLognormal`](@ref) or [`PoissonWeibull`](@ref), or a [`RenewalOffspring`](@ref) with a vector generation time. A negative binomial cohort needs one gamma draw for its total infectiousness. A Poisson lognormal or Poisson Weibull cohort needs one draw for each member, and the state keeps these draws to share out the infections of the cohort when the people are built. A model with one window also qualifies with any other discrete offspring law on the non-negative integers, such as `Binomial` or `Geometric`, in an unlimited or a finite population and with one type or several. Each member keeps its own offspring count, and the generation time sets the day on which each offspring falls. For these laws and for the two Poisson mixtures above the time and memory grow with the number of cases as well as the number of days. The offspring laws of all types in a model with several types must be of one kind: Poisson mixtures or counted laws. A process with several [`Infectiousness`](@ref) windows qualifies when each starts at infection, has no `until` or `calendar`, and meets the conditions above, with Poisson-mixture laws only: each case then draws its infectiousness for each window independently. A multi-type process built from a next-generation matrix ([`BranchingProcess`](@ref)`(M, dist_fn, generation_time)`) qualifies too. `index_types` sets the types of the index cases as in the individual simulation, and each infector draws its total infectiousness from the law that `dist_fn` gives for its type. A [`ModelSpec`](@ref) adding `attributes`, `progression` and `observation` also qualifies, because these are drawn for each case once it exists and leave the transmission tree unchanged.
+The model must have a generation time that is a discrete distribution on whole days, starting at day 1 and ending at a largest value. Nothing about individuals may act on transmission, apart from the vaccination campaigns described below. The population is unlimited or finite: a finite one is depleted day by day, type by type. A model with several types qualifies when it has a population with a size for each type (`Population(sizes)`); a single `Population(size)` shared by several types runs as individuals. The offspring law is a `Poisson`, a negative binomial (`NegBin`), a [`PoissonLognormal`](@ref) or [`PoissonWeibull`](@ref), or a [`RenewalOffspring`](@ref) with a vector generation time. A negative binomial cohort needs one gamma draw for its total infectiousness. A Poisson lognormal or Poisson Weibull cohort needs one draw for each member, and the state keeps these draws to share out the infections of the cohort when the people are built. A model with one window also qualifies with any other discrete offspring law on the non-negative integers, such as `Binomial` or `Geometric`, in an unlimited or a finite population and with one type or several. Each member keeps its own offspring count, and the generation time sets the day on which each offspring falls. For these laws and for the two Poisson mixtures above the time and memory grow with the number of cases as well as the number of days. The offspring laws of all types in a model with several types must be of one kind: Poisson mixtures or counted laws. A process with several [`Infectiousness`](@ref) windows qualifies when each starts at infection, has no `until` or `calendar`, and meets the conditions above, with Poisson-mixture laws only: each case then draws its infectiousness for each window independently. A multi-type process built from a next-generation matrix ([`BranchingProcess`](@ref)`(M, dist_fn, generation_time)`) qualifies too. `index_types` sets the types of the index cases as in the individual simulation, and each infector draws its total infectiousness from the law that `dist_fn` gives for its type. A [`ModelSpec`](@ref) adding `attributes`, `progression` and `observation` also qualifies, because these are drawn for each case once it exists and leave the transmission tree unchanged, provided every delay in them (the incubation period of [`clinical_presentation`](@ref) and the `delay` or `rate` of each progression step) is discrete on whole days. A continuous delay runs as individuals.
 
 The run must be asked for in a way counts can answer: a finite `max_time` or a `max_cases`, with `max_generations` set to `nothing` or to a value other than its default, no `stopping_rules`, `condition` or `initial_cases`, and no [`CommonRandomNumbers`](@ref). A run with `max_cases` ends at the end of the first day on which the total reaches it, and can hold more cases than that. A `max_generations` is applied exactly by tracking each day's cohort by generation, at a cost that grows with its value. A run with the default `max_generations`, or any other run not described here, is an individual simulation. [`containment_probability`](@ref)`(model, n; max_cases)` runs on counts for a model that qualifies, with the default `max_generations` applied.
 
@@ -65,6 +65,28 @@ state.counts[1:10]
 ```@example count_simulation
 first(linelist(state), 5)
 ```
+
+## Discretising the other delays
+
+The people built from counts have whole-day infection times, so the incubation period, the reporting delay and any other progression delay must be on whole days too. Discretise each as the generation time above, with the infector's infection time uniform within its day and the event recorded as a whole day, and keep the mass on day 0 where the event can fall on the day of infection:
+
+```julia
+function discretise(delay, upper)
+    censored = double_interval_censored(delay; interval = 1, upper)
+    weights = [pdf(censored, day) for day in 0:(upper - 1)]
+    return DiscreteNonParametric(0:(upper - 1), weights ./ sum(weights))
+end
+
+incubation = discretise(LogNormal(1.5, 0.4), 15)
+reporting = discretise(Gamma(2.0, 1.5), 11)
+spec = ModelSpec(
+    BranchingProcess(NegBin(1.3, 0.5), generation_time);
+    attributes = clinical_presentation(incubation_period = incubation),
+    progression = [Reporting(delay = reporting)]
+)
+```
+
+The result is still an approximation of the continuous model: the uniform-within-day assumption is wrong whenever incidence grows or falls, and every onset, report and admission inherits the error. Check the counts against the individual path, which takes the continuous delays as they are, before relying on them.
 
 ## Continuing a run
 
