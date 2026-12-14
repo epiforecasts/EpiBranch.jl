@@ -518,7 +518,7 @@ over many calls should match a reference derivative.
     checked so far only against the parts of the simulation below, not the whole
     of `simulate`.
 
-StochasticAD overloads `rand` for `Poisson`, `Bernoulli`, `Binomial`, `Geometric` and `Categorical` distributions whose parameter is a stochastic triple, so a negative binomial offspring count is written as its Gamma-Poisson mixture: a gamma-distributed rate that does not depend on the parameter, then a Poisson draw whose mean is `R` times that rate. Averaging many single-draw estimates gives the derivative of the mean offspring count with respect to R:
+StochasticAD overloads `rand` for `Poisson`, `Bernoulli`, `Binomial`, `Geometric` and `Categorical` distributions with a stochastic triple as parameter. A negative binomial offspring count is therefore written as its Gamma-Poisson mixture: a gamma-distributed rate that does not depend on the parameter, then a Poisson draw with mean `R` times that rate. Averaging many single-draw estimates gives the derivative of the mean offspring count with respect to R:
 
 ```@example inference
 using StochasticAD
@@ -537,7 +537,7 @@ negbin_grad = mean(
 println("d(mean offspring)/dR ≈ $(round(negbin_grad, digits = 2)) (exact: 1.0)")
 ```
 
-The competing-risk draw, which decides whether host susceptibility, infector infectiousness or an intervention's leaky effect blocks a transmission, draws from `Bernoulli(prob)` rather than comparing a raw uniform against `prob`, so `prob` is already free to be a `StochasticTriple`. That alone is not enough: StochasticAD refuses to branch on a triple, so a decision such as `blocked == 0 ? 1.0 : 0.0` raises an error. The decision has to be written as arithmetic on the draw instead, here `1 - blocked`:
+The competing-risk draw decides whether host susceptibility, infector infectiousness or the leaky effect of an intervention blocks a transmission. It draws from `Bernoulli(prob)` instead of comparing a raw uniform against `prob`, so `prob` can be a `StochasticTriple`. That is not enough on its own, because StochasticAD refuses to branch on a triple and a decision such as `blocked == 0 ? 1.0 : 0.0` raises an error. The decision has to be written as arithmetic on the draw, here `1 - blocked`:
 
 ```@example inference
 function contacts_surviving(rng, prob, n)
