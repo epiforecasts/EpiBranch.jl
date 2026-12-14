@@ -1,57 +1,8 @@
-using Distributions
-using EpiBranch
-using Reactant
-using StableRNGs
-
-# The kernel is hand-written because `Distributions` constructors need a `Real`.
-struct ExponentialRate{T} <: ContinuousUnivariateDistribution
-    rate::T
-end
-Base.minimum(::ExponentialRate) = 0.0
-Base.maximum(::ExponentialRate) = Inf
-Distributions.partype(k::ExponentialRate) = typeof(k.rate)
-EpiBranch.SurvivalDistributions.cumhazard(k::ExponentialRate, t::Real) = k.rate * t
-EpiBranch.SurvivalDistributions.loghazard(k::ExponentialRate, t::Real) = log(k.rate) + zero(t)
-Distributions.logpdf(k::ExponentialRate, t::Real) = log(k.rate) - k.rate * t
-Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
-
-@testset "Likelihood data types convert for Reactant" begin
-    rng = StableRNG(11)
-    spec = ModelSpec(
-        HouseholdProcess(rand(rng, 2:5, 20), Weibull(1.5, 5.0));
-        progression = [
-            Transition(
-                :recovered; from = :infection, delay = Gamma(6, 1.0),
-                terminal = true
-            ),
-        ]
-    )
-    data = household_infections(simulate(spec; rng = rng), spec)
-    layout = EpiBranch.compile_contact_pairs(data)
-    pairs = EpiBranch.PairwiseSurvivalData(
-        [1, 1, 2], [0.0, 1.0, 0.0], [1.0, 2.0, 3.0], [false, true, false]
-    )
-
-    rdata = Reactant.to_rarray(data)
-    @test rdata isa HouseholdInfections
-    @test rdata.household_of isa Reactant.AbstractConcreteArray
-    @test isequal(Array(rdata.infection_time), data.infection_time)
-    @test Array(rdata.is_index) == data.is_index
-
-    rlayout = Reactant.to_rarray(layout)
-    @test rlayout isa EpiBranch.ContactPairsLayout
-    @test rlayout.sus isa Reactant.AbstractConcreteArray
-    @test Array(rlayout.infector) == layout.infector
-
-    rpairs = Reactant.to_rarray(pairs)
-    @test rpairs isa EpiBranch.PairwiseSurvivalData
-    @test Array(rpairs.stop) == pairs.stop
-
-    # Compiling the likelihood still fails. Once it works, this reports an unexpected pass.
-    loglik(rate) = pairwise_surv_loglik(ExponentialRate(rate), data, layout)
-    rate = ConcreteRNumber(0.25)
-    @test_broken begin
-        compiled = Reactant.@compile loglik(rate)
-        compiled(rate) ≈ loglik(0.25)
-    end
+# Reactant pins Enzyme to an older release than the rest of the test
+# environment resolves, which breaks the reverse-mode Enzyme tests. It
+# therefore lives in its own environment and runs in a subprocess.
+@testset "Reactant environment" begin
+    script = joinpath(@__DIR__, "reactant", "runtests.jl")
+    project = joinpath(@__DIR__, "reactant")
+    @test success(pipeline(`$(Base.julia_cmd()) --project=$project $script`; stdout = stdout, stderr = stderr))
 end
