@@ -176,7 +176,7 @@ fig
 
 ![Difference between the empirical distribution function of the ranks and the uniform one, for each parameter at five study sizes, with a simultaneous 95% band](../assets/tutorials/npe-sbc-ecdf.png)
 
-The curves stay near the band for the reporting probability at every size. For the mean infectious period they are below zero at every size, and at 160 households the curve leaves the band. A curve below zero means true values rank high among the draws: the posterior of the infectious period sits slightly too low. The contact-interval scale leaves the band at 80 households. The bias is small next to the width of the posterior, but it is systematic, and more training data or longer training are the first things to try.
+The curves stay near the band for the reporting probability at every size. For the mean infectious period they are below zero at every size, and at 160 households the curve leaves the band. A curve below zero means true values rank high among the draws: the posterior of the infectious period sits slightly too low. The curve for the contact-interval scale leaves the band at 10 and at 80 households. The bias is small next to the width of the posterior, but it is systematic, and more training data or longer training are the first things to try.
 
 Coverage of the 90% interval, with a Monte Carlo standard error of about 0.01 for 1,000 studies:
 
