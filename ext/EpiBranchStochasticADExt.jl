@@ -126,12 +126,42 @@ function _orders_events(iv::EpiBranch.InterventionWrapper)
     return iv isa EpiBranch._CapacityWrapper || _orders_events(EpiBranch.wrapped_intervention(iv))
 end
 
+# Whether an intervention compares a contact's transmission time with a
+# calendar threshold. The default is the cautious answer, taken from
+# `gates_on_population_clock`: a wrapper that gates on the clock or a type that
+# does not say otherwise. A vaccination compares the time only when its dose
+# is not in force from time zero, or its protection wanes or ends. Isolation
+# and quarantine are caught where their risk is compared with a time.
+_gates_on_time(iv) = EpiBranch.gates_on_population_clock(iv)
+function _gates_on_time(iv::EpiBranch.InterventionWrapper)
+    return EpiBranch.gates_on_population_clock(iv) || _gates_on_time(EpiBranch.wrapped_intervention(iv))
+end
+function _gates_on_time(iv::EpiBranch.MassVaccination)
+    e_t = iv.eligibility_time
+    d = EpiBranch.delay_to_immunity(iv)
+    ready = e_t isa Real && d isa Real && e_t + d <= 0
+    return !(
+        ready && EpiBranch.leaky_waning(iv) === nothing &&
+            EpiBranch._never_ends(EpiBranch.all_or_nothing_duration(iv))
+    )
+end
+_gates_on_time(::EpiBranch.AbstractVaccination) = true
+_gates_on_time(::EpiBranch.Isolation) = false
+
 function _check_untimed(model)
     any(_orders_events, model.interventions) && throw(
         ArgumentError(
             "decision_gradient cannot differentiate a kernel parameter with contact " *
                 "tracing, ring vaccination or a capacity limit: the order in which " *
                 "contacts are handled changes the run."
+        )
+    )
+    any(_gates_on_time, model.interventions) && throw(
+        ArgumentError(
+            "decision_gradient cannot differentiate a kernel parameter with an " *
+                "intervention that compares a contact time with a threshold, such as " *
+                "a `Scheduled` window, a vaccine with an `eligibility_time` after the " *
+                "start, a `delay_to_immunity`, waning or an end to protection."
         )
     )
     return nothing

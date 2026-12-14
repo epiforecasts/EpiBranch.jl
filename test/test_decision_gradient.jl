@@ -175,6 +175,33 @@ end
         @test_throws ArgumentError decision_gradient(
             tracing, [3.0], _infected; n_runs = 20, seed, n_initial = 1
         )
+        # A calendar-gated vaccine or schedule compares the contact time.
+        path = [[2], [1, 3], [2, 4], [3, 5], [4]]
+        gated(iv) = θ -> ModelSpec(
+            NetworkProcess(path, Exponential(1 / θ[1])); progression = _recovery(5.0),
+            interventions = [iv]
+        )
+        for iv in (
+                MassVaccination(eligibility_time = 2.0, leaky_efficacy = 1.0),
+                MassVaccination(
+                    eligibility_time = 0.0, leaky_efficacy = 1.0, delay_to_immunity = 1.0
+                ),
+                Scheduled(
+                    MassVaccination(eligibility_time = 0.0, leaky_efficacy = 1.0);
+                    start_time = 2.0
+                ),
+            )
+            @test_throws ArgumentError decision_gradient(
+                gated(iv), [3.0], _infected; n_runs = 20, seed, n_initial = 1
+            )
+        end
+        # A vaccine in force from time zero compares nothing with the time.
+        @test isfinite(
+            decision_gradient(
+                gated(MassVaccination(eligibility_time = 0.0, leaky_efficacy = 1.0)),
+                [3.0], _infected; n_runs = 20, seed, n_initial = 1
+            ).gradient[1]
+        )
         # A contact is compared with a time horizon.
         horizon(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0)
