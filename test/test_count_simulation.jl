@@ -1080,6 +1080,28 @@ end
     @test state isa SimulationState
 end
 
+struct _DrawsATime end
+(::_DrawsATime)(rng, ind) = (ind.state[:custom_time] = rand(rng); nothing)
+
+struct _HeldElsewhere <: EpiBranch.AbstractClinicalTransition
+    wait::Distribution
+end
+struct _HeldElsewhereCounted <: EpiBranch.AbstractClinicalTransition
+    wait::Distribution
+end
+EpiBranch.whole_day_delays(::_HeldElsewhereCounted) = true
+
+@testset "count_rule asks each component whether its delays are whole days" begin
+    model = BranchingProcess(NegBin(2.0, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
+    counts(; kwargs...) = EpiBranch.count_rule(ModelSpec(model; kwargs...)) !== nothing
+    @test !counts(attributes = _DrawsATime())
+    @test !counts(attributes = [_DrawsATime()])
+    # Without a method a step is not read, even where its delay is on whole days.
+    @test !counts(progression = [_HeldElsewhere(Poisson(2.0))])
+    @test !counts(progression = [_HeldElsewhereCounted(Poisson(2.0)), _HeldElsewhere(Poisson(2.0))])
+    @test counts(progression = [_HeldElsewhereCounted(Poisson(2.0))])
+end
+
 @testset "simulate(model, n) on the count path matches single runs" begin
     model = BranchingProcess(Poisson(2.0), DiscreteUniform(1, 3))
     @test EpiBranch.count_rule(model) !== nothing

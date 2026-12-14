@@ -106,11 +106,30 @@ _as_rules(rule::AbstractCountRule) = CountRules(fill(rule, 1, 1), [ones(1, 1)])
 _as_rules(rules::CountRules) = rules
 _max_lag(rules::CountRules) = maximum(c -> length(c.g), rules.channels)
 
-whole_day_delays(::Any) = true
+"""
+    EpiBranch.whole_day_delays(x) -> Bool
+
+Whether every delay `x` draws is on whole days, so that the count-level path
+([`EpiBranch.count_rule`](@ref)) can stand in for individuals. `count_rule` of
+a [`ModelSpec`](@ref) takes its counts only once every entry of `attributes`
+and every `progression` step answer `true` here.
+
+The default is `false`: a component the count path knows nothing about, a
+bare function included, may draw a continuous time, and the model then runs
+as individuals. Give an attribute builder or a progression step of your own a
+method that answers `true` once all the times it draws are whole days. A
+`Tuple` or `AbstractVector` answers `true` once every entry does. The built-in
+steps and [`clinical_presentation`](@ref) answer by their delays: a constant
+must be an integer, a `DiscreteNonParametric` must have integer support, and
+any other discrete distribution qualifies. [`demographics`](@ref),
+[`groups`](@ref) and [`transmission_traits`](@ref), and an empty `attributes`,
+draw no times and answer `true`.
+"""
+whole_day_delays(::Any) = false
 whole_day_delays(xs::Union{Tuple, AbstractVector}) = all(whole_day_delays, xs)
 whole_day_delays(c::ClinicalPresentation) = _whole_day(c.incubation_period)
-whole_day_delays(t::AbstractClinicalTransition) =
-    !hasproperty(t, :delay) || _whole_day(t.delay)
+whole_day_delays(::Union{NoAttributes, Demographics, Groups, TransmissionTraits}) = true
+whole_day_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_day(x.delay)
 
 _whole_day(x::Real) = isinteger(x)
 _whole_day(d::DiscreteNonParametric) = all(isinteger, support(d))

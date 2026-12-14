@@ -1133,6 +1133,7 @@ before.
 | A model, attribute or progression transition that leaves the single-type offspring law exactly as drawn | `EpiBranch.offspring_law_unchanged` | The chain-size likelihood's analytical path |
 | A progression transition that reports cases with a fixed probability, and the time it reports from | `EpiBranch.reporting_probability`, `EpiBranch.reporting_from` | The chain-size closed forms and `end_of_outbreak_probability`, which thin by it |
 | An attribute that sets the onset time, with its incubation period and asymptomatic share | `EpiBranch.onset_law` | The analytic effect of `Isolation` and the closed forms for reporting timed from onset |
+| An attribute builder or progression step whose delays are all on whole days | `EpiBranch.whole_day_delays`, answering `true`; the default `false` runs the model as individuals | `simulate` choosing the count-level path for a `ModelSpec` |
 | The count-level path for a transmission model | `EpiBranch.count_rule(model)` returning a `CountRule`, `OffspringCountRule` or `CountRules` | `simulate` for a run counts can answer |
 | A stopping rule | A type `<: AbstractStoppingRule` and `should_stop` | Each step |
 | A case definition | A type `<: AbstractCaseDefinition` and `EpiBranch.classify_case`, or a function `history -> label`; `relevant_events` to name the events it reads | After the run, at each time an event was recorded on a case |
