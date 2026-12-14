@@ -64,17 +64,10 @@ EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 # Float64 because a state of triples would need a placeholder time to start from.
 EpiBranch._param_time_type(::StochasticTriple) = Float64
 
-# A kernel parameter that is a triple reaches a time, so the race keeps its
-# times in `Float64` and draws each contact in two steps (`_contact_time`).
 EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
 
-# The contact of a pair over the window `[open_t, close_t]` is split into the
-# decision of whether it falls inside, which is a Bernoulli draw with the
-# probability a triple carries, and its time given the decision, drawn from the
-# same uniform whichever way the decision falls. The time is kept as a number.
-# What it would add to the derivative, the pathwise term of the conditional draw,
-# is the derivative of an outcome that reads a time, which is not estimated; the
-# comparisons below that would also need it are refused.
+# Whether the contact falls inside `[open_t, close_t]` is a Bernoulli decision;
+# its time given the decision is a plain number from the same uniform.
 function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t)
     if partype(kernel) <: StochasticTriple
         isfinite(max_time) && throw(
@@ -98,8 +91,6 @@ function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, 
     return open_t + t
 end
 
-# Two proposals to a member are compared on their times, which are numbers
-# here, so which is earlier carries no weight. A tree has no member with two.
 function EpiBranch._proposal_time(rec::_Recorder, best, t)
     rec.timed && isfinite(best) && throw(
         ArgumentError(
@@ -110,7 +101,6 @@ function EpiBranch._proposal_time(rec::_Recorder, best, t)
     return EpiBranch._time_value(t)
 end
 
-# A risk that starts or ends at a time is compared with the time of a contact.
 function EpiBranch._constant_threshold(rec::_Recorder, t, constant)
     rec.timed && t != constant && throw(
         ArgumentError(
@@ -122,8 +112,6 @@ function EpiBranch._constant_threshold(rec::_Recorder, t, constant)
     return nothing
 end
 
-# A contact drawn again, after it was blocked or the record it depends on moved,
-# is conditioned on a time that is a number here.
 EpiBranch._time_at_log_survival(kernel, ::StochasticTriple) = throw(
     ArgumentError(
         "decision_gradient cannot differentiate a kernel parameter when a contact is " *
@@ -132,8 +120,6 @@ EpiBranch._time_at_log_survival(kernel, ::StochasticTriple) = throw(
     )
 )
 
-# Which interventions are handled first changes what they do, and the order is
-# that of times that are numbers here.
 _orders_events(iv) = iv isa EpiBranch.ContactTracing || iv isa EpiBranch.RingVaccination ||
     iv isa EpiBranch._CapacityWrapper
 function _orders_events(iv::EpiBranch.InterventionWrapper)
@@ -151,8 +137,6 @@ function _check_untimed(model)
     return nothing
 end
 
-# A parameter that reaches any other time would be compared in the race on its
-# value alone, which reports a zero derivative without an error.
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
         "decision_gradient differentiates probabilities and the draw of a contact " *
