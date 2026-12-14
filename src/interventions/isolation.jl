@@ -245,8 +245,9 @@ known cases are quarantined through [`ContactTracing`](@ref).
   To time isolation from a test result, use `trigger = AfterPositiveTest(name)`.
 - `post_isolation_transmission`: fraction of normal transmission that
   continues while isolated, between 0 and 1 (default 0, perfect isolation;
-  0.25 would be leaky isolation). A number, a distribution or a function
-  `(rng, ind) -> ...`, drawn once per case. Likelihoods need a number.
+  0.25 would be leaky isolation). It can be a number, a distribution or a
+  function `(rng, ind) -> ...`, and is drawn once per case. Likelihoods
+  require a number.
 - `prevents_contact`: whether an isolated case has no contact with the people
   it would have infected (default `true`, as in hospital), so the contacts the
   isolation blocks are left out of [`contacts`](@ref) and tracing does not
