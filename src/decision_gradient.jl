@@ -5,13 +5,10 @@ _draw_decision(rng, p) = rand(rng, Bernoulli(p)) == 1
 # StochasticAD extension records it as a decision of the run.
 _draw_below(rng, p) = rand(rng) < p
 
-# Marks a sampled time. The StochasticAD extension refuses a fixed time that
-# is a parameter here.
+# Marks a sampled time. The StochasticAD extension refuses a parameter here.
 _time_value(x) = x
 
-# A time drawn from a number, a distribution or a function. The StochasticAD
-# extension takes a parameter of the distribution through the density of the
-# draw.
+# A time drawn from a number, a distribution or a function.
 _sample_time(x, rng, args...) = _time_value(sample_value(x, rng, args...))
 
 # One run of `decision_gradient`: the outcome and its gradient estimate. The

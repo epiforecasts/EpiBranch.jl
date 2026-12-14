@@ -62,11 +62,8 @@ EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 # Float64 because a state of triples would need a placeholder time to start from.
 EpiBranch._param_time_type(::StochasticTriple) = Float64
 
-# A parameter in the law of a sampled time (a delay or a duration) is
-# differentiated through the density of the draw, as the score-function
-# estimator is. The run reads the value of the draw and keeps the derivative of
-# its log-density. The race compares times on their values, so a derivative
-# kept on the time itself would report zero.
+# The run reads the value of the draw and keeps the derivative of its
+# log-density in `rec.score`.
 function EpiBranch._sample_time(x, rec::_Recorder, args...)
     d = EpiBranch.resolve(x, args...)
     t = rand(rec, d)
@@ -77,8 +74,6 @@ function EpiBranch._sample_time(x, rec::_Recorder, args...)
     return float(StochasticAD.value(t))
 end
 
-# A time that is a parameter itself, not the law of a draw, has no density to
-# differentiate through.
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
         "decision_gradient differentiates the parameters of a distribution of " *
