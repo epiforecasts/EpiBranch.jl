@@ -3233,19 +3233,20 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # and the schedule it starts cannot close.
             @test !EpiBranch.trigger_can_lapse(ReportedCases(2))
 
-            # A report due after the case has died is reset to "not
-            # reported" and does not count.
+            # A report due after the case has died stands: no outcome
+            # cancels a report.
             progression = AbstractClinicalTransition[
                 Reporting(delay = 4.0, from = :infection),
                 Death(delay = 1.0, probability = 1.0, from = :infection),
             ]
             state.transitions = progression
             EpiBranch.resolve_transitions!(state, inds[5])
-            @test !inds[5].state[:reported]
-            @test !EpiBranch.is_triggered!(ReportedCases(4), state)
-            state.max_infection_time = 20.0
+            @test inds[5].state[:reported]
             @test EpiBranch.is_triggered!(ReportedCases(4), state)
             @test !EpiBranch.is_triggered!(ReportedCases(5), state)
+            state.max_infection_time = 20.0
+            @test EpiBranch.is_triggered!(ReportedCases(5), state)
+            @test !EpiBranch.is_triggered!(ReportedCases(6), state)
             state.max_infection_time = 10.0
 
             # A `:reported` flag from anywhere else is not a report this
@@ -3253,7 +3254,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # simulation, so a trigger never meets it mid-run.
             inds[4].state[:reported] = true
             inds[4].state[:reporting_time] = 1.0
-            @test !EpiBranch.is_triggered!(ReportedCases(4), state)
+            @test !EpiBranch.is_triggered!(ReportedCases(5), state)
 
             # The first count builds the log from the reports the population
             # already holds, archived episodes included. A host reinfected
