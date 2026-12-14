@@ -235,6 +235,41 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
         @test loglik(true, 6.0) ≈ loglik(false, Inf)
     end
 
+    @testset "the derived course-ending flag is not kept between specs" begin
+        hosp = Hospitalisation(delay = LogNormal(1.0, 0.4), probability = 0.6)
+        # The same recorded death ends the course under one spec and not the other.
+        spec_ends = ModelSpec(
+            BranchingProcess(Poisson(0.0));
+            progression = [hosp, Death(delay = Exponential(3.0), probability = 1.0)],
+            attributes = clinical
+        )
+        spec_keeps = ModelSpec(
+            BranchingProcess(Poisson(0.0));
+            progression = [hosp, Recovery(delay = Exponential(3.0))],
+            attributes = clinical
+        )
+        function build()
+            ind = Individual(id = 1, infection_time = 0.0)
+            ind.state[:infected] = true
+            ind.state[:onset_time] = 1.0
+            ind.state[:admitted] = true
+            ind.state[:admission_time] = 6.0
+            ind.state[:outcome] = :died
+            ind.state[:outcome_time] = 5.0
+            ind.state[:death_candidate_time] = 5.0
+            ind.state[:recovery_candidate_time] = 7.0
+            return ind
+        end
+        fresh_ends = progression_loglik(spec_ends, [build()])
+        fresh_keeps = progression_loglik(spec_keeps, [build()])
+        @test fresh_ends != fresh_keeps
+        ind = build()
+        @test progression_loglik(spec_ends, [ind]) ≈ fresh_ends
+        @test !haskey(ind.state, :outcome_ends_course)
+        @test progression_loglik(spec_keeps, [ind]) ≈ fresh_keeps
+        @test progression_loglik(spec_ends, [ind]) ≈ fresh_ends
+    end
+
     @testset "a fixed numeric delay has zero log-density at its value and rules out any other" begin
         reporting = Reporting(delay = 2.0, probability = 0.6)
         spec = ModelSpec(
