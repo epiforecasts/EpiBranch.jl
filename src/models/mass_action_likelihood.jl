@@ -89,7 +89,7 @@ initial cases. For a `ModelSpec`, every component must declare
 [`infection_likelihood_compatible`](@ref) and the interventions of the model are
 passed as `susceptibility`.
 
-A [`HomogeneousProcess`](@ref) with a fixed `transmission_rate` is evaluated as
+A [`HomogeneousProcess`](@ref) without a `calendar` is evaluated as
 a [`MassActionHazard`](@ref), in time linear in the population. Any other model
 is evaluated over every pair of members, at a cost of the number of infected
 members times the population size.
@@ -100,10 +100,14 @@ function Distributions.loglikelihood(
     )
     N = model.population_size
     length(data) == N || _population_mismatch(length(data), N)
+    model.calendar === nothing ||
+        return _clique_loglik(
+        data, (_, _) -> model.transmission_rate / N, model.calendar, susceptibility
+    )
     return _homogeneous_loglik(data, model.transmission_rate, N, susceptibility)
 end
 
-function _homogeneous_loglik(data, β::Real, N, susceptibility)
+function _homogeneous_loglik(data, β, N, susceptibility)
     hazard = MassActionHazard(; transmission_rate = β, population_size = N)
     layout = compile_contact_pairs(
         collect(1:N), data.is_index, .!isnan.(data.infection_time);
@@ -112,10 +116,6 @@ function _homogeneous_loglik(data, β::Real, N, susceptibility)
     return pairwise_surv_loglik(
         Exponential(1.0), data, layout; external_hazard = hazard, susceptibility
     )
-end
-
-function _homogeneous_loglik(data, schedule, N, susceptibility)
-    return _clique_loglik(data, (_, _) -> 1 / N, schedule, susceptibility)
 end
 
 function Distributions.loglikelihood(

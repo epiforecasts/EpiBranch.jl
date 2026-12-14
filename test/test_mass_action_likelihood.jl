@@ -72,7 +72,7 @@ end
 
     @testset "a calendar of constant β takes the pairwise route to the same value" begin
         scheduled = HomogeneousProcess(;
-            transmission_rate = Steps([5.0], [β, β]), population_size = N
+            transmission_rate = β, calendar = Steps([5.0], [1.0, 1.0]), population_size = N
         )
         @test loglikelihood(data, scheduled) ≈ loglikelihood(data, homog)
     end
