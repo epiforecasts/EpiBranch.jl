@@ -192,6 +192,7 @@ include("households/household_simulate.jl")
 include("households/likelihood.jl")
 include("households/offspring.jl")
 include("households/final_status_likelihood.jl")
+include("models/mass_action_likelihood.jl")
 include("score_function.jl")
 include("decision_gradient.jl")
 
@@ -328,6 +329,7 @@ export NetworkInfections, network_infections
 export RoutedNetworkInfections, routed_network_infections
 export HouseholdProcess, household_sizes, household_members, external_hazard, community_end
 export HouseholdInfections, household_infections
+export MassActionInfections, mass_action_infections
 export HouseholdPairsLayout, compile_household_pairs
 export HouseholdOffspring, household_offspring, household_offspring_law
 export household_final_size

@@ -133,6 +133,7 @@ const TEST_GROUPS = (
         "test_stochastic_ad.jl",
         "test_pair_kernels.jl",
         "test_network_likelihood.jl",
+        "test_mass_action_likelihood.jl",
         "test_local_likelihood.jl",
         "test_routed_network_likelihood.jl",
         "test_network_vaccine_likelihood.jl",
