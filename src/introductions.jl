@@ -25,8 +25,8 @@ happen; later `times` are dropped.
 Arrivals come in addition to the index cases at time 0 and are recorded with
 `:infection_route = :external`. In a [`BranchingProcess`](@ref) each arrival's
 type is drawn uniformly from the types. In a model of a fixed population each
-arrival infects a host chosen at random from those the introductions have not
-already chosen; a host that contact has infected earlier is not infected again.
+arrival infects a host chosen at random from those not yet infected on its day,
+so an arrival never lands on a host that contact has infected earlier.
 
 ```julia
 IntroducedCases(times = [7.0, 21.0])
@@ -230,27 +230,31 @@ function _arrival_times(cases::IntroducedCases, opts::SimOpts, rng)
     return times
 end
 
+# The days on which a model's introduced cases arrive, for the race to place
+# each on a host still susceptible then.
+function _import_times(model, opts::SimOpts, rng)
+    cases = _find_introduction(IntroducedCases, model)
+    cases === nothing && return ()
+    return _arrival_times(cases, opts, rng)
+end
+
 """
-    seed_introductions!(best, model, opts, rng)
+    introduction_arrivals(model, opts, rng)
+
+The days on which `model`'s [`IntroducedCases`](@ref) arrive, to pass to
+[`sellke_race!`](@ref EpiBranch.sellke_race!) as `arrivals`. Empty when it has
+none.
+"""
+introduction_arrivals(model, opts::SimOpts, rng) = _import_times(model, opts, rng)
+
+"""
+    seed_observed_cases!(best, opts)
 
 Add to the candidate infection-time table `best` of a fixed population the
-hosts that `model`'s [`IntroducedCases`](@ref) infect, each at its arrival time
-in a host chosen at random from those with no candidate time yet, and the hosts
-of `opts`' observed cases at their listed times. Call it after the index cases
-and the community hazard have seeded `best`.
+hosts of `opts`' observed cases at their listed times. Call it after the index
+cases and the community hazard have seeded `best`.
 """
-function seed_introductions!(best, model, opts::SimOpts, rng)
-    cases = _find_introduction(IntroducedCases, model)
-    if cases !== nothing
-        times = _arrival_times(cases, opts, rng)
-        if !isempty(times)
-            free = findall(!isfinite, best)
-            n = min(length(times), length(free))
-            for (k, h) in enumerate(free[_distinct_draw(rng, length(free), n)])
-                best[h] = convert(eltype(best), times[k])
-            end
-        end
-    end
+function seed_observed_cases!(best, opts::SimOpts)
     if opts.initial_times !== nothing
         for (id, t) in zip(opts.initial_cases, opts.initial_times)
             best[id] = convert(eltype(best), t)
