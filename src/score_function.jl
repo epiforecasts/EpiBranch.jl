@@ -11,6 +11,34 @@ _infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infection
 function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
     return household_infections(state, model)
 end
+# Compares two values field by field. `==` and `isequal` on a struct without its
+# own method compare array fields by identity. Two builds holding equal arrays
+# (the weights of a mixture, say) would then look different. Types with their own
+# equality, such as `Set`, strings and types, are leaves.
+_same_fields(a, b) = isequal(a, b)
+function _same_fields(a::T, b::T) where {T}
+    (
+        isbitstype(T) || a isa Union{AbstractArray, AbstractSet, AbstractString, Type, Function} ||
+            !isstructtype(T) || fieldcount(T) == 0
+    ) && return isequal(a, b)
+    return all(
+        isdefined(a, k) == isdefined(b, k) &&
+            (!isdefined(a, k) || _same_fields(getfield(a, k), getfield(b, k)))
+            for k in 1:fieldcount(T)
+    )
+end
+function _same_fields(a::AbstractDict, b::AbstractDict)
+    return length(a) == length(b) &&
+        all(haskey(b, k) && _same_fields(v, b[k]) for (k, v) in a)
+end
+function _same_fields(a::AbstractArray, b::AbstractArray)
+    return size(a) == size(b) && all(_same_fields(x, y) for (x, y) in zip(a, b))
+end
+
+# Vaccinations are left out. The likelihood reads them through their
+# susceptibility components, so a parameter in one has a score.
+_unseen_interventions(model) = filter(!Base.Fix2(isa, AbstractVaccination), model.interventions)
+
 function _infection_record(state, model::ModelSpec)
     throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
 end
@@ -27,7 +55,9 @@ log-likelihood of the simulated infection record.
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
-model. Needs `ForwardDiff` loaded.
+model. Throws an `ArgumentError` if a parameter enters an intervention other than
+a vaccination (for example its delay), or if the score of a parameter is zero in every
+run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -52,6 +82,24 @@ function score_function_gradient(
     θ = float.(θ)
     model = build(θ)
     model isa ModelSpec || throw(ArgumentError("build(θ) must return a ModelSpec"))
+    for j in eachindex(θ)
+        step = 1.0e-3 * max(abs(θ[j]), 1.0)
+        θj = copy(θ)
+        θj[j] += step
+        # Step the other way if `θ[j]` sits at the upper edge of its domain.
+        perturbed = try
+            build(θj)
+        catch
+            θj[j] = θ[j] - step
+            build(θj)
+        end
+        _same_fields(_unseen_interventions(perturbed), _unseen_interventions(model)) || throw(
+            ArgumentError(
+                "parameter $j enters an intervention, whose density the likelihood " *
+                    "of the infection record does not include"
+            )
+        )
+    end
     outcomes = Vector{Float64}(undef, n_runs)
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
@@ -59,6 +107,15 @@ function score_function_gradient(
         data = _infection_record(state, model)
         outcomes[i] = outcome(state)
         scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)
+    end
+    for j in eachindex(θ)
+        all(iszero, @view scores[:, j]) && throw(
+            ArgumentError(
+                "the score of parameter $j is zero in every run, so the likelihood of the " *
+                    "simulated infection records does not depend on it; " *
+                    "it may enter only through an intervention, or `n_runs` may be too small"
+            )
+        )
     end
     gradient = similar(θ)
     stderr = similar(θ)
