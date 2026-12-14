@@ -19,6 +19,7 @@ using StableRNGs
 
     @testset "An event timed from before the outcome is still censored" begin
         ind = Individual(; id = 1, infection_time = 0.0)
+        ind.state[:outcome] = :died
         ind.state[:outcome_time] = 2.0
         ind.state[:reported] = true
         ind.state[:reporting_time] = 3.0
