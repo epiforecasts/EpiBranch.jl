@@ -125,7 +125,8 @@ CapacityConstrained(GroupVaccination(leaky_efficacy = 0.9); budget_per_period = 
   starting on each calendar day `t`. A finite `period` is required with a
   schedule to determine the period start at which
   to read the budget. A [`PerGroup`](@ref) gives each group of the
-  population of the model its own number or schedule instead of one pool for everyone.
+  population of the model, or of an attribute of the people, its own number or
+  schedule instead of one pool for everyone.
 - `period`: length of a period in days, measured on the date each dose is
   actually given. `Inf` (default) gives a single budget for the whole
   outbreak.
@@ -156,8 +157,8 @@ label count against it; use different labels for separate budgets.
 [`capacity_usage`](@ref) reports the capacity used and available.
 
 By default all groups share one budget, in every model. A [`PerGroup`](@ref)
-`budget_per_period` splits it: each group of the population of the model (a
-district, a treatment centre) gets its own budget with the same `period`,
+`budget_per_period` splits it: each group (a district, a treatment centre), of
+the population of the model or named by an attribute of the people, gets its own budget with the same `period`,
 `unused_budget` and `priority`, tracked separately from the others. Pass the group
 name to `capacity_usage` to read the usage of one group.
 
@@ -174,23 +175,22 @@ order: both check each action's own proposed date.
     [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref), do not trace
     contacts, so ring vaccination cannot act in either.
 
-    [`ContactTracing`](@ref) can be capacity-limited too, when its `action` is
-    a [`Quarantine`](@ref): a contact is still found and still grows a ring
+    [`ContactTracing`](@ref) and [`SourceTracing`](@ref) can be capacity-limited
+    too, when the `action` is a [`Quarantine`](@ref): a contact is still found and still grows a ring
     once budget runs out, but is not itself quarantined until a place frees
     up. `FlagOnly` and `RecordOnly` have no removal to ration. [`Isolation`](@ref) can also be
     capacity-limited, as a count of isolations admitted per period rather than
-    beds held at once: a case isolated once the period's budget is spent is
-    released again, the same way `Scheduled` releases one isolated outside
-    its window. For a cap on how many are isolated at once, see
-    [`HeldCapacity`](@ref).
+    beds held at once: a case turned away is not isolated, or with
+    [`DeferRefused`](@ref) is isolated in the first later period with room.
+    For a cap on how many are isolated at once, see [`HeldCapacity`](@ref).
 
 For extension authors: a new intervention can be capacity-limited by defining
 [`intervention_actions`](@ref EpiBranch.intervention_actions) and
 [`capacity_key`](@ref EpiBranch.capacity_key). Group vaccination offers every
 eligible member of a triggered group as a separate person to serve. One that
 instead sets its effect directly in
-[`resolve_individual!`](@ref EpiBranch.resolve_individual!), as `Isolation`
-does, defines [`intervention_time`](@ref EpiBranch.intervention_time),
+[`resolve_individual!`](@ref EpiBranch.resolve_individual!), and declares
+[`resolves_under_capacity`](@ref EpiBranch.resolves_under_capacity), defines [`intervention_time`](@ref EpiBranch.intervention_time),
 [`reset!`](@ref EpiBranch.reset!) and `capacity_key` instead:
 `CapacityConstrained` then undoes the effect once the budget is spent, the
 way `Scheduled` already undoes one outside its own window.
@@ -237,7 +237,8 @@ function _prepared_budget(budget::Real)
     )
     return Float64(budget)
 end
-_prepared_budget(pg::PerGroup) = PerGroup(pg.groups, Any[_prepared_budget(b) for b in pg.budgets])
+_prepared_budget(pg::PerGroup) =
+    PerGroup(pg.groups, Any[_prepared_budget(b) for b in pg.budgets], pg.group_key)
 _prepared_budget(schedule) = schedule
 
 """
@@ -309,12 +310,25 @@ _resource_budget(hc) = hc.capacity
 _resource_of(w::_CapacityWrapper, individual, state) =
     _split_resource(_resource_budget(w), individual, state)
 _split_resource(budget, individual, state) = nothing
-_split_resource(::PerGroup, individual, state) = _group_of(state, individual)
+_split_resource(pg::PerGroup, individual, state) = _group_of(pg, state, individual)
 
-# The name of the group `individual` belongs to in the population of `state`:
-# its type for a grouped population of types, and the values of the
-# `mixing_by` attributes of the model for one of mixing groups.
-function _group_of(state, individual)
+# The name of the group `individual` belongs to: the value of its attribute
+# `group_key`, or, for `:type`, the group of the population of `state`: its type for a
+# grouped population of types, and the values of the `mixing_by` attributes of
+# the model for one of mixing groups.
+function _group_of(pg::PerGroup, state, individual)
+    pg.group_key === :type && return _population_group_of(state, individual)
+    group = get(individual.state, pg.group_key, nothing)
+    group === nothing && throw(
+        ArgumentError(
+            "PerGroup reads the group of each person from `:$(pg.group_key)`, " *
+                "which person $(individual.id) does not have"
+        )
+    )
+    return _group_name(group)
+end
+
+function _population_group_of(state, individual)
     names = _group_names(state.population)
     keys = get(state.scratch, :_mixing_by, ())
     isempty(keys) && return names[individual_type(individual)]

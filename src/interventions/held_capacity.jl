@@ -34,8 +34,8 @@ HeldCapacity(
   places that open or close over the outbreak, read at each day as for the
   `budget_per_period` of [`CapacityConstrained`](@ref). A smooth schedule is
   refused because the days the capacity changes must be known.
-  [`PerGroup`](@ref) gives each group of the population its own number or
-  schedule.
+  [`PerGroup`](@ref) gives each group of the population, or of an attribute of
+  the people, its own number or schedule.
 - `hold`: how long a place is kept once taken, in days: a number, a
   `Distribution` or an `(rng, individual)` callable, as a delay is anywhere
   else. The default, `Inf`, keeps it until [`release_capacity!`](@ref) gives it
@@ -81,7 +81,7 @@ function _prepared_capacity(capacity::Real)
     return Float64(capacity)
 end
 function _prepared_capacity(pg::PerGroup)
-    return PerGroup(pg.groups, Any[_prepared_capacity(c) for c in pg.budgets])
+    return PerGroup(pg.groups, Any[_prepared_capacity(c) for c in pg.budgets], pg.group_key)
 end
 # A schedule validates its own values when it is built. Its breaks must be
 # known to check a stay across them, so a smooth one is refused.

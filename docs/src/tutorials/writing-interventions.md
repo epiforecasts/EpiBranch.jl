@@ -833,7 +833,8 @@ By default everyone draws on the same budget. To split it by the groups of the
 population, such as districts or treatment centres, pass
 `budget_per_period = PerGroup(...)` to `CapacityConstrained` (or `capacity =
 PerGroup(...)` to `HeldCapacity`). The wrapper finds each person's group
-itself. Your intervention needs no method for it. Each group gets its own
+itself, from the population of the model or, with `PerGroup(...; group_key =
+:district)`, from the attribute of that name. Your intervention needs no method for it. Each group gets its own
 budget with the same `period`, `unused_budget` and `priority`, tracked
 independently of every other. `capacity_usage(cc, state, at, group)` reads the
 usage of one group. A model
@@ -866,9 +867,10 @@ HeldCapacity(
 Each admitted action takes a place from its own date for `hold` days, and is
 refused, or with `on_refusal = DeferRefused()` moved to the first date a place
 frees up, when that would put more than `capacity` people in a place at once.
-An intervention that sets its effect directly in `resolve_individual!`, such
-as `Isolation`, holds a place for as long as the effect lasts, which it
-reports through `EpiBranch.held_until(iv, individual)`. With the default
+An intervention whose action lasts a known time, such as `Isolation`, holds a
+place for that long, which it reports through `EpiBranch.held_for(iv, action)`
+(and, for one that sets its effect directly in `resolve_individual!`, through
+`EpiBranch.held_until(iv, individual)`). With the default
 `hold = Inf` a place is kept until `release_capacity!(state, iv, person, at)`
 gives it back; the `effect!` of an action can return a further action dated
 when the stay ends that calls it. `held_usage(hc, state, at)` reports how many

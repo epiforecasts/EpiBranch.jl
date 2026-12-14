@@ -30,6 +30,7 @@ The groups are those of the population: the `groups` of a grouped population, or
 A group of the population missing from the mapping is an error. An unknown name is also an error, so a mistyped name cannot pass as a scenario with no doses.
 To give a group no doses, give it a budget of `0`.
 A population with no groups has none to name. `PerGroup` raises an error there.
+To split a budget by an attribute that the people carry instead, such as a district set by [`groups`](@ref), name it with `group_key`: `PerGroup(1 => 10.0, 2 => 20.0; group_key = :district)`. The attribute is read as [`GroupVaccination`](@ref) reads its `group_key`, so a budget per district works on every model, with or without a population. A campaign that doses a population from its type counts (a budgeted [`MassVaccination`](@ref), or the count-level path) reads only `group_key = :type`.
 `PerGroup` also sets the places of a [`HeldCapacity`](@ref) per group. It works with every intervention with a budget, including one written outside the package.
 
 ## Schedule and refusal policy
