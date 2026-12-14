@@ -1904,9 +1904,13 @@ each secondary case is prevented independently with probability
 `coverage * all_or_nothing_efficacy * leaky_efficacy`, and a `NegativeBinomial(R, k)` offspring
 distribution becomes
 `NegativeBinomial(R * (1 - coverage * all_or_nothing_efficacy * leaky_efficacy), k)` (a `Poisson`
-likewise, on its mean). `extinction_probability`, `probability_contain` and
-the other analytical functions use this when `coverage`, `leaky_efficacy` and
-`delay_to_immunity` are numbers, `leaky_waning === nothing` and `all_or_nothing_duration`
+likewise, on its mean). Any other discrete offspring law is thinned through its
+generating function, which gives a [`GeneratingFunctionOffspring`](@ref). A
+`coverage`, `leaky_efficacy` or `all_or_nothing_efficacy` given as a distribution enters through
+its mean, since each person's draw only sets the probability of their own
+Bernoulli outcome. `extinction_probability`, `probability_contain`,
+`chain_size_distribution` and the other analytical functions use this when
+`delay_to_immunity` is a number, `leaky_waning === nothing` and `all_or_nothing_duration`
 is `Inf`; a rollout still
 under way during the simulation changes each case's exposure to vaccinated
 contacts over time, which has no such form, and those functions raise an
@@ -1983,19 +1987,19 @@ function _mass_vaccination_block(mv::MassVaccination)
     e_t = mv.eligibility_time
     ready = e_t isa Real && delay_to_immunity(mv) isa Real && e_t + delay_to_immunity(mv) <= 0
     ready && leaky_waning(mv) === nothing && _never_ends(all_or_nothing_duration(mv)) &&
-        !_blocks_onward(mv) && mv.coverage isa Real && leaky_efficacy(mv) isa Real ||
-        throw(
+        !_blocks_onward(mv) || throw(
         ArgumentError(
             "MassVaccination has no closed-form effect on the offspring " *
                 "distribution unless `eligibility_time` and `delay_to_immunity` are " *
                 "numbers with `eligibility_time + delay_to_immunity <= 0` (immunity " *
-                "already in place before the simulation starts), `coverage` and " *
-                "`leaky_efficacy` are numbers, `leaky_waning` is `nothing`, " *
-                "`all_or_nothing_duration` is `Inf` and `infectiousness_efficacy` is 0. Compute the " *
+                "already in place before the simulation starts), `leaky_waning` is " *
+                "`nothing`, `all_or_nothing_duration` is `Inf` and " *
+                "`infectiousness_efficacy` is 0. Compute the " *
                 "quantity from simulated outbreaks, simulate(spec, n), instead."
         )
     )
-    return mv.coverage * all_or_nothing_efficacy(mv) * leaky_efficacy(mv)
+    return _closed_form_value(mv.coverage) * _closed_form_value(all_or_nothing_efficacy(mv)) *
+        _closed_form_value(leaky_efficacy(mv))
 end
 
 function _symptomatic_efficacy(v::AbstractVaccination)
@@ -2019,7 +2023,8 @@ function _breakthrough_symptom_loss(mv::MassVaccination)
                 "the `symptomatic` entry of `disease_efficacy`, not a function of the individual; simulate instead."
         )
     )
-    vaccinated = mv.coverage * all_or_nothing_efficacy(mv) * (1 - leaky_efficacy(mv)) / (1 - c)
+    vaccinated = _closed_form_value(mv.coverage) * _closed_form_value(all_or_nothing_efficacy(mv)) *
+        (1 - _closed_form_value(leaky_efficacy(mv))) / (1 - c)
     return vaccinated * _closed_form_value(se)
 end
 
@@ -2027,6 +2032,11 @@ analytic_asymptomatic_share(mv::MassVaccination) = _breakthrough_symptom_loss(mv
 
 function analytic_offspring_effect(mv::MassVaccination, offspring::Union{NegativeBinomial, Poisson})
     return scale_distribution(offspring, 1 - _mass_vaccination_block(mv))
+end
+
+function analytic_offspring_effect(mv::MassVaccination, offspring::DiscreteUnivariateDistribution)
+    keep = 1 - _mass_vaccination_block(mv)
+    return _thinned_offspring(offspring, f -> f(keep))
 end
 
 # One block serves the three built-in vaccinations, defined once all exist.

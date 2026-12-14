@@ -684,6 +684,27 @@ function _offspring_through_interventions(model, offspring)
     return offspring
 end
 
+# The single-type offspring law a chain-size or chain-length closed form reads:
+# the process's own law, after the closed-form effect of each intervention.
+# `nothing` when the model has no such law, because it is structured, or its
+# law is reshaped by something other than interventions (a finite population,
+# a window with `until`, susceptibility or infectiousness off 1; see
+# `offspring_law_unchanged`), or an intervention has no closed form. Callers
+# then simulate.
+function _closed_form_offspring(model)
+    proc = process(model)
+    has_single_type_law(proc) && offspring_law_unchanged(proc) &&
+        offspring_law_unchanged(attributes(model)) &&
+        all(offspring_law_unchanged, progression(model)) || return nothing
+    offspring = single_type_offspring(proc)
+    try
+        return _offspring_through_interventions(model, offspring)
+    catch err
+        err isa ArgumentError && return nothing
+        rethrow()
+    end
+end
+
 # The closed forms that read a model's offspring law as a plain distribution
 # (end-of-outbreak and containment probabilities, the superspreading
 # proportions) must not do so once a finite population, a window's `until` or

@@ -422,8 +422,8 @@ range), giving `G(z)^(k+1)`'s. Shared by [`_hitting_time_coefficients`](@ref)
 and [`_hitting_time_pdf_walk`](@ref), which both build up a power of `G` one
 factor at a time; costs `max_degree^2`.
 """
-function _hitting_time_convolve(coeffs::Vector{Float64}, pmf::Vector{Float64}, max_degree::Integer)
-    next = zeros(Float64, max_degree + 1)
+function _hitting_time_convolve(coeffs::Vector, pmf::Vector, max_degree::Integer)
+    next = zeros(promote_type(eltype(coeffs), eltype(pmf)), max_degree + 1)
     for j in 0:max_degree
         next[j + 1] = sum(coeffs[i + 1] * pmf[j - i + 1] for i in 0:j)
     end
@@ -443,7 +443,7 @@ so that the coefficient table is built once rather than once per degree.
 function _hitting_time_coefficients(offspring, power::Integer, max_degree::Integer)
     max_degree < 0 && return Float64[]
     pmf = [pdf(offspring, k) for k in 0:max_degree]
-    coeffs = zeros(Float64, max_degree + 1)
+    coeffs = zeros(eltype(pmf), max_degree + 1)
     coeffs[1] = 1.0
     for _ in 1:power
         coeffs = _hitting_time_convolve(coeffs, pmf, max_degree)
@@ -480,9 +480,9 @@ function _hitting_time_pdf_walk(offspring, max_n::Integer)
     max_n < 1 && return Float64[]
     degree = max_n - 1
     pmf = [pdf(offspring, k) for k in 0:degree]
-    coeffs = zeros(Float64, degree + 1)
+    coeffs = zeros(eltype(pmf), degree + 1)
     coeffs[1] = 1.0
-    pdfs = Vector{Float64}(undef, max_n)
+    pdfs = Vector{eltype(pmf)}(undef, max_n)
     for power in 1:max_n
         coeffs = _hitting_time_convolve(coeffs, pmf, degree)
         pdfs[power] = coeffs[power] / power

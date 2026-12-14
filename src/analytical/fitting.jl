@@ -231,9 +231,11 @@ end
 """
     loglikelihood(data::ChainLengths, offspring::Poisson; n_initial = 1)
     loglikelihood(data::ChainLengths, offspring::NegativeBinomial; n_initial = 1)
+    loglikelihood(data::ChainLengths, offspring::GeneratingFunctionOffspring; n_initial = 1)
 
 Log-likelihood of observed chain lengths under the exact chain-length
-distribution for Poisson or negative binomial offspring. Only defined when R
+distribution for Poisson, negative binomial or
+[`GeneratingFunctionOffspring`](@ref) offspring. Only defined when R
 is below 1, since above it chains can go on for ever.
 
 `n_initial` is the number of independent seeds each chain started from. Its
@@ -241,12 +243,15 @@ length is the longest of `n_initial` single-seed chains, so its CDF is the
 single-seed CDF raised to the power `n_initial`.
 """
 function loglikelihood(
-        data::ChainLengths, offspring::Union{Poisson, NegativeBinomial}; n_initial::Int = 1
+        data::ChainLengths,
+        offspring::Union{Poisson, NegativeBinomial, GeneratingFunctionOffspring};
+        n_initial::Int = 1
     )
-    R = mean(offspring)
+    R = _law_mean(offspring)
     R < 1 ||
         throw(ArgumentError("chain length distribution only defined for subcritical process (R < 1)"))
-    return _chain_length_ll_pgf(data.data, s -> _pgf(offspring, s), typeof(R); n_initial)
+    G(s) = _pgf(offspring, s)
+    return _chain_length_ll_pgf(data.data, G, typeof(G(zero(R))); n_initial)
 end
 
 # Simulation estimate of the chain-size or chain-length log-likelihood under
@@ -360,7 +365,7 @@ model has a closed form, prefer it.
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
     return _chain_size_model_loglik(
         data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m); kwargs...
+        progression(m), observation(m), recorder(m), _closed_form_offspring(m); kwargs...
     )
 end
 
@@ -368,7 +373,7 @@ end
 # passed explicitly, so a bare process supplies its own and a `ModelSpec`
 # supplies the spec's.
 function _chain_size_model_loglik(
-        data::ChainSizes, process, ivs, attrs, prog, obs, rec;
+        data::ChainSizes, process, ivs, attrs, prog, obs, rec, offspring;
         max_cases::Union{Int, Nothing, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
@@ -386,17 +391,11 @@ function _chain_size_model_loglik(
         )
     end
     # Chain size depends only on the offspring law (and the observation), so the
-    # analytical form is exact whenever the offspring is the single-type one and
-    # nothing thins transmission. Interventions thin it, hence the `ivs` check;
-    # structured/depleting models have no single-type offspring, hence the
-    # `has_single_type_law` check; a finite population, a window with `until`,
-    # susceptibility/infectiousness off 1, or anything else that reshapes the
-    # offspring law is caught by `offspring_law_unchanged`, asked of the
-    # process, the attributes and every progression transition. Any of these
-    # failing falls through to simulation.
-    if isempty(ivs) && has_single_type_law(process) && offspring_law_unchanged(process) &&
-            offspring_law_unchanged(attrs) && all(offspring_law_unchanged, prog)
-        folded = _exact_reported_chain_size(single_type_offspring(process), prog, obs, attrs)
+    # analytical form is exact whenever `offspring`, the single-type law after
+    # the interventions' closed-form effects, exists (`_closed_form_offspring`).
+    # Otherwise, or when the law has no chain-size form, simulate.
+    if offspring !== nothing
+        folded = _exact_reported_chain_size(offspring, prog, obs, attrs)
         if folded !== nothing
             return _chain_size_loglik(observe(folded, obs), data; prob_concluded)
         end
@@ -476,7 +475,7 @@ which keeps memory bounded for a model whose cases grow without limit. Lower
 function loglikelihood(data::ChainLengths, m::Union{TransmissionModel, ModelSpec}; kwargs...)
     return _chain_length_model_loglik(
         data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m); kwargs...
+        progression(m), observation(m), recorder(m), _closed_form_offspring(m); kwargs...
     )
 end
 
@@ -524,6 +523,7 @@ function _chain_length_assert_full_reporting(prog, attrs)
 end
 
 _has_chain_length_law(offspring::Union{Poisson, NegativeBinomial}) = mean(offspring) < 1
+_has_chain_length_law(offspring::GeneratingFunctionOffspring) = offspring.mean < 1
 _has_chain_length_law(_) = false
 
 # Safety stop for runs whose cases grow geometrically (R above 1). Runs it
@@ -531,7 +531,7 @@ _has_chain_length_law(_) = false
 const _LENGTH_SAFETY_MAX_CASES = 100_000
 
 function _chain_length_model_loglik(
-        data::ChainLengths, process, ivs, attrs, prog, obs, rec;
+        data::ChainLengths, process, ivs, attrs, prog, obs, rec, offspring;
         n_initial::Int = 1,
         max_cases::Union{Int, Nothing} = nothing,
         max_generations::Union{Int, Nothing, Missing} = missing,
@@ -556,14 +556,8 @@ function _chain_length_model_loglik(
     )
     _chain_length_assert_full_reporting(prog, attrs)
     n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
-    # Analytical iff no interventions thin transmission, as for chain size
-    # above, and the process, attributes and progression each leave the
-    # offspring law unchanged (see `offspring_law_unchanged`).
-    if isempty(ivs) && has_single_type_law(process) && offspring_law_unchanged(process) &&
-            offspring_law_unchanged(attrs) && all(offspring_law_unchanged, prog)
-        offspring = single_type_offspring(process)
-        _has_chain_length_law(offspring) &&
-            return loglikelihood(data, offspring; n_initial)
+    if offspring !== nothing && _has_chain_length_law(offspring)
+        return loglikelihood(data, offspring; n_initial)
     end
     return _simulated_chain_length_loglik(
         data, process, ivs, attrs, prog, obs, rec,

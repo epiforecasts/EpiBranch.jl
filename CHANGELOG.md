@@ -7,6 +7,11 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Changed
+
+- `chain_size_distribution` and `loglikelihood` on `ChainSizes` and `ChainLengths` use the offspring law after the closed-form effect of `Isolation` and a completed `MassVaccination`, so these likelihoods are exact and differentiable. They simulate only when an intervention has no closed form.
+- `MassVaccination` thins the generating function of any discrete offspring law, and takes a distribution for `coverage` or `efficacy` through its mean.
+
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-07
