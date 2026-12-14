@@ -227,9 +227,11 @@
         # an infectiousness effect scales what each infector causes
         blocking = ModelSpec(
             process; progression,
-            interventions = [MassVaccination(
+            interventions = [
+                MassVaccination(
                     leaky_efficacy = 0.0, infectiousness_efficacy = 0.5, eligibility_time = 0.0
-                )]
+                ),
+            ]
         )
         @test loglikelihood(data, blocking; host_times = times) ≈ loglikelihood(
             data, process; window = L, infectiousness = [0.5, 1.0, 0.5]
