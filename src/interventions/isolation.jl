@@ -277,8 +277,8 @@ intervention_time(::Isolation, ind::Individual) =
 time_aware(::Isolation) = true
 resolves_under_capacity(::Isolation) = false
 discovers_actions(::Isolation) = false
-# It isolates the case itself, so a model naming no contacts leaves it nothing
-# to lack, and a capacity wrapper around it is not warned about on one.
+# Isolation acts on the case itself and needs no contacts, so a capacity
+# wrapper around it gives no warning on a model without contacts.
 needs_contacts(::Isolation) = false
 has_competing_risk(::Isolation) = true
 
