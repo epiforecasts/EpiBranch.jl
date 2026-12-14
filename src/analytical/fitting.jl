@@ -363,7 +363,7 @@ criticality, and large `n_sim` is needed to estimate R tightly. Where the
 model has a closed form, prefer it.
 """
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
-    # Two call sites, so each is type-stable: the law is `nothing` where the
+    # Two call sites keep each one type-stable. The law is `nothing` where the
     # model has no closed form.
     _has_closed_form_law(m) && return _chain_size_model_loglik(
         data, process(m), interventions(m), attributes(m),
@@ -475,7 +475,7 @@ which keeps memory bounded for a model whose cases grow without limit. Lower
 `max_generations` to stop such runs sooner.
 """
 function loglikelihood(data::ChainLengths, m::Union{TransmissionModel, ModelSpec}; kwargs...)
-    # Two call sites, so each is type-stable: the law is `nothing` where the
+    # Two call sites keep each one type-stable. The law is `nothing` where the
     # model has no closed form.
     _has_closed_form_law(m) && return _chain_length_model_loglik(
         data, process(m), interventions(m), attributes(m),

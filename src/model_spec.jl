@@ -687,8 +687,9 @@ end
 # Whether the model has a single-type offspring law after each intervention's
 # closed-form effect: it is not structured, nothing but interventions reshapes
 # its law (see `offspring_law_unchanged`), and every intervention has a closed
-# form. The answer is a `Bool` that no parameter enters, so the AD extensions
-# treat it as inactive; the `try` is one Mooncake's reverse mode would refuse.
+# form. The answer is a `Bool` that no parameter enters. The AD extensions
+# treat it as inactive, because Mooncake cannot differentiate the `try` in
+# reverse mode.
 @noinline function _has_closed_form_law(model)
     proc = process(model)
     has_single_type_law(proc) && offspring_law_unchanged(proc) &&

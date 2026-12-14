@@ -316,7 +316,7 @@ end
 # A likelihood estimated by simulation has no useful gradient. Mooncake refuses
 # it with a clear error instead of failing inside the simulator.
 @testset "AD (Mooncake) refuses a simulation-estimated likelihood" begin
-    # Contact tracing has no closed form, so the likelihood simulates.
+    # Contact tracing has no closed form; the likelihood simulates.
     iso = Isolation(delay = 1.0, duration = 10.0)
     tracing = ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = Inf))
     clinical = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
