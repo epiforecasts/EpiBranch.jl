@@ -738,7 +738,7 @@ end
 # dual (or other Real) parameter type — e.g. under ForwardDiff — in which case
 # the whole simulation carries that type so gradients flow through the timing.
 _time_type(::TransmissionModel) = Float64
-_kernel_time_type(k::Distribution) = float(Distributions.partype(k))
+_kernel_time_type(k::Distribution) = _time_of_type(float(Distributions.partype(k)))
 _kernel_time_type(k::AbstractVector) = mapreduce(_kernel_time_type, promote_type, k; init = Float64)
 _kernel_time_type(::Any) = Float64
 function _time_type(m::BranchingProcess)
@@ -1477,8 +1477,10 @@ function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
     for risk in risks
         event_t = _time_value(sample_value(risk.event_time, rng, parent, contact, state))
+        _constant_threshold(rng, event_t, 0.0)
         event_t > transmission_time && continue
         release_t = _time_value(sample_value(risk.release_time, rng, parent, contact, state))
+        _constant_threshold(rng, release_t, Inf)
         transmission_time < release_t || continue
         prob = sample_value(risk.block_probability, rng, parent, contact, state)
         prob <= 0.0 && continue

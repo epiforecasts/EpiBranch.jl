@@ -105,6 +105,85 @@ end
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
 
+    @testset "a contact kernel parameter, through whether the contact falls in the window" begin
+        # Contacts of a pair form a Poisson process of rate λ over the infectious
+        # period d, so the susceptible is infected with probability
+        # q = 1 - exp(-λ d), and dq/dλ = d exp(-λ d).
+        d = 2.0
+        build(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(d)
+        )
+        λ = 1.0
+        r = decision_gradient(build, [λ], _infected; n_runs = 8000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - d * exp(-λ * d)) < 4 * r.stderr[1]
+
+        # On a path no person is proposed to twice, and the final size is
+        # 1 + sum_k q^k over the persons at distance k from the seed, averaged
+        # over the seed.
+        n = 5
+        path = [filter(j -> 1 <= j <= n, [i - 1, i + 1]) for i in 1:n]
+        pathbuild(θ) = ModelSpec(
+            NetworkProcess(path, Exponential(1 / θ[1])); progression = _recovery(1.5)
+        )
+        λ = 0.8
+        q = 1 - exp(-λ * 1.5)
+        dq = 1.5 * exp(-λ * 1.5)
+        exact = mean(
+            sum(k * q^(k - 1) * dq * count(j -> abs(j - i) == k, 1:n) for k in 1:(n - 1))
+                for i in 1:n
+        )
+        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 12000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
+    end
+
+    @testset "a kernel parameter and a probability together" begin
+        build(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(2.0),
+            interventions = [_LeakyDose(0.3)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            build, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+    end
+
+    @testset "a kernel parameter is refused where the comparisons it needs have no draw" begin
+        # Two proposals compete to infect the same person.
+        triangle(θ) = ModelSpec(
+            NetworkProcess([[2, 3], [1, 3], [1, 2]], Exponential(1 / θ[1]));
+            progression = _recovery(5.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            triangle, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # A risk that starts at a time is compared with the contact time.
+        isolating(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = 1.0, duration = Inf)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            isolating, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # The order in which traces are handled changes the run.
+        tracing(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.0), Quarantine(duration = 20.0)),
+            ]
+        )
+        @test_throws ArgumentError decision_gradient(
+            tracing, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # A contact is compared with a time horizon.
+        horizon(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            horizon, [3.0], _infected; n_runs = 20, seed, n_initial = 1, max_time = 10.0
+        )
+    end
+
     @testset "a parameter that reaches a time is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
         isolation_delay(θ) = ModelSpec(

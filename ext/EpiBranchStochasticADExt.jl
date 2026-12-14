@@ -7,7 +7,7 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Bernoulli
+using Distributions: Bernoulli, invlogccdf, logccdf, partype
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
@@ -20,15 +20,18 @@ mutable struct _Recorder{R <: AbstractRNG, T} <: AbstractRNG
     forced::Dict{Int, Int}
     indices::Vector{Int}
     draws::Vector{T}
+    timed::Bool
 end
 
 _Recorder(rng::AbstractRNG, forced = Dict{Int, Int}()) =
-    _Recorder(rng, 0, forced, Int[], Any[])
+    _Recorder(rng, 0, forced, Int[], Any[], false)
 
 Random.rng_native_52(r::_Recorder) = Random.rng_native_52(r.rng)
 Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
-    _Recorder(copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws))
+    _Recorder(
+    copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed
+)
 
 # The uniform is consumed whether or not the decision is forced. A replay
 # therefore stays on the stream of the original run.
@@ -61,13 +64,100 @@ EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
 # Float64 because a state of triples would need a placeholder time to start from.
 EpiBranch._param_time_type(::StochasticTriple) = Float64
 
-# A parameter that reaches a time would be compared in the race on its value
-# alone, which reports a zero derivative without an error.
+# A kernel parameter that is a triple reaches a time, so the race keeps its
+# times in `Float64` and draws each contact in two steps (`_contact_time`).
+EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
+
+# The contact of a pair over the window `[open_t, close_t]` is split into the
+# decision of whether it falls inside, which is a Bernoulli draw with the
+# probability a triple carries, and its time given the decision, drawn from the
+# same uniform whichever way the decision falls. The time is kept as a number.
+# What it would add to the derivative, the pathwise term of the conditional draw,
+# is the derivative of an outcome that reads a time, which is not estimated; the
+# comparisons below that would also need it are refused.
+function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t)
+    if partype(kernel) <: StochasticTriple
+        isfinite(max_time) && throw(
+            ArgumentError(
+                "decision_gradient cannot differentiate a kernel parameter with a " *
+                    "time horizon (`max_time` or `MaxTime`): a contact is compared " *
+                    "with the horizon."
+            )
+        )
+        rec.timed = true
+    end
+    m <= 0 && return oftype(open_t, Inf)
+    window = close_t - open_t
+    ℓ = isfinite(window) ? m * logccdf(kernel, window) : -Inf
+    inside = isfinite(window) ? EpiBranch._draw_decision(rec, -expm1(ℓ)) : true
+    v = rand(pair_rng)
+    inside || return oftype(open_t, Inf)
+    lp = log1p(v * expm1(ℓ)) / m
+    t = lp isa StochasticTriple ? StochasticAD.value(invlogccdf(kernel, lp)) :
+        EpiBranch._time_at_log_survival(kernel, lp)
+    return open_t + t
+end
+
+# Two proposals to a member are compared on their times, which are numbers
+# here, so which is earlier carries no weight. A tree has no member with two.
+function EpiBranch._proposal_time(rec::_Recorder, best, t)
+    rec.timed && isfinite(best) && throw(
+        ArgumentError(
+            "decision_gradient cannot differentiate a kernel parameter when two " *
+                "proposals compete to infect the same person (a network with a cycle)."
+        )
+    )
+    return EpiBranch._time_value(t)
+end
+
+# A risk that starts or ends at a time is compared with the time of a contact.
+function EpiBranch._constant_threshold(rec::_Recorder, t, constant)
+    rec.timed && t != constant && throw(
+        ArgumentError(
+            "decision_gradient cannot differentiate a kernel parameter under a risk " *
+                "that starts or ends at a time, such as isolation or quarantine: the " *
+                "risk is compared with a contact time."
+        )
+    )
+    return nothing
+end
+
+# A contact drawn again, after it was blocked or the record it depends on moved,
+# is conditioned on a time that is a number here.
+EpiBranch._time_at_log_survival(kernel, ::StochasticTriple) = throw(
+    ArgumentError(
+        "decision_gradient cannot differentiate a kernel parameter when a contact is " *
+            "drawn again, which happens after a blocked contact (a leaky vaccine or " *
+            "isolation) or when a record the contact depends on changes."
+    )
+)
+
+# Which interventions are handled first changes what they do, and the order is
+# that of times that are numbers here.
+_orders_events(iv) = iv isa EpiBranch.ContactTracing || iv isa EpiBranch.RingVaccination ||
+    iv isa EpiBranch._CapacityWrapper
+function _orders_events(iv::EpiBranch.InterventionWrapper)
+    return iv isa EpiBranch._CapacityWrapper || _orders_events(EpiBranch.wrapped_intervention(iv))
+end
+
+function _check_untimed(model)
+    any(_orders_events, model.interventions) && throw(
+        ArgumentError(
+            "decision_gradient cannot differentiate a kernel parameter with contact " *
+                "tracing, ring vaccination or a capacity limit: the order in which " *
+                "contacts are handled changes the run."
+        )
+    )
+    return nothing
+end
+
+# A parameter that reaches any other time would be compared in the race on its
+# value alone, which reports a zero derivative without an error.
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
-        "decision_gradient differentiates probabilities only, but a parameter " *
-            "reaches a time (a delay, a window or a duration). Keep it out of " *
-            "`build`'s times until timed comparisons are supported."
+        "decision_gradient differentiates probabilities and the draw of a contact " *
+            "time within its window, but a parameter reaches another time (a delay, " *
+            "a window or a duration)."
     )
 )
 
@@ -103,6 +193,7 @@ function EpiBranch._decision_run(
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
         base = float(outcome(_check_state(simulate(build(ϑ); rng = rec, kwargs...))))
+        rec.timed && _check_untimed(plain_model)
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
         indices = rec.indices
