@@ -293,7 +293,7 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
     @testset "the issue's model is accepted" begin
         spec = ModelSpec(
             HouseholdProcess(
-                fill(4, 20), Exponential(3.0); external_hazard = 0.02, community_end = 30.0
+                fill(4, 20), Exponential(3.0); introductions = IntroductionHazard(rate = 0.02, until = 30.0)
             );
             progression = [Transition(:recovered; delay = 6.0, terminal = true)],
             attributes = demographics(age_distribution = Uniform(0, 80))

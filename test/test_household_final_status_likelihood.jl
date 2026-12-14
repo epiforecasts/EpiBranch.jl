@@ -211,7 +211,7 @@
     @testset "interventions through susceptibility_components" begin
         α, T, β, L = 0.1, 5.0, 0.4, 2.0
         process = HouseholdProcess(
-            [3], Exponential(1 / β); external_hazard = α, community_end = T
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
         )
         progression = [Transition(:recovered; from = :infection, delay = L, terminal = true)]
         data = HouseholdFinalStatuses([true, false, missing])
