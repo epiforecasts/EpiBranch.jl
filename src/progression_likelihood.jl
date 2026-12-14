@@ -56,8 +56,8 @@ death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 An `:outcome` that ends the clinical course ([`ends_clinical_course`](@ref))
 caps later events of other steps at the outcome time. Simulation records this
 as `:outcome_ends_course`. For an individual with an `:outcome` but no such
-key, the likelihood derives it from the terminal step whose `terminal_target`
-is the outcome, for that evaluation only, and leaves the individual unchanged.
+key, the likelihood derives it, for that evaluation only, from the terminal step
+whose `terminal_target` is the outcome. The individual is left unchanged.
 
 It covers natural history only. Who infected whom and when is the transmission
 part, evaluated by [`pairwise_surv_loglik`](@ref); add the two for the full
@@ -112,10 +112,10 @@ function progression_loglik(
 end
 
 # A hand-built or line-list individual has `:outcome` but lacks the
-# `:outcome_ends_course` that simulation records. Set it from the terminal step
-# whose `terminal_target` is the outcome for the duration of one evaluation, and
-# report whether it did, so the caller removes it: the flag depends on the
-# spec, and a stored one would carry over to the next spec evaluated.
+# `:outcome_ends_course` that simulation records. Set it for one evaluation from
+# the terminal step whose `terminal_target` is the outcome, and report whether it
+# did. The caller then removes it, because the flag depends on the spec and a
+# stored one would leak into the next spec evaluated.
 function _derive_outcome_ends_course!(spec::ModelSpec, individual)
     state = individual.state
     haskey(state, :outcome) && !haskey(state, :outcome_ends_course) || return false
