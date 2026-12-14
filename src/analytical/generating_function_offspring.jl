@@ -93,14 +93,12 @@ end
 # probabilities one at a time.
 function Distributions.pdf(o::GeneratingFunctionOffspring, k::Integer)
     o.pmf === nothing && _no_pmf(o)
-    return _pmf_at(o.pmf, k)
+    o.pmf isa AbstractVector && return 0 <= k < length(o.pmf) ? o.pmf[k + 1] : 0.0
+    return k < 0 ? 0.0 : o.pmf(k)
 end
-_pmf_at(pmf::AbstractVector, k::Integer) = 0 <= k < length(pmf) ? pmf[k + 1] : 0.0
-_pmf_at(pmf, k::Integer) = k < 0 ? 0.0 : pmf(k)
 
-# The counts to read from `offspring`'s pmf: up to the maximum of a bounded law,
-# otherwise until the mass left is negligible. Built from `pdf` alone, since
-# `_series_range` reads `ccdf`, which has no derivative for a negative binomial.
+# Counts to read from `offspring`'s pmf: to its maximum, or until the mass left
+# is negligible. Uses `pdf` only, as `ccdf` has no derivative for a negative binomial.
 function _pmf_support(offspring; tail = 1.0e-14, cap = 100_000)
     lo = round(Int, minimum(offspring))
     hi = maximum(offspring)
@@ -116,11 +114,7 @@ end
 
 # Binomial thinning of `offspring` with a keep probability that varies between
 # cases: `expect_keep(f)` is the expectation of `f(keep)` over that variation.
-# Each case keeps each secondary case independently with its own `keep`, so the
-# generating function and the mean are those expectations, and the pmf is the
-# expectation of the thinned pmf. The pmf is built on demand, in blocks, and
-# kept, so a chain-size likelihood that reads it for the first `n` counts
-# pays for one pass over the quadrature.
+# The pmf is built on demand, in blocks, and cached.
 function _thinned_offspring(offspring, expect_keep)
     pgf(s) = expect_keep(keep -> _pgf(offspring, 1.0 - keep * (1.0 - s)))
     mean_ = expect_keep(identity) * _law_mean(offspring)

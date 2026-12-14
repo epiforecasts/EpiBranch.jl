@@ -275,11 +275,6 @@ function chain_size_distribution(
         m::Union{TransmissionModel, ModelSpec};
         seeds = nothing, prob_concluded = nothing, kwargs...
     )
-    # The analytical fast path needs a single-type offspring law that nothing
-    # but the interventions' closed-form effects reshapes (see
-    # `_closed_form_offspring`); otherwise the wrapper simulates, so an
-    # intervention without a closed form is never silently dropped. The
-    # model's observation is applied analytically via `observe`.
     offspring = seeds === nothing && prob_concluded === nothing && isempty(kwargs) ?
         _closed_form_offspring(m) : nothing
     if offspring !== nothing

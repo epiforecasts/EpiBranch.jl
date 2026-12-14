@@ -390,10 +390,6 @@ function _chain_size_model_loglik(
             )
         )
     end
-    # Chain size depends only on the offspring law (and the observation), so the
-    # analytical form is exact whenever `offspring`, the single-type law after
-    # the interventions' closed-form effects, exists (`_closed_form_offspring`).
-    # Otherwise, or when the law has no chain-size form, simulate.
     if offspring !== nothing
         folded = _exact_reported_chain_size(offspring, prog, obs, attrs)
         if folded !== nothing
