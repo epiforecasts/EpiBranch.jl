@@ -260,7 +260,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
 
         # Models declare whether they can name a case's contacts at all.
         @test EpiBranch.supplies_contacts(BranchingProcess(Poisson(1.0)))
-        @test !EpiBranch.supplies_contacts(
+        @test EpiBranch.supplies_contacts(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 10)
         )
 

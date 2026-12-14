@@ -990,8 +990,8 @@ final. That narrowing needs a model that names contacts
 declares `EpiBranch.needs_contacts(iv) = false`, as group delivery does,
 since it finds a case's group through its `group_key` rather than through a
 contact; ring delivery, which does need contacts, supports an eligibility
-window with no end. `HomogeneousProcess` and `MixingProcess` name no
-contacts, so an intervention that needs them is not offered any.
+window with no end. An intervention that needs contacts is not offered to a
+model with its own simulation loop that names none.
 `EpiBranch.acts_on_population(iv) = true` opts in to the other way instead:
 actions run once, before any case settles, for every member, and for each
 contact a branching process creates, needing nothing about who infected whom.

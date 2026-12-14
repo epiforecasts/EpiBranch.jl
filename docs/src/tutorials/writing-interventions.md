@@ -31,8 +31,7 @@ decided, or earlier when tracing or an intervention's actions reach it.
 homogeneous and mixing models (the fixed-population models) create everyone at
 the start.
 
-On a model that can name a case's contacts (a branching process, network or
-household model, not the homogeneous or mixing one), `trace_contacts!` acts on
+On a model that can name a case's contacts (every built-in model), `trace_contacts!` acts on
 the case's contacts not yet infected. Contact tracing happens here, and
 `keep_active` chooses which traced contacts a ring grows from. Every
 intervention with an `intervention_actions` method is then offered the case and
@@ -138,8 +137,8 @@ Every model, built in or written against `generate_offspring` or
 `contacts_of`, decides each potential infection, a drawn time for an infector
 and a contact, in order of infection time, and calls every hook. A `Risk` can
 act on that infection, as can the end of the infectious period. Forward
-contact tracing needs a model that can name each case's contacts: every model
-can except the mass-action pools, homogeneous and mixing.
+contact tracing needs a model that can name the contacts of each case. Every
+built-in model can.
 
 In practice:
 
@@ -155,8 +154,7 @@ In practice:
   contact is drawn later. On a branching process, or for an exposure a model
   names through `contacts_of`, the blocked contact is lost.
 - [`SourceTracing`](@ref) quarantines whichever case it finds, so it is a
-  removal too, and reaches every built-in model, including the
-  mass-action pools [`ContactTracing`](@ref) cannot: a case's infector is read
+  removal too, and reaches every built-in model: a case's infector is read
   off the transmission tree rather than the model's own contact structure. It
   works on a branching process too: the infector's contacts are already drawn
   by the time it is found, but those not yet infected are blocked once it is
@@ -205,7 +203,7 @@ In practice:
   `time` is when each person became a contact, and `ContactTracing` starts that
   contact's trace delay no earlier than then. A network names a person's
   neighbours and a household its members; the homogeneous and mixing models
-  have no list of who met whom, so tracing does not happen there.
+  record the contacts drawn by each case in its infectious window.
 
 ### Order of steps on the two kinds of model
 
