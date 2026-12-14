@@ -228,6 +228,12 @@ end
 _by_type(c::_Campaign, population) = _by_type(c, c.budget.budget_per_period, population)
 _by_type(c::_Campaign, ::Any, population) = c
 function _by_type(c::_Campaign, pg::PerGroup, population)
+    pg.group_key === :type || throw(
+        ArgumentError(
+            "a campaign that doses a population reads a `PerGroup` budget by its types, " *
+                "so it needs `group_key = :type`, not `:$(pg.group_key)`"
+        )
+    )
     _group_budgets(pg, population)
     budgets = [_for_resource(c.budget, name) for name in _group_names(population)]
     return _Campaign(c.leaky_efficacy, c.window, budgets, c.dosing)

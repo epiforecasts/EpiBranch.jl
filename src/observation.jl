@@ -286,7 +286,7 @@ Per-case probability that a case is reported, or `nothing` when `progression`
 has no `Reporting` step: the probability of the step times the share of cases that
 reach the time it reports from (all of them from infection, the symptomatic
 ones from onset, read from the model's `clinical_presentation`). `simulate` never reports a case whose `from` time
-is missing, and resets a report drawn after the case's outcome. A
+is missing, and resets a report drawn after the case dies. A
 progression with a terminal step, a step that overwrites the `from` time, or a
 `from` the closed form cannot read therefore throws an `ArgumentError` instead
 of evaluating the wrong law.

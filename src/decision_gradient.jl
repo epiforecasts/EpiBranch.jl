@@ -36,8 +36,7 @@ _decision_check(build, θ, seed; kwargs...) = nothing
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
 for a `θ` that enters through the probability of a discrete decision: the
 efficacy of a leaky or all-or-nothing vaccine, the leak of isolation, a tracing
-coverage. A parameter that also moves a time or a rate gets only the part of
-its derivative that goes through the probabilities.
+coverage.
 
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
 stochastic triples. Each probability the race draws against then has a
@@ -47,7 +46,8 @@ not the run `simulate(build(θ); rng = Xoshiro(seed + i))` gives. A run is
 simulated once with the triples, then once with plain numbers to find its
 alternatives, and replayed from the same seed under the alternative of one of
 its decisions, which `StochasticAD.propagate` picks in proportion to its
-weight. Each run therefore costs three simulations. The global generator of
+weight. Each run therefore costs three simulations for each parameter in `θ`:
+a run with two parameters simulates six times. The global generator of
 `StochasticAD`, which draws the alternatives, is seeded for each run and its
 state restored afterwards. Needs `StochasticAD` loaded.
 

@@ -148,3 +148,5 @@ function simulate_once(model::MixingProcess, sim_opts::SimOpts; layers...)
         model, sim_opts, model.mixing_by, model.rate, model.calendar; layers...
     )
 end
+
+supplies_contacts(::MixingProcess) = true

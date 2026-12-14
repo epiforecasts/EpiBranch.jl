@@ -7,7 +7,7 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Bernoulli, invlogccdf, logccdf, partype
+using Distributions: Distributions, Distribution, Bernoulli, invlogccdf, logccdf, partype
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
@@ -137,6 +137,30 @@ function _check_untimed(model)
     return nothing
 end
 
+# A parameter in a transmission rate or kernel is estimated only for a pair's
+# kernel on a network or in households. Other processes keep their comparisons
+# on values and would report a zero or biased derivative.
+function _check_process(process)
+    process isa Union{EpiBranch.NetworkProcess, EpiBranch.HouseholdProcess} && return nothing
+    _has_triple(process) || return nothing
+    throw(
+        ArgumentError(
+            "decision_gradient differentiates a parameter in a transmission rate " *
+                "or kernel only for the pair kernel of a `NetworkProcess` or " *
+                "`HouseholdProcess`. Keep it out of the process in `build`."
+        )
+    )
+end
+
+_has_triple(::StochasticTriple) = true
+_has_triple(::Union{Real, Symbol, AbstractString, Function, Nothing}) = false
+_has_triple(x::Distribution) = _has_triple(Distributions.params(x))
+_has_triple(x::Union{Tuple, AbstractArray}) = any(_has_triple, x)
+function _has_triple(x)
+    return isstructtype(typeof(x)) &&
+        any(i -> _has_triple(getfield(x, i)), 1:fieldcount(typeof(x)))
+end
+
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
         "decision_gradient differentiates probabilities and the draw of a contact " *
@@ -176,7 +200,9 @@ function EpiBranch._decision_run(
     plain_model = build(θ)
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
-        base = float(outcome(_check_state(simulate(build(ϑ); rng = rec, kwargs...))))
+        spec = build(ϑ)
+        _check_process(spec.process)
+        base = float(outcome(_check_state(simulate(spec; rng = rec, kwargs...))))
         rec.timed && _check_untimed(plain_model)
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)

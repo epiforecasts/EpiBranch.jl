@@ -22,16 +22,20 @@ likelihood conditions on even when a community hazard explains every other
 infection. Read one from a simulation with [`network_infections`](@ref), or build it from
 data, imputing unobserved infection times in inference.
 """
-struct NetworkInfections{T <: Real, H <: NamedTuple} <: InfectionLayer
-    contacts::Vector{Vector{Int}}
-    infection_time::Vector{T}
-    infectious_time::Vector{T}
-    removal_time::Vector{T}
-    is_index::Vector{Bool}
+struct NetworkInfections{
+        T <: Real, H <: NamedTuple, C <: AbstractVector{<:AbstractVector},
+        VT <: AbstractVector, VF <: AbstractVector, VR <: AbstractVector,
+        VB <: AbstractVector, VS <: AbstractVector,
+    } <: InfectionLayer
+    contacts::C
+    infection_time::VT
+    infectious_time::VF
+    removal_time::VR
+    is_index::VB
     community_end::T
     followup_end::T
     host_times::H
-    seeded::Vector{Bool}
+    seeded::VS
 end
 
 function NetworkInfections(

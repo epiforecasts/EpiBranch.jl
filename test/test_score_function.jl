@@ -70,6 +70,81 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(build, [3.0], _final_size; n_runs = 3)
     end
 
+    @testset "a parameter that enters only an intervention delay is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        function build(θ)
+            return ModelSpec(
+                NetworkProcess(adj, Exponential(3.0)); progression = _sir(4.0),
+                interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+            )
+        end
+        @test_throws r"parameter 1 enters an intervention" score_function_gradient(
+            build, [1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "a vaccine efficacy, which the likelihood reads, is not refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        build(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(2.0)); progression = _sir(4.0),
+            interventions = [MassVaccination(efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        r = score_function_gradient(build, [0.4], _final_size; n_runs = 100, n_initial = 1)
+        @test isfinite(r.gradient[1])
+    end
+
+    @testset "a parameter with a zero score in every run is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        # The model does not use θ[2]. It passes the intervention check, so
+        # only the zero-score check can refuse it.
+        function build(θ)
+            return ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        end
+        @test_throws r"score of parameter 2 is zero" score_function_gradient(
+            build, [3.0, 1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "a parameter shared with an intervention delay is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        function build(θ)
+            return ModelSpec(
+                NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0),
+                interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+            )
+        end
+        @test_throws r"parameter 1 enters an intervention" score_function_gradient(
+            build, [1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "a parameter at the upper edge of its domain is nudged downwards" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        function build(θ)
+            θ[1] > 1.0 && throw(DomainError(θ[1], "θ[1] must be at most 1"))
+            return ModelSpec(
+                NetworkProcess(adj, Exponential(3.0)); progression = _sir(4.0),
+                interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+            )
+        end
+        @test_throws r"parameter 1 enters an intervention" score_function_gradient(
+            build, [1.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "an intervention holding equal arrays in each build is not refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        function build(θ)
+            delay = MixtureModel([Exponential(1.0), Exponential(2.0)], [0.5, 0.5])
+            return ModelSpec(
+                NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0),
+                interventions = [Isolation(delay = delay, duration = Inf)]
+            )
+        end
+        r = score_function_gradient(build, [2.0], _final_size; n_runs = 50, n_initial = 1)
+        @test isfinite(r.gradient[1])
+    end
+
     @testset "keywords that censor the record are refused" begin
         adj = [[2], [1, 3], [2]]
         build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
@@ -89,6 +164,13 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
 
     @testset "build must return a ModelSpec" begin
         @test_throws ArgumentError score_function_gradient(θ -> 1.0, [2.0], _final_size; n_runs = 3)
+    end
+
+    @testset "intervention state held in a Dict or Set is compared without error" begin
+        @test !EpiBranch._same_fields(Dict(:a => 1.0), Dict(:a => 2.0))
+        @test EpiBranch._same_fields(Dict(:a => [1.0]), Dict(:a => [1.0]))
+        @test !EpiBranch._same_fields(Dict(:a => 1.0), Dict(:b => 1.0))
+        @test EpiBranch._same_fields(Set([:a]), Set([:a]))
     end
 
     @testset "the fallback asks for ForwardDiff" begin
