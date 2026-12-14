@@ -3233,11 +3233,11 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
             # and the schedule it starts cannot close.
             @test !EpiBranch.trigger_can_lapse(ReportedCases(2))
 
-            # A report the case's outcome overtakes is reset to "not
+            # A report the case's death overtakes is reset to "not
             # reported", and does not count.
             progression = AbstractClinicalTransition[
                 Reporting(delay = 4.0, from = :infection),
-                Recovery(delay = 1.0, from = :infection),
+                Death(delay = 1.0, probability = 1.0, from = :infection),
             ]
             state.transitions = progression
             EpiBranch.resolve_transitions!(state, inds[5])
