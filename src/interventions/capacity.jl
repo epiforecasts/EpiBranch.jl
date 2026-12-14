@@ -369,10 +369,10 @@ capacity_time_key(v::AbstractVaccination) = _vaccination_time_key(dose_label(v))
 capacity_key(::Isolation) = :_isolation_handle
 capacity_time_key(::Isolation) = :_isolation_start
 
-# `ContactTracing` proposes its follow-up as an `InterventionAction` (see
+# `ContactTracing` and `SourceTracing` propose their follow-up as an `InterventionAction` (see
 # `_trace_action`) whose own resource key depends on what the action does:
 # a `Quarantine` has a removal to ration, `FlagOnly` does not.
-function capacity_key(ct::ContactTracing)
+function capacity_key(ct::_Tracing)
     key = capacity_key(ct.action)
     key === nothing && throw(
         ArgumentError(
@@ -383,7 +383,7 @@ function capacity_key(ct::ContactTracing)
     )
     return key
 end
-function capacity_time_key(ct::ContactTracing)
+function capacity_time_key(ct::_Tracing)
     key = capacity_time_key(ct.action)
     key === nothing && throw(
         ArgumentError(
