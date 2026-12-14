@@ -363,23 +363,26 @@ criticality, and large `n_sim` is needed to estimate R tightly. Where the
 model has a closed form, prefer it.
 """
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
-    # Two call sites keep each one type-stable. The law is `nothing` where the
-    # model has no closed form.
-    _has_closed_form_law(m) && return _chain_size_model_loglik(
-        data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m), _closed_form_law(m); kwargs...
-    )
+    # The closed form is read before the model's parts go to the simulating
+    # core, so the exact path never passes the process through a call that
+    # only the simulation needs.
+    if _has_closed_form_law(m)
+        folded = _exact_reported_chain_size(
+            _closed_form_law(m), progression(m), observation(m), attributes(m)
+        )
+        folded === nothing ||
+            return _chain_size_closed_loglik(data, observe(folded, observation(m)); kwargs...)
+    end
     return _chain_size_model_loglik(
         data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m), nothing; kwargs...
+        progression(m), observation(m), recorder(m); kwargs...
     )
 end
 
-# Shared core: evaluate `data` against `process` with the modelling layers
-# passed explicitly, so a bare process supplies its own and a `ModelSpec`
-# supplies the spec's.
-function _chain_size_model_loglik(
-        data::ChainSizes, process, ivs, attrs, prog, obs, rec, offspring;
+# The simulation keywords are accepted and ignored so that both paths take the
+# same ones; only `prob_concluded` matters to the exact law.
+function _chain_size_closed_loglik(
+        data::ChainSizes, dist;
         max_cases::Union{Int, Nothing, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
@@ -388,6 +391,11 @@ function _chain_size_model_loglik(
         rng::AbstractRNG = Random.default_rng(),
         prob_concluded::Union{Nothing, AbstractVector{<:Real}} = nothing
     )
+    _check_prob_concluded(prob_concluded, data)
+    return _chain_size_loglik(dist, data; prob_concluded)
+end
+
+function _check_prob_concluded(prob_concluded, data::ChainSizes)
     if prob_concluded !== nothing && length(prob_concluded) != length(data.data)
         throw(
             ArgumentError(
@@ -396,12 +404,23 @@ function _chain_size_model_loglik(
             )
         )
     end
-    if offspring !== nothing
-        folded = _exact_reported_chain_size(offspring, prog, obs, attrs)
-        if folded !== nothing
-            return _chain_size_loglik(observe(folded, obs), data; prob_concluded)
-        end
-    end
+    return nothing
+end
+
+# Shared core: evaluate `data` against `process` with the modelling layers
+# passed explicitly, so a bare process supplies its own and a `ModelSpec`
+# supplies the spec's. It simulates; the exact path is taken before it.
+function _chain_size_model_loglik(
+        data::ChainSizes, process, ivs, attrs, prog, obs, rec;
+        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
+        max_time::Union{Real, Nothing} = nothing,
+        stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
+        n_sim::Int = 10_000,
+        rng::AbstractRNG = Random.default_rng(),
+        prob_concluded::Union{Nothing, AbstractVector{<:Real}} = nothing
+    )
+    _check_prob_concluded(prob_concluded, data)
     return _simulated_chain_size_loglik(
         data, process, ivs, attrs, prog, obs, rec,
         max_cases, max_generations, max_time, stopping_rules, n_sim, rng, prob_concluded
@@ -475,15 +494,16 @@ which keeps memory bounded for a model whose cases grow without limit. Lower
 `max_generations` to stop such runs sooner.
 """
 function loglikelihood(data::ChainLengths, m::Union{TransmissionModel, ModelSpec}; kwargs...)
-    # Two call sites keep each one type-stable. The law is `nothing` where the
-    # model has no closed form.
-    _has_closed_form_law(m) && return _chain_length_model_loglik(
-        data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m), _closed_form_law(m); kwargs...
-    )
+    # As for chain sizes, the exact path is taken before the simulating core.
+    if _has_closed_form_law(m) && _has_chain_length_law(_closed_form_law(m))
+        return _chain_length_closed_loglik(
+            data, _closed_form_law(m), attributes(m), progression(m), observation(m);
+            kwargs...
+        )
+    end
     return _chain_length_model_loglik(
         data, process(m), interventions(m), attributes(m),
-        progression(m), observation(m), recorder(m), nothing; kwargs...
+        progression(m), observation(m), recorder(m); kwargs...
     )
 end
 
@@ -538,8 +558,8 @@ _has_chain_length_law(_) = false
 # stops are right-censored at the length reached, as with any other stop.
 const _LENGTH_SAFETY_MAX_CASES = 100_000
 
-function _chain_length_model_loglik(
-        data::ChainLengths, process, ivs, attrs, prog, obs, rec, offspring;
+function _chain_length_closed_loglik(
+        data::ChainLengths, offspring, attrs, prog, obs;
         n_initial::Int = 1,
         max_cases::Union{Int, Nothing} = nothing,
         max_generations::Union{Int, Nothing, Missing} = missing,
@@ -548,6 +568,11 @@ function _chain_length_model_loglik(
         n_sim::Int = 10_000,
         rng::AbstractRNG = Random.default_rng()
     )
+    _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
+    return loglikelihood(data, offspring; n_initial)
+end
+
+function _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
     max_cases === nothing || throw(
         ArgumentError(
             "loglikelihood(ChainLengths, model) does not take `max_cases`: " *
@@ -564,9 +589,20 @@ function _chain_length_model_loglik(
     )
     _chain_length_assert_full_reporting(prog, attrs)
     n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
-    if offspring !== nothing && _has_chain_length_law(offspring)
-        return loglikelihood(data, offspring; n_initial)
-    end
+    return nothing
+end
+
+function _chain_length_model_loglik(
+        data::ChainLengths, process, ivs, attrs, prog, obs, rec;
+        n_initial::Int = 1,
+        max_cases::Union{Int, Nothing} = nothing,
+        max_generations::Union{Int, Nothing, Missing} = missing,
+        max_time::Union{Real, Nothing} = nothing,
+        stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
+        n_sim::Int = 10_000,
+        rng::AbstractRNG = Random.default_rng()
+    )
+    _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
     return _simulated_chain_length_loglik(
         data, process, ivs, attrs, prog, obs, rec,
         n_initial, max_generations, max_time, stopping_rules, n_sim, rng
