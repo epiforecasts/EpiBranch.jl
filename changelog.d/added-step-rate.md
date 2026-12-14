@@ -1,0 +1,1 @@
+`Reporting`, `Hospitalisation`, `Recovery`, `Death` and `Testing` accept `rate` in place of `delay`, as `Transition` does: `Recovery(rate = 0.2)` is `Recovery(delay = Exponential(5.0))`. Their docstrings now say that they count from symptom onset by default, where `Transition` counts from infection.

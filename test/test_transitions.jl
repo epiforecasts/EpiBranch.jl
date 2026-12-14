@@ -727,6 +727,27 @@ end
     end
 end
 
+@testset "Named steps take rate as Transition does" begin
+    assay = Assay(value = load -> 40.0 - 3.3 * load, detect = 2.0)
+    @test Recovery(rate = 0.2).delay == Exponential(5.0)
+    @test Death(rate = 0.25, probability = 0.1).delay == Exponential(4.0)
+    @test Reporting(rate = 0.5).delay == Exponential(2.0)
+    @test Hospitalisation(rate = 0.1).delay == Exponential(10.0)
+    @test Testing(assay = assay, rate = 0.5).delay == Exponential(2.0)
+    @test Recovery(rate = 0.2).from === :onset_time
+    for make in (
+            (; kw...) -> Recovery(; kw...),
+            (; kw...) -> Death(; probability = 0.1, kw...),
+            (; kw...) -> Reporting(; kw...),
+            (; kw...) -> Hospitalisation(; kw...),
+            (; kw...) -> Testing(; assay = assay, kw...),
+        )
+        @test_throws ArgumentError make()
+        @test_throws ArgumentError make(delay = 5.0, rate = 0.2)
+        @test_throws ArgumentError make(rate = -1.0)
+    end
+end
+
 @testset "Transition resolves its `from` key once" begin
     # Reading the `from` time of a transition must not build a key symbol per case.
     for from in (:onset, :onset_time)
