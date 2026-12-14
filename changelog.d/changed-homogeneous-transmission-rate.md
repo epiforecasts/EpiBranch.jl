@@ -1,0 +1,1 @@
+**Breaking.** The `transmission_rate` of `HomogeneousProcess` is a plain number, β. A schedule of β given as `transmission_rate` is refused with an error that names `calendar`; give a number and a `calendar`, a multiplier of it, instead. `transmission_rate = Steps(breaks, values)` becomes `transmission_rate = 1.0, calendar = Steps(breaks, values)`.

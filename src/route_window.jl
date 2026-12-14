@@ -17,9 +17,9 @@
 # one falls out of which windows were cut and when.
 
 """
-    RouteWindow(name; from = nothing, until = (), kernel, reach = name,
-                removed_by_interventions = true, contacts_from = :infection,
-                traceable = 1.0)
+    RouteWindow(name; from = nothing, until = (), kernel, calendar = nothing,
+                reach = name, removed_by_interventions = true,
+                contacts_from = :infection, traceable = 1.0)
 
 A route of transmission, such as community, household or funeral, with its
 own start, end and timing over a case's natural history. Used with
@@ -43,6 +43,11 @@ people in the network.
   such as a household.
 - `kernel` is the contact interval on this route: the time in days from the
   route opening to a contact that would infect if the route were still open.
+- `calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule or a function
+  `t -> multiplier`, scales the route's rate of transmission by its value on
+  the calendar day, as the `calendar` of a [`PairKernel`](@ref) does. It is built
+  into the `kernel`, which must then be a distribution, a function of the pair or
+  a `PairKernel` without a calendar of its own.
 - `reach` tells the model who the route reaches. `RoutedNetwork`
   needs the route's contact list here (`reach[i]` lists the people `i` can
   infect on this route); a model of your own can read another value, such as
@@ -138,11 +143,12 @@ end
 
 function RouteWindow(
         name::Symbol; from::Union{Symbol, Nothing} = nothing, until::Tuple = (),
-        kernel, reach = name, removed_by_interventions::Bool = true,
+        kernel, calendar = nothing, reach = name,
+        removed_by_interventions::Bool = true,
         contacts_from::Symbol = :infection, traceable = 1.0
     )
     return RouteWindow(
-        name, from, until, kernel, reach, removed_by_interventions, contacts_from,
+        name, from, until, _with_calendar(kernel, calendar), reach, removed_by_interventions, contacts_from,
         traceable
     )
 end
