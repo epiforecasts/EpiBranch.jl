@@ -25,7 +25,7 @@ _infected(state) = count(ind -> isfinite(ind.infection_time), individuals(state)
 
 # Central finite difference of the mean outcome. Both ends use the same seeds,
 # giving the runs common random numbers.
-# Outcomes may be a tuple, giving one finite difference each from the same runs.
+# A tuple of outcomes gives one finite difference per outcome from the same runs.
 function _fd_mean(build, θ, outcome, j, h; n_runs, seed, kwargs...)
     outcomes = outcome isa Tuple ? outcome : (outcome,)
     function mean_at(t)
