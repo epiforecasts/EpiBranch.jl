@@ -25,18 +25,23 @@ _infected(state) = count(ind -> isfinite(ind.infection_time), individuals(state)
 
 # Central finite difference of the mean outcome. Both ends use the same seeds,
 # giving the runs common random numbers.
+# A tuple of outcomes gives one finite difference per outcome from the same runs.
 function _fd_mean(build, θ, outcome, j, h; n_runs, seed, kwargs...)
+    outcomes = outcome isa Tuple ? outcome : (outcome,)
     function mean_at(t)
-        return mean(
-            outcome(simulate(build(t); rng = Random.Xoshiro(seed + i), kwargs...))
-                for i in 1:n_runs
-        )
+        sums = zeros(length(outcomes))
+        for i in 1:n_runs
+            state = simulate(build(t); rng = Random.Xoshiro(seed + i), kwargs...)
+            sums .+= [o(state) for o in outcomes]
+        end
+        return sums ./ n_runs
     end
     up = copy(θ)
     down = copy(θ)
     up[j] += h
     down[j] -= h
-    return (mean_at(up) - mean_at(down)) / 2h
+    d = (mean_at(up) - mean_at(down)) / 2h
+    return outcome isa Tuple ? d : only(d)
 end
 
 @testset "decision_gradient" begin
@@ -211,24 +216,8 @@ end
         )
     end
 
-    @testset "a parameter that reaches a time is refused" begin
+    @testset "a parameter that is a fixed time is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
-        isolation_delay(θ) = ModelSpec(
-            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
-            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
-        )
-        @test_throws ArgumentError decision_gradient(
-            isolation_delay, [2.0], _infected; n_runs = 5, seed, n_initial = 1
-        )
-        incubation(θ) = ModelSpec(
-            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
-            attributes = clinical_presentation(incubation_period = Exponential(θ[1])),
-            interventions = [Isolation(delay = 0.0, duration = Inf)]
-        )
-        @test_throws ArgumentError decision_gradient(
-            incubation, [2.0], _infected; n_runs = 5, seed, n_initial = 1
-        )
         late_dose(θ) = ModelSpec(
             NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
             interventions = [_TimedRisk(θ[1])]
@@ -236,6 +225,80 @@ end
         @test_throws ArgumentError decision_gradient(
             late_dose, [1.0], _infected; n_runs = 5, seed, n_initial = 1
         )
+        fixed_delay(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = θ[1], duration = Inf)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            fixed_delay, [2.0], _infected; n_runs = 5, seed, n_initial = 1
+        )
+    end
+
+    @testset "a parameter in the law of a delay, with the outcome against a finite difference" begin
+        cap = 12
+        contained(state) = containment_probability([state]; max_cases = cap).proportion
+        ring = [
+            sort(unique([mod1(i - 2, 40), mod1(i - 1, 40), mod1(i + 1, 40), mod1(i + 2, 40), mod1(i + 7, 40)]))
+                for i in 1:40
+        ]
+        isolation_delay(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+        )
+        incubation(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Exponential(θ[1])),
+            interventions = [Isolation(delay = 0.0, duration = Inf)]
+        )
+        tracing_delay(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(delay = Exponential(4.0), duration = Inf),
+                ContactTracing(
+                    OnSymptomOnset(), 0.8, Exponential(θ[1]), Quarantine(duration = 20.0)
+                ),
+            ]
+        )
+        for (build, θ) in ((isolation_delay, [2.0]), (incubation, [2.0]), (tracing_delay, [2.0]))
+            fds = _fd_mean(
+                build, θ, (contained, _infected), 1, 0.2; n_runs = 20000, seed = 500,
+                n_initial = 1, max_cases = cap
+            )
+            for (outcome, fd) in zip((contained, _infected), fds)
+                r = decision_gradient(
+                    build, θ, outcome; n_runs = 8000, seed, n_initial = 1, max_cases = cap
+                )
+                @test (outcome === contained ? -1 : 1) * r.gradient[1] > 0
+                @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            end
+        end
+    end
+
+    @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
+        # The draw is a plain float, which has no derivative to track.
+        struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
+            θ::T
+        end
+        Distributions.params(d::_StrippedLaw) = (d.θ,)
+        Base.rand(rng::AbstractRNG, d::_StrippedLaw) = 1.0 + 0.0 * rand(rng)
+        Distributions.logpdf(::_StrippedLaw, x::Real) = 0.0
+        adj = [[2], [1, 3], [2]]
+        shape(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0)); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = Inf)]
+        )
+        err = try
+            decision_gradient(shape, [2.0], _infected; n_runs = 5, seed, n_initial = 1, max_cases = 12)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("_StrippedLaw", err.msg)
     end
 
     @testset "a parameter in a transmission rate is refused" begin
@@ -362,17 +425,18 @@ end
                 ContactTracing(OnSymptomOnset(), θ[1], Dirac(0.0), Quarantine(duration = 20.0)),
             ]
         )
-        for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5])),
-                outcome in (contained, _infected)
-            r = decision_gradient(
-                build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
-            )
-            fd = _fd_mean(
-                build, θ, outcome, 1, 0.05; n_runs = 20000, seed = 500,
+        for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5]))
+            fds = _fd_mean(
+                build, θ, (contained, _infected), 1, 0.05; n_runs = 20000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
-            @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
-            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            for (outcome, fd) in zip((contained, _infected), fds)
+                r = decision_gradient(
+                    build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
+                )
+                @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
+                @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+            end
         end
     end
 

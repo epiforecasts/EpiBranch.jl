@@ -59,7 +59,8 @@ days throughout.
   outside `1:n_types` raises an error. A single-type model raises an error
   when given either here.
 
-A model with a discrete generation time on whole days and nothing about
+A model with a discrete generation time on whole days, whole-day delays in its
+attributes and progression, and nothing about
 individuals feeding back on transmission (see
 [`EpiBranch.count_rule`](@ref)) runs on a count-level path when
 `max_generations` is passed, there are no `stopping_rules`,
@@ -1257,6 +1258,7 @@ function _resolve_transitions!(state::SimulationState, individual, transitions)
     # likelihoods for the new one.
     delete!(individual.state, :outcome)
     delete!(individual.state, :outcome_time)
+    delete!(individual.state, :outcome_ends_course)
     _each(transitions) do transition
         initialise_individual!(transition, individual, state)
         return nothing
@@ -1476,10 +1478,10 @@ end
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
     for risk in risks
-        event_t = _time_value(sample_value(risk.event_time, rng, parent, contact, state))
+        event_t = _sample_time(risk.event_time, rng, parent, contact, state)
         _constant_threshold(rng, event_t, 0.0)
         event_t > transmission_time && continue
-        release_t = _time_value(sample_value(risk.release_time, rng, parent, contact, state))
+        release_t = _sample_time(risk.release_time, rng, parent, contact, state)
         _constant_threshold(rng, release_t, Inf)
         transmission_time < release_t || continue
         prob = sample_value(risk.block_probability, rng, parent, contact, state)
@@ -1768,9 +1770,7 @@ function (clinical::ClinicalPresentation)(rng, ind)
     # symptomatic for the builders that read the flag later.
     is_asymp = _draw_below(rng, pa) & !(get(ind.state, :asymptomatic, true) === false)
     ind.state[:asymptomatic] = is_asymp
-    ind.state[:incubation_period] = _time_value(
-        sample_value(clinical.incubation_period, rng, ind)
-    )
+    ind.state[:incubation_period] = _sample_time(clinical.incubation_period, rng, ind)
     return _set_onset_from_incubation!(ind)
 end
 
@@ -1803,7 +1803,8 @@ before any population characteristic that reads the age.
   within `age_range`. If it is left out, ages are drawn uniformly from
   `age_range`.
 - `age_range`: youngest and oldest age as a tuple (default `(0, 90)`).
-- `prob_female`: probability that a person is female (default 0.5).
+- `prob_female`: probability that a person is female (default 0.5). A number, a
+  `Distribution` or an `(rng, ind)` function, drawn once per person.
 
 # Examples
 ```julia
@@ -1822,9 +1823,11 @@ attributes = [
 function demographics(;
         age_distribution::Union{Distribution, NoAgeDistribution} = NoAgeDistribution(),
         age_range::Tuple{Int, Int} = (0, 90),
-        prob_female::Real = 0.5
+        prob_female = 0.5
     )
-    return Demographics(age_distribution, age_range, float(prob_female))
+    return Demographics(
+        age_distribution, age_range, prob_female isa Real ? float(prob_female) : prob_female
+    )
 end
 
 """
@@ -1897,16 +1900,16 @@ end
 """Callable population characteristic `demographics` returns. Has a type,
 rather than being a bare closure, so [`EpiBranch.offspring_law_unchanged`](@ref)
 can recognise it as leaving the offspring law unchanged."""
-struct Demographics{D}
+struct Demographics{D, F}
     age_distribution::D
     age_range::Tuple{Int, Int}
-    prob_female::Float64
+    prob_female::F
 end
 
 function (d::Demographics)(rng, ind)
     rng = stream(rng, ind.id, :demographics)
     ind.state[:age] = _sample_age(rng, d.age_distribution, d.age_range)
-    return ind.state[:sex] = rand(rng) < d.prob_female ? :female : :male
+    return ind.state[:sex] = rand(rng) < sample_value(d.prob_female, rng, ind) ? :female : :male
 end
 
 _sample_age(rng, ::NoAgeDistribution, age_range) = rand(rng, age_range[1]:age_range[2])

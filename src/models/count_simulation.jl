@@ -29,7 +29,8 @@ A model qualifies when nothing about an individual feeds back on
 transmission, apart from the depletion of a finite population by type, which
 may start with immune people, and the vaccination campaigns, which are applied
 to the counts as doses, and its generation time is a distribution on whole
-days. A [`BranchingProcess`](@ref) may have several infectiousness windows or
+days, as is every delay in the attributes and progression of a [`ModelSpec`](@ref).
+A [`BranchingProcess`](@ref) may have several infectiousness windows or
 several types. A method for a new model type gives it the count-level path.
 The rule is a [`CountRule`](@ref), or a [`CountRules`](@ref) for several
 windows or types.
@@ -105,12 +106,43 @@ _as_rules(rule::AbstractCountRule) = CountRules(fill(rule, 1, 1), [ones(1, 1)])
 _as_rules(rules::CountRules) = rules
 _max_lag(rules::CountRules) = maximum(c -> length(c.g), rules.channels)
 
+"""
+    EpiBranch.whole_day_delays(x) -> Bool
+
+Whether every delay `x` draws is on whole days, so that the count-level path
+([`EpiBranch.count_rule`](@ref)) can stand in for individuals. `count_rule` of
+a [`ModelSpec`](@ref) takes its counts only once every entry of `attributes`
+and every `progression` step answer `true` here.
+
+The default is `false`: a component the count path knows nothing about, a
+bare function included, may draw a continuous time, and the model then runs
+as individuals. Give an attribute builder or a progression step of your own a
+method that answers `true` once all the times it draws are whole days. A
+`Tuple` or `AbstractVector` answers `true` once every entry does. The built-in
+steps and [`clinical_presentation`](@ref) answer by their delays: a constant
+must be an integer, a `DiscreteNonParametric` must have integer support, and
+any other discrete distribution qualifies. [`demographics`](@ref),
+[`groups`](@ref) and [`transmission_traits`](@ref), and an empty `attributes`,
+draw no times and answer `true`.
+"""
+whole_day_delays(::Any) = false
+whole_day_delays(xs::Union{Tuple, AbstractVector}) = all(whole_day_delays, xs)
+whole_day_delays(c::ClinicalPresentation) = _whole_day(c.incubation_period)
+whole_day_delays(::Union{NoAttributes, Demographics, Groups, TransmissionTraits}) = true
+whole_day_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_day(x.delay)
+
+_whole_day(x::Real) = isinteger(x)
+_whole_day(d::DiscreteNonParametric) = all(isinteger, support(d))
+_whole_day(::DiscreteUnivariateDistribution) = true
+_whole_day(_) = false
+
 # A `ModelSpec` qualifies when the layers it adds do not act on transmission,
 # apart from vaccination campaigns on a finite population.
 function count_rule(spec::ModelSpec)
     spec.case_definition === nothing || return nothing
     spec.recorder isa NoContactRecorder || return nothing
     offspring_law_unchanged(spec.attributes) || return nothing
+    whole_day_delays(spec.attributes) && whole_day_delays(spec.progression) || return nothing
     rule = count_rule(spec.process)
     rule === nothing && return nothing
     isempty(spec.interventions) && return rule

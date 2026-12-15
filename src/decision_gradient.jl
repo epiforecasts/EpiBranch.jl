@@ -18,6 +18,9 @@ _constant_threshold(rng, t, constant) = nothing
 
 _time_of_type(::Type{T}) where {T} = T
 
+# A time drawn from a number, a distribution or a function.
+_sample_time(x, rng, args...) = _time_value(sample_value(x, rng, args...))
+
 # One run of `decision_gradient`: the outcome and its gradient estimate. The
 # method is in the StochasticAD extension.
 function _decision_run(build, θ, outcome, seed; kwargs...)
@@ -34,9 +37,10 @@ _decision_check(build, θ, seed; kwargs...) = nothing
     decision_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
-for a `θ` that enters through the probability of a discrete decision: the
+for a `θ` that enters through the probability of a discrete decision (the
 efficacy of a leaky or all-or-nothing vaccine, the leak of isolation, a tracing
-coverage.
+coverage) or through the law of a delay or duration (an isolation or tracing
+delay, an incubation period).
 
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
 stochastic triples. Each probability the race draws against then has a
@@ -53,21 +57,23 @@ state restored afterwards. Needs `StochasticAD` loaded.
 
 Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
-the leak of isolation, tracing coverage. A parameter of a pair's contact kernel
-(on a `NetworkProcess`) is estimated through whether the contact falls
-inside the infectious window, which is a decision with the probability the
-kernel gives. The kernel needs a differentiable `logccdf` and `invlogccdf`.
-The estimate leaves out the derivative through the contact times. An
-`ArgumentError` refuses a model where that would bias it: two proposals
-competing to infect the same person, a risk that starts or ends at a time,
-contact tracing, ring vaccination, a capacity limit, a `Scheduled` window, a
-vaccine that is not in force from time zero (a later `eligibility_time`, a
-`delay_to_immunity`, waning or an end to protection), a time horizon, and a
-contact drawn again after it was blocked. A parameter that reaches any other time (a delay, a window, a
-duration) raises an `ArgumentError`, because the race compares times on their
-values and would report a zero derivative; so does a model that runs on the
-count-level path, which draws outside the recorder. Pass `stopping_rules`, such
-as `[MaxTime(20.0)]`, to run individuals.
+the leak of isolation, tracing coverage. A parameter in the law of a sampled
+time is differentiated with the score function of the draw, added to the
+estimate of the run. A parameter of a pair's contact kernel (on a
+`NetworkProcess`) is estimated through whether the contact falls inside the
+infectious window, which is a decision with the probability the kernel gives.
+The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate
+leaves out the derivative through the contact times. An `ArgumentError` refuses
+a kernel parameter where that would bias it: two proposals competing to infect
+the same person, a risk that starts or ends at a time, contact tracing, ring
+vaccination, a capacity limit, a `Scheduled` window, a vaccine that is not in
+force from time zero (a later `eligibility_time`, a `delay_to_immunity`, waning
+or an end to protection), a time horizon, and a contact drawn again after it
+was blocked. A time that is itself a parameter (a delay, a window, a duration)
+raises an `ArgumentError`, because the race compares times on their values and
+would report a zero derivative; so does a model on the count-level path, which
+draws outside the recorder. Pass `stopping_rules`, such as `[MaxTime(20.0)]`,
+to run individuals.
 
 Returns a named tuple with `gradient`, its standard error `stderr`, the mean
 `outcome` as `value`, and the per-run `outcomes` and `contributions` (a runs

@@ -326,14 +326,31 @@ end
         @test count(i -> get(i.state, :infected, false), individuals(later)) == 3
     end
 
-    @testset "the model draws what follows from the hosts" begin
+    @testset "no host outside the table is infected by `now`" begin
         spec = ModelSpec(
-            HomogeneousProcess(; transmission_rate = 2.0, population_size = 200);
+            HomogeneousProcess(; transmission_rate = 0.3, population_size = 200);
             progression = sir
         )
-        state = state_from_cases(spec, cases; now = 6.0, rng = StableRNG(1))
-        @test state.cumulative_cases > 3
-        @test maximum(i.infection_time for i in individuals(state) if get(i.state, :infected, false)) <= 6.0
+        infected(state) = filter(i -> get(i.state, :infected, false), individuals(state))
+        for seed in 1:20
+            state = state_from_cases(spec, cases; now = 2.5, rng = StableRNG(seed))
+            @test Set(i.id for i in infected(state)) == Set(cases.id)
+        end
+        # The model still infects other hosts after `now`.
+        later = simulate(
+            spec, state_from_cases(spec, cases; now = 2.5, rng = StableRNG(1));
+            max_time = 40.0, rng = StableRNG(2)
+        )
+        @test length(infected(later)) > 3
+        @test all(i -> i.infection_time > 2.5, filter(i -> !(i.id in cases.id), infected(later)))
+    end
+
+    @testset "a table that is implausible under the model is an error" begin
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 50.0, population_size = 40);
+            progression = sir
+        )
+        @test_throws "implausible" state_from_cases(spec, cases; now = 6.0, rng = StableRNG(1))
     end
 
     @testset "invalid tables are refused" begin

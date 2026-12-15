@@ -33,7 +33,8 @@ reached (`Inf` if never), under the name `Symbol(state, :_time)`, so
 versions of this step with fixed names.
 
 A non-terminal transition (`terminal = false`, the default) that resolves
-after the case's outcome is reset to "did not occur": see
+after an outcome that ends the clinical course (`Death` by default, see
+[`ends_clinical_course`](@ref)) is reset to "did not occur": see
 [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
 
 # Examples
@@ -113,7 +114,7 @@ function resolve_individual!(t::Transition, individual, state)
     # Delay callbacks can read the newly reached state.
     individual.state[t.state] = true
     delay_rng = stream(state.rng, individual.id, (t.state, :delay))
-    individual.state[t.time_key] = anchor + _time_value(sample_value(t.delay, delay_rng, individual))
+    individual.state[t.time_key] = anchor + _sample_time(t.delay, delay_rng, individual)
     return nothing
 end
 

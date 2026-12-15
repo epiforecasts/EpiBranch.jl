@@ -841,7 +841,7 @@ function _sellke_race_typed!(
         introduction = nothing, watches = nothing, projections = nothing,
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing
+        seeded = nothing, arrivals = ()
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -1103,6 +1103,9 @@ function _sellke_race_typed!(
     # ring reaches it.
     case_contacts = _case_contacts(contacts, rts, race, max_generation)
     if resume === nothing
+        for t in arrivals
+            _enqueue!(queue, _Event(T(t), 0, -1))
+        end
         for k in 1:m
             best[k] < Inf || continue
             seeded_time = best[k]
@@ -1151,6 +1154,10 @@ function _sellke_race_typed!(
         # Running it may admit further actions of its own (an effect's
         # return); those belong on this same queue too, so the sink is
         # reinstalled for the span of executing it.
+        if j == 0 && p < 0
+            _arrive!(race, bt)
+            continue
+        end
         if j == 0
             action, admitter = pending_actions[p]
             _with_action_sink(state, action_sink) do
@@ -1742,6 +1749,21 @@ function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
     return collect(chosen)
 end
 
+function _arrive!(race, t)
+    processed = race.processed
+    k = 0
+    for _ in 1:16
+        c = rand(race.rng, eachindex(processed))
+        processed[c] || (k = c; break)
+    end
+    if k == 0
+        free = findall(!, processed)
+        isempty(free) && return nothing
+        k = rand(race.rng, free)
+    end
+    return _propose!(race, k, 1, t)
+end
+
 # Each member's position in `members`, by id.
 _member_positions(members) = Dict{Int, Int}(id => k for (k, id) in enumerate(members))
 # A fixed population numbered consecutively needs no table, because the
@@ -2164,7 +2186,9 @@ blocked introduction is followed by the next one from the same hazard. The risks
 of isolation and quarantine are not: they
 stand in for removing an infector, and the source of an introduction is outside
 the population. Omit `introduction` for a model whose seeds are index cases, which
-are put to no risk at all. `seeded`, the ids of chosen initial cases, are
+are put to no risk at all. `arrivals`, a vector of days, are introduced cases:
+each infects a member chosen at random from those not yet infected on its day.
+`seeded`, the ids of chosen initial cases, are
 seeded as index cases even when `introduction` is given: infected at the seed
 whatever the risks, and recorded with `:seeded` set rather than as
 introductions. A model that gives `introduction` and also seeds chosen initial
@@ -2221,7 +2245,7 @@ rather than passed. Once the race ends, the aggregate bookkeeping of `state`
 per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
 or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
-`introduction`, `seeded`, `watches`, `projections`, `recorder`.
+`introduction`, `arrivals`, `seeded`, `watches`, `projections`, `recorder`.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},

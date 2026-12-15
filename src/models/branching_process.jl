@@ -400,13 +400,6 @@ end
 
 introductions(m::BranchingProcess) = m.introductions
 
-_import_times(::TransmissionModel, ::SimOpts, rng) = ()
-function _import_times(m::BranchingProcess, opts::SimOpts, rng)
-    cases = _find_introduction(IntroducedCases, m)
-    cases === nothing && return ()
-    return _arrival_times(cases, opts, rng)
-end
-
 # The population a process is built with, from the `population` keyword or
 # the `population_size` shorthand for one group, checked against the number of
 # types: each type is a group with a size of its own.

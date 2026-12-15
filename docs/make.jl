@@ -42,11 +42,13 @@ makedocs(;
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
                 "Analytical functions" => "tutorials/analytical.md",
+                "Neural posterior estimation on a large network" => "tutorials/network-calibration.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],
             "Inference" => [
                 "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Inference" => "tutorials/inference.md",
+                "Neural posterior estimation" => "tutorials/neural-posterior-estimation.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",

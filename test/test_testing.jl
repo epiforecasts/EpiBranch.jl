@@ -71,13 +71,13 @@ end
     @testset "a test timed after an earlier outcome is not taken" begin
         spec = testing_spec(
             progression = [
-                Recovery(delay = 1.0),
+                Death(delay = 1.0, probability = 1.0),
                 Testing(assay = test_assay, delay = 2.0, from = :onset_time),
             ]
         )
         state = simulate(spec; max_cases = 100, rng = StableRNG(5), n_initial = 20)
         for ind in filter(is_infected, state.individuals)
-            # recovery 1 day after onset, test 2 days after it
+            # death 1 day after onset, test 2 days after it
             @test !ind.state[:test_tested]
             @test !ind.state[:test_result]
             @test isnan(ind.state[:test_value])

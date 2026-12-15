@@ -7,7 +7,7 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Distributions, Distribution, Bernoulli, invlogccdf, logccdf, partype
+using Distributions: Distributions, Bernoulli, Dirac, Distribution, invlogccdf, logccdf, logpdf, params, partype
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
@@ -21,16 +21,17 @@ mutable struct _Recorder{R <: AbstractRNG, T} <: AbstractRNG
     indices::Vector{Int}
     draws::Vector{T}
     timed::Bool
+    score::Float64
 end
 
 _Recorder(rng::AbstractRNG, forced = Dict{Int, Int}()) =
-    _Recorder(rng, 0, forced, Int[], Any[], false)
+    _Recorder(rng, 0, forced, Int[], Any[], false, 0.0)
 
 Random.rng_native_52(r::_Recorder) = Random.rng_native_52(r.rng)
 Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
     _Recorder(
-    copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed
+    copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed, r.score
 )
 
 # The uniform is consumed whether or not the decision is forced. A replay
@@ -185,18 +186,40 @@ end
 
 _has_triple(::StochasticTriple) = true
 _has_triple(::Union{Real, Symbol, AbstractString, Function, Nothing}) = false
-_has_triple(x::Distribution) = _has_triple(Distributions.params(x))
+_has_triple(x::Distribution) = _has_triple(params(x))
 _has_triple(x::Union{Tuple, AbstractArray}) = any(_has_triple, x)
 function _has_triple(x)
     return isstructtype(typeof(x)) &&
         any(i -> _has_triple(getfield(x, i)), 1:fieldcount(typeof(x)))
 end
 
+# The run reads the value of the draw and keeps the derivative of its
+# log-density in `rec.score`.
+function EpiBranch._sample_time(x, rec::_Recorder, args...)
+    d = EpiBranch.resolve(x, args...)
+    t = rand(rec, d)
+    if d isa Distribution && !(d isa Dirac) && !(t isa StochasticTriple)
+        hasmethod(params, Tuple{typeof(d)}) &&
+            any(p -> p isa StochasticTriple, params(d)) && throw(
+            ArgumentError(
+                "decision_gradient cannot differentiate a parameter of $(typeof(d)): " *
+                    "its draw does not carry the derivative. Use a law drawn as a " *
+                    "transform of a uniform or exponential, such as `Exponential`."
+            )
+        )
+    end
+    t isa StochasticTriple || return float(t)
+    (d isa Distribution && !(d isa Dirac)) || return EpiBranch._time_value(float(t))
+    lp = logpdf(d, StochasticAD.value(t))
+    lp isa StochasticTriple && (rec.score += lp.δ)
+    return float(StochasticAD.value(t))
+end
+
 EpiBranch._time_value(x::StochasticTriple) = throw(
     ArgumentError(
-        "decision_gradient differentiates probabilities and the draw of a contact " *
-            "time within its window, but a parameter reaches another time (a delay, " *
-            "a window or a duration)."
+        "decision_gradient differentiates the parameters of a distribution of " *
+            "times and probabilities, but a parameter is a fixed time (a delay, " *
+            "a window or a duration). Give the time a distribution."
     )
 )
 
@@ -229,12 +252,14 @@ function EpiBranch._decision_run(
         build, θ::AbstractVector{<:Real}, outcome, seed::Integer; kwargs...
     )
     plain_model = build(θ)
+    scores = Float64[]
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed))
         spec = build(ϑ)
         _check_process(spec.process)
         base = float(outcome(_check_state(simulate(spec; rng = rec, kwargs...))))
         rec.timed && _check_untimed(plain_model)
+        push!(scores, rec.score)
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
         indices = rec.indices
@@ -258,7 +283,8 @@ function EpiBranch._decision_run(
     finally
         copy!(StochasticAD.RNG, saved)
     end
-    return _value(estimates[1]), map(_contribution, estimates)
+    value = _value(estimates[1])
+    return value, [_contribution(e) + value * s for (e, s) in zip(estimates, scores)]
 end
 
 end

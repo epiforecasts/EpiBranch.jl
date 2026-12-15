@@ -35,8 +35,21 @@ attributes = within_host(acute)
 ```
 """
 function within_host(trajectory; key::Symbol = :trajectory)
-    return (rng, ind) -> (ind.state[key] = trajectory(rng, ind); nothing)
+    return WithinHost(trajectory, key)
 end
+
+"""Callable attribute builder that `within_host` returns."""
+struct WithinHost{F}
+    trajectory::F
+    key::Symbol
+end
+
+function (w::WithinHost)(rng, ind)
+    ind.state[w.key] = w.trajectory(rng, ind)
+    return nothing
+end
+
+offspring_law_unchanged(::WithinHost) = false
 
 """
     trajectory_value(ind, t; key = :trajectory) -> Float64
@@ -196,8 +209,9 @@ With the default name these are `:test_tested`, `:test_time`, `:test_value` and
   from another recorded time such as tracing or admission, or from a function
   of the case that gives a screening schedule, and the chance a case is
   sampled at all. Cases that never reached
-  `from` are not tested. A test timed for after the case has died or recovered
-  is reset to "not tested".
+  `from` are not tested. A test timed for after an outcome that ends the clinical
+  course ([`ends_clinical_course`](@ref), `Death` by default) is reset to "not
+  tested"; a recovery leaves it standing.
 - `name`: the name of the test. A case can have several tests, each a
   `Testing` step with its own name (a PCR test and a serology test, say). Steps
   with the same name write the same keys.
