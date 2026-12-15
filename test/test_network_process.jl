@@ -674,13 +674,14 @@ end
         )
         hk, ck = Weibull(1.5, 4.0), Exponential(20.0)
 
-        routes(hh_removed) = [
+        at_home = OnRoutes(iso, (:community,))
+        routes() = [
             RouteWindow(
-                :household; until = (:recovered,), removed_by_interventions = hh_removed,
+                :household; until = (:recovered,),
                 kernel = hk, reach = hh
             ),
             RouteWindow(
-                :community; until = (:recovered,), removed_by_interventions = true, kernel = ck,
+                :community; until = (:recovered,), kernel = ck,
                 reach = comm
             ),
         ]
@@ -697,22 +698,22 @@ end
                 for s in 1:40
         ) / 40
 
-        removed = run(routes(true), [iso])   # isolation cuts both
-        selfiso = run(routes(false), [iso])       # household route survives
+        removed = run(routes(), [iso])   # isolation cuts both
+        selfiso = run(routes(), [at_home])       # household route survives
 
         # Self-isolation must be strictly worse than being removed outright:
         # the household route keeps running either way it is cut.
         @test selfiso > removed
 
         # Both must beat no control at all.
-        @test removed < run(routes(false), AbstractIntervention[])
+        @test removed < run(routes(), AbstractIntervention[])
 
         # Under self-isolation the surviving transmission is mostly within
         # households, which is the whole point of separating the routes.
         st = simulate(
             ModelSpec(
-                RoutedNetwork(routes(false));
-                progression = _sir(10.0), interventions = [iso],
+                RoutedNetwork(routes());
+                progression = _sir(10.0), interventions = [at_home],
                 attributes = clinical
             );
             n_initial = 2,
@@ -741,7 +742,7 @@ end
         end
         comm = ring_adjacency(n)
         routes = [
-            RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = comm),
         ]
 
@@ -920,7 +921,7 @@ end
         # `n` is cross-checked against an adjacency route alongside it
         mixed = RoutedNetwork(
             [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
                 community(_EveryoneElse(0.05, 10)),
             ];
             n = 10
@@ -928,7 +929,7 @@ end
         @test mixed.n == 10
         @test_throws ArgumentError RoutedNetwork(
             [
-                RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
+                RouteWindow(:household; until = (:recovered,), kernel = Exponential(2.0), reach = ring_adjacency(10)),
                 community(_EveryoneElse(0.05, 10)),
             ];
             n = 11
@@ -1061,7 +1062,7 @@ end
         routed = RoutedNetwork(
             [
                 RouteWindow(
-                    :all; until = (:recovered,), removed_by_interventions = true,
+                    :all; until = (:recovered,),
                     kernel = k, reach = adj
                 ),
             ]
@@ -1306,14 +1307,14 @@ end
             [
                 RouteWindow(
                     :all; from = :onset,
-                    until = (:recovered,), removed_by_interventions = true, kernel = k, reach = adj
+                    until = (:recovered,), kernel = k, reach = adj
                 ),
             ]
         )
         on_model = RoutedNetwork(
             [
                 RouteWindow(
-                    :all; until = (:recovered,), removed_by_interventions = true,
+                    :all; until = (:recovered,),
                     kernel = k, reach = adj
                 ),
             ];
@@ -1336,7 +1337,7 @@ end
         # contact of anyone: tracing must not reach it, whichever node is the
         # index case.
         household = RouteWindow(
-            :household; until = (:recovered,), removed_by_interventions = true,
+            :household; until = (:recovered,),
             kernel = Exponential(1.0), reach = [[2], [1], Int[]]
         )
         funeral = RouteWindow(
@@ -1371,11 +1372,11 @@ end
         # and is traced long before that, but node 3 cannot be reached before
         # the funeral, while its household contact node 2 is reached at once.
         household = RouteWindow(
-            :household; until = (:died,), removed_by_interventions = true,
+            :household; until = (:died,),
             kernel = Exponential(1.0), reach = [[2], [1], Int[]]
         )
         funeral = RouteWindow(
-            :funeral; from = :died, until = (), removed_by_interventions = false,
+            :funeral; from = :died, until = (),
             kernel = Exponential(1.0), reach = [[3], Int[], [1]], contacts_from = :died
         )
         m = ModelSpec(
@@ -1385,7 +1386,7 @@ end
                 Transition(:died; from = :infection, delay = 8.0, terminal = true),
             ],
             interventions = [
-                Isolation(delay = Exponential(0.5), duration = Inf),
+                OnRoutes(Isolation(delay = Exponential(0.5), duration = Inf), (:household,)),
                 ContactTracing(
                     probability = 1.0,
                     delay = Exponential(0.5), action = Quarantine(duration = Inf)
@@ -1411,12 +1412,16 @@ end
         # isolated before it dies never holds a funeral and its funeral
         # neighbour is never traced.
         safe = RouteWindow(
-            :funeral; from = :died, removed_by_interventions = true,
+            :funeral; from = :died,
             kernel = Exponential(1.0), reach = [[3], Int[], [1]], contacts_from = :died
         )
         m_safe = ModelSpec(
             RoutedNetwork([household, safe]);
-            progression = m.progression, interventions = m.interventions
+            progression = m.progression,
+            interventions = [
+                Isolation(delay = Exponential(0.5), duration = Inf),
+                m.interventions[2],
+            ]
         )
         isolated_first = 0
         for s in 1:60
@@ -1471,7 +1476,7 @@ end
         ind.infection_time = 0.0
         ind.state[:died_time] = 5.0
         standing = RouteWindow(
-            :household; removed_by_interventions = false, kernel = Exponential(1.0),
+            :household; kernel = Exponential(1.0),
             reach = [[2], [1]], traceable = 0.2
         )
         funeral = RouteWindow(
@@ -1521,11 +1526,11 @@ end
             RoutedNetwork(
                 [
                     RouteWindow(
-                        :household; removed_by_interventions = false, until = (:recovered,),
+                        :household; until = (:recovered,),
                         kernel = Weibull(1.5, 4.0), reach = hh
                     ),
                     RouteWindow(
-                        :community; until = (:recovered,), removed_by_interventions = true,
+                        :community; until = (:recovered,),
                         kernel = Exponential(3.0), reach = comm, traceable = p
                     ),
                 ]
@@ -1836,7 +1841,7 @@ end
         routed = RoutedNetwork(
             [
                 RouteWindow(
-                    :household; removed_by_interventions = false, until = (:recovered,), reach = adjacency,
+                    :household; until = (:recovered,), reach = adjacency,
                     kernel = Exponential(1.0)
                 ),
                 RouteWindow(
