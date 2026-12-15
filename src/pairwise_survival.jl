@@ -2173,6 +2173,7 @@ mutable struct _LogSumExpAcc{T}
 end
 _LogSumExpAcc{T}() where {T} = _LogSumExpAcc{T}(T(-Inf), zero(T), 0)
 function _push!(acc::_LogSumExpAcc{T}, x) where {T}
+    T <: Real || return _push_masked!(acc, x)
     _is_minus_inf(x) && return acc
     if acc.nseen == 0
         acc.m = T(x)
@@ -2186,7 +2187,18 @@ function _push!(acc::_LogSumExpAcc{T}, x) where {T}
     acc.nseen += 1
     return acc
 end
-_is_minus_inf(x) = isinf(x) && x < 0
+# A traced number is not a `Real` and cannot steer a branch, so the accumulator
+# updates through `max` and `ifelse`. A `-Inf` term adds `exp(-Inf) = 0`, and the
+# shift is held at zero until a finite term arrives so that no `-Inf - -Inf` forms.
+function _push_masked!(acc::_LogSumExpAcc{T}, x) where {T}
+    m = max(acc.m, x)
+    shift = ifelse(m == -Inf, zero(m), m)
+    acc.s = acc.s * exp(acc.m - shift) + exp(x - shift)
+    acc.m = T(m)
+    acc.nseen += 1
+    return acc
+end
+_is_minus_inf(x) = isinf(x) & (x < 0)
 _value(acc::_LogSumExpAcc{T}) where {T} = acc.nseen == 0 ? T(-Inf) : acc.m + log(acc.s)
 
 # The parameter float type the kernel adds to the accumulator. In inference the
@@ -2667,7 +2679,8 @@ function _component_loglik(
         end
     end
     v = _value(acc)
-    _is_minus_inf(v) && return T(-Inf)
+    # A traced `-Inf` is not caught here, and `ll + v` is `-Inf` anyway.
+    _is_minus_inf(v) === true && return T(-Inf)
     return ll + v
 end
 
@@ -2827,7 +2840,7 @@ struct _GroupTotals{T}
 end
 function _GroupTotals(reduction::PairwiseReduction, ::Type{T}) where {T}
     n = ngroups(reduction)
-    return _GroupTotals{T}(zeros(T, n), falses(n))
+    return _GroupTotals{T}([zero(T) for _ in 1:n], falses(n))
 end
 
 function _add!(reduction::PairwiseReduction, totals::_GroupTotals{T}, host, Δ) where {T}
@@ -2937,7 +2950,7 @@ function _pairwise_susceptibles(
         else
             _mixture_loglik(mixture, kernel, extsrc, data, layout, g, tfollow, T, gaps, scalings)
         end
-        totals = _is_minus_inf(v) ? _infeasible!(reduction, totals, j) : _add!(reduction, totals, j, v)
+        totals = _is_minus_inf(v) === true ? _infeasible!(reduction, totals, j) : _add!(reduction, totals, j, v)
     end
     return totals
 end
