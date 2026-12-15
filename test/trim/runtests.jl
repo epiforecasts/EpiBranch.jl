@@ -13,10 +13,17 @@ using EpiBranch
     else
         juliac = joinpath(Sys.BINDIR, "..", "share", "julia", "juliac", "juliac.jl")
         exe = joinpath(mktempdir(), "epibranch" * (Sys.iswindows() ? ".exe" : ""))
-        build = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())
-            $juliac --output-exe $exe --trim=safe --experimental
-            $(joinpath(@__DIR__, "main.jl"))`
-        @test success(build)
+        # Julia 1.12 needs `--experimental` for `--trim`; later releases may
+        # not accept the flag, so retry without it and show the build output.
+        built = false
+        for flags in (["--experimental"], String[])
+            build = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())
+                $juliac --output-exe $exe --trim=safe $flags
+                $(joinpath(@__DIR__, "main.jl"))`
+            built = success(pipeline(build; stdout = stdout, stderr = stderr))
+            built && break
+        end
+        @test built
 
         cases = [
             ("extinction_probability", [2.0, 0.5]),
