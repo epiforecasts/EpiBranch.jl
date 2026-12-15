@@ -114,13 +114,32 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
         @test abs(mean(firsts) - 2_000) < 4 * std(firsts) / sqrt(reps)
     end
 
+    @testset "a budget is spent on those who accept, not on refusals" begin
+        c = EpiBranch._campaign(budget(mass(coverage = 0.5, dosing = _NeverWastes()), 400.0), (0.0, Inf), nothing)
+        susceptibles = [1_000]
+        EpiBranch._vaccinate!(StableRNG(1), c, 0.0, 1.0, susceptibles, [1_000], [0])
+        # Half of the 1000 accept, which exceeds the 400 doses.
+        @test susceptibles[1] == 600
+    end
+
+    @testset "a group of one is vaccinated with probability equal to the coverage" begin
+        c = EpiBranch._campaign(budget(mass(coverage = 0.4, dosing = _NeverWastes()), 10.0), (0.0, Inf), nothing)
+        reps = 2_000
+        vaccinated = [
+            1 - only(EpiBranch._vaccinate!(StableRNG(i), c, 0.0, 1.0, [1], [1], [0]))
+                for i in 1:reps
+        ]
+        @test abs(mean(vaccinated) - 0.4) < 4 * sqrt(0.4 * 0.6 / reps)
+    end
+
     @testset "a campaign the counts cannot apply runs as individuals" begin
         model = BranchingProcess(
             Poisson(2.0), DiscreteNonParametric([7], [1.0]); population = Population(1_000)
         )
         rule(iv) = EpiBranch.count_rule(ModelSpec(model; interventions = [iv]))
         @test rule(mass()) === nothing
-        @test rule(budget(mass(coverage = 0.5), 100.0)) === nothing
+        @test rule(budget(mass(coverage = (rng, ind) -> 0.5), 100.0)) === nothing
+        @test rule(Scheduled(budget(mass(), 100.0); start_after = ReportedCases(0))) === nothing
         @test rule(budget(mass(delay_to_immunity = 7.0), 100.0)) === nothing
         @test rule(budget(mass(leaky_efficacy = (rng, ind) -> 0.9), 100.0)) === nothing
         @test rule(budget(mass(), 100.0)) !== nothing
@@ -139,6 +158,9 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
                         start_time = 12.0, end_time = 40.0
                     ), 11,
                 ),
+                (budget(mass(coverage = 0.5), 1_000.0), 13),
+                # A binding budget goes to those who accept.
+                (budget(mass(coverage = 0.5), 500.0), 17),
             )
             spec = ModelSpec(model; interventions = [campaign])
             rng = StableRNG(seed)
@@ -163,6 +185,33 @@ EpiBranch.trace_contacts!(w::_InnerWrapper, args...) =
             # population.
             @test mean(individual) < 0.7 * n
         end
+    end
+
+    @testset "a campaign after a number of infections opens when the counts reach it" begin
+        gt = DiscreteNonParametric([2, 4, 6], [0.25, 0.5, 0.25])
+        model = BranchingProcess(Poisson(2.0), gt; population = Population(2_000))
+        gated(n) = ModelSpec(
+            model; interventions = [Scheduled(budget(mass(), 1_000.0); start_after_cases = n)]
+        )
+        run(spec, seed; max_time = 60.0) = simulate(
+            spec; n_initial = 10, max_time, max_generations = 10_000, rng = StableRNG(seed)
+        )
+        @test EpiBranch.count_rule(gated(50)) !== nothing
+        for seed in 1:5
+            state = run(gated(50), seed)
+            @test state isa CountSimulationState
+            @test state.protected[1] > 0
+            # Nobody is protected before the day the counts pass 50.
+            open_day = findfirst(>=(50), cumsum(state.counts)) - 1
+            early = run(gated(50), seed; max_time = float(open_day))
+            @test early.protected[1] == 0
+        end
+        # A threshold the index cases already meet is a campaign from day 0.
+        calendar = ModelSpec(model; interventions = [budget(mass(), 1_000.0)])
+        @test run(gated(1), 3).counts == run(calendar, 3).counts
+        # A threshold the run never reaches gives no doses.
+        never = run(gated(10^6), 1)
+        @test all(==(0), never.protected)
     end
 
     @testset "population_ledger is opt-in and read through wrappers" begin

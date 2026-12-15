@@ -106,11 +106,8 @@ struct Scheduled{I <: AbstractIntervention, F, T <: Tuple, W} <: InterventionWra
     # Whether `intervention` has its own `intervention_time`, computed once
     # here rather than asked on every call. See [`time_aware`](@ref).
     time_aware::Bool
-    # The calendar window the gate amounts to, as a `ClockWindow`, when it is
-    # nothing else (a `start_time` and/or an `end_time`); `nothing` for a gate
-    # that also reads the simulation (a case count, a trigger, a predicate)
-    # and so has no window. The count-level path reads it to switch a campaign
-    # on and off on the right days.
+    # The gate as a `ClockWindow` when it is only a `start_time`/`end_time` and a
+    # number of infections; `nothing` otherwise.
     window::W
 end
 
@@ -119,9 +116,11 @@ gates_on_population_clock(::Scheduled) = true
 
 # The days between which a `Scheduled` built from `start_time` and
 # `end_time` alone acts.
+# `after` is the number of infections that must have occurred first.
 struct ClockWindow
     start::Float64
     stop::Float64
+    after::Int
 end
 
 # A schedule changes when the wrapped intervention acts, not how. The traits
@@ -212,6 +211,14 @@ belongs costs a likelihood term rather than buying safety.
 trigger_can_lapse(::AbstractTrigger) = true
 
 """
+    infection_threshold(trigger) -> Union{Nothing, Int}
+
+The number of infections after which `trigger` is open when that is its only
+condition, otherwise `nothing` (the default). [`Infections`](@ref) returns its `n`.
+"""
+infection_threshold(::AbstractTrigger) = nothing
+
+"""
     required_transitions(trigger) -> Tuple of transition types
 
 The transition types a trigger needs the model's `progression` to hold.
@@ -269,6 +276,7 @@ struct Infections <: AbstractTrigger
 end
 is_triggered!(t::Infections, state::SimulationState) = state.cumulative_cases >= t.n
 trigger_can_lapse(::Infections) = false
+infection_threshold(t::Infections) = t.n
 
 # Every infection time the population holds, counting a reinfected host's
 # earlier episode as well as its current infection: mirrors `_report_log`,
@@ -424,10 +432,14 @@ function Scheduled(
     can_lapse = end_time !== nothing ||
         (start_after !== nothing && trigger_can_lapse(start_after))
     triggers = start_after === nothing ? () : (start_after,)
-    window = if start_after_cases === nothing && start_after === nothing
-        ClockWindow(t, end_time === nothing ? Inf : end_time)
-    else
+    after = start_after === nothing ? 0 : infection_threshold(start_after)
+    window = if after === nothing
         nothing
+    else
+        ClockWindow(
+            t, end_time === nothing ? Inf : end_time,
+            max(after, something(start_after_cases, 0))
+        )
     end
     return Scheduled(intervention, condition, t, can_lapse, triggers, window)
 end

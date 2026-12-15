@@ -98,6 +98,40 @@ const _SUPPORT_CASES = [
         build = e -> Scheduled(
             CapacityConstrained(_support_gv(e); budget_per_period = 100.0); start_after_cases = 5
         ),
+        applies = (:individual, :counts),
+    ),
+    (
+        name = "GroupVaccination under Scheduled after an Infections trigger",
+        build = e -> Scheduled(
+            CapacityConstrained(_support_gv(e); budget_per_period = 100.0);
+            start_after = Infections(5)
+        ),
+        applies = (:individual, :counts),
+    ),
+    (
+        name = "GroupVaccination under Scheduled after reported cases",
+        build = e -> Scheduled(
+            CapacityConstrained(_support_gv(e); budget_per_period = 100.0);
+            start_after = ReportedCases(0)
+        ),
+        applies = (:individual,),
+    ),
+    (
+        name = "GroupVaccination with coverage below one",
+        build = e -> CapacityConstrained(
+            GroupVaccination(;
+                leaky_efficacy = 0.9, group_key = e.key, eligibility = e.eligibility, coverage = 0.5
+            ); budget_per_period = 100.0
+        ),
+        applies = (:individual, :counts),
+    ),
+    (
+        name = "GroupVaccination with a dose delay",
+        build = e -> CapacityConstrained(
+            GroupVaccination(;
+                leaky_efficacy = 0.9, group_key = e.key, eligibility = e.eligibility, dose_delay = 2.0
+            ); budget_per_period = 100.0
+        ),
         applies = (:individual,),
     ),
     (

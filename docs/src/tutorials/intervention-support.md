@@ -36,14 +36,14 @@ To split a budget by an attribute that the people carry instead, such as a distr
 ## Schedule and refusal policy
 
 A [`Scheduled`](@ref) with a `start_time` and `end_time` limits an intervention to a calendar window, in every model.
-A `Scheduled` that starts after a number of cases, or that waits on a trigger or a predicate, depends on individuals. Only `simulate` on a model of individuals applies it.
+A `Scheduled` that starts after a number of infections (`start_after_cases` or an [`Infections`](@ref) trigger) is applied in every model, as it needs only the cumulative number of infections. One that waits on [`ReportedCases`](@ref), [`After`](@ref), another trigger or a predicate depends on individuals. A trigger written outside the package does too, unless it defines [`infection_threshold`](@ref). Only `simulate` on a model of individuals applies it.
 By default `CapacityConstrained` drops a person the budget turns away (`on_refusal = DropRefused()`), in every model.
 `on_refusal = DeferRefused()` books that person into a later period. Only `simulate` on a model of individuals does this.
 
 ## Support in models of groups
 
-The count-level path applies a [`GroupVaccination`](@ref) or a [`MassVaccination`](@ref) with a dose budget, alone or under `Scheduled` (a `start_time` and `end_time` only) and `CapacityConstrained` (one per campaign, with a shared or `PerGroup` budget and `on_refusal = DropRefused()`).
-For an input it cannot represent, such as a distribution as `leaky_efficacy`, a `delay_to_immunity`, a `leaky_waning` or an `all_or_nothing_duration`, it names the input and the model runs as individuals.
+The count-level path applies a [`GroupVaccination`](@ref) or a [`MassVaccination`](@ref) with a dose budget, alone or under `Scheduled` (a `start_time`, `end_time` and number of infections only) and `CapacityConstrained` (one per campaign, with a shared or `PerGroup` budget and `on_refusal = DropRefused()`).
+With a `coverage` below 1, only the people who accept receive doses. Refusals use none of the budget. For an input it cannot represent, such as a distribution as `leaky_efficacy` or `coverage`, a nonzero `dose_delay`, a `delay_to_immunity`, a `leaky_waning`, an `all_or_nothing_duration`, a `group_key` other than the type, `on_refusal = DeferRefused()`, more than one `CapacityConstrained` around a campaign, or a `Scheduled` that waits for anything but the clock or a count of infections, it names the input. The model then runs as individuals.
 [`RingVaccination`](@ref), a [`MassVaccination`](@ref) without a dose budget, [`Isolation`](@ref), [`ContactTracing`](@ref), [`HeldCapacity`](@ref) and any other intervention need `simulate` on a model of individuals.
 
 An intervention written outside the package is applied to groups by defining `EpiBranch.gives_group_doses` as `true` and the `EpiBranch.dose_*` facts of its dose; see its docstring.

@@ -108,7 +108,8 @@ end
 # What every engine that reads a campaign rather than simulating individuals
 # can apply, in the wording of its refusals.
 const _CAMPAIGN_SUPPORT = "a GroupVaccination, alone or under Scheduled (a " *
-    "start_time and end_time only) and CapacityConstrained (one per campaign, " *
+    "start_time, end_time and start_after_cases or Infections trigger only) and " *
+    "CapacityConstrained (one per campaign, " *
     "with a shared or `PerGroup` budget and `on_refusal = DropRefused()`)"
 
 function _refuse_campaign(engine, what, reason = "")
@@ -122,12 +123,12 @@ end
 
 # Peel `Scheduled` and `CapacityConstrained` wrappers off an intervention,
 # keeping what each says about when and how many doses are given.
-function _unwrap_campaign(iv, window, budget, engine)
+function _unwrap_campaign(iv, window, budget, engine, after = 0)
     if iv isa Scheduled
         w = _clock_window(iv, engine)
         return _unwrap_campaign(
             iv.intervention, (max(window[1], w.start), min(window[2], w.stop)), budget,
-            engine
+            engine, max(after, w.after)
         )
     elseif iv isa CapacityConstrained
         budget === nothing || _refuse_campaign(
@@ -137,27 +138,30 @@ function _unwrap_campaign(iv, window, budget, engine)
             engine, "`on_refusal = $(nameof(typeof(iv.on_refusal)))`",
             " (each person is offered a dose once)"
         )
-        return _unwrap_campaign(iv.intervention, window, iv, engine)
+        return _unwrap_campaign(iv.intervention, window, iv, engine, after)
     end
-    return iv, window, budget
+    return iv, window, budget, after
 end
 
 _clock_window(s::Scheduled, engine) = _clock_window(s.window, engine)
 _clock_window(window::ClockWindow, engine) = window
 function _clock_window(::Nothing, engine)
     return _refuse_campaign(
-        engine, "a Scheduled gated on cases, a trigger or a predicate",
-        " (there is no calendar window to read)"
+        engine, "a Scheduled gated on a trigger or predicate other than a count of infections",
+        " (there is no window to read)"
     )
 end
 
 # A vaccination campaign the count-level simulation can apply. `dosing` is
-# `nothing` for one dosing contacts.
+# `nothing` for one dosing contacts. `after` is the number of infections that
+# must occur before the window opens.
 struct _Campaign{B, D}
     leaky_efficacy::Float64
     window::Tuple{Float64, Float64}
     budget::B
     dosing::D
+    after::Int
+    coverage::Float64
 end
 
 _count_dosing(leaf) = _group_dosing(leaf)
@@ -174,7 +178,7 @@ _dosing_rule(mv::MassVaccination) = mv.dosing
 # else, or a `Scheduled` with a condition other than a calendar window, cannot be
 # applied to a count and is named in the error.
 function _campaign(iv::AbstractIntervention, window, budget; engine = "the count-level simulation")
-    leaf, window, budget = _unwrap_campaign(iv, window, budget, engine)
+    leaf, window, budget, after = _unwrap_campaign(iv, window, budget, engine)
     dosing = _count_dosing(leaf)
     dosing === nothing && _refuse_campaign(engine, nameof(typeof(leaf)))
     name = nameof(typeof(leaf))
@@ -196,8 +200,14 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
                 "not $(typeof(dosing.leaky_efficacy))"
         )
     )
+    dosing.coverage isa Real && 0 <= dosing.coverage <= 1 || throw(
+        ArgumentError(
+            "$engine needs a coverage between 0 and 1 for $name, " *
+                "not $(dosing.coverage)"
+        )
+    )
     for (what, value, none) in (
-            (:coverage, dosing.coverage, 1), (:dose_delay, dosing.dose_delay, 0),
+            (:dose_delay, dosing.dose_delay, 0),
             (:delay_to_immunity, dosing.delay_to_immunity, 0), (:leaky_waning, dosing.waning, nothing),
         )
         value === none || (value isa Real && none isa Real && value == none) || throw(
@@ -219,7 +229,10 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
                 "a dose acts on susceptibility alone"
         )
     )
-    return _Campaign(Float64(dosing.leaky_efficacy), window, budget, _dosing_rule(leaf))
+    return _Campaign(
+        Float64(dosing.leaky_efficacy), window, budget, _dosing_rule(leaf), after,
+        Float64(dosing.coverage)
+    )
 end
 
 # A budget per group becomes one budget for each type, in the order of the
@@ -236,7 +249,20 @@ function _by_type(c::_Campaign, pg::PerGroup, population)
     )
     _group_budgets(pg, population)
     budgets = [_for_resource(c.budget, name) for name in _group_names(population)]
-    return _Campaign(c.leaky_efficacy, c.window, budgets, c.dosing)
+    return _Campaign(c.leaky_efficacy, c.window, budgets, c.dosing, c.after, c.coverage)
+end
+
+# The number of the `n` people who accept a dose. As on the individual path,
+# a person who declines is dropped before the budget is spent, so refusals use
+# none of it. Each person accepts independently, and the accepters are drawn
+# because rounding would drop small groups on every day. The three counts come
+# from disjoint parts of the group, which keeps them consistent.
+function _accepting(rng::AbstractRNG, c::_Campaign, susceptibles, protected, size)
+    c.coverage >= 1 && return susceptibles, protected, size
+    others = max(size - susceptibles - protected, 0)
+    sus = rand(rng, Binomial(max(susceptibles, 0), c.coverage))
+    prot = rand(rng, Binomial(max(protected, 0), c.coverage))
+    return sus, prot, sus + prot + rand(rng, Binomial(others, c.coverage))
 end
 
 # The doses a campaign gives to each type between `t0` and `t1`. With

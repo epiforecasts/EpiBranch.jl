@@ -588,11 +588,13 @@ function _vaccinate!(rng::AbstractRNG, c::_Campaign, t0, t1, susceptibles, sizes
     for i in eachindex(susceptibles)
         doses[i] == 0 && continue
         (susceptibles[i] <= 0 || sizes[i] <= 0) && continue
+        sus, prot, size = _accepting(rng, c, susceptibles[i], protected[i], sizes[i])
+        (sus <= 0 || size <= 0) && continue
         n = if c.dosing === nothing
-            reached = min(rand(rng, Binomial(doses[i], susceptibles[i] / sizes[i])), susceptibles[i])
+            reached = min(rand(rng, Binomial(doses[i], sus / size)), sus)
             rand(rng, Binomial(reached, c.leaky_efficacy))
         else
-            protected_by_doses(c.dosing, rng, doses[i], c.leaky_efficacy, susceptibles[i], protected[i], sizes[i])
+            protected_by_doses(c.dosing, rng, doses[i], c.leaky_efficacy, sus, prot, size)
         end
         susceptibles[i] -= n
         protected[i] += n
@@ -603,9 +605,20 @@ end
 # The doses of `[t - 1, t)` reach the susceptibles before day `t` is drawn.
 function _vaccinate_counts!(s::CountSimulationState, t)
     for c in s.rule.campaigns
-        _vaccinate!(s.rng, c, t - 1, t, s.susceptibles, s.sizes, s.protected)
+        _vaccinate!(s.rng, _opened(c, s), t - 1, t, s.susceptibles, s.sizes, s.protected)
     end
     return s
+end
+
+# A campaign that waits for infections opens on the first day the counts reach them.
+function _opened(c::_Campaign, s::CountSimulationState)
+    c.after == 0 && return c
+    start = if s.cumulative_cases < c.after
+        Inf
+    else
+        max(c.window[1], something(findfirst(>=(c.after), cumsum(s.counts)), 1) - 1)
+    end
+    return _Campaign(c.leaky_efficacy, (start, c.window[2]), c.budget, c.dosing, 0, c.coverage)
 end
 
 # The contacts kept after thinning `potential` against `susceptibles`, which is
