@@ -571,3 +571,106 @@ EpiBranch.offspring_law_unchanged(::OwnOnset) = true
         iso, off, ModelSpec(proc; interventions = [iso], attributes = (inner, OwnOnset(inner)))
     )
 end
+
+@testset "Chain-size and chain-length laws after closed-form interventions" begin
+    iso_spec(R = 0.8) = ModelSpec(
+        BranchingProcess(NegBin(R, 0.5), Gamma(2.0, 2.0));
+        attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+        interventions = [Isolation(delay = 1.0, duration = Inf)],
+    )
+    spec = iso_spec()
+    sizes = [1, 1, 2, 1, 4, 1, 3, 1, 1, 7]
+
+    @testset "Isolation gives an exact chain-size law that matches simulation" begin
+        d = chain_size_distribution(spec)
+        @test d isa EpiBranch.HittingTimeChainSize
+        @test loglikelihood(ChainSizes(sizes), spec) ≈ sum(logpdf(d, x) for x in sizes)
+        @test loglikelihood(ChainSizes(sizes), spec) == loglikelihood(ChainSizes(sizes), spec)
+
+        states = simulate(spec, 40_000; rng = StableRNG(1), max_cases = 5_000)
+        simulated = [chain_statistics(s).size[1] for s in states]
+        for k in 1:5
+            @test exp(logpdf(d, k)) ≈ mean(simulated .== k) atol = 0.01
+        end
+        lengths = [maximum(chain_statistics(s).length) for s in states]
+        for k in 0:2
+            @test exp(loglikelihood(ChainLengths([k]), spec)) ≈ mean(lengths .== k) atol = 0.01
+        end
+    end
+
+    @testset "The likelihood has a gradient" begin
+        f(R) = loglikelihood(ChainSizes(sizes), iso_spec(R))
+        g(R) = loglikelihood(ChainLengths([0, 0, 1, 2, 0]), iso_spec(R))
+        for h in (f, g)
+            fd = (h(0.8 + 1.0e-5) - h(0.8 - 1.0e-5)) / 2.0e-5
+            @test ForwardDiff.derivative(h, 0.8) ≈ fd rtol = 1.0e-4
+        end
+    end
+
+    @testset "A stopping keyword makes an intervention model simulate" begin
+        exact = loglikelihood(ChainSizes(sizes), spec)
+        capped(seed) = loglikelihood(
+            ChainSizes(sizes), spec; max_cases = 5, n_sim = 200, rng = StableRNG(seed)
+        )
+        @test capped(1) != capped(2)
+        @test capped(1) != exact
+        # The unreached exact tail P(X >= 5) is read as censoring, not as P(X = 5).
+        @test loglikelihood(ChainSizes([5, 5]), spec; max_cases = 5, n_sim = 2_000, rng = StableRNG(1)) >
+            2 * logpdf(chain_size_distribution(spec), 5)
+        @test loglikelihood(ChainLengths([0, 1]), spec; max_generations = 5, n_sim = 200, rng = StableRNG(1)) !=
+            loglikelihood(ChainLengths([0, 1]), spec)
+    end
+
+    @testset "An intervention without a closed form still simulates" begin
+        traced = ModelSpec(
+            BranchingProcess(NegBin(0.8, 0.5), Gamma(2.0, 2.0));
+            attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+            interventions = [
+                Isolation(delay = 1.0, duration = Inf),
+                ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = Inf)),
+            ],
+        )
+        @test chain_size_distribution(traced) isa Distribution
+        @test !(chain_size_distribution(traced) isa EpiBranch.HittingTimeChainSize)
+        @test isfinite(loglikelihood(ChainSizes(sizes), traced; n_sim = 200, rng = StableRNG(1)))
+    end
+
+    @testset "MassVaccination thins any offspring law" begin
+        keep = 1 - 0.8 * 0.6
+        mv(; coverage = 0.8, efficacy = 0.6) = MassVaccination(
+            leaky_efficacy = efficacy, eligibility_time = -100.0, coverage = coverage
+        )
+        # Thinning Binomial(n, p) by `keep` gives Binomial(n, p * keep).
+        spec_b = ModelSpec(BranchingProcess(Binomial(5, 0.15)); interventions = [mv()])
+        ref = chain_size_distribution(Binomial(5, 0.15 * keep))
+        d = chain_size_distribution(spec_b)
+        for x in 1:12
+            @test logpdf(d, x) ≈ logpdf(ref, x)
+        end
+        @test reproduction_number(spec_b) ≈ 5 * 0.15 * keep
+
+        # The same thinning of a Poisson through the generating function.
+        thinned = EpiBranch._thinned_offspring(Poisson(1.2), f -> f(0.5))
+        @test [pdf(thinned, k) for k in 0:10] ≈ pdf.(Poisson(0.6), 0:10)
+        @test loglikelihood(ChainLengths([0, 1, 2, 0]), thinned) ≈
+            loglikelihood(ChainLengths([0, 1, 2, 0]), Poisson(0.6))
+
+        # A distribution for coverage or efficacy enters through its mean.
+        for spec_d in (
+                ModelSpec(BranchingProcess(Binomial(5, 0.15)); interventions = [mv(coverage = Beta(8, 2))]),
+                ModelSpec(BranchingProcess(Binomial(5, 0.15)); interventions = [mv(efficacy = Beta(3, 2))]),
+            )
+            @test loglikelihood(ChainSizes(sizes), spec_d) ≈ loglikelihood(
+                ChainSizes(sizes),
+                ModelSpec(BranchingProcess(Binomial(5, 0.15)); interventions = [mv()])
+            )
+        end
+
+        # A rollout still under way has no closed form and is simulated.
+        late = ModelSpec(
+            BranchingProcess(Binomial(5, 0.15));
+            interventions = [MassVaccination(leaky_efficacy = 0.6, eligibility_time = 30.0)]
+        )
+        @test !(chain_size_distribution(late) isa EpiBranch.HittingTimeChainSize)
+    end
+end

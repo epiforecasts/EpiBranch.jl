@@ -685,6 +685,38 @@ function _offspring_through_interventions(model, offspring)
     return offspring
 end
 
+# Whether the model has a single-type offspring law after each intervention's
+# closed-form effect: it is not structured, nothing but interventions reshapes
+# its law (see `offspring_law_unchanged`), and every intervention has a closed
+# form. The answer is a `Bool` that no parameter enters. The AD extensions
+# treat it as inactive, because Mooncake cannot differentiate the `try` in
+# reverse mode.
+@noinline function _has_closed_form_law(model)
+    proc = process(model)
+    has_single_type_law(proc) && offspring_law_unchanged(proc) &&
+        offspring_law_unchanged(attributes(model)) &&
+        all(offspring_law_unchanged, progression(model)) || return false
+    try
+        _offspring_through_interventions(model, single_type_offspring(proc))
+        return true
+    catch err
+        err isa ArgumentError && return false
+        rethrow()
+    end
+end
+
+# The offspring law after the closed-form effect of the model's interventions.
+# Read it only where `_has_closed_form_law` holds.
+_closed_form_law(model) = _offspring_through_interventions(
+    model, single_type_offspring(process(model))
+)
+
+# A bare process holds no interventions. Skipping the loop keeps the type of
+# the law known to reverse-mode AD where the law is built. The list of
+# interventions has an abstract element type, so looping over it would hide
+# the type.
+_closed_form_law(model::TransmissionModel) = single_type_offspring(model)
+
 # The closed forms that read a model's offspring law as a plain distribution
 # (end-of-outbreak and containment probabilities, the superspreading
 # proportions) must not do so once a finite population, a window's `until` or

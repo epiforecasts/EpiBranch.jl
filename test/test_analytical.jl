@@ -2581,13 +2581,40 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test_throws ArgumentError extinction_probability(spec)
         end
 
-        @testset "A coverage or protection drawn per person has no closed form" begin
+        @testset "A coverage or protection drawn per person enters through its mean" begin
             draws = MassVaccination(
-                leaky_efficacy = 0.6, eligibility_time = -100.0, coverage = Beta(2, 2)
+                leaky_efficacy = Beta(3, 2), eligibility_time = -100.0, coverage = Beta(2, 2)
             )
-            spec = ModelSpec(BranchingProcess(NegBin(2.5, 0.5)); interventions = [draws])
-            @test_throws ArgumentError extinction_probability(spec)
+            fixed = MassVaccination(
+                leaky_efficacy = 0.6, eligibility_time = -100.0, coverage = 0.5
+            )
+            for off in (NegBin(2.5, 0.5), Binomial(5, 0.5))
+                a = ModelSpec(BranchingProcess(off); interventions = [draws])
+                b = ModelSpec(BranchingProcess(off); interventions = [fixed])
+                @test extinction_probability(a) ≈ extinction_probability(b)
+                @test reproduction_number(a) ≈ reproduction_number(b)
+            end
         end
+    end
+
+    @testset "Stacked interventions on a Binomial law fall back to simulation" begin
+        mv = MassVaccination(leaky_efficacy = 0.6, eligibility_time = -100.0, coverage = 0.8)
+        iso = Isolation(delay = 1.0, duration = Inf)
+        spec = ModelSpec(
+            BranchingProcess(Binomial(5, 0.3), Gamma(2.0, 2.5));
+            attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+            interventions = [mv, iso]
+        )
+        # Neither intervention thins a law given by its generating function.
+        # Without a closed form, the likelihood simulates.
+        @test !EpiBranch._has_closed_form_law(spec)
+        reversed = ModelSpec(
+            BranchingProcess(Binomial(5, 0.3), Gamma(2.0, 2.5));
+            attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+            interventions = [iso, mv]
+        )
+        @test !EpiBranch._has_closed_form_law(reversed)
+        @test_throws ArgumentError reproduction_number(spec)
     end
 
     @testset "Data wrapper validation" begin

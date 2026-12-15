@@ -243,46 +243,45 @@ says the observed sizes follow this distribution:
 end
 ```
 
-Without interventions, and with a single-type offspring distribution, this is
-the exact chain-size distribution (`Borel` or `GammaBorel`, adjusted for the
+With a single-type offspring distribution, after the effect of any
+interventions that have a closed form
+([`EpiBranch.analytic_offspring_effect`](@ref)), this is the exact chain-size
+distribution (`Borel` or `GammaBorel` where the law has one, adjusted for the
 observation model). The chain-size terms stay exact with `prob_concluded` (the
 mixture over whether a cluster is over is an approximation, see below) and with
 `seeds` unless the observation model also under-reports: there is no closed form for
 several index cases under under-reporting, so that one combination is
 estimated from simulated outbreaks and its value moves from one call to the
-next. With interventions, or with a multi-type or multi-window model (no
-single-type offspring law to fall back on), the probability of the data is
-estimated from simulated outbreaks instead. Keyword arguments:
+next. With an intervention that has no closed form, or with a multi-type or
+multi-window model (no single-type offspring law to fall back on), the
+probability of the data is estimated from simulated outbreaks instead. Keyword
+arguments:
 
-- `seeds`: per-cluster number of index cases, for multi-seed clusters. With
-  interventions, clusters are simulated grouped by seed count, one batch of
-  runs per distinct value in `seeds`.
+- `seeds`: per-cluster number of index cases, for multi-seed clusters. When
+  simulating, clusters are grouped by seed count, one batch of runs per
+  distinct value in `seeds`.
 - `prob_concluded`: per-cluster probability the cluster is finished (its
   observed size is its final size), for real-time data with ongoing clusters —
   see `end_of_outbreak_probability`. The likelihood is the mixture
   `π P(X = x) + (1 − π) P(X ≥ x)`, an approximation to the exact probability
   of the data given the time since the last case. `π` depends on the model
-  parameters, so inside a fit compute it from them at each evaluation. With interventions, the mixture is taken against the
-  simulated clusters' empirical P(X ≥ x) rather than an analytical tail.
+  parameters, so inside a fit compute it from them at each evaluation. When
+  simulating, the mixture is taken against the simulated clusters' empirical
+  P(X ≥ x) rather than an analytical tail.
 - `n_sim`, …: forwarded to the underlying simulation-based `loglikelihood`
   when the analytical fast path does not apply.
+- `max_cases`, `max_generations`, `max_time`, `stopping_rules`: a model with
+  interventions that is given any of these is simulated. A run stopped at a
+  cap is right-censored (its size is "at least" the cap), and the closed form
+  cannot represent that.
 """
 function chain_size_distribution(
         m::Union{TransmissionModel, ModelSpec};
         seeds = nothing, prob_concluded = nothing, kwargs...
     )
-    # The analytical fast path is only valid when nothing perturbs the
-    # bare offspring law, and the law itself has a closed form. A model
-    # with interventions must route through the simulation-based
-    # wrapper, even with no explicit kwargs, or its interventions would be
-    # silently dropped; a multi-type or multi-window model has no
-    # single-type law to fall back on in the first place. The model's
-    # observation is applied analytically via `observe`.
     if seeds === nothing && prob_concluded === nothing && isempty(kwargs) &&
-            isempty(interventions(m)) && has_single_type_law(m) &&
-            offspring_law_unchanged(m) && offspring_law_unchanged(attributes(m)) &&
-            all(offspring_law_unchanged, progression(m))
-        offspring = single_type_offspring(m)
+            _has_closed_form_law(m)
+        offspring = _closed_form_law(m)
         if isempty(progression(m)) && _has_exact_chain_size(offspring)
             return observe(chain_size_distribution(offspring), observation(m))
         end

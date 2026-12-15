@@ -43,9 +43,9 @@ pmf = [pdf(Poisson(0.9), n) for n in 0:200]
 chain_size_distribution(GeneratingFunctionOffspring(pmf))
 ```
 """
-struct GeneratingFunctionOffspring{G, P}
+struct GeneratingFunctionOffspring{G, M <: Real, P}
     pgf::G
-    mean::Float64
+    mean::M
     pmf::P
 end
 
@@ -93,7 +93,45 @@ end
 # probabilities one at a time.
 function Distributions.pdf(o::GeneratingFunctionOffspring, k::Integer)
     o.pmf === nothing && _no_pmf(o)
-    return 0 <= k < length(o.pmf) ? o.pmf[k + 1] : 0.0
+    o.pmf isa AbstractVector && return 0 <= k < length(o.pmf) ? o.pmf[k + 1] : 0.0
+    return k < 0 ? 0.0 : o.pmf(k)
+end
+
+# Counts to read from the pmf of `offspring`: to its maximum, or until the mass left
+# is negligible. Uses `pdf` only, because `ccdf` has no derivative for a negative binomial.
+function _pmf_support(offspring; tail = 1.0e-14, cap = 100_000)
+    lo = round(Int, minimum(offspring))
+    hi = maximum(offspring)
+    isfinite(hi) && return lo, round(Int, hi)
+    covered = pdf(offspring, lo)
+    k = lo
+    while 1 - covered > tail && k - lo < cap
+        k += 1
+        covered += pdf(offspring, k)
+    end
+    return lo, k
+end
+
+# Binomial thinning of `offspring` with a keep probability that varies between
+# cases: `expect_keep(f)` is the expectation of `f(keep)` over that variation.
+# The pmf is built on demand, in blocks, and cached.
+function _thinned_offspring(offspring, expect_keep)
+    pgf(s) = expect_keep(keep -> _pgf(offspring, 1.0 - keep * (1.0 - s)))
+    mean_ = expect_keep(identity) * _law_mean(offspring)
+    cache = Ref{Vector}(Float64[])
+    function pmf(k)
+        if k >= length(cache[])
+            lo, hi = _pmf_support(offspring)
+            base = [pdf(offspring, n) for n in 0:hi]
+            thinned(keep, upto) = [
+                sum(base[n + 1] * pdf(Binomial(n, keep), j) for n in max(j, lo):hi; init = 0.0)
+                    for j in 0:upto
+            ]
+            cache[] = expect_keep(keep -> thinned(keep, max(k, 2 * length(cache[]), 63)))
+        end
+        return cache[][k + 1]
+    end
+    return GeneratingFunctionOffspring(pgf, mean_, pmf)
 end
 
 """

@@ -25,7 +25,7 @@ _closed_form_value(d::Distribution) = float(mean(d))
 function _closed_form_value(x)
     throw(
         ArgumentError(
-            "Isolation's analytic effect needs a number or a distribution here, " *
+            "An analytic offspring effect needs a number or a distribution here, " *
                 "not a function of the individual; simulate instead."
         )
     )
@@ -252,22 +252,12 @@ function analytic_offspring_effect(
     keep_probability(a, b, ε) =
         _isolation_keep_probability(_isolation_gen_time_cdf(kernel, a), ε, D, a + b)
 
-    isolated_pgf(s) = _closed_form_expectation(
+    # An unisolated case keeps every secondary case, `keep = 1`.
+    expect_keep(f) = (1.0 - q) * f(1.0) + q * _closed_form_expectation(
         incubation,
         a -> _closed_form_expectation(
-            delay, b -> _closed_form_expectation(
-                leak, ε -> _pgf(offspring, 1.0 - keep_probability(a, b, ε) * (1.0 - s))
-            )
+            delay, b -> _closed_form_expectation(leak, ε -> f(keep_probability(a, b, ε)))
         )
     )
-    pgf(s) = (1.0 - q) * _pgf(offspring, s) + q * isolated_pgf(s)
-
-    keep_mean = _closed_form_expectation(
-        incubation, a -> _closed_form_expectation(
-            delay, b -> _closed_form_expectation(leak, ε -> keep_probability(a, b, ε))
-        )
-    )
-    mean_ = (1.0 - q + q * keep_mean) * _law_mean(offspring)
-
-    return GeneratingFunctionOffspring(pgf, mean_)
+    return _thinned_offspring(offspring, expect_keep)
 end
