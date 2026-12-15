@@ -171,6 +171,28 @@ end
         end
     end
 
+    @testset "a pair with a known answer for a delay law, against the window and a timed risk" begin
+        # One seed and one susceptible. The contact time is exponential with mean
+        # g and the delay is exponential with mean θ, so the susceptible is
+        # infected when the contact comes before the delay is over, with
+        # probability θ / (θ + g) and derivative g / (θ + g)^2 in θ.
+        g, θ = 2.0, 3.0
+        window(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        isolation(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g)); progression = _recovery(1.0e6),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+        )
+        for build in (window, isolation)
+            r = decision_gradient(build, [θ], _infected; n_runs = 20000, seed, n_initial = 1)
+            @test abs(r.gradient[1] - g / (θ + g)^2) < 4 * r.stderr[1]
+            @test r.value ≈ 1 + θ / (θ + g) atol = 0.03
+        end
+    end
+
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
         # The draw is a plain float, which has no derivative to track.
         struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
