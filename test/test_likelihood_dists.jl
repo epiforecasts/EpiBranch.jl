@@ -607,6 +607,20 @@ end
         end
     end
 
+    @testset "A stopping keyword makes an intervention model simulate" begin
+        exact = loglikelihood(ChainSizes(sizes), spec)
+        capped(seed) = loglikelihood(
+            ChainSizes(sizes), spec; max_cases = 5, n_sim = 200, rng = StableRNG(seed)
+        )
+        @test capped(1) != capped(2)
+        @test capped(1) != exact
+        # The unreached exact tail P(X >= 5) is read as censoring, not as P(X = 5).
+        @test loglikelihood(ChainSizes([5, 5]), spec; max_cases = 5, n_sim = 2_000, rng = StableRNG(1)) >
+            2 * logpdf(chain_size_distribution(spec), 5)
+        @test loglikelihood(ChainLengths([0, 1]), spec; max_generations = 5, n_sim = 200, rng = StableRNG(1)) !=
+            loglikelihood(ChainLengths([0, 1]), spec)
+    end
+
     @testset "An intervention without a closed form still simulates" begin
         traced = ModelSpec(
             BranchingProcess(NegBin(0.8, 0.5), Gamma(2.0, 2.0));

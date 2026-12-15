@@ -340,7 +340,10 @@ _observed_min_size(o::MinimumSize) = o.min_size
 Log-likelihood of observed chain sizes. With no interventions and a
 single-type offspring law, uses the analytical chain-size distribution
 thinned by a `Reporting` step's detection probability and transformed by the
-observation ([`observe`](@ref)); otherwise simulates and compares the
+observation ([`observe`](@ref)). A model with interventions takes the closed
+form only when they all have one and no stopping keyword (`max_cases`,
+`max_generations`, `max_time`, `stopping_rules`) is given, because the closed
+form cannot censor a capped run. Otherwise it simulates and compares the
 reported chain sizes against the data, honouring `data.seeds` and
 `prob_concluded` as described below. The interventions, progression,
 attributes and observation come from the process for a bare model, or from
@@ -372,7 +375,9 @@ function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec};
         if isempty(interventions(m))
             exact = _exact_chain_size_loglik(data, m, single_type_offspring(process(m)); kwargs...)
             exact === nothing || return exact
-        else
+        elseif !_has_stopping_keywords(; kwargs...)
+            # A cap right-censors the simulated sizes, which the closed form
+            # does not do, so a capped run keeps simulating.
             exact = _exact_chain_size_loglik(data, m, _closed_form_law(m); kwargs...)
             exact === nothing || return exact
         end
@@ -381,6 +386,16 @@ function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec};
         data, process(m), interventions(m), attributes(m),
         progression(m), observation(m), recorder(m); kwargs...
     )
+end
+
+# Whether a call names any of the keywords that stop a simulation early.
+function _has_stopping_keywords(;
+        max_cases = missing, max_generations = missing, max_time = nothing,
+        stopping_rules = nothing, kwargs...
+    )
+    return !(ismissing(max_cases) || isnothing(max_cases)) ||
+        !(ismissing(max_generations) || isnothing(max_generations)) ||
+        max_time !== nothing || stopping_rules !== nothing
 end
 
 # The exact log-likelihood under the law `offspring`, or `nothing` where the
@@ -509,7 +524,8 @@ which keeps memory bounded for a model whose cases grow without limit. Lower
 """
 function loglikelihood(data::ChainLengths, m::Union{TransmissionModel, ModelSpec}; kwargs...)
     # As for chain sizes, the exact path is taken before the simulating core.
-    if _has_closed_form_law(m) && _has_chain_length_law(_closed_form_law(m))
+    if _has_closed_form_law(m) && _has_chain_length_law(_closed_form_law(m)) &&
+            (isempty(interventions(m)) || !_has_stopping_keywords(; kwargs...))
         return _chain_length_closed_loglik(
             data, _closed_form_law(m), attributes(m), progression(m), observation(m);
             kwargs...
