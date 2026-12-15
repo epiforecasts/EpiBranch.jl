@@ -6,7 +6,7 @@ The page has two examples, both using [NeuralEstimators.jl](https://github.com/m
 
 ## Weekly counts on a large network
 
-The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible, and the posterior can be learned from simulations. Here the posterior is a Gaussian mixture, for weekly reported counts with two parameters. We hold out a separate set of simulations during training. The loss on that set shows whether training is still improving or has begun to overfit. The calibration check below tests the trained estimator.
+The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible, and the posterior can be learned from simulations. Here the posterior is a Gaussian mixture, for weekly reported counts with two parameters.
 
 ### The model and the data
 
@@ -42,7 +42,6 @@ function reported_counts(θ, D, rng)
     return [rand(rng, Binomial(k, reporting)) for k in weekly]
 end
 
-# n draws from the prior and one simulated dataset for each, in columns.
 function simulate_table(n, tag)
     logθ = rand(StableRNG(hash((tag, :logθ))), Uniform(log(10), log(60)), n)
     D = rand(StableRNG(hash((tag, :D))), Uniform(3, 14), n)
@@ -72,7 +71,7 @@ sizes = [1_000, 3_000, 10_000]
 nothing # hide
 ```
 
-The summary network is a small multilayer perceptron from the 12 weekly values to six summaries. It first divides the log counts, which reach about 7, by 5: without this the training loss became `NaN` in the first epoch. The posterior is a Gaussian mixture conditioned on the summaries. The networks are trained one after another: the training already uses all the threads, and several trainings at once ran much more slowly per epoch.
+The summary network is a small multilayer perceptron from the 12 weekly values to six summaries. It first divides the log counts by 5, because without this the training loss became `NaN`. The posterior is a Gaussian mixture conditioned on the summaries.
 
 ```@example netcal
 function fit_estimator(n)
