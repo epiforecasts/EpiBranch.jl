@@ -638,6 +638,14 @@ compile_household_pairs
 HouseholdFinalStatuses
 ```
 
+#### Mass-action data
+
+```@docs
+mass_action_infections
+MassActionInfections
+Distributions.loglikelihood(::MassActionInfections, ::HomogeneousProcess)
+```
+
 #### Network data
 
 ```@docs
