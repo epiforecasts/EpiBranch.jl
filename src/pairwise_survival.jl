@@ -2173,7 +2173,15 @@ mutable struct _LogSumExpAcc{T}
 end
 _LogSumExpAcc{T}() where {T} = _LogSumExpAcc{T}(T(-Inf), zero(T), 0)
 function _push!(acc::_LogSumExpAcc{T}, x) where {T}
-    T <: Real || return _push_masked!(acc, x)
+    if !(T <: Real)
+        # Traced numbers cannot steer a branch.
+        m = max(acc.m, x)
+        shift = ifelse(m == -Inf, zero(m), m)
+        acc.s = acc.s * exp(acc.m - shift) + exp(x - shift)
+        acc.m = T(m)
+        acc.nseen += 1
+        return acc
+    end
     _is_minus_inf(x) && return acc
     if acc.nseen == 0
         acc.m = T(x)
@@ -2184,17 +2192,6 @@ function _push!(acc::_LogSumExpAcc{T}, x) where {T}
     else
         acc.s += exp(x - acc.m)
     end
-    acc.nseen += 1
-    return acc
-end
-# A traced number is not a `Real` and cannot steer a branch, so the accumulator
-# updates through `max` and `ifelse`. A `-Inf` term adds `exp(-Inf) = 0`, and the
-# shift is held at zero until a finite term arrives so that no `-Inf - -Inf` forms.
-function _push_masked!(acc::_LogSumExpAcc{T}, x) where {T}
-    m = max(acc.m, x)
-    shift = ifelse(m == -Inf, zero(m), m)
-    acc.s = acc.s * exp(acc.m - shift) + exp(x - shift)
-    acc.m = T(m)
     acc.nseen += 1
     return acc
 end
@@ -2679,7 +2676,6 @@ function _component_loglik(
         end
     end
     v = _value(acc)
-    # A traced `-Inf` is not caught here, and `ll + v` is `-Inf` anyway.
     _is_minus_inf(v) === true && return T(-Inf)
     return ll + v
 end

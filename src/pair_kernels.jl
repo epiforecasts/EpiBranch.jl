@@ -652,8 +652,6 @@ _fast_loghazard(k::_LOGCCDF_FAMILIES, τ::Real) = logpdf(k, τ) - logccdf(k, τ)
 function _loghazard(k, τ::Real)
     lh = _fast_loghazard(k, τ)
     # Other NaNs (a NaN time or NaN kernel parameters) are left to propagate.
-    # The test is a non-short-circuit `&` so that a traced value, which cannot
-    # steer a branch, goes through `ifelse`.
     nan = isnan(lh) & !isnan(τ)
     nan isa Bool && !nan && return lh
     return ifelse(nan & (logpdf(k, τ) == -Inf), oftype(lh, -Inf), lh)

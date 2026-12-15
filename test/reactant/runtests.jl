@@ -54,8 +54,6 @@ Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
     @test rpairs isa EpiBranch.PairwiseSurvivalData
     @test Array(rpairs.stop) == pairs.stop
 
-    # The data and layout are constants of the compiled function. Only the
-    # kernel parameter is traced.
     loglik(rate) = pairwise_surv_loglik(ExponentialRate(rate), data, layout)
     rate = ConcreteRNumber(0.25)
     compiled = Reactant.@compile loglik(rate)
