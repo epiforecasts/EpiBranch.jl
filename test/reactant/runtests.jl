@@ -4,7 +4,9 @@ Pkg.instantiate()
 
 using Test
 using Distributions
+using Enzyme
 using EpiBranch
+using ForwardDiff
 using Reactant
 using StableRNGs
 
@@ -52,11 +54,12 @@ Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
     @test rpairs isa EpiBranch.PairwiseSurvivalData
     @test Array(rpairs.stop) == pairs.stop
 
-    # Compiling the likelihood still fails. Once it works, this reports an unexpected pass.
     loglik(rate) = pairwise_surv_loglik(ExponentialRate(rate), data, layout)
     rate = ConcreteRNumber(0.25)
-    @test_broken begin
-        compiled = Reactant.@compile loglik(rate)
-        compiled(rate) ≈ loglik(0.25)
-    end
+    compiled = Reactant.@compile loglik(rate)
+    @test Float64(compiled(rate)) ≈ loglik(0.25)
+
+    grad(rate) = Enzyme.gradient(Enzyme.Reverse, loglik, rate)[1]
+    compiled_grad = Reactant.@compile grad(rate)
+    @test Float64(compiled_grad(rate)) ≈ ForwardDiff.derivative(loglik, 0.25)
 end

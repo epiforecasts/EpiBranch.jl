@@ -653,8 +653,9 @@ _fast_loghazard(k::_LOGCCDF_FAMILIES, τ::Real) = logpdf(k, τ) - logccdf(k, τ)
 function _loghazard(k, τ::Real)
     lh = _fast_loghazard(k, τ)
     # Other NaNs (a NaN time or NaN kernel parameters) are left to propagate.
-    isnan(lh) && !isnan(τ) && logpdf(k, τ) == -Inf && return oftype(lh, -Inf)
-    return lh
+    nan = isnan(lh) & !isnan(τ)
+    nan isa Bool && !nan && return lh
+    return ifelse(nan & (logpdf(k, τ) == -Inf), oftype(lh, -Inf), lh)
 end
 
 SurvivalDistributions.hazard(k::_CalendarScaledKernel, τ::Real) = _calendar_hazard(k, τ)
