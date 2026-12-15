@@ -1,6 +1,6 @@
 # Screening and fitting a large network by history matching and ABC
 
-On a large network no likelihood is cheap, but simulation is: its cost grows with the number of cases, and a run on a network of 10,000 people takes a few milliseconds. This page shows two ways to use that on weekly reported counts, and why a third does not work here. [History matching](https://doi.org/10.1016/j.jcp.2008.10.035) with Gaussian-process emulators rules out regions of parameter space after a few dozen simulations, before any expensive work. Approximate Bayesian computation (ABC) by rejection gives a posterior from one table of simulations, which is reused for every dataset. A Gaussian synthetic likelihood built on the emulators is the obvious alternative, and it is not calibrated for these data. [Neural posterior estimation on a large network](@ref) fits the same model with a neural network.
+On a large network no likelihood is cheap, but simulation is: its cost grows with the number of cases, and a run on a network of 10,000 people takes a few milliseconds. This page shows two ways to use that on weekly reported counts, and why a third does not work here. [History matching](https://doi.org/10.1016/j.jcp.2008.10.035) with Gaussian-process emulators rules out regions of parameter space after a few dozen simulations, before any expensive work. Approximate Bayesian computation (ABC) by rejection gives a posterior from one table of simulations, which is reused for every dataset. A Gaussian synthetic likelihood built on the emulators is the obvious alternative, but it is not calibrated for these data. [Neural posterior estimation on a large network](@ref) fits the same model with a neural network.
 
 ## The model and the data
 
@@ -51,11 +51,11 @@ z_obs = log1p.(reported_counts(35.0, 8.0, StableRNG(100)))
 println("Reported cases: ", round.(Int, expm1.(z_obs)))
 ```
 
-The values 35 and 8 only generate the data, and are used to check the results. The analysis treats the network, the reporting probability, the three index cases and the 12-week window as known.
+The values 35 and 8 generate the data and serve to check the results. The analysis treats the network, the reporting probability, the three index cases and the 12-week window as known.
 
 ## Screening by history matching
 
-History matching asks which parameters could have produced the data, not which are most probable. We simulate at 60 parameter sets from the prior and fit one Gaussian-process emulator for each week's log count. The emulator is a squared-exponential kernel, with its length scale and the variance of the simulation noise chosen by grid search over the marginal likelihood. Its prediction at a new parameter set has a mean `μ`, a variance `v` for the emulator's own uncertainty, and the noise variance `ν` of a single simulation.
+History matching finds the parameters that could have produced the data, without ranking them by probability. We simulate at 60 parameter sets from the prior and fit one Gaussian-process emulator for the log count of each week. The emulator is a squared-exponential kernel, with its length scale and the variance of the simulation noise chosen by grid search over the marginal likelihood. Its prediction at a new parameter set has a mean `μ`, a variance `v` for the uncertainty of the emulator, and the noise variance `ν` of a single simulation.
 
 ```@example netscreen
 sqexp(A, B, ℓ) = [exp(-sum(abs2, (A[:, i] .- B[:, j]) ./ ℓ) / 2) for i in axes(A, 2), j in axes(B, 2)]
@@ -79,7 +79,7 @@ end
 nothing # hide
 ```
 
-The implausibility of a parameter set is the largest, over the 12 weeks, of the distance between the observed value and the emulator mean, in units of the standard deviation of `v + ν`. A parameter set with implausibility above 3 is ruled out. The ones that remain are the "not ruled out yet" region. We evaluate on a grid over the unit square. A second wave puts 60 new simulations in what remains, which sharpens the emulators where it matters, and rules out more.
+The implausibility of a parameter set is the largest, over the 12 weeks, of the distance between the observed value and the emulator mean, in units of the standard deviation of `v + ν`. A parameter set with implausibility above 3 is ruled out. The ones that remain are the "not ruled out yet" region. We evaluate on a grid over the unit square. A second wave puts 60 new simulations in the remaining region. This sharpens the emulators where it matters and rules out more.
 
 ```@example netscreen
 function implausibility(U, Z, candidates)
@@ -107,11 +107,11 @@ println("Share of the prior not ruled out: ",
     round(size(remaining2, 2) / size(candidates, 2), digits = 2), " after wave 2 (120 simulations)")
 ```
 
-In a run of this page, wave 1 rules out about 80% of the prior and wave 2 a little more, with 120 simulations in all. Screening bounds where the answer can be. It does not give a posterior, and the region left is wider than the posterior below. Its use is to cut the range before simulations that cost more, such as larger networks or many replicates.
+In a run of this page, wave 1 rules out about 80% of the prior and wave 2 a little more, with 120 simulations in all. Screening bounds where the answer can lie but gives no posterior: the remaining region is wider than the posterior below. It serves to cut the range before more expensive simulations, such as larger networks or many replicates.
 
 ## Approximate Bayesian computation from a table of simulations
 
-A posterior needs more simulations, but they need not depend on the data. We simulate once from the whole prior, 10,000 parameter sets, and keep a table of parameters and weekly counts. For any dataset, ABC by rejection keeps the 100 parameter sets whose simulated counts are closest to it, which is a 1% acceptance, and their parameters are the posterior sample. The distance is the Euclidean distance between the 12 log counts, each in units of its standard deviation across the table.
+A posterior needs more simulations, but they need not depend on the data. We simulate once from the whole prior, 10,000 parameter sets, and keep a table of parameters and weekly counts. For any dataset, ABC by rejection keeps the 100 parameter sets whose simulated counts are closest to it, a 1% acceptance rate. Their parameters form the posterior sample. The distance is the Euclidean distance between the 12 log counts, each in units of its standard deviation across the table.
 
 ```@example netscreen
 U_table = rand(StableRNG(21), 2, 10_000)
@@ -181,7 +181,7 @@ end
 println("Synthetic likelihood: coverage of the 90% interval for log θ and D: ", round.(inside ./ 300, digits = 2))
 ```
 
-In a run of this page the coverage was 0.67 and 0.72, well below 0.9, so the intervals are too narrow, where ABC from the table was calibrated. Most of the noise in the weekly counts is a random shift in the timing of the outbreak, which moves all weeks together, and independent Gaussians per week cannot represent that.
+In a run of this page the coverage was 0.67 and 0.72, well below 0.9: the intervals are too narrow, unlike those of ABC from the table, which were calibrated. Most of the noise in the weekly counts is a random shift in the timing of the outbreak, which moves all weeks together. Independent Gaussians per week cannot represent that.
 
 ## The posterior for the data
 
