@@ -636,7 +636,7 @@ end
 function shorthand_window(from, until)
     return RouteWindow(
         :transmission; from = something(from, :infection),
-        until = something(until, ()), removed_by_interventions = true, kernel = nothing
+        until = something(until, ()), kernel = nothing
     )
 end
 
@@ -2149,9 +2149,8 @@ way, which read that relationship rather than the proposals.
 
 A model with several transmission routes passes `routes`, a collection of
 `(RouteWindow, targets)` pairs, in place of `from`/`until`/`targets`. Each route
-opens and closes on its own window, and only a route with
-`removed_by_interventions` can be cut by the interventions'
-removals and blocked by removal risks such as isolation; among those routes,
+opens and closes on its own window, and the interventions'
+removals and removal risks such as isolation can cut any of them;
 [`risk_applies`](@ref) decides which interventions reach each one by
 its `name`, so a measure can close one route and leave another open. A case
 infected along one of these routes has the route's `name` in its

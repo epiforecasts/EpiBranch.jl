@@ -1460,7 +1460,7 @@ end
     comm = [[3], Int[], Int[]]
     a, b = Exponential(4.0), Gamma(2.0, 3.0)
     windows = [
-        RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = a, reach = hh),
+        RouteWindow(:household; until = (:recovered,), kernel = a, reach = hh),
         RouteWindow(:community; until = (:recovered,), kernel = (i, j) -> b, reach = comm),
     ]
     data = RoutedInfections(
@@ -1491,11 +1491,11 @@ end
     # A susceptibility effect scales the hazard of every route: halving every
     # rate from time 0 is the same as doubling the mean of each kernel.
     exps = [
-        RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(4.0), reach = hh),
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(4.0), reach = hh),
         RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
     ]
     halved = [
-        RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(8.0), reach = hh),
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(8.0), reach = hh),
         RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0), reach = comm),
     ]
     vaxed = RoutedInfections(
@@ -1526,7 +1526,7 @@ end
 
     empty_contacts = [Int[], Int[]]
     windows = [
-        RouteWindow(:household; removed_by_interventions = false, until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
+        RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
     ]
     args = (
