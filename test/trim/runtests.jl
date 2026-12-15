@@ -13,8 +13,9 @@ using EpiBranch
     else
         juliac = joinpath(Sys.BINDIR, "..", "share", "julia", "juliac", "juliac.jl")
         exe = joinpath(mktempdir(), "epibranch" * (Sys.iswindows() ? ".exe" : ""))
-        # Julia 1.12 needs `--experimental` for `--trim`; later releases may
-        # not accept the flag, so retry without it and show the build output.
+        # Julia 1.12 requires `--experimental` for `--trim`. Later releases
+        # may reject the flag, so the build is retried without it. The build
+        # output is shown.
         built = false
         for flags in (["--experimental"], String[])
             build = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())
