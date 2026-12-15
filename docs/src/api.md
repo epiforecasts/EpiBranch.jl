@@ -888,6 +888,8 @@ EpiBranch.apply_trace!
 ```@docs
 EpiBranch.vaccine_effect
 EpiBranch.dose_action
+EpiBranch.revisable_dose_action
+EpiBranch.may_move_dose
 EpiBranch.record_dose!
 EpiBranch.record_effect_draws!
 EpiBranch.store_draw!

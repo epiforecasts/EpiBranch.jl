@@ -229,6 +229,27 @@ end
         )
     end
 
+    @testset "A revised dose moves to a later date unless the vaccination says otherwise" begin
+        # `_TestCampaignVaccination` keeps the default `may_move_dose`; a ring
+        # vaccination keeps its earlier-only rule.
+        function revise(v, first_at, later_at)
+            ind = Individual(id = 2, parent_id = 1, infection_time = 0.0)
+            EpiBranch.initialise_individual!(v, ind, nothing)
+            state = (rng = StableRNG(1),)
+            EpiBranch.revisable_dose_action(v, ind, 1.0, first_at).claim!(ind, first_at, state)
+            EpiBranch.revisable_dose_action(v, ind, 2.0, later_at).claim!(ind, later_at, state)
+            return ind.state[EpiBranch._vaccination_time_key(EpiBranch.dose_label(v))]
+        end
+        custom = _TestCampaignVaccination(VaccineEffect(leaky_efficacy = 1.0), 0.0)
+        @test EpiBranch.may_move_dose(custom, 3.0, 5.0)
+        @test revise(custom, 3.0, 5.0) == 5.0
+        @test revise(custom, 5.0, 3.0) == 3.0
+        rv = RingVaccination(leaky_efficacy = 1.0)
+        @test !EpiBranch.may_move_dose(rv, 3.0, 5.0)
+        @test revise(rv, 3.0, 5.0) == 3.0
+        @test revise(rv, 5.0, 3.0) == 3.0
+    end
+
     @testset "A user-defined vaccination inherits the shared machinery" begin
         v = _TestCampaignVaccination(
             VaccineEffect(
