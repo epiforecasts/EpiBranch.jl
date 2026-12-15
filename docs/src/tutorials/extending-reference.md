@@ -98,7 +98,7 @@ underscore are internal.
 | `:infection_aborted_time` | `Float64` | — | Simulation, through `abort_infection!` (for example by `RingVaccination`'s `post_exposure_efficacy`) | Any intervention hook |
 | `:_settled` | `Bool` | `false` | Simulation (action delivery) | Once a case's own round of action discovery has run; internal, read through `is_settled` |
 | `:_intervention_actions` | `Dict` | `Dict()` | Any intervention using the action protocol | `action_draw!`; internal. Each intervention's own draws for this person, so a draw is made once and reread |
-| `:reporting_time` | `Float64` | `Inf` | `Reporting` transition | `resolve_individual!` / after the simulation; reset to `Inf` by `censor_after_outcome!` if it falls after `:outcome_time` and the outcome is death |
+| `:reporting_time` | `Float64` | `Inf` | `Reporting` transition | `resolve_individual!` / after the simulation; never cancelled by an outcome |
 | `:admitted` | `Bool` | `false` | `Hospitalisation` transition | `resolve_individual!`; reset to `false` by `censor_after_outcome!` if `:admission_time` falls after `:outcome_time` |
 | `:admission_time` | `Float64` | `Inf` | `Hospitalisation` transition | `resolve_individual!`; reset to `Inf` by `censor_after_outcome!` if it falls after `:outcome_time` |
 | `:trajectory` | `Function` | — | `within_host` attribute builder | Read through `trajectory_value`; a function of the days since infection returning the measured quantity (a load, a titre) |
@@ -110,7 +110,8 @@ underscore are internal.
 | `:recovery_candidate_time` | `Float64` | `Inf` | `Recovery` transition | `resolve_individual!` |
 | `:outcome` | `Symbol` | — | Any terminal transition (`Death`, `Recovery`, `Transition(...; terminal = true)`, your own) | `resolve_individual!` (terminal) |
 | `:outcome_time` | `Float64` | — | Any terminal transition (`Death`, `Recovery`, `Transition(...; terminal = true)`, your own) | `resolve_individual!` (terminal) |
-| `:reported` | `Bool` | `false` | `Reporting` transition | `resolve_individual!` / after the simulation; reset to `false` by `censor_after_outcome!` if `:reporting_time` falls after `:outcome_time` and the outcome is death |
+| `:outcome_ends_course` | `Bool` | — | The winning terminal transition | Set with `:outcome` from [`EpiBranch.ends_clinical_course`](@ref); only when it is `true` does `censor_after_outcome!` run on the other steps |
+| `:reported` | `Bool` | `false` | `Reporting` transition | `resolve_individual!` / after the simulation; never cancelled by an outcome |
 | `:cluster_theta` | `Float64` | — | `ClusterMixed` | First read in a simulation |
 | `:vaccine_acceptance` | `Float64` | — | `vaccine_acceptance` | Creation (default key; can be changed) |
 | `:infectious_time` | `Float64` | `Inf` | `Transition(:infectious, …)` | `resolve_individual!` |
@@ -767,7 +768,8 @@ ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
-the case died or recovered. Such a transition passes
+an outcome that ends the clinical course ([`EpiBranch.ends_clinical_course`](@ref),
+`Death` by default). Such a transition passes
 `censor = min(infection_aborted_time(ind), outcome_time(ind))` to
 `transition_term`, so the term is censored at whichever came first.
 

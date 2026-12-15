@@ -21,18 +21,20 @@ using StableRNGs
         ind = Individual(; id = 1, infection_time = 0.0)
         ind.state[:outcome] = :died
         ind.state[:outcome_time] = 2.0
-        ind.state[:reported] = true
-        ind.state[:reporting_time] = 3.0
+        ind.state[:outcome_ends_course] = true
+        ind.state[:admitted] = true
+        ind.state[:admission_time] = 3.0
         ind.state[:infection_time] = 0.0
-        EpiBranch.censor_after_outcome!(Reporting(delay = 3.0, from = :infection), ind)
-        @test !ind.state[:reported]
-        @test ind.state[:reporting_time] == Inf
+        EpiBranch.censor_after_outcome!(Hospitalisation(delay = 3.0, from = :infection), ind)
+        @test !ind.state[:admitted]
+        @test ind.state[:admission_time] == Inf
     end
 
     @testset "Waning timed from a terminal state that lost the race is censored" begin
         ind = Individual(; id = 1, infection_time = 0.0)
         ind.state[:outcome] = :deceased
         ind.state[:outcome_time] = 3.0
+        ind.state[:outcome_ends_course] = true
         ind.state[:recovered_time] = 5.0
         ind.state[:susceptible_again] = true
         ind.state[:susceptible_again_time] = 6.0
@@ -58,6 +60,7 @@ using StableRNGs
         ind = Individual(; id = 1, infection_time = 0.0)
         ind.state[:outcome] = :recovered
         ind.state[:outcome_time] = 5.0
+        ind.state[:outcome_ends_course] = true
         ind.state[:recovered_time] = 5.0
         ind.state[:susceptible_again] = true
         ind.state[:susceptible_again_time] = 6.0

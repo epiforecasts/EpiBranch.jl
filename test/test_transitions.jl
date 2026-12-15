@@ -170,19 +170,18 @@ EpiBranch.observation(m::SingleSpawnModel) = m.observation
     end
 
     @testset "A non-terminal event after the outcome is censored" begin
-        # Admission delay (10 days) outlasts recovery (2 days) for every case,
-        # so every admission this would otherwise record falls after the
-        # outcome that ends the case's clinical course.
+        # Admission delay (10 days) outlasts death (2 days) for every case, so
+        # every admission this would otherwise record falls after the death.
         rng = StableRNG(10)
         model = BranchingProcess(Poisson(1.5), Exponential(5.0))
         hosp = Hospitalisation(delay = (rng, ind) -> 10.0, probability = 1.0)
-        recovery = Recovery(delay = (rng, ind) -> 2.0)
+        death = Death(delay = (rng, ind) -> 2.0, probability = 1.0)
         state = tsim(
-            model; attributes = clinical, transitions = [hosp, recovery],
+            model; attributes = clinical, transitions = [hosp, death],
             max_cases = 50, rng = rng
         )
         for ind in filter(is_infected, individuals(state))
-            @test ind.state[:outcome] == :recovered
+            @test ind.state[:outcome] == :died
             @test ind.state[:admitted] == false
             @test ind.state[:admission_time] == Inf
         end
@@ -251,29 +250,52 @@ EpiBranch.observation(m::SingleSpawnModel) = m.observation
         end
     end
 
-    @testset "A report due after recovery stands, one due after death does not" begin
+    @testset "No outcome cancels a report, and only Death cancels an admission" begin
         model = BranchingProcess(Poisson(1.5), Exponential(5.0))
-        rep = Reporting(delay = (rng, ind) -> 10.0, from = :infection)
-        recovered = Transition(
-            :recovered; from = :infection, delay = 5.0, terminal = true
-        )
-        state = tsim(
-            model; attributes = clinical, transitions = [recovered, rep],
-            max_cases = 50, rng = StableRNG(31)
-        )
-        for ind in filter(is_infected, individuals(state))
-            @test ind.state[:reported]
-            @test ind.state[:reporting_time] ≈ ind.infection_time + 10.0
+        late = (rng, ind) -> 10.0
+        outcomes = [
+            Death(delay = 5.0, probability = 1.0, from = :infection) => true,
+            Transition(:died; from = :infection, delay = 5.0, terminal = true) => false,
+            Transition(:dead; from = :infection, delay = 5.0, terminal = true) => false,
+            Transition(:recovered; from = :infection, delay = 5.0, terminal = true) => false,
+        ]
+        for (outcome, ends) in outcomes
+            @test ends_clinical_course(outcome) == ends
+            rep = Reporting(delay = late, from = :infection)
+            hosp = Hospitalisation(delay = late, probability = 1.0, from = :infection)
+            for (step, key, tkey, cancelled) in (
+                    (rep, :reported, :reporting_time, false),
+                    (hosp, :admitted, :admission_time, ends),
+                )
+                state = tsim(
+                    model; attributes = clinical, transitions = [outcome, step],
+                    max_cases = 50, rng = StableRNG(31)
+                )
+                for ind in filter(is_infected, individuals(state))
+                    @test ind.state[key] == !cancelled
+                    @test ind.state[tkey] ==
+                        (cancelled ? Inf : ind.infection_time + 10.0)
+                end
+            end
         end
-        died = Death(delay = 5.0, probability = 1.0, from = :infection)
-        state2 = tsim(
-            model; attributes = clinical, transitions = [died, rep],
-            max_cases = 50, rng = StableRNG(32)
-        )
-        for ind in filter(is_infected, individuals(state2))
-            @test !ind.state[:reported]
-            @test ind.state[:reporting_time] == Inf
+    end
+
+    @testset "The likelihood scores an event after an outcome by the same rule" begin
+        admission_delay = Exponential(2.0)
+        hosp = Hospitalisation(delay = admission_delay, probability = 0.6)
+        function loglik(ends_course)
+            ind = Individual(id = 1, infection_time = 0.0)
+            ind.state[:infected] = true
+            ind.state[:onset_time] = 1.0
+            ind.state[:admitted] = true
+            ind.state[:admission_time] = 6.0
+            ind.state[:outcome] = :recovered
+            ind.state[:outcome_time] = 5.0
+            ind.state[:outcome_ends_course] = ends_course
+            return EpiBranch.transition_loglik(hosp, ind)
         end
+        @test loglik(false) ≈ log(0.6) + logpdf(admission_delay, 5.0)
+        @test loglik(true) ≈ log1p(-0.6 * cdf(admission_delay, 4.0))
     end
 
     @testset "Required-field validation catches missing :onset_time" begin

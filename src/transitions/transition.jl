@@ -33,7 +33,8 @@ reached (`Inf` if never), under the name `Symbol(state, :_time)`, so
 versions of this step with fixed names.
 
 A non-terminal transition (`terminal = false`, the default) that resolves
-after the case's outcome is reset to "did not occur": see
+after an outcome that ends the clinical course (`Death` by default, see
+[`ends_clinical_course`](@ref)) is reset to "did not occur": see
 [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
 
 # Examples

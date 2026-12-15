@@ -1452,12 +1452,13 @@ share one random draw, and a case whose infection ended early, before the
 transition could take effect. [The likelihood of a custom transition](@ref)
 explains both.
 
-A treatment drawn after the case has died or recovered did not happen. The
+A treatment drawn after the case has died did not happen. The
 `censor` passed to `transition_term` above reads it that way, and the
 transition says so on the case too with a
-[`EpiBranch.censor_after_outcome!`](@ref) method, as the built-in `Reporting`
-and `Hospitalisation` do. The package calls it once the case's outcome is
-known:
+[`EpiBranch.censor_after_outcome!`](@ref) method, as the built-in
+`Hospitalisation` does. The package calls it once the case's outcome is
+known, but only when that outcome ends the clinical course
+([`EpiBranch.ends_clinical_course`](@ref), `Death` by default):
 
 ```@example transitions_dev
 function EpiBranch.censor_after_outcome!(::AntiviralTreatment, ind)

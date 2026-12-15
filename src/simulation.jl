@@ -1257,6 +1257,7 @@ function _resolve_transitions!(state::SimulationState, individual, transitions)
     # likelihoods for the new one.
     delete!(individual.state, :outcome)
     delete!(individual.state, :outcome_time)
+    delete!(individual.state, :outcome_ends_course)
     _each(transitions) do transition
         initialise_individual!(transition, individual, state)
         return nothing
