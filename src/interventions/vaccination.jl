@@ -936,7 +936,7 @@ _is_zero(x) = false
 # draw, not branched on, so that a StochasticAD pass differentiates the draw
 # itself, without a continuous relaxation of it that would reintroduce leaky
 # semantics.
-function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
+function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng; symptoms = true)
     effect = vaccine_effect(v)
     label = dose_label(effect)
     contact.state[_vaccinated_key(label)] = true
@@ -944,7 +944,11 @@ function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng)
     draw = draw_protection(effect, rng, contact)
     contact.state[_vaccine_draw_key(label)] = draw
     contact.state[_immunity_time_key(label)] = vacc_t + immunity_delay(effect, draw)
-    _record_disease_protection!(contact, label, disease_protection(effect, draw), rng)
+    ladder = disease_protection(effect, draw)
+    # A dose to a settled contact draws no symptom protection, to leave their
+    # case unchanged.
+    symptoms || (ladder = Base.structdiff(ladder, NamedTuple{(_SYMPTOMATIC,)}))
+    _record_disease_protection!(contact, label, ladder, rng)
     record_effect_draws!(v, contact, label, rng)
     return nothing
 end
@@ -1182,16 +1186,19 @@ in the meantime, so counts of later doses are counts of doses scheduled.
 In network and household models, infectors settle in order of infection, not
 of isolation, so a contact can be traced late from one infector and later
 traced earlier still from a second infector whose own isolation came first. A
-contact not yet settled has their dose moved to the earliest trace found
-rather than staying at the first; a settled contact's dose, and a dose
-another vaccination already gave, keep their date.
+contact has their dose moved to the earliest trace found rather than
+staying at the first, and a contact settled before any dose gets one from a
+later trace. A dose given to a settled contact leaves their
+infection, onset and onward transmission unchanged. A dose another vaccination already
+gave keeps its date.
 
-A person traced only after their own infection has settled gets no dose, or no
-earlier dose. Their infection, onset and onward transmission are not revised,
-so `post_exposure_efficacy` and `infectiousness_efficacy` understate the effect of the
-dose for them. On a random network of 300 nodes with a mean of six contacts,
-`ContactTracing` (`depth = 2`) from symptom onset and both efficacies 0.8, this
-concerned 2% of cases with 90% of contacts traced and 11% with 50% traced. At
+A person traced only after their own infection has settled is given a dose, but
+the dose does not change their infection, onset or onward transmission.
+`post_exposure_efficacy` and `infectiousness_efficacy` therefore understate the
+effect of the dose for them. On a random network of 300 nodes with a mean of six
+contacts, `ContactTracing` (`depth = 2`) from symptom onset and both efficacies
+0.8, such people were 2% of cases with 90% of contacts traced and 11% with 50%
+traced (measured before these contacts were given a dose). At
 most 3% of cases were infected by these people after a dose could have taken
 effect. The final size is therefore overstated by at most that share times
 `infectiousness_efficacy`.

@@ -259,8 +259,7 @@ end
 
 Log-likelihood of an outbreak over several routes under `windows`, a collection of
 [`RouteWindow`](@ref)s in the same order as `data`'s routes, giving the
-kernel and ending states of each route and whether interventions
-([`removed_by_interventions`](@ref EpiBranch.removed_by_interventions)) end it.
+kernel and ending states of each route. Interventions end every route.
 
 The survival of each susceptible is the sum of the cumulative hazards of every
 route from every possible infector on it (routes are independent competing
@@ -294,7 +293,7 @@ using EpiBranch, Distributions
 household = [[2, 3], [1, 3], [1, 2], Int[]]
 community = [[4], Int[], Int[], [1]]
 windows = [
-    RouteWindow(:household; until = (:recovered,), removed_by_interventions = false,
+    RouteWindow(:household; until = (:recovered,),
         kernel = Exponential(4.0), reach = household),
     RouteWindow(:community; until = (:recovered,), kernel = Exponential(20.0),
         reach = community),
