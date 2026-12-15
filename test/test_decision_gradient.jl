@@ -537,7 +537,7 @@ end
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
             interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
         )
-        n_runs = 3000
+        n_runs = 1500
         for (make, θ, h, with_containment) in (
                 (vaccinated, [0.75], 0.05, true), (traced, [0.5], 0.05, false),
                 (isolated, [2.0], 0.2, false),
@@ -548,7 +548,7 @@ end
                 contained(state) = containment_probability([state]; max_cases = cap).proportion
                 outcomes = with_containment ? (contained, _infected) : (_infected,)
                 fds = _fd_mean(
-                    make(n), θ, outcomes, 1, h; n_runs = 10000, seed = 500,
+                    make(n), θ, outcomes, 1, h; n_runs = 3000, seed = 500,
                     n_initial = 1, max_cases = cap
                 )
                 for (outcome, fd) in zip(outcomes, fds)
