@@ -172,10 +172,7 @@ end
     end
 
     @testset "a pair with a known answer for a delay law, against the window and a timed risk" begin
-        # One seed and one susceptible. The contact time is exponential with mean
-        # g and the delay is exponential with mean θ, so the susceptible is
-        # infected when the contact comes before the delay is over, with
-        # probability θ / (θ + g) and derivative g / (θ + g)^2 in θ.
+        # Infection probability θ / (θ + g), derivative g / (θ + g)^2 in θ.
         g, θ = 2.0, 3.0
         window(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(g));

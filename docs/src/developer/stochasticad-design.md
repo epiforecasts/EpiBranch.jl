@@ -130,7 +130,7 @@ A package extension, `EpiBranchStochasticADExt`, like the ForwardDiff and Enzyme
 
 ## Targets
 
-Derivatives of the containment probability and the final size are taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared as above. The tests cover the tracing coverage and the vaccine protection for both outcomes on a network, and the isolation delay, the tracing delay and the incubation period (as the mean of an exponential law) for both outcomes. Each is compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: with an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ`, the susceptible is infected with probability `θ / (θ + g)`.
+Derivatives of the containment probability and the final size are taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared as above. The tests cover the tracing coverage and the vaccine protection for both outcomes on a network, and the isolation delay, the tracing delay and the incubation period (as the mean of an exponential law) for both outcomes. Each is compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ` give infection probability `θ / (θ + g)`.
 
 ## Not covered
 
