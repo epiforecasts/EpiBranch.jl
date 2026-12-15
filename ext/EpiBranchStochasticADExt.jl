@@ -21,17 +21,18 @@ mutable struct _Recorder{R <: AbstractRNG, T} <: AbstractRNG
     indices::Vector{Int}
     draws::Vector{T}
     timed::Bool
+    split::Bool
     score::Float64
 end
 
-_Recorder(rng::AbstractRNG, forced = Dict{Int, Int}()) =
-    _Recorder(rng, 0, forced, Int[], Any[], false, 0.0)
+_Recorder(rng::AbstractRNG, forced = Dict{Int, Int}(); split = false) =
+    _Recorder(rng, 0, forced, Int[], Any[], false, split, 0.0)
 
 Random.rng_native_52(r::_Recorder) = Random.rng_native_52(r.rng)
 Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
     _Recorder(
-    copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed, r.score
+    copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed, r.split, r.score
 )
 
 # The uniform is consumed whether or not the decision is forced. A replay
@@ -70,6 +71,8 @@ EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
 # Whether the contact falls inside `[open_t, close_t]` is a Bernoulli decision;
 # its time given the decision is a plain number from the same uniform.
 function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t)
+    # A replay runs on plain numbers but must follow the decisions of the run
+    # it replays, so it splits the draw whenever that run did.
     if partype(kernel) <: StochasticTriple
         isfinite(max_time) && throw(
             ArgumentError(
@@ -79,7 +82,9 @@ function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, 
             )
         )
         rec.timed = true
+        rec.split = true
     end
+    rec.split || return open_t + EpiBranch._traits_scaled_draw(pair_rng, kernel, m)
     m <= 0 && return oftype(open_t, Inf)
     window = close_t - open_t
     ℓ = isfinite(window) ? m * logccdf(kernel, window) : -Inf
@@ -259,6 +264,7 @@ function EpiBranch._decision_run(
         _check_process(spec.process)
         base = float(outcome(_check_state(simulate(spec; rng = rec, kwargs...))))
         rec.timed && _check_untimed(plain_model)
+        split = rec.split
         push!(scores, rec.score)
         isempty(rec.draws) && return base
         draws = identity.(rec.draws)
@@ -269,7 +275,7 @@ function EpiBranch._decision_run(
             # again from the same stream. They take their original value until
             # the run diverges and draws of their own after that.
             forced = Dict(i => v for (i, v, o) in zip(indices, values, original) if v != o)
-            state = simulate(plain_model; rng = _Recorder(Xoshiro(seed), forced), kwargs...)
+            state = simulate(plain_model; rng = _Recorder(Xoshiro(seed), forced; split), kwargs...)
             return float(outcome(_check_state(state)))
         end
         return StochasticAD.propagate(replay, draws)
