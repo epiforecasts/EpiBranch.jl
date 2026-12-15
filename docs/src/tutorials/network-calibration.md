@@ -56,7 +56,7 @@ We use `θ_true` and `D_true` only to generate the data and to check the result 
 
 ## Simulating and training
 
-The largest table has 10,000 simulations. The smaller ones are its first 1,000 and 3,000 rows, so that the three estimators differ only in how many simulations they see. A tenth as many separate simulations are held out for validation during training. Another 500 simulations, never used in training, are the test set for the calibration check.
+The largest table has 10,000 simulations. The smaller ones are its first 1,000 and 3,000 rows, which means the three estimators differ only in the number of simulations they see. A tenth as many separate simulations are held out for validation during training. Another 500 simulations, never used in training, are the test set for the calibration check.
 
 ```@example netcal
 sizes = [1_000, 3_000, 10_000]
@@ -108,11 +108,11 @@ for n in sizes
 end
 ```
 
-With 500 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.013, so a coverage within about 0.03 of 0.9 is close to calibrated. A coverage below 0.9 means the posterior is somewhat too narrow, and one above means it is too wide. In a run of this page the coverage rose from between 0.80 and 0.86 with 1,000 simulations to about 0.89 with 10,000, and the posterior standard deviation fell as simulations were added, most for `D`. With fewer simulations the posterior is too narrow, so the number needed should be checked in this way. The numbers are from one run and will differ a little between runs.
+With 500 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.013. A coverage within about 0.03 of 0.9 is close to calibrated. A coverage below 0.9 means the posterior is somewhat too narrow, and one above means it is too wide. In a run of this page the coverage rose from between 0.80 and 0.86 with 1,000 simulations to about 0.89 with 10,000, and the posterior standard deviation fell as simulations were added, most for `D`. The posterior is too narrow with few simulations, so the number needed should be checked this way. The numbers are from one run and will differ a little between runs.
 
 ## The posterior for the data
 
-The estimator trained on the largest table gives the posterior for the observed counts, which can be compared with the values used to generate them.
+The estimator trained on the largest table gives the posterior for the observed counts. We can compare it with the values used to generate them.
 
 ```@example netcal
 using CairoMakie
