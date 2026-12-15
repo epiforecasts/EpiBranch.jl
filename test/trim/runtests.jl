@@ -8,10 +8,11 @@ using Distributions
 using EpiBranch
 
 @testset "Closed forms compile under juliac --trim=safe" begin
-    if VERSION < v"1.12"
+    juliac = joinpath(Sys.BINDIR, "..", "share", "julia", "juliac", "juliac.jl")
+    if !isfile(juliac)
+        # Only Julia 1.12 bundles juliac.jl.
         @test_skip false
     else
-        juliac = joinpath(Sys.BINDIR, "..", "share", "julia", "juliac", "juliac.jl")
         exe = joinpath(mktempdir(), "epibranch" * (Sys.iswindows() ? ".exe" : ""))
         # Julia 1.12 requires `--experimental` for `--trim`. Later releases
         # may reject the flag, so the build is retried without it. The build

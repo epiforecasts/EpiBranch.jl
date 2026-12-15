@@ -1,6 +1,6 @@
 # Compiled library
 
-The closed-form functions for negative binomial offspring can be compiled into a standalone executable or shared library with `juliac`, which ships with Julia 1.12 and later. The result needs no Julia installation and can be called from C, R or Python.
+The closed-form functions for negative binomial offspring can be compiled into a standalone executable or shared library with `juliac`, which ships with Julia 1.12. Later releases do not bundle `juliac.jl`, so the build and the test use 1.12. The result needs no Julia installation and can be called from C, R or Python.
 
 `trim/entry.jl` in the repository defines these C-callable functions, each taking and returning `double` except for the integer chain size:
 
