@@ -365,18 +365,32 @@ model has a closed form, prefer it.
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
     # Take the closed form before the parts of the model go to the simulating
     # core. The exact path then never passes the process through a call that
-    # only the simulation needs.
+    # only the simulation needs. A model without interventions reads its law
+    # directly, so that the law's type is known to reverse-mode AD; the list
+    # of interventions has an abstract element type.
     if _has_closed_form_law(m)
-        folded = _exact_reported_chain_size(
-            _closed_form_law(m), progression(m), observation(m), attributes(m)
-        )
-        folded === nothing ||
-            return _chain_size_closed_loglik(data, observe(folded, observation(m)); kwargs...)
+        if isempty(interventions(m))
+            exact = _exact_chain_size_loglik(data, m, single_type_offspring(process(m)); kwargs...)
+            exact === nothing || return exact
+        else
+            exact = _exact_chain_size_loglik(data, m, _closed_form_law(m); kwargs...)
+            exact === nothing || return exact
+        end
     end
     return _chain_size_model_loglik(
         data, process(m), interventions(m), attributes(m),
         progression(m), observation(m), recorder(m); kwargs...
     )
+end
+
+# The exact log-likelihood under the law `offspring`, or `nothing` where the
+# reporting layers have no closed form for it.
+function _exact_chain_size_loglik(data::ChainSizes, m, offspring; kwargs...)
+    folded = _exact_reported_chain_size(
+        offspring, progression(m), observation(m), attributes(m)
+    )
+    folded === nothing && return nothing
+    return _chain_size_closed_loglik(data, observe(folded, observation(m)); kwargs...)
 end
 
 # Both paths accept the same keywords. The simulation ones are ignored here;
