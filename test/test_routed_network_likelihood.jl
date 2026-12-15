@@ -208,6 +208,28 @@ end
         @test all(abs.(θhat - θ) .< 3 .* se)
     end
 
+    @testset "an OnRoutes-wrapped intervention is refused, not fitted as if it cut every route" begin
+        hh, comm = _routed_adjacency(30, 4)
+        windows = [
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+            RouteWindow(:community; until = (:recovered,), kernel = Exponential(6.0), reach = comm),
+        ]
+        clinical = clinical_presentation(
+            incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+        )
+        for iso in (
+                Isolation(delay = Exponential(1.5), test_sensitivity = 1.0, duration = Inf),
+                Isolation(delay = Exponential(1.5), test_sensitivity = 1.0, duration = 7.0),
+            )
+            m = ModelSpec(
+                RoutedNetwork(windows); progression = _sir(10.0),
+                interventions = [OnRoutes(iso, (:community,))], attributes = clinical
+            )
+            data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
+            @test_throws ArgumentError loglikelihood(data, m)
+        end
+    end
+
     @testset "a leaky isolation thins every route's hazard in the likelihood" begin
         true_household, true_community = 3.0, 6.0
         hh, comm = _routed_adjacency(300, 4)

@@ -45,7 +45,10 @@ Because the isolation is wrapped in `OnRoutes` for the community route only, a c
 isolates keeps infecting their household to the end of their infectious
 period, as self-isolation at home does. Each route's kernel describes
 transmission as if the case were never removed; the realised number of
-secondary cases falls according to which routes isolation cuts.
+secondary cases falls according to which routes isolation cuts. A model like
+this one can be simulated but not fitted: `loglikelihood` throws an `ArgumentError`
+for an `OnRoutes`-wrapped intervention, since the infection-layer likelihood
+records no removal stretch per route.
 
 # Routes
 
