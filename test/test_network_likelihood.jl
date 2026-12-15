@@ -352,4 +352,18 @@ end
         @test DifferentiationInterface.gradient(f_shared, backend, x) ≈
             ForwardDiff.gradient(f_shared, x)
     end
+    @testset "condition_on and layout keywords" begin
+        adj = _random_graph(200, 600, StableRNG(3))
+        m = ModelSpec(NetworkProcess(adj, Weibull(1.5, 4.0)); progression = _seir(4.0))
+        data = network_infections(simulate(m; n_initial = 5, rng = StableRNG(4)), m)
+        earliest = loglikelihood(data, m; condition_on = EarliestInfected())
+        @test earliest ==
+            pairwise_surv_loglik(
+            Weibull(1.5, 4.0), data,
+            compile_contact_pairs(data; condition_on = EarliestInfected())
+        )
+        layout = compile_contact_pairs(data)
+        @test loglikelihood(data, m; layout) == loglikelihood(data, m)
+        @test loglikelihood(data, m.process; layout) == loglikelihood(data, m)
+    end
 end

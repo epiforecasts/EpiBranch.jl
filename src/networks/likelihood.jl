@@ -108,31 +108,47 @@ end
 
 """
     loglikelihood(data::NetworkInfections, model::NetworkProcess;
-                  susceptibility = nothing) -> Real
-    loglikelihood(data::NetworkInfections, model::ModelSpec{<:NetworkProcess}) -> Real
+                  condition_on = RecruitedIndex(), susceptibility = nothing,
+                  layout = nothing) -> Real
+    loglikelihood(data::NetworkInfections, model::ModelSpec{<:NetworkProcess};
+                  condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of network outbreak data under `model`'s contact interval and
-community hazard:
-`pairwise_surv_loglik(model.edge_kernel, data; external_hazard, susceptibility)`, with the rate of the
-model's [`IntroductionHazard`](@ref) as `external_hazard`.
+community hazard, conditioning on index cases according to `condition_on`:
+`pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard,
+susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
+`external_hazard`.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.
+`layout`, as for the household likelihood, is a layout built once with
+[`compile_contact_pairs`](@ref) and the `external_hazard` of the model;
+`condition_on` is then ignored.
 """
 function Distributions.loglikelihood(
         data::NetworkInfections, model::NetworkProcess;
-        susceptibility = nothing
+        condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
+        layout::Union{Nothing, ContactPairsLayout} = nothing
     )
+    if layout === nothing
+        layout = compile_contact_pairs(
+            data; external_hazard = _external_hazard(model), condition_on
+        )
+    end
     return pairwise_surv_loglik(
-        model.edge_kernel, data;
+        model.edge_kernel, data, layout;
         external_hazard = _external_hazard(model), susceptibility
     )
 end
 
 function Distributions.loglikelihood(
         data::NetworkInfections,
-        model::ModelSpec{<:NetworkProcess}
+        model::ModelSpec{<:NetworkProcess};
+        condition_on::ConditionOn = RecruitedIndex(),
+        layout::Union{Nothing, ContactPairsLayout} = nothing
     )
     validate_infection_likelihood(model)
-    return loglikelihood(data, model.process; susceptibility = model.interventions)
+    return loglikelihood(
+        data, model.process; condition_on, susceptibility = model.interventions, layout
+    )
 end
