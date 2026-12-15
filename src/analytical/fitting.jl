@@ -376,8 +376,8 @@ function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec};
             exact = _exact_chain_size_loglik(data, m, single_type_offspring(process(m)); kwargs...)
             exact === nothing || return exact
         elseif !_has_stopping_keywords(; kwargs...)
-            # A cap right-censors the simulated sizes, which the closed form
-            # does not do, so a capped run keeps simulating.
+            # A capped run is right-censored, which the closed form cannot
+            # represent. Such a run is simulated.
             exact = _exact_chain_size_loglik(data, m, _closed_form_law(m); kwargs...)
             exact === nothing || return exact
         end

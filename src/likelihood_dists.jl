@@ -271,9 +271,9 @@ arguments:
 - `n_sim`, …: forwarded to the underlying simulation-based `loglikelihood`
   when the analytical fast path does not apply.
 - `max_cases`, `max_generations`, `max_time`, `stopping_rules`: a model with
-  interventions that is given any of these is simulated, because a run
-  stopped at a cap is right-censored (its size is "at least" the cap), which
-  the closed form does not represent.
+  interventions that is given any of these is simulated. A run stopped at a
+  cap is right-censored (its size is "at least" the cap), and the closed form
+  cannot represent that.
 """
 function chain_size_distribution(
         m::Union{TransmissionModel, ModelSpec};
