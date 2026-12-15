@@ -204,22 +204,25 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
         admission_delay = LogNormal(1.0, 0.4)
         recovery_delay = Exponential(3.0)
         hosp = Hospitalisation(delay = admission_delay, probability = 0.6)
-        recovery = Recovery(delay = recovery_delay)
+        recovery = Death(delay = recovery_delay, probability = 1.0)
         spec = ModelSpec(
             BranchingProcess(Poisson(0.0));
             progression = [hosp, recovery], attributes = clinical
         )
-        function loglik(admitted, admission_time)
+        function loglik(admitted, admission_time; set_flag = true)
             ind = Individual(id = 1, infection_time = 0.0)
             ind.state[:infected] = true
             ind.state[:onset_time] = 1.0
             ind.state[:admitted] = admitted
             ind.state[:admission_time] = admission_time
-            ind.state[:recovery_candidate_time] = 5.0
-            ind.state[:outcome] = :recovered
+            ind.state[:death_candidate_time] = 5.0
+            ind.state[:outcome] = :died
+            set_flag && (ind.state[:outcome_ends_course] = true)
             ind.state[:outcome_time] = 5.0
             return progression_loglik(spec, [ind])
         end
+        # Without `:outcome_ends_course`, the likelihood derives it from the spec's `Death`.
+        @test loglik(true, 6.0; set_flag = false) ≈ loglik(true, 6.0)
         recovery_term = logpdf(recovery_delay, 4.0)
 
         # Admitted at 3.5, two and a half days after onset, before the outcome.
@@ -230,6 +233,41 @@ struct _UntrackedTransition <: EpiBranch.AbstractClinicalTransition end
         # A hand-built individual whose own flag says it occurred, after the
         # outcome, reads the same way: `:admitted` alone is not enough.
         @test loglik(true, 6.0) ≈ loglik(false, Inf)
+    end
+
+    @testset "the derived course-ending flag is not kept between specs" begin
+        hosp = Hospitalisation(delay = LogNormal(1.0, 0.4), probability = 0.6)
+        # The same recorded death ends the course under one spec and not the other.
+        spec_ends = ModelSpec(
+            BranchingProcess(Poisson(0.0));
+            progression = [hosp, Death(delay = Exponential(3.0), probability = 1.0)],
+            attributes = clinical
+        )
+        spec_keeps = ModelSpec(
+            BranchingProcess(Poisson(0.0));
+            progression = [hosp, Recovery(delay = Exponential(3.0))],
+            attributes = clinical
+        )
+        function build()
+            ind = Individual(id = 1, infection_time = 0.0)
+            ind.state[:infected] = true
+            ind.state[:onset_time] = 1.0
+            ind.state[:admitted] = true
+            ind.state[:admission_time] = 6.0
+            ind.state[:outcome] = :died
+            ind.state[:outcome_time] = 5.0
+            ind.state[:death_candidate_time] = 5.0
+            ind.state[:recovery_candidate_time] = 7.0
+            return ind
+        end
+        fresh_ends = progression_loglik(spec_ends, [build()])
+        fresh_keeps = progression_loglik(spec_keeps, [build()])
+        @test fresh_ends != fresh_keeps
+        ind = build()
+        @test progression_loglik(spec_ends, [ind]) ≈ fresh_ends
+        @test !haskey(ind.state, :outcome_ends_course)
+        @test progression_loglik(spec_keeps, [ind]) ≈ fresh_keeps
+        @test progression_loglik(spec_ends, [ind]) ≈ fresh_ends
     end
 
     @testset "a fixed numeric delay has zero log-density at its value and rules out any other" begin

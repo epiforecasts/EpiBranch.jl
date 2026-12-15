@@ -22,10 +22,8 @@ function initialise_individual!(x::_EventStep, individual, state)
     return nothing
 end
 
-_outcome_cuts_off(x, individual) = true
-function _outcome_cuts_off(::Reporting, individual)
-    return get(individual.state, :outcome, nothing) === :died
-end
+_outcome_cuts_off(x, individual) = get(individual.state, :outcome_ends_course, false)::Bool
+_outcome_cuts_off(::Reporting, individual) = false
 
 function censor_after_outcome!(x::_EventStep, individual)
     is_terminal(x) && return nothing

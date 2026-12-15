@@ -47,6 +47,7 @@ makedocs(;
             "Inference" => [
                 "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Inference" => "tutorials/inference.md",
+                "Neural posterior estimation" => "tutorials/neural-posterior-estimation.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",

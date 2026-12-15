@@ -86,7 +86,7 @@ public initialise_state, interventions, attributes, observation, recorder,
 # within-host progression and the transmission model it wraps.
 public progression, process
 # The rule that gives a model the count-level path of `simulate`.
-public count_rule, AbstractCountRule, CountRule, CountRules, OffspringCountRule
+public count_rule, whole_day_delays, AbstractCountRule, CountRule, CountRules, OffspringCountRule
 public compact
 public case_definition
 # The two hooks of a case definition written outside the package.
@@ -261,6 +261,6 @@ public required_dose, has_required_dose, required_dose_labels
 public community_hazard_active, community_introduction_law,
     prepare_community_hazard, validate_community_hazard, check_finite_community_end
 public seeded_hosts, seeded_column, seed_candidates!
-public validate_introductions, seed_introductions!, host_count
+public validate_introductions, introduction_arrivals, seed_observed_cases!, host_count
 public infection_layer_fields, state_pair_kernel
 public merge_stretches

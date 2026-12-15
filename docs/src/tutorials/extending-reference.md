@@ -65,6 +65,7 @@ underscore are internal.
 | `:_quarantine_start` | `Float64` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The start of the earliest quarantine entry still standing, which is the day a capacity is charged on |
 | `:_trace_offered` | `Set{Tuple{UInt,Int}}` | — | `ContactTracing` | `trace_contacts!`; internal. The `(tracer, contact)` pairs already offered forward tracing. A later walk of the same contacts skips them and draws no new random numbers for them |
 | `:test_positive` | `Bool` | `false` | `Isolation` | `initialise_individual!` and `initialise_episode!` |
+| `:_post_isolation_transmission` | `Float64` | — | `Isolation` | `initialise_individual!` and `initialise_episode!`; internal. The share of transmission remaining after isolation. Drawn once per person if `post_isolation_transmission` is a `Distribution` or a function, and absent if it is a number |
 | `:case_classification` | any | — | `ModelSpec`'s `case_definition` | After the run. The classification at the end of it, from the events up to `max_time` when the run has one; absent for a case never classified |
 | `:_case_classification_changes` | `Vector{Tuple{Float64,Any}}` | — | `ModelSpec`'s `case_definition` | After the run; internal. Each change of classification with its time, read by `case_classification_changes` |
 | `:traced` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
@@ -97,7 +98,7 @@ underscore are internal.
 | `:infection_aborted_time` | `Float64` | — | Simulation, through `abort_infection!` (for example by `RingVaccination`'s `post_exposure_efficacy`) | Any intervention hook |
 | `:_settled` | `Bool` | `false` | Simulation (action delivery) | Once a case's own round of action discovery has run; internal, read through `is_settled` |
 | `:_intervention_actions` | `Dict` | `Dict()` | Any intervention using the action protocol | `action_draw!`; internal. Each intervention's own draws for this person, so a draw is made once and reread |
-| `:reporting_time` | `Float64` | `Inf` | `Reporting` transition | `resolve_individual!` / after the simulation; reset to `Inf` by `censor_after_outcome!` if it falls after `:outcome_time` and the outcome is death |
+| `:reporting_time` | `Float64` | `Inf` | `Reporting` transition | `resolve_individual!` / after the simulation; never cancelled by an outcome |
 | `:admitted` | `Bool` | `false` | `Hospitalisation` transition | `resolve_individual!`; reset to `false` by `censor_after_outcome!` if `:admission_time` falls after `:outcome_time` |
 | `:admission_time` | `Float64` | `Inf` | `Hospitalisation` transition | `resolve_individual!`; reset to `Inf` by `censor_after_outcome!` if it falls after `:outcome_time` |
 | `:trajectory` | `Function` | — | `within_host` attribute builder | Read through `trajectory_value`; a function of the days since infection returning the measured quantity (a load, a titre) |
@@ -109,7 +110,8 @@ underscore are internal.
 | `:recovery_candidate_time` | `Float64` | `Inf` | `Recovery` transition | `resolve_individual!` |
 | `:outcome` | `Symbol` | — | Any terminal transition (`Death`, `Recovery`, `Transition(...; terminal = true)`, your own) | `resolve_individual!` (terminal) |
 | `:outcome_time` | `Float64` | — | Any terminal transition (`Death`, `Recovery`, `Transition(...; terminal = true)`, your own) | `resolve_individual!` (terminal) |
-| `:reported` | `Bool` | `false` | `Reporting` transition | `resolve_individual!` / after the simulation; reset to `false` by `censor_after_outcome!` if `:reporting_time` falls after `:outcome_time` and the outcome is death |
+| `:outcome_ends_course` | `Bool` | — | The winning terminal transition | Set with `:outcome` from [`EpiBranch.ends_clinical_course`](@ref); only when it is `true` does `censor_after_outcome!` run on the other steps |
+| `:reported` | `Bool` | `false` | `Reporting` transition | `resolve_individual!` / after the simulation; never cancelled by an outcome |
 | `:cluster_theta` | `Float64` | — | `ClusterMixed` | First read in a simulation |
 | `:vaccine_acceptance` | `Float64` | — | `vaccine_acceptance` | Creation (default key; can be changed) |
 | `:infectious_time` | `Float64` | `Inf` | `Transition(:infectious, …)` | `resolve_individual!` |
@@ -764,7 +766,8 @@ ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
-the case died or recovered. Such a transition passes
+an outcome that ends the clinical course ([`EpiBranch.ends_clinical_course`](@ref),
+`Death` by default). Such a transition passes
 `censor = min(infection_aborted_time(ind), outcome_time(ind))` to
 `transition_term`, so the term is censored at whichever came first.
 
@@ -1133,6 +1136,7 @@ before.
 | A model, attribute or progression transition that leaves the single-type offspring law exactly as drawn | `EpiBranch.offspring_law_unchanged` | The chain-size likelihood's analytical path |
 | A progression transition that reports cases with a fixed probability, and the time it reports from | `EpiBranch.reporting_probability`, `EpiBranch.reporting_from` | The chain-size closed forms and `end_of_outbreak_probability`, which thin by it |
 | An attribute that sets the onset time, with its incubation period and asymptomatic share | `EpiBranch.onset_law` | The analytic effect of `Isolation` and the closed forms for reporting timed from onset |
+| An attribute builder or progression step whose delays are all on whole days | `EpiBranch.whole_day_delays`, answering `true`; the default `false` runs the model as individuals | `simulate` choosing the count-level path for a `ModelSpec` |
 | The count-level path for a transmission model | `EpiBranch.count_rule(model)` returning a `CountRule`, `OffspringCountRule` or `CountRules` | `simulate` for a run counts can answer |
 | A stopping rule | A type `<: AbstractStoppingRule` and `should_stop` | Each step |
 | A case definition | A type `<: AbstractCaseDefinition` and `EpiBranch.classify_case`, or a function `history -> label`; `relevant_events` to name the events it reads | After the run, at each time an event was recorded on a case |

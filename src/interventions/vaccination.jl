@@ -676,13 +676,13 @@ function _protected(label, ind)
 end
 
 _draw_duration(x::Real, rng, ind) = x
-_draw_duration(x, rng, ind) = _time_value(sample_value(x, rng, ind))
+_draw_duration(x, rng, ind) = _sample_time(x, rng, ind)
 
 function draw_protection(e::VaccineEffect, rng, ind)
     p = e.all_or_nothing_efficacy
     protected = p >= 1 || _take_draw(rng, p)
     leaky = sample_value(e.leaky_efficacy, rng, ind)
-    delay = _time_value(sample_value(e.delay_to_immunity, rng, ind))
+    delay = _sample_time(e.delay_to_immunity, rng, ind)
     duration = _draw_duration(e.all_or_nothing_duration, rng, ind)
     disease = map(x -> sample_value(x, rng, ind), e.disease_efficacy)
     infectious = sample_value(e.infectiousness_efficacy, rng, ind)
@@ -1392,7 +1392,7 @@ function on_infection_settled!(rv::RingVaccination, ind, state, rng)
     vacc_t = _dose_time(dose_label(rv), ind)
     vacc_t === nothing && return nothing
     window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-        _time_value(sample_value(rv.eligibility_window, rng, ind))
+        _sample_time(rv.eligibility_window, rng, ind)
     end
     if !_within_window(window, ind, vacc_t)
         _withdraw_dose!(rv, ind)

@@ -53,6 +53,12 @@ and `:outcome_time` counts as the other outcome not having happened by then,
 whether or not a candidate time for it is recorded: `p f_D(t) S_R(t)` for a
 death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 
+An `:outcome` that ends the clinical course ([`ends_clinical_course`](@ref))
+caps later events of other steps at the outcome time. Simulation records this
+as `:outcome_ends_course`. For an individual with an `:outcome` but no such
+key, the likelihood derives it, for that evaluation only, from the terminal step
+whose `terminal_target` is the outcome. The individual is left unchanged.
+
 It covers natural history only. Who infected whom and when is the transmission
 part, evaluated by [`pairwise_surv_loglik`](@ref); add the two for the full
 log-likelihood of an outbreak with known infection times. Neither includes an
@@ -84,20 +90,40 @@ function progression_loglik(
     ll = 0.0
     for ind in individuals
         is_infected(ind) || continue
-        for t in spec.progression
-            # Only the keyword form is passed `followup_end`, so a custom
-            # `transition_loglik` without the keyword still works when there
-            # is no follow-up end.
-            ll += if truncated
-                transition_loglik(t, ind; followup_end = followup_end, truncated = true)
-            elseif isinf(followup_end)
-                transition_loglik(t, ind)
-            else
-                transition_loglik(t, ind; followup_end = followup_end)
+        derived = _derive_outcome_ends_course!(spec, ind)
+        try
+            for t in spec.progression
+                # Only the keyword form is passed `followup_end`, so a custom
+                # `transition_loglik` without the keyword still works when there
+                # is no follow-up end.
+                ll += if truncated
+                    transition_loglik(t, ind; followup_end = followup_end, truncated = true)
+                elseif isinf(followup_end)
+                    transition_loglik(t, ind)
+                else
+                    transition_loglik(t, ind; followup_end = followup_end)
+                end
             end
+        finally
+            derived && delete!(ind.state, :outcome_ends_course)
         end
     end
     return ll
+end
+
+# A hand-built or line-list individual has `:outcome` but lacks the
+# `:outcome_ends_course` that simulation records. Set it for one evaluation from
+# the terminal step whose `terminal_target` is the outcome, and report whether it
+# did. The caller then removes it, because the flag depends on the spec and a
+# stored one would leak into the next spec evaluated.
+function _derive_outcome_ends_course!(spec::ModelSpec, individual)
+    state = individual.state
+    haskey(state, :outcome) && !haskey(state, :outcome_ends_course) || return false
+    outcome = state[:outcome]
+    state[:outcome_ends_course] = any(spec.progression) do t
+        is_terminal(t) && terminal_target(t) == outcome && ends_clinical_course(t)
+    end
+    return true
 end
 
 function progression_loglik(spec::ModelSpec, state::SimulationState; kwargs...)

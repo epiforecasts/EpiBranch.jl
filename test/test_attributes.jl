@@ -601,3 +601,17 @@ end
     )
     @test all(0 <= ind.state[:age] < 10 for ind in state.individuals)
 end
+
+@testset "demographics prob_female takes a number, a distribution or a function" begin
+    n = 4000
+    share(attrs) = begin
+        rng = StableRNG(3)
+        inds = [Individual(id = i) for i in 1:n]
+        foreach(ind -> attrs(rng, ind), inds)
+        count(ind -> ind.state[:sex] == :female, inds) / n
+    end
+    @test share(demographics(prob_female = 0.3)) ≈ 0.3 atol = 0.03
+    @test share(demographics(prob_female = Beta(3, 7))) ≈ 0.3 atol = 0.03
+    @test share(demographics(prob_female = (rng, ind) -> 0.3)) ≈ 0.3 atol = 0.03
+    @test share(demographics(prob_female = (rng, ind) -> ind.id <= n ÷ 2 ? 0.0 : 1.0)) == 0.5
+end

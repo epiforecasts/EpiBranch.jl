@@ -111,6 +111,7 @@ EpiBranch.measure
 EpiBranch.measure_loglik
 exclusive_probabilities
 is_terminal
+ends_clinical_course
 terminal_event
 terminal_target
 EpiBranch.terminal_certainty
@@ -755,7 +756,8 @@ EpiBranch.community_introduction_law
 EpiBranch.prepare_community_hazard
 EpiBranch.validate_community_hazard
 EpiBranch.validate_introductions
-EpiBranch.seed_introductions!
+EpiBranch.introduction_arrivals
+EpiBranch.seed_observed_cases!
 EpiBranch.check_finite_community_end
 EpiBranch.seed_candidates!
 EpiBranch.seeded_column

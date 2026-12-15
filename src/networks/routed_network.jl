@@ -287,9 +287,10 @@ function simulate_once(
                 initial_cases = sim_opts.initial_cases,
                 n_initial_given = sim_opts.n_initial_given
             )
-            seed_introductions!(best, model, sim_opts, r)
+            seed_observed_cases!(best, sim_opts)
         end,
         introduction = _race_introduction(model),
+        arrivals = introduction_arrivals(model, sim_opts, rng),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng

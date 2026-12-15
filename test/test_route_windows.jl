@@ -1335,3 +1335,25 @@ end
     @test EpiBranch.route_contacts((w, a, i) -> a[i], rt, (), ind, 1, StableRNG(1)) ==
         [(3, 5.0)]
 end
+
+@testset "route_contacts draws a distribution or function traceable for each pair" begin
+    ind = Individual(id = 1)
+    ind.infection_time = 0.0
+    contacts(w, rng) = EpiBranch.route_contacts(
+        (w, adj, i) -> adj[i], ((w, [[2, 3, 4]]),), (), ind, 1, rng
+    )
+    n = 4000
+    for tr in (Beta(3, 7), (rng, ind) -> 0.3)
+        w = RouteWindow(:community; kernel = Exponential(1.0), traceable = tr)
+        rng = StableRNG(2)
+        hits = [first.(contacts(w, rng)) for _ in 1:n]
+        @test isapprox(count(h -> 2 in h, hits) / n, 0.3; atol = 0.03)
+        # Each contact is drawn separately.
+        @test any(h -> 2 in h && !(3 in h), hits)
+    end
+    @test length(contacts(RouteWindow(:a; kernel = nothing, traceable = Dirac(1.0)), StableRNG(1))) == 3
+    @test isempty(contacts(RouteWindow(:a; kernel = nothing, traceable = Dirac(0.0)), StableRNG(1)))
+    @test_throws ArgumentError contacts(
+        RouteWindow(:a; kernel = nothing, traceable = Dirac(1.5)), StableRNG(1)
+    )
+end
