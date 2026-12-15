@@ -2685,3 +2685,22 @@ end
     @test_throws ArgumentError end_of_outbreak_probability(ModelSpec(finite), 5.0)
     @test_throws "Simulate instead" end_of_outbreak_probability(finite, 5.0)
 end
+
+@testset "Isolation analytic effect with a distributed post_isolation_transmission" begin
+    offspring = NegBin(2.0, 0.5)
+    spec_for(iso) = ModelSpec(
+        BranchingProcess(offspring, Exponential(5.0)); interventions = [iso],
+        attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5))
+    )
+    law(ε) = begin
+        iso = Isolation(delay = 1.5, duration = 7.0, post_isolation_transmission = ε)
+        EpiBranch.analytic_offspring_effect(iso, offspring, spec_for(iso))
+    end
+    mixed = law(DiscreteNonParametric([0.1, 0.5], [0.5, 0.5]))
+    low, high = law(0.1), law(0.5)
+    @test EpiBranch._law_mean(mixed) ≈ (EpiBranch._law_mean(low) + EpiBranch._law_mean(high)) / 2
+    for s in (0.0, 0.3, 0.8)
+        @test EpiBranch._pgf(mixed, s) ≈ (EpiBranch._pgf(low, s) + EpiBranch._pgf(high, s)) / 2
+    end
+    @test_throws ArgumentError law((rng, ind) -> 0.2)
+end

@@ -208,7 +208,7 @@ the case is isolated at all (`eligibility` and `test_sensitivity`). Returns a
 
 Needs `spec`'s `attributes` to include [`clinical_presentation`](@ref) and its
 process to have a generation-time distribution; `duration` must be a fixed
-number (or `Inf`), `delay` and `test_sensitivity` each a
+number (or `Inf`), `delay`, `test_sensitivity` and `post_isolation_transmission` each a
 number or a distribution, and `eligibility` [`SymptomaticOnly`](@ref) or
 [`AllCases`](@ref), and `trigger` [`AfterSymptomOnset`](@ref). Anything else has no closed form here, and the generic
 default throws, pointing at simulation instead.
@@ -239,7 +239,7 @@ function analytic_offspring_effect(
     )
     incubation = _closed_form_incubation(cp, "Isolation's analytic effect")
     delay = iso.delay
-    ε = iso.post_isolation_transmission
+    leak = iso.post_isolation_transmission
     D = _isolation_duration(iso.duration)
     q = _eligible_fraction(
         iso.eligibility, _asymptomatic_among_cases(cp.prob_asymptomatic, interventions(spec))
@@ -249,13 +249,15 @@ function analytic_offspring_effect(
     # The keep probability for a case whose incubation period is `a` and
     # onset-to-isolation delay is `b`, isolation time T = a + b after
     # infection.
-    keep_probability(a, b) =
+    keep_probability(a, b, ε) =
         _isolation_keep_probability(_isolation_gen_time_cdf(kernel, a), ε, D, a + b)
 
     # An unisolated case keeps every secondary case, `keep = 1`.
     expect_keep(f) = (1.0 - q) * f(1.0) + q * _closed_form_expectation(
         incubation,
-        a -> _closed_form_expectation(delay, b -> f(keep_probability(a, b)))
+        a -> _closed_form_expectation(
+            delay, b -> _closed_form_expectation(leak, ε -> f(keep_probability(a, b, ε)))
+        )
     )
     return _thinned_offspring(offspring, expect_keep)
 end
