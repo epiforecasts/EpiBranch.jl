@@ -233,7 +233,6 @@ end
         @test_throws ArgumentError decision_gradient(
             fixed_delay, [2.0], _infected; n_runs = 5, seed, n_initial = 1
         )
-        # Each place a fixed time can sit gives an error, not a zero gradient.
         isolated = [
             Isolation(delay = Exponential(4.0), duration = Inf),
         ]
