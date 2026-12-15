@@ -659,6 +659,13 @@ end
     for p in people
         @test get(p.state, :vaccination_time, Inf) ≈ p.state[:trace_time] + 1.0
     end
+    # Person 3 is traced twice: early by person 2 and on day 20 by person 1.
+    # Their dose follows the earlier trace, so it falls before day 21.
+    three = only(filter(p -> p.id == 3, people))
+    @test length(three.state[:tracers]) == 2
+    @test three.state[:trace_time] < 20.0
+    @test three.state[:vaccination_time] ≈ three.state[:trace_time] + 1.0
+    @test three.state[:vaccination_time] < 21.0
 end
 
 @testset "A dose to a settled traced contact draws no symptom protection" begin
