@@ -178,6 +178,8 @@ the contact interval. Onset-triggered isolation and household or network
 forward tracing meet this. A removal that depends on the unobserved
 transmission tree, such as [`SourceTracing`](@ref), does not. It depends on who
 infected whom, and conditioning on it biases the contact-interval estimate.
+`infection_likelihood_compatible` accepts `SourceTracing` because it forwards to
+its action, but the contact-interval estimate stays biased.
 When building an `InfectionLayer` from real data, check that the removal
 mechanism does not depend on who infected whom.
 """
@@ -622,14 +624,18 @@ infected whom; see [`InfectionLayer`](@ref).
 infection_likelihood_compatible(component) = false
 infection_likelihood_compatible(::NoAttributes) = true
 infection_likelihood_compatible(::ClinicalPresentation) = true
+infection_likelihood_compatible(::Union{Demographics, Groups, GroupAttribute, WithinHost}) = true
 function infection_likelihood_compatible(components::Union{Tuple, AbstractVector})
     return all(infection_likelihood_compatible, components)
 end
 infection_likelihood_compatible(::Transition) = true
-infection_likelihood_compatible(::Union{Reporting, Hospitalisation, Recovery, Death}) = true
+infection_likelihood_compatible(::Union{Reporting, Hospitalisation, Recovery, Death, Testing}) = true
 infection_likelihood_compatible(::Isolation) = true
-function infection_likelihood_compatible(ct::ContactTracing)
+function infection_likelihood_compatible(ct::_Tracing)
     return infection_likelihood_compatible(ct.action)
+end
+function infection_likelihood_compatible(o::OnRoutes)
+    return infection_likelihood_compatible(o.intervention)
 end
 infection_likelihood_compatible(::Union{Quarantine, FlagOnly, RecordOnly}) = true
 # A vaccination's susceptibility risk (`leaky_efficacy`) reaches the likelihood

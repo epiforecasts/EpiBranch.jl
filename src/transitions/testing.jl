@@ -35,8 +35,21 @@ attributes = within_host(acute)
 ```
 """
 function within_host(trajectory; key::Symbol = :trajectory)
-    return (rng, ind) -> (ind.state[key] = trajectory(rng, ind); nothing)
+    return WithinHost(trajectory, key)
 end
+
+"""Callable attribute builder that `within_host` returns."""
+struct WithinHost{F}
+    trajectory::F
+    key::Symbol
+end
+
+function (w::WithinHost)(rng, ind)
+    ind.state[w.key] = w.trajectory(rng, ind)
+    return nothing
+end
+
+offspring_law_unchanged(::WithinHost) = false
 
 """
     trajectory_value(ind, t; key = :trajectory) -> Float64

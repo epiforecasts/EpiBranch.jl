@@ -208,4 +208,64 @@
         @test loglikelihood(data, steps; window = 6.0) ≈
             loglikelihood(data, flat; window = 6.0)
     end
+    @testset "interventions through susceptibility_components" begin
+        α, T, β, L = 0.1, 5.0, 0.4, 2.0
+        process = HouseholdProcess(
+            [3], Exponential(1 / β); introductions = IntroductionHazard(rate = α, until = T)
+        )
+        progression = [Transition(:recovered; from = :infection, delay = L, terminal = true)]
+        data = HouseholdFinalStatuses([true, false, missing])
+        vaccine = MassVaccination(leaky_efficacy = 0.6, eligibility_time = 0.0)
+        m = ModelSpec(process; progression, interventions = [vaccine])
+        times = (immunity_time = [-1.0, missing, 0.0],)
+        @test loglikelihood(data, m; host_times = times) ≈ loglikelihood(
+            data, process; window = L, susceptibility = [0.4, 1.0, 0.4]
+        )
+        # the times the intervention reads must be supplied
+        @test_throws "host_times" loglikelihood(data, m)
+
+        # an infectiousness effect scales the infectiousness of each infector
+        blocking = ModelSpec(
+            process; progression,
+            interventions = [
+                MassVaccination(
+                    leaky_efficacy = 0.0, infectiousness_efficacy = 0.5, eligibility_time = 0.0
+                ),
+            ]
+        )
+        @test loglikelihood(data, blocking; host_times = times) ≈ loglikelihood(
+            data, process; window = L, infectiousness = [0.5, 1.0, 0.5]
+        )
+
+        # effects the final statuses cannot represent are refused
+        late = (immunity_time = [3.0, missing, missing],)
+        @test_throws "in place from the start" loglikelihood(data, m; host_times = late)
+        waning = ModelSpec(
+            process; progression,
+            interventions = [
+                MassVaccination(
+                    leaky_efficacy = 0.6, leaky_waning = dt -> 0.9^dt, eligibility_time = 0.0
+                ),
+            ]
+        )
+        @test_throws "in place from the start" loglikelihood(data, waning; host_times = times)
+        mixture = ModelSpec(
+            process; progression,
+            interventions = [
+                MassVaccination(
+                    leaky_efficacy = 0.6, all_or_nothing_efficacy = 0.5, eligibility_time = 0.0
+                ),
+            ]
+        )
+        @test_throws "mixture" loglikelihood(data, mixture; host_times = times)
+        @test_throws "changes the infectious window" loglikelihood(
+            data, ModelSpec(
+                process; progression,
+                interventions = [Isolation(delay = Exponential(1.0), duration = Inf)]
+            )
+        )
+        @test_throws ArgumentError loglikelihood(
+            data, m; host_times = (immunity_time = [0.0],)
+        )
+    end
 end

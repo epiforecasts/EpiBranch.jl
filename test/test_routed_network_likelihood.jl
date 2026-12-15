@@ -671,4 +671,17 @@ end
         @test f([0.0]) == -Inf
         @test ForwardDiff.gradient(f, [0.0]) == [0.0]
     end
+    @testset "condition_on and layout keywords" begin
+        hh, comm = _routed_adjacency(30, 4)
+        windows = [
+            RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
+            RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
+        ]
+        m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
+        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
+        layout = compile_contact_pairs(data; condition_on = EarliestInfected())
+        @test loglikelihood(data, m; condition_on = EarliestInfected()) ==
+            pairwise_surv_loglik(windows, data, layout)
+        @test loglikelihood(data, m; layout) == loglikelihood(data, m.process; layout)
+    end
 end
