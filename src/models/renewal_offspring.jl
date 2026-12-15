@@ -20,7 +20,7 @@ changes when contacts happen but not how many there are, so it cannot express
   `1, 2, …`, which is normalised to sum to one. A distribution gives
   continuous infection times: contacts are drawn at the rate `R_max` times the
   density and each is kept with probability `R(t) / R_max`. A vector places
-  infections on whole-day lags, each drawn as a Poisson count with mean
+  infections on whole-step lags, each drawn as a Poisson count with mean
   `ν R(s + lag) g(lag)`.
 - `k`: the dispersion of individual infectiousness, `ν ~ Gamma(k, 1/k)` with
   mean one. With a constant `R` the number of people a case infects is then

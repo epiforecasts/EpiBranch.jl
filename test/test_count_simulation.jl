@@ -139,7 +139,7 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         @test c[1, 2] > 0.1
     end
 
-    @testset "a generation time off whole days runs as individuals" begin
+    @testset "a generation time off whole time steps runs as individuals" begin
         for g in (Dirac(4.5), DiscreteNonParametric([1.5, 2.5], [0.5, 0.5]))
             model = BranchingProcess(Poisson(1.2), g)
             @test EpiBranch.count_rule(model) === nothing
@@ -1052,7 +1052,7 @@ end
     @test EpiBranch.count_rule(spec(transmission_traits(susceptibility = 0))) === nothing
 end
 
-@testset "count_rule needs every delay on whole days" begin
+@testset "count_rule needs every delay on whole time steps" begin
     model = BranchingProcess(NegBin(2.0, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
     whole = DiscreteNonParametric(2:6, fill(0.2, 5))
     half = DiscreteNonParametric([1.5, 2.5], [0.5, 0.5])
@@ -1089,14 +1089,14 @@ end
 struct _HeldElsewhereCounted <: EpiBranch.AbstractClinicalTransition
     wait::Distribution
 end
-EpiBranch.whole_day_delays(::_HeldElsewhereCounted) = true
+EpiBranch.whole_step_delays(::_HeldElsewhereCounted) = true
 
-@testset "count_rule asks each component whether its delays are whole days" begin
+@testset "count_rule asks each component whether its delays are whole time steps" begin
     model = BranchingProcess(NegBin(2.0, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
     counts(; kwargs...) = EpiBranch.count_rule(ModelSpec(model; kwargs...)) !== nothing
     @test !counts(attributes = _DrawsATime())
     @test !counts(attributes = [_DrawsATime()])
-    # Without a method a step is not read, even where its delay is on whole days.
+    # Without a method a step is not read, even where its delay is on whole time steps.
     @test !counts(progression = [_HeldElsewhere(Poisson(2.0))])
     @test !counts(progression = [_HeldElsewhereCounted(Poisson(2.0)), _HeldElsewhere(Poisson(2.0))])
     @test counts(progression = [_HeldElsewhereCounted(Poisson(2.0))])

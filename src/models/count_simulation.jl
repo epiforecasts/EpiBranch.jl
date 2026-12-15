@@ -28,8 +28,8 @@ as individuals, or `nothing` if `model` has to be simulated as individuals.
 A model qualifies when nothing about an individual feeds back on
 transmission, apart from the depletion of a finite population by type, which
 may start with immune people, and the vaccination campaigns, which are applied
-to the counts as doses, and its generation time is a distribution on whole
-days, as is every delay in the attributes and progression of a [`ModelSpec`](@ref).
+to the counts as doses, and its generation time is a distribution on whole time
+steps, as is every delay in the attributes and progression of a [`ModelSpec`](@ref).
 A [`BranchingProcess`](@ref) may have several infectiousness windows or
 several types. A method for a new model type gives it the count-level path.
 The rule is a [`CountRule`](@ref), or a [`CountRules`](@ref) for several
@@ -107,9 +107,9 @@ _as_rules(rules::CountRules) = rules
 _max_lag(rules::CountRules) = maximum(c -> length(c.g), rules.channels)
 
 """
-    EpiBranch.whole_day_delays(x) -> Bool
+    EpiBranch.whole_step_delays(x) -> Bool
 
-Whether every delay `x` draws is on whole days, so that the count-level path
+Whether every delay `x` draws is on whole time steps, so that the count-level path
 ([`EpiBranch.count_rule`](@ref)) can stand in for individuals. `count_rule` of
 a [`ModelSpec`](@ref) takes its counts only once every entry of `attributes`
 and every `progression` step answer `true` here.
@@ -117,7 +117,7 @@ and every `progression` step answer `true` here.
 The default is `false`: a component the count path knows nothing about, a
 bare function included, may draw a continuous time, and the model then runs
 as individuals. Give an attribute builder or a progression step of your own a
-method that answers `true` once all the times it draws are whole days. A
+method that answers `true` once all the times it draws are whole time steps. A
 `Tuple` or `AbstractVector` answers `true` once every entry does. The built-in
 steps and [`clinical_presentation`](@ref) answer by their delays: a constant
 must be an integer, a `DiscreteNonParametric` must have integer support, and
@@ -125,16 +125,16 @@ any other discrete distribution qualifies. [`demographics`](@ref),
 [`groups`](@ref) and [`transmission_traits`](@ref), and an empty `attributes`,
 draw no times and answer `true`.
 """
-whole_day_delays(::Any) = false
-whole_day_delays(xs::Union{Tuple, AbstractVector}) = all(whole_day_delays, xs)
-whole_day_delays(c::ClinicalPresentation) = _whole_day(c.incubation_period)
-whole_day_delays(::Union{NoAttributes, Demographics, Groups, TransmissionTraits}) = true
-whole_day_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_day(x.delay)
+whole_step_delays(::Any) = false
+whole_step_delays(xs::Union{Tuple, AbstractVector}) = all(whole_step_delays, xs)
+whole_step_delays(c::ClinicalPresentation) = _whole_step(c.incubation_period)
+whole_step_delays(::Union{NoAttributes, Demographics, Groups, TransmissionTraits}) = true
+whole_step_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_step(x.delay)
 
-_whole_day(x::Real) = isinteger(x)
-_whole_day(d::DiscreteNonParametric) = all(isinteger, support(d))
-_whole_day(::DiscreteUnivariateDistribution) = true
-_whole_day(_) = false
+_whole_step(x::Real) = isinteger(x)
+_whole_step(d::DiscreteNonParametric) = all(isinteger, support(d))
+_whole_step(::DiscreteUnivariateDistribution) = true
+_whole_step(_) = false
 
 # A `ModelSpec` qualifies when the layers it adds do not act on transmission,
 # apart from vaccination campaigns on a finite population.
@@ -142,7 +142,7 @@ function count_rule(spec::ModelSpec)
     spec.case_definition === nothing || return nothing
     spec.recorder isa NoContactRecorder || return nothing
     offspring_law_unchanged(spec.attributes) || return nothing
-    whole_day_delays(spec.attributes) && whole_day_delays(spec.progression) || return nothing
+    whole_step_delays(spec.attributes) && whole_step_delays(spec.progression) || return nothing
     rule = count_rule(spec.process)
     rule === nothing && return nothing
     isempty(spec.interventions) && return rule
@@ -207,7 +207,7 @@ function _window_channels(o::MultiTypeOffspring, kernel, n::Int)
     kind = isempty(live) ? CountRule : typeof(first(live)).name.wrapper
     all(r -> r isa kind, live) || return nothing
     # A type that infects no one has no offspring law to read.
-    sink = kind === CountRule ? _daily_rule(_ConstantR(0.0), Dirac(1.0), kernel) :
+    sink = kind === CountRule ? _step_rule(_ConstantR(0.0), Dirac(1.0), kernel) :
         OffspringCountRule(Binomial(1, 0.0), first(live).g)
     sink === nothing && return nothing
     return (
@@ -216,13 +216,13 @@ function _window_channels(o::MultiTypeOffspring, kernel, n::Int)
     )
 end
 
-_count_rule(o::Poisson, kernel) = _daily_rule(_ConstantR(mean(o)), Dirac(1.0), kernel)
+_count_rule(o::Poisson, kernel) = _step_rule(_ConstantR(mean(o)), Dirac(1.0), kernel)
 function _count_rule(o::NegativeBinomial, kernel)
     0 < o.p < 1 || return nothing
-    return _daily_rule(_ConstantR(mean(o)), _gamma_unit(o.r), kernel)
+    return _step_rule(_ConstantR(mean(o)), _gamma_unit(o.r), kernel)
 end
 _count_rule(o::_PoissonMixture, kernel) =
-    _daily_rule(_ConstantR(mean(o)), _unit_rate_law(o), kernel)
+    _step_rule(_ConstantR(mean(o)), _unit_rate_law(o), kernel)
 function _count_rule(o::RenewalOffspring{<:Any, <:AbstractVector}, kernel)
     return CountRule(o.R, _gamma_unit(o.k), o.generation_time)
 end
@@ -235,14 +235,14 @@ _unit_rate_law(o::PoissonLognormal) = LogNormal(-o.σ^2 / 2, Float64(o.σ))
 _unit_rate_law(o::PoissonWeibull) = Weibull(Float64(o.k), Float64(o.λ) / mean(_rate_law(o)))
 function _count_rule(o::DiscreteUnivariateDistribution, kernel)
     minimum(o) >= 0 || return nothing
-    g = _daily_lags(kernel)
+    g = _step_lags(kernel)
     return g === nothing ? nothing : OffspringCountRule(o, g)
 end
 _count_rule(o, kernel) = nothing
 
 # The generation time as a pmf on lags 1, 2, …, when it is a distribution on
-# whole days from 1 with a largest value.
-function _daily_lags(kernel)
+# whole time steps from 1 with a largest value.
+function _step_lags(kernel)
     kernel isa DiscreteUnivariateDistribution || return nothing
     lo, hi = minimum(kernel), maximum(kernel)
     lo >= 1 && isfinite(hi) && hi <= 10_000 && isinteger(hi) || return nothing
@@ -250,8 +250,8 @@ function _daily_lags(kernel)
     return isapprox(sum(g), 1; atol = 1.0e-9) ? g : nothing
 end
 
-function _daily_rule(R, ν, kernel)
-    g = _daily_lags(kernel)
+function _step_rule(R, ν, kernel)
+    g = _step_lags(kernel)
     return g === nothing ? nothing : CountRule(R, ν, g)
 end
 
