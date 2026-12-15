@@ -1,1 +1,1 @@
-The `decision_gradient` tests now check how the standard error of the estimate grows with outbreak size against a finite difference with common random numbers, and that a parameter that sets a fixed time in any place is refused. The StochasticAD design page records the result.
+The `decision_gradient` tests now compare the growth of the standard error with outbreak size against a finite difference with common random numbers. They also check that a parameter that sets a fixed time is refused wherever it appears. The StochasticAD design page records the result.
