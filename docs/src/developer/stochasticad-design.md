@@ -1,6 +1,6 @@
 # Design: unbiased gradients through the race
 
-Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, is in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet, and nothing in it has been run.
+Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, and the window test for a pair's contact kernel are in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet.
 
 ## First slice: probability decisions
 
@@ -11,6 +11,12 @@ The rest of the run is a pure function of the seed, the parameters and the value
 Each draw is `Bernoulli(p)` with `p` a stochastic triple. The weights are those of the section on thresholds below: a draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. StochasticAD supplies these weights and keeps one alternative per run, picked with probability proportional to its weight. The estimate of a run is the change in the outcome under that alternative times the total weight. The estimator is unbiased for a parameter that acts only through such probabilities.
 
 We check it against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
+
+### The window test for a kernel parameter
+
+A parameter of a pair's contact kernel on a network reaches the race through `_contact_time`, which replaces the draw of a contact and its comparison with the end of the window. In a recording run it is the split of the section on thresholds: a Bernoulli decision with `p = −expm1(m · logccdf(kernel, w))` for a window of length `w` and a rate multiplier `m`, kept like the other decisions. The time given the decision comes from one uniform, on the log-survival scale. The replay of a flipped decision runs the same split with plain numbers. The time is kept as a number, so the race stays in `Float64` (`_time_of_type`). The pathwise term of the conditional draw is not estimated, so an outcome that reads a time gets no derivative through it.
+
+The estimator is unbiased for outcomes that depend on the run only through who is infected. The extension refuses a kernel parameter with a second proposal to a member (`_proposal_time`), a risk that starts or ends at a time (`_constant_threshold`), contact tracing, ring vaccination, capacity wrappers, a finite time horizon, and a contact drawn again after a block (`_time_at_log_survival`). The checks with known answers are the pair (`d exp(−λ d)`) and a path network (`1 + Σ q^k` over the distance `k`), as the list below. A moving threshold and the comparison with `best` need the proposal split described above and are not covered.
 
 ## Discrete decisions in the race
 
@@ -119,7 +125,7 @@ On a `RoutedNetwork` a pair can meet by several routes, each with its own kernel
 
 - Each route proposes its own contact time for the pair, so decision 1 compares proposals across routes as well as across members: the earliest proposal over routes wins, and the others are kept. The comparison is made on the route-level proposals, and each route's proposal records its route in the event queue triple, so the event is `(time, member, ref, route)`.
 - Decision 2 uses the window of the route, which opens at its own `from` state and closes at the earliest of its `until` states, so a window edge that depends on the time of another state is a comparison of two differentiable times.
-- Decision 3 applies only the risks that apply to the route: `risk_applies` makes isolation and quarantine cut a route only where it is `removed_by_interventions`, so a household route stays open when a community route is cut. A changed isolation time changes the blocked contacts on the cut routes alone.
+- Decision 3 applies a risk only on the routes it reaches. `risk_applies` lets isolation and quarantine cut every route unless `OnRoutes` narrows them, so a household route stays open when isolation is narrowed to a community route. A changed isolation time changes the blocked contacts on the cut routes alone.
 - Tracing names a contact with the highest `traceable` probability among the routes that reach them and can trace from the earliest `contacts_from` time. The tracing draw is therefore one per pair and not one per route, and a changed route proposal changes the trace time of the pair only if it changes the earliest `contacts_from`.
 
 The per-route proposals change the replay in one way. Which route infects a person is recorded as `:infection_route`, and it fixes which windows and cuts apply to that person afterwards. An alternative that changes the winning route for a person therefore changes the route of infection that later logic reads, and the replay has to take it from the alternative rather than the original run. Shared random numbers are keyed by the pair, the route and the proposal number, so the draw of a route does not move when the proposal of another route changes. Where a route proposes its own contacts without listing them, the key uses the proposed person's id, as it does on a `NetworkProcess`.
@@ -130,7 +136,7 @@ A package extension, `EpiBranchStochasticADExt`, like the ForwardDiff and Enzyme
 
 ## Targets
 
-Derivatives of the containment probability and the final size are taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared as above. The tests cover the tracing coverage and the vaccine protection for both outcomes on a network, and the isolation delay, the tracing delay and the incubation period (as the mean of an exponential law) for both outcomes. Each is compared with a finite difference of the mean over common random numbers.
+Derivatives of the containment probability and the final size are taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared as above. The tests cover both outcomes for the tracing coverage and the vaccine protection on a network, and for the isolation delay, the tracing delay and the incubation period (as the mean of an exponential law). Each derivative is compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ` give an infection probability of `θ / (θ + g)`. The earliest of two proposals is checked on a susceptible with two seeds, infected with probability `1 - (g / (θ + g))^2`.
 
 ## Not covered
 

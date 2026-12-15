@@ -1,8 +1,150 @@
 # Neural posterior estimation
 
-Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate, as with under-reported onsets. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second, which makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking, and on this page it is checked in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
+Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate. We draw parameters from the prior and simulate a data set for each. A neural network then learns to map a data set to a posterior distribution for the parameters by maximising the posterior density of the true parameters over the simulations. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second. That makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking. We check it in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
 
-The page simulates household studies with EpiBranch, trains posterior estimators on them with [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl) and checks them. The code is not run when the documentation is built, because training the four networks at the size shown takes over an hour. The results quoted come from running it at that size. `test/npe/run.jl` runs a small version of the code.
+The page has two examples, both using [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl). The first has no likelihood: weekly reported counts from a large network. It explains the method; its code runs when the documentation is built. The second simulates household studies from symptom onsets and checks the estimator against the exact fit with the slice sampler from [Fitting with unobserved infection times](@ref). Its code is not run when the documentation is built, because training the networks at the size shown takes over an hour.
+
+## Weekly counts on a large network
+
+The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible and is enough to learn the posterior. The posterior here is a Gaussian mixture over two parameters, fitted to weekly reported counts.
+
+### The model and the data
+
+The network is a random graph of 10,000 people with about six contacts each. Each outbreak starts from three cases, and each case is infectious for `D` days. The mean contact interval `θ` and the infectious period `D`, both in days, are the two parameters to infer. The prior is log-uniform on `θ` from 10 to 60 days and uniform on `D` from 3 to 14 days, so the estimator works with `log θ` and `D`. The data are the cases reported in each of 12 weeks, each case reported with probability 0.3, summarised as `log(1 + count)`.
+
+```@example netcal
+using EpiBranch
+using Distributions
+using Graphs
+using Statistics
+using StableRNGs
+using NeuralEstimators
+using Lux
+using Enzyme
+
+n_people = 10_000
+network = erdos_renyi(n_people, 3 * n_people; rng = StableRNG(1))
+n_weeks = 12
+reporting = 0.3
+
+function reported_counts(θ, D, rng)
+    model = ModelSpec(NetworkProcess(network, Exponential(θ));
+        progression = [Transition(:recovered; from = :infection,
+            delay = D, terminal = true)])
+    state = simulate(model; n_initial = 3, rng = rng)
+    weekly = zeros(Int, n_weeks)
+    for person in individuals(state)
+        t = person.infection_time           # NaN for people never infected
+        if !isnan(t) && t < 7 * n_weeks
+            weekly[floor(Int, t / 7) + 1] += 1
+        end
+    end
+    return [rand(rng, Binomial(k, reporting)) for k in weekly]
+end
+
+function simulate_table(n, tag)
+    logθ = rand(StableRNG(hash((tag, :logθ))), Uniform(log(10), log(60)), n)
+    D = rand(StableRNG(hash((tag, :D))), Uniform(3, 14), n)
+    Z = Matrix{Float32}(undef, n_weeks, n)
+    Threads.@threads for i in 1:n
+        Z[:, i] = log1p.(reported_counts(exp(logθ[i]), D[i], StableRNG(hash((tag, i)))))
+    end
+    return NamedMatrix(logθ = logθ, D = D), Z
+end
+
+θ_true, D_true = 35.0, 8.0
+z_obs = Float32.(log1p.(reported_counts(θ_true, D_true, StableRNG(100))))
+println("Reported cases: ", round.(Int, expm1.(z_obs)))
+```
+
+We use `θ_true` and `D_true` only to generate the data and to check the result against them. The analysis treats the network, the reporting probability, the three index cases and the 12-week window as known.
+
+### Simulating and training
+
+The largest table has 10,000 simulations. The smaller ones are its first 1,000 and 3,000 rows, so the three estimators differ only in the number of simulations they see. A tenth as many separate simulations are held out for validation during training. Another 500 simulations, never used in training, are the test set for the calibration check.
+
+```@example netcal
+sizes = [1_000, 3_000, 10_000]
+θ_all, Z_all = simulate_table(maximum(sizes), :train)
+θ_val_all, Z_val_all = simulate_table(maximum(sizes) ÷ 10, :validation)
+θ_test, Z_test = simulate_table(500, :test)
+nothing # hide
+```
+
+The summary network is a small multilayer perceptron from the 12 weekly values to six summaries. It first divides the log counts by 5, because without this the training loss became `NaN`. The posterior is a Gaussian mixture conditioned on the summaries.
+
+```@example netcal
+function fit_estimator(n)
+    summary_network = Lux.Chain(Lux.WrappedFunction(x -> x ./ 5.0f0),
+        Lux.Dense(n_weeks, 64, relu), Lux.Dense(64, 64, relu), Lux.Dense(64, 6))
+    estimator = LuxEstimator(PosteriorEstimator(summary_network, 2; num_summaries = 6))
+    nv = n ÷ 10
+    return train(estimator,
+        θ_all[:, 1:n], θ_val_all[:, 1:nv], Z_all[:, 1:n], Z_val_all[:, 1:nv];
+        epochs = 100, verbose = false, use_gpu = false, savepath = nothing)
+end
+
+estimators = Dict(n => fit_estimator(n) for n in sizes)
+nothing # hide
+```
+
+### Checking by simulation-based calibration
+
+If the estimator is calibrated, then for datasets simulated from parameters drawn from the prior, the 90% posterior interval contains the true parameter 90% of the time. For each test dataset we draw 1,000 posterior samples, take the 5% and 95% quantiles and record whether the true value lies between them. Comparing the posterior standard deviation with the prior standard deviation shows how much the data narrow the parameter. Both are averaged over the test set, on the scale of `log θ` and `D`.
+
+```@example netcal
+prior_sd = [(log(60) - log(10)) / sqrt(12), (14 - 3) / sqrt(12)]
+
+function calibration(estimator)
+    samples = sampleposterior(estimator, Z_test; N = 1000, use_gpu = false)
+    truth = Matrix(θ_test)
+    inside = [mean(quantile(samples[j][p, :], 0.05) <= truth[p, j] <=
+                   quantile(samples[j][p, :], 0.95) for j in eachindex(samples))
+              for p in 1:2]
+    ratio = [mean(std(samples[j][p, :]) for j in eachindex(samples)) / prior_sd[p]
+             for p in 1:2]
+    return (coverage = inside, sd_ratio = ratio)
+end
+
+for n in sizes
+    c = calibration(estimators[n])
+    println(n, " simulations: coverage of the 90% interval for log θ and D = ",
+        round.(c.coverage, digits = 3), ", posterior sd / prior sd = ", round.(c.sd_ratio, digits = 2))
+end
+```
+
+With 500 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.013. A coverage within about 0.03 of 0.9 is close to calibrated. A coverage below 0.9 means the posterior is somewhat too narrow; one above means it is too wide. In a run of this page the coverage rose from between 0.80 and 0.86 with 1,000 simulations to about 0.89 with 10,000, and the posterior standard deviation fell as simulations were added, most for `D`. The posterior is too narrow with few simulations, so check the number needed in this way. The numbers are from one run and will differ a little between runs.
+
+### The posterior for the data
+
+The estimator trained on the largest table gives the posterior for the observed counts. We can compare it with the values used to generate them.
+
+```@example netcal
+using CairoMakie
+
+post = sampleposterior(estimators[maximum(sizes)], reshape(z_obs, :, 1); N = 5000, use_gpu = false)
+fig = Figure(size = (700, 300))
+for (col, (label, draws, truth)) in enumerate([
+    ("θ (days)", exp.(post[1, :]), θ_true), ("D (days)", post[2, :], D_true)])
+    ax = Axis(fig[1, col]; xlabel = label, ylabel = "Posterior density")
+    hist!(ax, draws; bins = 40, normalization = :pdf)
+    vlines!(ax, [truth]; color = :red)
+end
+fig
+```
+
+The red lines are the values that generated the data. A single dataset cannot show calibration; the check above does.
+
+### Choices to revisit
+
+- The summary: weekly log counts keep the timing. Daily counts from the same simulations gave no narrower posterior with 10,000 simulations.
+- The number of simulations: the output above shows how the width of the posterior and the calibration change with it. The right number depends on the model and the data.
+- The architecture and the number of epochs: both are fixed here. The validation loss during training can guide changes to them.
+- Model discrepancy: the data here come from the model. Real data would not, and the check above says nothing about a misspecified model.
+
+## Households from symptom onsets
+
+Where a likelihood exists, the posterior from the estimator can be compared with an exact one. This example simulates household studies with EpiBranch, trains posterior estimators on them and checks them by simulation-based calibration and against a slice sampler on the household pairwise likelihood. The results quoted come from running the code at the size shown. `test/npe/run.jl` runs a small version of it.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, Random, Statistics
@@ -12,7 +154,7 @@ using Turing, SliceSampling, MCMCDiagnosticTools
 
 Start Julia with several threads (`julia -t 4`) so that the simulations run in parallel.
 
-## The model and the data
+### The household model and the data
 
 A study recruits households of two to five people, each with one index case. Within a household, the contact interval is Weibull with shape 1.5 and an unknown scale. Each case is infectious for a Gamma-distributed period with an unknown mean. Each symptom onset is reported with an unknown probability, and a household enters the study only if its index case's onset is reported. The incubation period, from infection to onset, is log-normal and known. The three unknowns are the contact-interval scale and the mean infectious period (both in days) and the reporting probability. Each has a uniform prior: 2 to 10 days, 3 to 10 days and 0.3 to 1.
 
@@ -72,7 +214,7 @@ function simulator(θ::AbstractMatrix; sizes = 10:200)
 end
 ```
 
-## The estimator
+### The estimator
 
 A study is a set of exchangeable households, a structure suited to a DeepSet ([Zaheer et al., 2017](https://arxiv.org/abs/1703.06114); for parameter estimation, [Sainsbury-Dale et al., 2024](https://arxiv.org/abs/2208.12942)): the inner network `ψ` summarises each household, the summaries are averaged over the households, and the outer network maps the average to the summaries that condition the posterior. `condition_on_sample_size = true` passes the number of households to the outer network. `PosteriorEstimator` puts a normalising flow on top, standardises the data, and keeps the posterior draws inside `lower` and `upper`. `make_estimator(d)` builds one for the first `d` parameters.
 
@@ -85,7 +227,7 @@ function make_estimator(d)
 end
 ```
 
-## Training
+### Training
 
 Each estimator is trained on 100,000 simulated studies, with 10,000 more for validation. Training stops when the validation risk has not improved for `stopping_epochs` epochs, or after 100 epochs. `train` returns the estimator with the best validation risk and, with `savepath`, stores it, so that `loadestimator(make_estimator(d), savepath)` restores it in a later session.
 
@@ -108,7 +250,7 @@ members = [train_estimator(seed, 3) for seed in 1:3]
 
 Simulating the 110,000 studies takes about a minute on 12 threads. An epoch of training takes about 18 seconds on 12 threads, and the networks here stopped early after 54 to 68 epochs, about 20 minutes each. Train one network at a time with all the threads: four trained at once on 12 cores took about 17 times longer per epoch.
 
-## Using the estimator
+### Using the estimator
 
 `sampleposterior` returns draws for one data set or for a vector of them, as an array of parameters by draws by data sets. The ensemble posterior pools equal numbers of draws from each member.
 
@@ -125,7 +267,7 @@ draws = pooled(members, Z, 999)[:, :, 1]
 
 To analyse real data, put it in the same layout as `Z`, a matrix with one column per household. The checks below hold only for data that look like the training simulations ([Schmitt et al., 2023](https://arxiv.org/abs/2112.08866); section 2.8 of [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). On data the model cannot produce, a neural estimator still returns a posterior, with no warning. Before trusting it, check that the number of households is within the training range and that summaries of the data, such as the share of households with a reported secondary case and the spread of onset times, fall within the range of the simulated studies.
 
-## Checking by simulation-based calibration
+### Checking the households by simulation-based calibration
 
 Simulation-based calibration ([Talts et al., 2018](https://arxiv.org/abs/1804.06788)) draws parameters from the prior, simulates a study from each, and finds the rank of each true value among the posterior draws. If the posterior is calibrated, the ranks are uniform. `sbc` checks 1,000 studies of `n` households. It also returns the coverage of the 90% interval and the posterior standard deviation over the prior's, averaged over the studies.
 
@@ -202,7 +344,7 @@ A calibration check passes for the prior itself, because the prior is calibrated
 
 The posterior narrows as the study grows, least for the infectious period. A single network gave nearly the same results from 40 households up. In smaller studies its intervals were too narrow for all three parameters, in the direction Hermans et al. warn of: at 10 households its coverage was 0.85, 0.88 and 0.86, against 0.88, 0.90 and 0.89 for the ensemble, and at 20 households it was about 0.88 for each, against about 0.90.
 
-## Comparison with a likelihood-based fit
+### Comparison with a likelihood-based fit
 
 Calibration over the prior can hide a posterior that is wrong for particular data sets. Where a likelihood exists, the posterior can be compared with one from MCMC. With every onset reported, the records are the onsets of all cases, and the household pairwise likelihood (see [Households](households.md)) gives the posterior when the infection times and infectious periods are sampled along with the parameters. The comparison uses an estimator trained with the reporting probability fixed at 1, against a slice sampler on that likelihood.
 
@@ -328,4 +470,4 @@ The two agree closely. For the contact-interval scale the 5%, 50% and 95% quanti
 
 ## If the checks fail
 
-If an estimator fails these checks, train on more studies, train for longer (a larger `stopping_epochs`), add members to the ensemble, or widen the range of study sizes, and check again. A check that passes says that the estimator is accurate for data from the model; it says nothing about whether the model fits the data.
+If an estimator fails these checks, train on more simulations, train for longer, or widen the range of data sizes, and check again. In the network example the number of simulations is the first thing to change. In the household example a larger `stopping_epochs` and more members in the ensemble also apply. A check that passes shows the estimator is accurate for data from the model. It does not show that the model fits the data.

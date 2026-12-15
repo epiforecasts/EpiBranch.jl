@@ -42,7 +42,6 @@ makedocs(;
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
                 "Analytical functions" => "tutorials/analytical.md",
-                "Neural posterior estimation on a large network" => "tutorials/network-calibration.md",
                 "Screening and fitting a large network" => "tutorials/network-screening.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],

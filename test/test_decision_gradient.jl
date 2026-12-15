@@ -110,6 +110,112 @@ end
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
 
+    @testset "a contact kernel parameter, through whether the contact falls in the window" begin
+        # Contacts of a pair form a Poisson process of rate λ over the infectious
+        # period d, so the susceptible is infected with probability
+        # q = 1 - exp(-λ d), and dq/dλ = d exp(-λ d).
+        d = 2.0
+        build(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(d)
+        )
+        λ = 1.0
+        r = decision_gradient(build, [λ], _infected; n_runs = 8000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - d * exp(-λ * d)) < 4 * r.stderr[1]
+
+        # On a path no person is proposed to twice, and the final size is
+        # 1 + sum_k q^k over the persons at distance k from the seed, averaged
+        # over the seed.
+        n = 5
+        path = [filter(j -> 1 <= j <= n, [i - 1, i + 1]) for i in 1:n]
+        pathbuild(θ) = ModelSpec(
+            NetworkProcess(path, Exponential(1 / θ[1])); progression = _recovery(1.5)
+        )
+        λ = 0.8
+        q = 1 - exp(-λ * 1.5)
+        dq = 1.5 * exp(-λ * 1.5)
+        exact = mean(
+            sum(k * q^(k - 1) * dq * count(j -> abs(j - i) == k, 1:n) for k in 1:(n - 1))
+                for i in 1:n
+        )
+        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 12000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
+    end
+
+    @testset "a kernel parameter and a probability together" begin
+        build(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(2.0),
+            interventions = [_LeakyDose(0.3)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            build, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+    end
+
+    @testset "a kernel parameter is refused where the comparisons it needs have no draw" begin
+        # Two proposals compete to infect the same person.
+        triangle(θ) = ModelSpec(
+            NetworkProcess([[2, 3], [1, 3], [1, 2]], Exponential(1 / θ[1]));
+            progression = _recovery(5.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            triangle, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # A risk that starts at a time is compared with the contact time.
+        isolating(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = 1.0, duration = Inf)]
+        )
+        @test_throws ArgumentError decision_gradient(
+            isolating, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # The order in which traces are handled changes the run.
+        tracing(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.0), Quarantine(duration = 20.0)),
+            ]
+        )
+        @test_throws ArgumentError decision_gradient(
+            tracing, [3.0], _infected; n_runs = 20, seed, n_initial = 1
+        )
+        # A vaccine or schedule tied to calendar time compares the contact time.
+        path = [[2], [1, 3], [2, 4], [3, 5], [4]]
+        gated(iv) = θ -> ModelSpec(
+            NetworkProcess(path, Exponential(1 / θ[1])); progression = _recovery(5.0),
+            interventions = [iv]
+        )
+        for iv in (
+                MassVaccination(eligibility_time = 2.0, leaky_efficacy = 1.0),
+                MassVaccination(
+                    eligibility_time = 0.0, leaky_efficacy = 1.0, delay_to_immunity = 1.0
+                ),
+                Scheduled(
+                    MassVaccination(eligibility_time = 0.0, leaky_efficacy = 1.0);
+                    start_time = 2.0
+                ),
+            )
+            @test_throws ArgumentError decision_gradient(
+                gated(iv), [3.0], _infected; n_runs = 20, seed, n_initial = 1
+            )
+        end
+        # A vaccine in force from time zero compares nothing with the time.
+        @test isfinite(
+            decision_gradient(
+                gated(MassVaccination(eligibility_time = 0.0, leaky_efficacy = 1.0)),
+                [3.0], _infected; n_runs = 20, seed, n_initial = 1
+            ).gradient[1]
+        )
+        # A contact is compared with a time horizon.
+        horizon(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            horizon, [3.0], _infected; n_runs = 20, seed, n_initial = 1, max_time = 10.0
+        )
+    end
+
     @testset "a parameter that is a fixed time is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
         late_dose(θ) = ModelSpec(
@@ -171,6 +277,42 @@ end
         end
     end
 
+    @testset "a pair with a known answer for a delay law, against the window and a timed risk" begin
+        # Infection probability θ / (θ + g), derivative g / (θ + g)^2 in θ.
+        g, θ = 2.0, 3.0
+        window(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        isolation(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g)); progression = _recovery(1.0e6),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+        )
+        for build in (window, isolation)
+            r = decision_gradient(build, [θ], _infected; n_runs = 20000, seed, n_initial = 1)
+            @test abs(r.gradient[1] - g / (θ + g)^2) < 4 * r.stderr[1]
+            @test r.value ≈ 1 + θ / (θ + g) atol = 0.03
+        end
+    end
+
+    @testset "a pair with a known answer for the earliest of two proposals" begin
+        # Two seeds each propose a contact with the one susceptible, and the
+        # earlier proposal is kept. The susceptible is infected unless both
+        # contacts fall after their infectious periods. The probability is
+        # 1 - (g / (θ + g))^2 and the derivative in θ is 2 g^2 / (θ + g)^3.
+        g, θ = 2.0, 3.0
+        build(θ) = ModelSpec(
+            NetworkProcess([[3], [3], [1, 2]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        r = decision_gradient(
+            build, [θ], _infected; n_runs = 20000, seed, initial_cases = [1, 2]
+        )
+        @test abs(r.gradient[1] - 2 * g^2 / (θ + g)^3) < 4 * r.stderr[1]
+        @test r.value ≈ 3 - (g / (θ + g))^2 atol = 0.03
+    end
+
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
         # The draw is a plain float, which has no derivative to track.
         struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
@@ -196,9 +338,9 @@ end
     end
 
     @testset "a parameter in a transmission rate is refused" begin
-        adj = [[2], [1, 3], [2]]
         rate(θ) = ModelSpec(
-            NetworkProcess(adj, Exponential(1 / θ[1])); progression = _recovery(5.0)
+            HomogeneousProcess(; transmission_rate = θ[1], population_size = 30);
+            progression = _recovery(5.0)
         )
         err = try
             decision_gradient(rate, [0.1], _infected; n_runs = 5, seed, n_initial = 1)
@@ -342,6 +484,16 @@ end
         r = decision_gradient(build, [1.0], _infected; n_runs = 50, seed, n_initial = 1)
         @test r.gradient == [0.0]
         @test r.stderr == [0.0]
+    end
+
+    @testset "a kernel parameter in a household process is refused" begin
+        build(θ) = ModelSpec(
+            HouseholdProcess(fill(3, 2), Exponential(1 / θ[1]));
+            progression = _recovery(2.0)
+        )
+        @test_throws ArgumentError decision_gradient(
+            build, [1.0], _infected; n_runs = 4, seed, n_initial = 1
+        )
     end
 
     @testset "inputs are checked" begin

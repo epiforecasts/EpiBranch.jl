@@ -8,6 +8,16 @@ _draw_below(rng, p) = rand(rng) < p
 # Marks a sampled time. The StochasticAD extension refuses a parameter here.
 _time_value(x) = x
 
+# A pair's contact time from `open_t`, or later than `close_t` outside the window.
+_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t) =
+    open_t + _traits_scaled_draw(pair_rng, kernel, m)
+
+_proposal_time(rng, best, t) = _time_value(t)
+
+_constant_threshold(rng, t, constant) = nothing
+
+_time_of_type(::Type{T}) where {T} = T
+
 # A time drawn from a number, a distribution or a function.
 _sample_time(x, rng, args...) = _time_value(sample_value(x, rng, args...))
 
@@ -49,11 +59,22 @@ Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter in the law of a sampled
 time is differentiated with the score function of the draw, added to the
-estimate of the run. A time that is itself a parameter, or a transmission rate
-or kernel, raises an `ArgumentError`, because the race compares times on their
-values and would report a zero derivative. A model on the count-level path also raises one,
-because that path draws outside the recorder. Pass `stopping_rules`, such as
-`[MaxTime(20.0)]`, to run individuals.
+estimate of the run. A parameter of the contact kernel of a pair (on a
+`NetworkProcess`) is estimated through whether the contact falls inside the
+infectious window. This is a decision with the probability the kernel gives.
+The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate
+omits the derivative through the contact times. For a kernel parameter, an
+`ArgumentError` refuses the cases where this would bias the estimate: two
+proposals competing to infect the same person, a risk that starts or ends at a
+time, contact tracing, ring vaccination, a capacity limit, a `Scheduled`
+window, a vaccine that is not in force from time zero (a later
+`eligibility_time`, a `delay_to_immunity`, waning or an end to protection), a
+time horizon, and a contact drawn again after it was blocked. A time that is
+itself a parameter (a delay, a window, a duration) raises an `ArgumentError`,
+because the race compares times on their values and would report a zero
+derivative. A model on the count-level path raises one too, because it draws
+outside the recorder. Pass `stopping_rules`, such as `[MaxTime(20.0)]`, to run
+individuals.
 
 Returns a named tuple with `gradient`, its standard error `stderr`, the mean
 `outcome` as `value`, and the per-run `outcomes` and `contributions` (a runs

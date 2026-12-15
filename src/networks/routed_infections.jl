@@ -103,6 +103,15 @@ function Distributions.loglikelihood(
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
     validate_infection_likelihood(model)
+    any(iv -> any(w -> w isa OnRoutes, _wrapped_interventions(iv)), model.interventions) &&
+        throw(
+        ArgumentError(
+            "the routed-network likelihood cannot represent an intervention wrapped in " *
+                "`OnRoutes`: it records no removal stretch per route, so the fit would " *
+                "treat the intervention as if it never removed anyone. Use " *
+                "pairwise_surv_loglik with an explicit effective kernel instead."
+        )
+    )
     return loglikelihood(
         data, model.process; condition_on, susceptibility = model.interventions, layout
     )
