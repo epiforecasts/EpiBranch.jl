@@ -366,8 +366,8 @@ function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec};
     # Take the closed form before the parts of the model go to the simulating
     # core. The exact path then never passes the process through a call that
     # only the simulation needs. A model without interventions reads its law
-    # directly, so that the law's type is known to reverse-mode AD; the list
-    # of interventions has an abstract element type.
+    # directly. This keeps the type of the law known to reverse-mode AD, which
+    # the list of interventions would hide behind an abstract element type.
     if _has_closed_form_law(m)
         if isempty(interventions(m))
             exact = _exact_chain_size_loglik(data, m, single_type_offspring(process(m)); kwargs...)

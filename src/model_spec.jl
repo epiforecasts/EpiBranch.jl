@@ -711,9 +711,10 @@ _closed_form_law(model) = _offspring_through_interventions(
     model, single_type_offspring(process(model))
 )
 
-# A bare process holds no interventions. Skipping the loop keeps the law's
-# type known, which reverse-mode AD needs where the law is built: the list has
-# an abstract element type, so the loop alone would leave the type unknown.
+# A bare process holds no interventions. Skipping the loop keeps the type of
+# the law known to reverse-mode AD where the law is built. The list of
+# interventions has an abstract element type, so looping over it would hide
+# the type.
 _closed_form_law(model::TransmissionModel) = single_type_offspring(model)
 
 # The closed forms that read a model's offspring law as a plain distribution
