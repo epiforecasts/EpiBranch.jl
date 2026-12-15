@@ -299,7 +299,7 @@ end
     @testset "a pair with a known answer for the earliest of two proposals" begin
         # Two seeds each propose a contact with the one susceptible, and the
         # earlier proposal is kept. The susceptible is infected unless both
-        # contacts fall after their infectious periods, so the probability is
+        # contacts fall after their infectious periods. The probability is
         # 1 - (g / (θ + g))^2 and the derivative in θ is 2 g^2 / (θ + g)^3.
         g, θ = 2.0, 3.0
         build(θ) = ModelSpec(
