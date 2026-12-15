@@ -1,6 +1,6 @@
 # Simulating daily counts without individuals
 
-A branching process in which nothing about a person feeds back on transmission does not need each person simulated to give the right daily counts. [`simulate`](@ref) runs such a model on a count-level path: it draws the number of people infected on each day from the cohorts of earlier days, at a cost that grows with the number of days, whatever the number of cases (an offspring law other than `Poisson` or `NegBin` is the exception, see below). The result is a [`CountSimulationState`](@ref), which builds the people, and so the line list, only when they are asked for. The step is the time unit of the model, whether days, weeks, months or years, and every delay is counted in these steps; the examples below are written in days.
+A branching process in which nothing about a person feeds back on transmission does not need each person simulated to give the right daily counts. [`simulate`](@ref) runs such a model on a count-level path: it draws the number of people infected on each day from the cohorts of earlier days, at a cost that grows with the number of days, whatever the number of cases (an offspring law other than `Poisson` or `NegBin` is the exception, see below). The result is a [`CountSimulationState`](@ref), which builds the people, and so the line list, only when they are asked for. The step is the time unit of the model, whether days, weeks, months or years. Every delay is counted in these steps, and the examples below are written in days.
 
 ## Conditions for count-level runs
 
@@ -34,7 +34,7 @@ vaccinated = simulate(
 
 ## Discretising a continuous generation time
 
-A generation time measured in continuous time becomes a discrete one by double interval censoring: the infector's infection time is uniform within its step, and the infectee's is recorded as a whole step. With CensoredDistributions.jl loaded, `double_interval_censored` gives this distribution. Drop the mass on day 0 and renormalise, because a count-level step moves forward at least one step, then put the probabilities on the lags with `DiscreteNonParametric`:
+A generation time measured in continuous time becomes a discrete one by double interval censoring: the infector's infection time is uniform within its step, and the infectee's is recorded as a whole step. With CensoredDistributions.jl loaded, `double_interval_censored` gives this distribution. Drop the mass on day 0 and renormalise, because a count-level step moves forward by at least one step, then put the probabilities on the lags with `DiscreteNonParametric`:
 
 ```julia
 using EpiBranch, Distributions, CensoredDistributions
