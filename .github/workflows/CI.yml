@@ -60,6 +60,18 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
+  # The closed forms in `trim/entry.jl` must keep compiling under
+  # `juliac --trim=safe`, which needs Julia 1.12.
+  trim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: '1'
+      - run: julia --project=test/trim test/trim/runtests.jl
+
   # Codecov posts its status and comment only when this job tells it to
   # (`manual_trigger` in `codecov.yml`), once every upload is in. It runs after
   # a failed job too, whose flag Codecov takes from an earlier commit. A run
