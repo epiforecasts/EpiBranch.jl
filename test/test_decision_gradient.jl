@@ -277,6 +277,42 @@ end
         end
     end
 
+    @testset "a pair with a known answer for a delay law, against the window and a timed risk" begin
+        # Infection probability θ / (θ + g), derivative g / (θ + g)^2 in θ.
+        g, θ = 2.0, 3.0
+        window(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        isolation(θ) = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(g)); progression = _recovery(1.0e6),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+        )
+        for build in (window, isolation)
+            r = decision_gradient(build, [θ], _infected; n_runs = 20000, seed, n_initial = 1)
+            @test abs(r.gradient[1] - g / (θ + g)^2) < 4 * r.stderr[1]
+            @test r.value ≈ 1 + θ / (θ + g) atol = 0.03
+        end
+    end
+
+    @testset "a pair with a known answer for the earliest of two proposals" begin
+        # Two seeds each propose a contact with the one susceptible, and the
+        # earlier proposal is kept. The susceptible is infected unless both
+        # contacts fall after their infectious periods. The probability is
+        # 1 - (g / (θ + g))^2 and the derivative in θ is 2 g^2 / (θ + g)^3.
+        g, θ = 2.0, 3.0
+        build(θ) = ModelSpec(
+            NetworkProcess([[3], [3], [1, 2]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        r = decision_gradient(
+            build, [θ], _infected; n_runs = 20000, seed, initial_cases = [1, 2]
+        )
+        @test abs(r.gradient[1] - 2 * g^2 / (θ + g)^3) < 4 * r.stderr[1]
+        @test r.value ≈ 3 - (g / (θ + g))^2 atol = 0.03
+    end
+
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
         # The draw is a plain float, which has no derivative to track.
         struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
