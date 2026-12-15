@@ -71,7 +71,7 @@ EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
 # Whether the contact falls inside `[open_t, close_t]` is a Bernoulli decision;
 # its time given the decision is a plain number from the same uniform.
 function EpiBranch._contact_time(rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t)
-    # A replay runs on plain numbers but must follow the decisions of the run
+    # A replay runs on plain numbers. It must follow the decisions of the run
     # it replays, so it splits the draw whenever that run did.
     if partype(kernel) <: StochasticTriple
         isfinite(max_time) && throw(
