@@ -68,9 +68,10 @@ function simulate_once(
         watches = (watched,), projections = (projection,), recorder = recorder,
         seed! = (best, members, r) -> begin
             _seed_household_race!(best, members, model, state, Tobs, r, initial_cases)
-            seed_introductions!(best, model, sim_opts, r)
+            seed_observed_cases!(best, sim_opts)
         end,
         introduction = _race_introduction(model),
+        arrivals = introduction_arrivals(model, sim_opts, rng),
         seeded = initial_cases,
         targets = (inf, st) -> (
             (oid, state_pair_kernel(model.kernel, inf, oid, st, from))

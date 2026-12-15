@@ -266,6 +266,51 @@ end
     end
 end
 
+@testset "Introduced cases land on hosts still susceptible on their day" begin
+    sir = [Transition(:recovered; from = :infection, rate = 0.2, terminal = true)]
+    arrivals = collect(0.5:0.5:5.0)
+    intro = IntroducedCases(times = arrivals)
+    models = Dict(
+        :homogeneous => HomogeneousProcess(;
+            transmission_rate = 1.0, population_size = 200, introductions = intro
+        ),
+        :network => NetworkProcess(
+            [[mod1(i + 1, 400), mod1(i - 1, 400)] for i in 1:400],
+            Exponential(2.0); introductions = intro
+        ),
+        :household => HouseholdProcess(fill(4, 50), Exponential(0.5); introductions = intro),
+    )
+    @testset "$name" for (name, model) in models
+        for seed in 1:5
+            state = simulate(
+                ModelSpec(model; progression = sir);
+                initial_cases = [1], max_time = 20.0, rng = StableRNG(seed)
+            )
+            external = filter(
+                i -> get(i.state, :infection_route, nothing) === :external,
+                individuals(state)
+            )
+            @test sort([i.infection_time for i in external]) == arrivals
+        end
+    end
+end
+
+@testset "Introduced cases do nothing once every host is infected" begin
+    sir = [Transition(:recovered; from = :infection, rate = 0.1, terminal = true)]
+    model = HomogeneousProcess(;
+        transmission_rate = 5.0, population_size = 30,
+        introductions = IntroducedCases(times = collect(1.0:0.25:30.0))
+    )
+    for seed in 1:5
+        state = simulate(
+            ModelSpec(model; progression = sir);
+            initial_cases = [1], max_time = 40.0, rng = StableRNG(seed)
+        )
+        @test length(individuals(state)) == 30
+        @test all(!isnothing(i.infection_time) for i in individuals(state))
+    end
+end
+
 @testset "initial_cases on a homogeneous process" begin
     sir = [Transition(:recovered; rate = 0.2, terminal = true)]
     spec = ModelSpec(
