@@ -1,12 +1,12 @@
 # Neural posterior estimation
 
-Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate. We draw parameters from the prior and simulate a data set for each. A neural network then learns to map a data set to a posterior distribution for the parameters by maximising the posterior density of the true parameters over the simulations. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second, which makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking, and on this page it is checked in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
+Neural posterior estimation trains a network on simulated data sets to return an approximate posterior for a new data set ([Papamakarios and Murray, 2016](https://arxiv.org/abs/1605.06376); [Radev et al., 2020](https://arxiv.org/abs/2003.06281); reviewed by [Cranmer et al., 2020](https://arxiv.org/abs/1911.01429) and [Zammit-Mangion et al., 2025](https://arxiv.org/abs/2404.12484)). It needs only a simulator and applies where the likelihood cannot be written down or is too costly to evaluate. We draw parameters from the prior and simulate a data set for each. A neural network then learns to map a data set to a posterior distribution for the parameters by maximising the posterior density of the true parameters over the simulations. Training is a one-off cost. After it, a posterior for a new data set within the training range takes under a second. That makes it practical to check the method on thousands of simulated data sets. The posterior is an approximation and needs checking. We check it in two ways: by simulation-based calibration, and against a likelihood-based fit where one exists.
 
-The page has two examples, both using [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl). The first has no likelihood: weekly reported counts from a large network. It explains the method, and its code runs when the documentation is built. The second simulates household studies from symptom onsets and checks the estimator against the exact fit with the slice sampler from [Fitting with unobserved infection times](@ref). Its code is not run when the documentation is built, because training the networks at the size shown takes over an hour.
+The page has two examples, both using [NeuralEstimators.jl](https://github.com/msainsburydale/NeuralEstimators.jl). The first has no likelihood: weekly reported counts from a large network. It explains the method; its code runs when the documentation is built. The second simulates household studies from symptom onsets and checks the estimator against the exact fit with the slice sampler from [Fitting with unobserved infection times](@ref). Its code is not run when the documentation is built, because training the networks at the size shown takes over an hour.
 
 ## Weekly counts on a large network
 
-The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible, and the posterior can be learned from simulations. Here the posterior is a Gaussian mixture, for weekly reported counts with two parameters.
+The [pairwise likelihood on a network](@ref "Fitting on a network") applies when infection times are observed. Often the data are something else, such as the number of cases reported each week, and the likelihood of such data on a large network is intractable. Simulation is still feasible and is enough to learn the posterior. The posterior here is a Gaussian mixture over two parameters, fitted to weekly reported counts.
 
 ### The model and the data
 
@@ -61,7 +61,7 @@ We use `θ_true` and `D_true` only to generate the data and to check the result 
 
 ### Simulating and training
 
-The largest table has 10,000 simulations. The smaller ones are its first 1,000 and 3,000 rows, which means the three estimators differ only in the number of simulations they see. A tenth as many separate simulations are held out for validation during training. Another 500 simulations, never used in training, are the test set for the calibration check.
+The largest table has 10,000 simulations. The smaller ones are its first 1,000 and 3,000 rows, so the three estimators differ only in the number of simulations they see. A tenth as many separate simulations are held out for validation during training. Another 500 simulations, never used in training, are the test set for the calibration check.
 
 ```@example netcal
 sizes = [1_000, 3_000, 10_000]
@@ -90,7 +90,7 @@ nothing # hide
 
 ### Checking by simulation-based calibration
 
-If the estimator is calibrated, then for datasets simulated from parameters drawn from the prior, the 90% posterior interval contains the true parameter 90% of the time. For each test dataset we draw 1,000 posterior samples, take the 5% and 95% quantiles and record whether the true value lies between them. The posterior standard deviation, compared with the standard deviation of the prior, shows how much the data narrow the parameter. Both are averaged over the test set, on the scale of `log θ` and `D`.
+If the estimator is calibrated, then for datasets simulated from parameters drawn from the prior, the 90% posterior interval contains the true parameter 90% of the time. For each test dataset we draw 1,000 posterior samples, take the 5% and 95% quantiles and record whether the true value lies between them. Comparing the posterior standard deviation with the prior standard deviation shows how much the data narrow the parameter. Both are averaged over the test set, on the scale of `log θ` and `D`.
 
 ```@example netcal
 prior_sd = [(log(60) - log(10)) / sqrt(12), (14 - 3) / sqrt(12)]
@@ -113,7 +113,7 @@ for n in sizes
 end
 ```
 
-With 500 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.013. A coverage within about 0.03 of 0.9 is close to calibrated. A coverage below 0.9 means the posterior is somewhat too narrow, and one above means it is too wide. In a run of this page the coverage rose from between 0.80 and 0.86 with 1,000 simulations to about 0.89 with 10,000, and the posterior standard deviation fell as simulations were added, most for `D`. The posterior is too narrow with few simulations, so the number needed should be checked this way. The numbers are from one run and will differ a little between runs.
+With 500 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.013. A coverage within about 0.03 of 0.9 is close to calibrated. A coverage below 0.9 means the posterior is somewhat too narrow; one above means it is too wide. In a run of this page the coverage rose from between 0.80 and 0.86 with 1,000 simulations to about 0.89 with 10,000, and the posterior standard deviation fell as simulations were added, most for `D`. The posterior is too narrow with few simulations, so check the number needed in this way. The numbers are from one run and will differ a little between runs.
 
 ### The posterior for the data
 
@@ -133,7 +133,7 @@ end
 fig
 ```
 
-The red lines are the values that generated the data. A single dataset cannot show calibration. The check above does that.
+The red lines are the values that generated the data. A single dataset cannot show calibration; the check above does.
 
 ### Choices to revisit
 
@@ -144,7 +144,7 @@ The red lines are the values that generated the data. A single dataset cannot sh
 
 ## Households from symptom onsets
 
-Where a likelihood exists, the posterior from the estimator can be compared with an exact one. This example simulates household studies with EpiBranch, trains posterior estimators on them and checks them, by simulation-based calibration and against a slice sampler on the household pairwise likelihood. The results quoted come from running the code at the size shown. `test/npe/run.jl` runs a small version of it.
+Where a likelihood exists, the posterior from the estimator can be compared with an exact one. This example simulates household studies with EpiBranch, trains posterior estimators on them and checks them by simulation-based calibration and against a slice sampler on the household pairwise likelihood. The results quoted come from running the code at the size shown. `test/npe/run.jl` runs a small version of it.
 
 ```julia
 using EpiBranch, Distributions, StableRNGs, Random, Statistics
@@ -470,4 +470,4 @@ The two agree closely. For the contact-interval scale the 5%, 50% and 95% quanti
 
 ## If the checks fail
 
-If an estimator fails these checks, train on more simulations, train for longer, or widen the range of data sizes, and check again. In the network example the number of simulations is the first thing to change. In the household example a larger `stopping_epochs` and more members in the ensemble also apply. A check that passes says that the estimator is accurate for data from the model; it says nothing about whether the model fits the data.
+If an estimator fails these checks, train on more simulations, train for longer, or widen the range of data sizes, and check again. In the network example the number of simulations is the first thing to change. In the household example a larger `stopping_epochs` and more members in the ensemble also apply. A check that passes shows the estimator is accurate for data from the model. It does not show that the model fits the data.
