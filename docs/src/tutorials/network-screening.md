@@ -38,7 +38,6 @@ end
 lower, upper = [log(10), 3.0], [log(60), 14.0]
 natural(u) = lower .+ u .* (upper .- lower)
 
-# n draws from the prior, in columns of the unit square, and the log counts simulated for each.
 function simulate_table(U, tag)
     Z = Matrix{Float64}(undef, n_weeks, size(U, 2))
     Threads.@threads for i in axes(U, 2)
@@ -61,7 +60,6 @@ History matching asks which parameters could have produced the data, not which a
 ```@example netscreen
 sqexp(A, B, ℓ) = [exp(-sum(abs2, (A[:, i] .- B[:, j]) ./ ℓ) / 2) for i in axes(A, 2), j in axes(B, 2)]
 
-# Emulator of one output y over the unit square; returns a function giving μ, v and ν.
 function fit_emulator(U, y)
     m, s = mean(y), std(y)
     ys = (y .- m) ./ s
@@ -120,7 +118,6 @@ U_table = rand(StableRNG(21), 2, 10_000)
 Z_table = simulate_table(U_table, :table)
 weekly_sd = vec(std(Z_table; dims = 2))
 
-# The parameter sets (unit square) of the k simulations nearest to z; `skip` leaves one table row out.
 function abc(z; k = 100, skip = 0)
     d = [sum(abs2, (Z_table[:, i] .- z) ./ weekly_sd) for i in axes(Z_table, 2)]
     skip > 0 && (d[skip] = Inf)
@@ -137,25 +134,21 @@ Because the table does not depend on the data, the same table checks calibration
 ```@example netscreen
 prior_sd = 1 / sqrt(12)   # of each parameter on the unit square
 
-function abc_calibration(n_test)
-    inside = zeros(2)
-    narrowing = zeros(2)
-    for j in 1:n_test
-        post = abc(Z_table[:, j]; skip = j)
-        for p in 1:2
-            inside[p] += quantile(post[p, :], 0.05) <= U_table[p, j] <= quantile(post[p, :], 0.95)
-            narrowing[p] += std(post[p, :]) / prior_sd
-        end
+n_test = 300
+abc_inside = zeros(2)
+narrowing = zeros(2)
+for j in 1:n_test
+    post = abc(Z_table[:, j]; skip = j)
+    for p in 1:2
+        abc_inside[p] += quantile(post[p, :], 0.05) <= U_table[p, j] <= quantile(post[p, :], 0.95)
+        narrowing[p] += std(post[p, :]) / prior_sd
     end
-    return (coverage = inside ./ n_test, sd_ratio = narrowing ./ n_test)
 end
-
-c = abc_calibration(300)
-println("Coverage of the 90% interval for log θ and D: ", round.(c.coverage, digits = 2),
-    "; posterior sd / prior sd: ", round.(c.sd_ratio, digits = 2))
+println("Coverage of the 90% interval for log θ and D: ", round.(abc_inside ./ n_test, digits = 2),
+    "; posterior sd / prior sd: ", round.(narrowing ./ n_test, digits = 2))
 ```
 
-With 300 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.02. In a run of this page the coverage was 0.90 and 0.91, and the posterior standard deviation was about 0.35 of the prior's for `log θ` and 0.77 for `D`. The acceptance rate and the distance are choices to revisit: a lower acceptance rate narrows the posterior and needs a larger table.
+With 300 test datasets the Monte Carlo error of a coverage near 0.9 is about 0.02. In a run of this page the coverage was 0.90 and 0.91, and the posterior standard deviation was about 0.35 of the prior's for `log θ` and 0.77 for `D`. A lower acceptance rate narrows the posterior and needs a larger table.
 
 ## Why not a Gaussian synthetic likelihood
 
@@ -172,7 +165,6 @@ function synthetic_posterior(z)
     return w ./ sum(w)
 end
 
-# The q-quantile of a weighted sample.
 function weighted_quantile(x, w, q)
     order = sortperm(x)
     return x[order][findfirst(>=(q), cumsum(w[order]))]
@@ -189,7 +181,7 @@ end
 println("Synthetic likelihood: coverage of the 90% interval for log θ and D: ", round.(inside ./ 300, digits = 2))
 ```
 
-In a run of this page the coverage was 0.67 and 0.72, well below 0.9, so the intervals are too narrow, where ABC from the table was calibrated. Most of the noise in the weekly counts is a random shift in the timing of the outbreak, which moves all weeks together. A Gaussian for each week with independent noise cannot represent that. Rejection from a table of simulations makes no such assumption, and costs only the table.
+In a run of this page the coverage was 0.67 and 0.72, well below 0.9, so the intervals are too narrow, where ABC from the table was calibrated. Most of the noise in the weekly counts is a random shift in the timing of the outbreak, which moves all weeks together, and independent Gaussians per week cannot represent that.
 
 ## The posterior for the data
 
@@ -211,11 +203,11 @@ end
 fig
 ```
 
-The red cross marks the values that generated the data. In the left panel the light grey region is what remains after wave 1 and the dark grey region after wave 2. A single dataset cannot show calibration. The checks above do that.
+The red cross marks the values that generated the data. In the left panel the light grey region remains after wave 1 and the dark grey region after wave 2.
 
 ## Choices to revisit
 
 - The summary: ABC compares all 12 weekly counts. A lower-dimensional summary needs a smaller table, at the price of discarding information.
 - The emulators: a squared-exponential kernel on a few dozen points suits two parameters. With more parameters the number of design points and the choice of kernel matter more.
-- The implausibility cut-off: 3 is the usual choice and errs on the side of keeping parameter sets.
+- The implausibility cut-off: 3 is the usual choice.
 - Model discrepancy: the data here come from the model. Real data would not, and none of the checks says anything about a misspecified model.
