@@ -640,3 +640,89 @@ end
     @test index.state[:seen_max_infection_time] == 5.0
     @test index.state[:followed_up]
 end
+
+@testset "A settled traced contact's ring dose follows their earliest trace" begin
+    model = ModelSpec(
+        HouseholdProcess([3], Exponential(0.001));
+        attributes = [clinical_presentation(incubation_period = 0.0)],
+        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
+        interventions = [
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+            RingVaccination(; leaky_efficacy = 0.0, dose_delay = 1.0),
+        ],
+    )
+    people = individuals(simulate(model; rng = StableRNG(1)))
+    for p in people
+        @test get(p.state, :vaccination_time, Inf) ≈ p.state[:trace_time] + 1.0
+    end
+    # Person 3 is traced twice: early by person 2 and on day 20 by person 1.
+    # Their dose follows the earlier trace and is therefore dated before day 21.
+    three = only(filter(p -> p.id == 3, people))
+    @test length(three.state[:tracers]) == 2
+    @test three.state[:trace_time] < 20.0
+    @test three.state[:vaccination_time] ≈ three.state[:trace_time] + 1.0
+    @test three.state[:vaccination_time] < 21.0
+end
+
+@testset "A dose to a settled traced contact draws no symptom protection" begin
+    model = ModelSpec(
+        HouseholdProcess([3], Exponential(0.001));
+        attributes = [clinical_presentation(incubation_period = 0.0)],
+        progression = [Transition(:recovered; from = :infection, delay = 50.0, terminal = true)],
+        interventions = [
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+            RingVaccination(;
+                leaky_efficacy = 0.0, disease_efficacy = (symptomatic = 1.0,), dose_delay = 1.0
+            ),
+        ],
+    )
+    people = individuals(simulate(model; rng = StableRNG(1)))
+    # Person 1 settled before any dose. Their dose draws no symptom protection,
+    # which could remove the onset already acted on.
+    index = only(filter(p -> p.id == 1, people))
+    @test index.state[:vaccinated]
+    @test !haskey(index.state, EpiBranch._symptom_protection_key(:default))
+    @test index.state[:onset_time] == 0.0
+end
+
+@testset "A dose to a settled traced contact leaves their infection and onset untouched" begin
+    function household(vaccinate)
+        ivs = Any[
+            Isolation(; delay = (rng, ind) -> ind.id == 1 ? 20.0 : 2.0, duration = Inf),
+            ContactTracing(;
+                probability = 1.0, delay = 0.0, eligibility = OnIsolation(),
+                action = RecordOnly(), depth = 1
+            ),
+        ]
+        vaccinate && push!(
+            ivs,
+            RingVaccination(;
+                leaky_efficacy = 0.0, post_exposure_efficacy = 1.0, infectiousness_efficacy = 0.5,
+                dose_delay = 1.0
+            )
+        )
+        model = ModelSpec(
+            HouseholdProcess([3], Exponential(0.001));
+            attributes = [clinical_presentation(incubation_period = (rng, ind) -> ind.id == 1 ? 60.0 : 5.0)],
+            progression = [Transition(:recovered; from = :infection, delay = 100.0, terminal = true)],
+            interventions = ivs,
+        )
+        return individuals(simulate(model; rng = StableRNG(1)))
+    end
+    # The contacts isolate and trace person 1 on day 7, well before their
+    # day-60 onset. Person 1 settled before any dose. The post-exposure
+    # abort must leave their infection and onset as they are without the vaccine.
+    plain = only(filter(p -> p.id == 1, household(false)))
+    dosed = only(filter(p -> p.id == 1, household(true)))
+    @test dosed.state[:vaccinated]
+    @test EpiBranch.infection_aborted_time(dosed) == EpiBranch.infection_aborted_time(plain)
+    @test dosed.state[:onset_time] == plain.state[:onset_time]
+end
