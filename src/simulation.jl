@@ -59,7 +59,8 @@ days throughout.
   outside `1:n_types` raises an error. A single-type model raises an error
   when given either here.
 
-A model with a discrete generation time on whole days and nothing about
+A model with a discrete generation time on whole days, whole-day delays in its
+attributes and progression, and nothing about
 individuals feeding back on transmission (see
 [`EpiBranch.count_rule`](@ref)) runs on a count-level path when
 `max_generations` is passed, there are no `stopping_rules`,
