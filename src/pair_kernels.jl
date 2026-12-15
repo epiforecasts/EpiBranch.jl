@@ -164,7 +164,9 @@ calendar_bound(schedule) = nothing
 A smoothly oscillating multiplier on calendar time: `1 + amplitude *
 cos(2π * (t - peak_day) / period)`. `amplitude` must be between 0 and 1, which
 keeps the multiplier non-negative; `peak_day` is the calendar time of the
-highest multiplier, and `period` defaults to a year.
+highest multiplier, and `period` defaults to a year of 365.2425 days, which
+assumes the model's time unit is the day; give `period` in the model's own unit
+otherwise.
 
 Used as the `calendar` a [`PairKernel`](@ref) multiplies its contact-interval
 hazard by, on the calendar-time axis. It declares

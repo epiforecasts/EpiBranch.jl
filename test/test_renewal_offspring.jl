@@ -23,7 +23,7 @@
         @test var(x) ≈ 1.5 rtol = 0.05
     end
 
-    @testset "a pmf places infections on whole-day lags at R(t + lag)" begin
+    @testset "a pmf places infections on whole-step lags at R(t + lag)" begin
         # R is zero except on day 12, which is lag 2 from an infection on day 10.
         o = RenewalOffspring(t -> t == 12.0 ? 5.0 : 0.0, [0.5, 0.5])
         times = reduce(vcat, [o(StableRNG(s), ind).times for s in 1:200])
