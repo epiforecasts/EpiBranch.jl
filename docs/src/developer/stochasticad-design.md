@@ -1,6 +1,6 @@
 # Design: unbiased gradients through the race
 
-Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, is in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet, and nothing in it has been run.
+Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, and the window test for a pair's contact kernel are in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet.
 
 ## First slice: probability decisions
 
@@ -11,6 +11,12 @@ The rest of the run is a pure function of the seed, the parameters and the value
 Each draw is `Bernoulli(p)` with `p` a stochastic triple. The weights are those of the section on thresholds below: a draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. StochasticAD supplies these weights and keeps one alternative per run, picked with probability proportional to its weight. The estimate of a run is the change in the outcome under that alternative times the total weight. The estimator is unbiased for a parameter that acts only through such probabilities.
 
 We check it against a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for the probability that a leaky vaccine blocks each of the contacts of a Poisson process of rate `λ` over an infectious period `d`), against the score-function estimator on a network, and against a finite difference of the mean over many runs with common random numbers on homogeneous, network and household models, and under contact tracing.
+
+### The window test for a kernel parameter
+
+A parameter of a pair's contact kernel on a network reaches the race through `_contact_time`, which replaces the draw of a contact and its comparison with the end of the window. In a recording run it is the split of the section on thresholds: a Bernoulli decision with `p = −expm1(m · logccdf(kernel, w))` for a window of length `w` and a rate multiplier `m`, kept like the other decisions. The time given the decision comes from one uniform, on the log-survival scale. The replay of a flipped decision runs the same split with plain numbers. The time is kept as a number, so the race stays in `Float64` (`_time_of_type`). The pathwise term of the conditional draw is not estimated, so an outcome that reads a time gets no derivative through it.
+
+The estimator is unbiased for outcomes that depend on the run only through who is infected. The extension refuses a kernel parameter with a second proposal to a member (`_proposal_time`), a risk that starts or ends at a time (`_constant_threshold`), contact tracing, ring vaccination, capacity wrappers, a finite time horizon, and a contact drawn again after a block (`_time_at_log_survival`). The checks with known answers are the pair (`d exp(−λ d)`) and a path network (`1 + Σ q^k` over the distance `k`), as the list below. A moving threshold and the comparison with `best` need the proposal split described above and are not covered.
 
 ## Discrete decisions in the race
 

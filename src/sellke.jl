@@ -2084,13 +2084,9 @@ function _propose_along!(
         # pair's contact interval, folded into the draw rather than
         # resolved contact by contact.
         pair_rng = stream(rng, (infector_id, target_id), (:contact, ri))
-        dt = traits ?
-            _traits_scaled_draw(
-                pair_rng, kernel,
-                infector.infectiousness * _realised!(state, target_id).susceptibility
-            ) :
-            rand(pair_rng, kernel)
-        cand = open_t + dt
+        m = traits ?
+            infector.infectiousness * _realised!(state, target_id).susceptibility : 1.0
+        cand = _contact_time(rng, race.max_time, pair_rng, kernel, m, open_t, close_t)
         cand <= close_t || continue
         _propose!(race, k, opening_id, cand)
     end
@@ -2117,7 +2113,7 @@ _propose!(race, k, opening_id, t) = _propose_member!(race.members, race, k, open
 function _propose_member!(members, race, k, opening_id, t)
     return _propose!(
         race.queue, race.proposals, race.head, race.best, race.represents,
-        k, opening_id, t, race.may_block
+        k, opening_id, _proposal_time(race.rng, race.best[k], t), race.may_block
     )
 end
 
