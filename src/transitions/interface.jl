@@ -490,7 +490,7 @@ function transition_time(
     gate = _gated(probability, individual, purpose, start_time)
     _transition_selected(gate_rng, individual, start_time, gate) || return nothing
     delay_rng = stream(rng, individual.id, (purpose, :delay))
-    return start_time + _time_value(sample_value(delay, delay_rng, individual))
+    return start_time + _sample_time(delay, delay_rng, individual)
 end
 
 # A vaccine's `disease_efficacy` for the state a step produces lowers that

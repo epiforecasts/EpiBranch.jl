@@ -8,6 +8,9 @@ _draw_below(rng, p) = rand(rng) < p
 # Marks a sampled time. The StochasticAD extension refuses a parameter here.
 _time_value(x) = x
 
+# A time drawn from a number, a distribution or a function.
+_sample_time(x, rng, args...) = _time_value(sample_value(x, rng, args...))
+
 # One run of `decision_gradient`: the outcome and its gradient estimate. The
 # method is in the StochasticAD extension.
 function _decision_run(build, θ, outcome, seed; kwargs...)
@@ -24,9 +27,10 @@ _decision_check(build, θ, seed; kwargs...) = nothing
     decision_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
-for a `θ` that enters through the probability of a discrete decision: the
+for a `θ` that enters through the probability of a discrete decision (the
 efficacy of a leaky or all-or-nothing vaccine, the leak of isolation, a tracing
-coverage.
+coverage) or through the law of a delay or duration (an isolation or tracing
+delay, an incubation period).
 
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
 stochastic triples. Each probability the race draws against then has a
@@ -43,10 +47,11 @@ state restored afterwards. Needs `StochasticAD` loaded.
 
 Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
-the leak of isolation, tracing coverage. A parameter that reaches a time (a
-delay, a window, a duration) or a transmission rate or kernel raises an
-`ArgumentError`, because the race compares times on their values and would
-report a zero derivative. A model on the count-level path also raises one,
+the leak of isolation, tracing coverage. A parameter in the law of a sampled
+time is differentiated with the score function of the draw, added to the
+estimate of the run. A time that is itself a parameter, or a transmission rate
+or kernel, raises an `ArgumentError`, because the race compares times on their
+values and would report a zero derivative. A model on the count-level path also raises one,
 because that path draws outside the recorder. Pass `stopping_rules`, such as
 `[MaxTime(20.0)]`, to run individuals.
 
