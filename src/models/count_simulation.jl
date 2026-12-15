@@ -127,14 +127,14 @@ draw no times and answer `true`.
 """
 whole_step_delays(::Any) = false
 whole_step_delays(xs::Union{Tuple, AbstractVector}) = all(whole_step_delays, xs)
-whole_step_delays(c::ClinicalPresentation) = _whole_day(c.incubation_period)
+whole_step_delays(c::ClinicalPresentation) = _whole_step(c.incubation_period)
 whole_step_delays(::Union{NoAttributes, Demographics, Groups, TransmissionTraits}) = true
-whole_step_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_day(x.delay)
+whole_step_delays(x::Union{_EventStep, Recovery, Death, Testing}) = _whole_step(x.delay)
 
-_whole_day(x::Real) = isinteger(x)
-_whole_day(d::DiscreteNonParametric) = all(isinteger, support(d))
-_whole_day(::DiscreteUnivariateDistribution) = true
-_whole_day(_) = false
+_whole_step(x::Real) = isinteger(x)
+_whole_step(d::DiscreteNonParametric) = all(isinteger, support(d))
+_whole_step(::DiscreteUnivariateDistribution) = true
+_whole_step(_) = false
 
 # A `ModelSpec` qualifies when the layers it adds do not act on transmission,
 # apart from vaccination campaigns on a finite population.
