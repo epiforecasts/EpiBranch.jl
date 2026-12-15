@@ -1,1 +1,1 @@
-`pairwise_surv_loglik` compiles with Reactant when the data and layout are constants and the kernel parameter is traced. Its value and gradient match ForwardDiff. Kernels from `Distributions` cannot be built from traced numbers, so the test uses a hand-written kernel.
+`pairwise_surv_loglik` compiles with Reactant when the data and layout are constants and the kernel parameter is traced. Its value and gradient match ForwardDiff. Kernels from `Distributions` cannot be built from traced numbers. The test uses a hand-written kernel instead.
