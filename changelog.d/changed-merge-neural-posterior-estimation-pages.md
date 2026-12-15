@@ -1,1 +1,1 @@
-The two neural posterior estimation tutorials are merged into one page, `neural-posterior-estimation`, and `network-calibration` is removed.
+The two neural posterior estimation tutorials are now one page, `neural-posterior-estimation`. The `network-calibration` page is removed.
