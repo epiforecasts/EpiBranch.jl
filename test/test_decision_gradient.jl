@@ -190,6 +190,23 @@ end
         end
     end
 
+    @testset "a pair with a known answer for the earliest of two proposals" begin
+        # Two seeds each propose a contact with the one susceptible, and the
+        # earlier proposal is kept. The susceptible is infected unless both
+        # contacts fall after their infectious periods, so the probability is
+        # 1 - (g / (θ + g))^2 and the derivative in θ is 2 g^2 / (θ + g)^3.
+        g, θ = 2.0, 3.0
+        build(θ) = ModelSpec(
+            NetworkProcess([[3], [3], [1, 2]], Exponential(g));
+            progression = _recovery(Exponential(θ[1]))
+        )
+        r = decision_gradient(
+            build, [θ], _infected; n_runs = 20000, seed, initial_cases = [1, 2]
+        )
+        @test abs(r.gradient[1] - 2 * g^2 / (θ + g)^3) < 4 * r.stderr[1]
+        @test r.value ≈ 3 - (g / (θ + g))^2 atol = 0.03
+    end
+
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
         # The draw is a plain float, which has no derivative to track.
         struct _StrippedLaw{T} <: ContinuousUnivariateDistribution
