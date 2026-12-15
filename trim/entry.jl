@@ -1,6 +1,5 @@
-# C-callable entry points to the closed-form functions that compile under
-# `juliac --trim=safe`. Each returns NaN where the Julia function would throw,
-# because an exception that crosses the C boundary ends the host process.
+# C-callable entry points to the closed-form functions. Each returns NaN where
+# the Julia function would throw.
 using EpiBranch
 using Distributions
 

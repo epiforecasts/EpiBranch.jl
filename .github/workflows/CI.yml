@@ -60,8 +60,6 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
-  # The closed forms in `trim/entry.jl` must keep compiling under
-  # `juliac --trim=safe`, which needs Julia 1.12.
   trim:
     runs-on: ubuntu-latest
     timeout-minutes: 30

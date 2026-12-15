@@ -1,6 +1,6 @@
 # Compiled library
 
-The closed-form functions for negative binomial offspring can be compiled into a standalone executable or shared library with `juliac`, which ships with Julia 1.12 and later. The result needs no Julia installation to run, so it can be called from C, or from R or Python through their C interfaces.
+The closed-form functions for negative binomial offspring can be compiled into a standalone executable or shared library with `juliac`, which ships with Julia 1.12 and later. The result needs no Julia installation and can be called from C, R or Python.
 
 `trim/entry.jl` in the repository defines these C-callable functions, each taking and returning `double` except for the integer chain size:
 
@@ -10,7 +10,7 @@ The closed-form functions for negative binomial offspring can be compiled into a
 - `proportion_cases_individual(R, k, prop_transmission)`
 - `chain_size_logpdf(R, k, size)`
 
-A function returns `NaN` where the Julia function throws, because an exception that reaches the host process ends it.
+A function returns `NaN` where the Julia function throws.
 
 To build the shared library, use a project that has EpiBranch and Distributions installed:
 
@@ -25,4 +25,4 @@ Here `juliac.jl` is the file in `share/julia/juliac` of the Julia installation. 
 double extinction_probability(double R, double k);
 ```
 
-Simulation, fitting and gradients are not part of the library: they depend on code that is only resolved at run time, which `--trim=safe` rejects. `test/trim/runtests.jl` builds an executable from the same entry points and checks its results against the Julia functions.
+Simulation, fitting and gradients are not part of the library. `test/trim/runtests.jl` builds an executable from the same entry points and checks its results against the Julia functions.

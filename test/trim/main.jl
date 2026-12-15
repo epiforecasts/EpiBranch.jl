@@ -1,8 +1,7 @@
 include(joinpath(@__DIR__, "..", "..", "trim", "entry.jl"))
 
-# Prints the results for the arguments in `ARGS`, so the test can compare them
-# with the same calls in an ordinary Julia session. A line is the function name
-# followed by its numeric arguments.
+# Each argument is a function name followed by its numeric arguments; prints
+# the results.
 function (@main)(args::Vector{String})::Cint
     for line in args
         parts = split(line, ' ')

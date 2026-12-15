@@ -7,7 +7,6 @@ using Test
 using Distributions
 using EpiBranch
 
-# `juliac --trim` needs Julia 1.12.
 @testset "Closed forms compile under juliac --trim=safe" begin
     if VERSION < v"1.12"
         @test_skip false
@@ -52,7 +51,6 @@ using EpiBranch
             @test parse(Float64, line) ≈ reference[name](a...) rtol = 1.0e-12
         end
 
-        # Invalid input gives NaN where the Julia function throws.
         bad = split(read(`$exe "extinction_probability -1.0 0.5"`, String), '\n'; keepempty = false)
         @test isnan(parse(Float64, only(bad)))
     end
