@@ -353,7 +353,8 @@ function _initialise_observed(
 end
 
 # The hosts named in a table of observed cases of a model over a fixed
-# population, and when each was infected.
+# population, with when each was infected, its infector (0 for none) and its
+# onset and isolation times (`NaN` and `Inf` where absent).
 function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     names_ = Set(propertynames(cases))
     (:id in names_ && :infection_time in names_) || throw(
@@ -362,11 +363,12 @@ function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
                 "`infection_time` column for a model over a fixed population"
         )
     )
-    unknown = setdiff(names_, (:id, :infection_time))
+    unknown = setdiff(names_, (:id, :infection_time, :parent_id, :onset_time, :isolation_time))
     isempty(unknown) || throw(
         ArgumentError(
             "cases has columns $(sort!(collect(unknown))) that a model over a fixed " *
-                "population does not read; the columns read are id and infection_time"
+                "population does not read; the columns read are id, parent_id, " *
+                "infection_time, onset_time and isolation_time"
         )
     )
     nrow(cases) > 0 || throw(ArgumentError("cases has no rows"))
@@ -374,18 +376,79 @@ function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     all(i -> i isa Integer, cases.id) || throw(
         ArgumentError("`id` must be the host numbers, integers in 1:$n")
     )
-    return collect(Int, cases.id), _required_times(cases.infection_time, "infection_time")
+    ids = collect(Int, cases.id)
+    inf = _required_times(cases.infection_time, "infection_time")
+    position = Dict(id => i for (i, id) in enumerate(ids))
+    parent = zeros(Int, length(ids))
+    if :parent_id in names_
+        for (i, p) in enumerate(cases.parent_id)
+            ismissing(p) && continue
+            haskey(position, p) || throw(
+                ArgumentError("host $(ids[i]) names an infector, $p, that is not in cases")
+            )
+            parent[i] = position[p]
+        end
+    end
+    onset = _optional_times(cases, :onset_time, NaN)
+    isolation = _optional_times(cases, :isolation_time, Inf)
+    for i in eachindex(ids)
+        parent[i] == 0 && continue
+        inf[parent[i]] < inf[i] || throw(
+            ArgumentError(
+                "host $(ids[i]) is not infected after its infector, $(ids[parent[i]])"
+            )
+        )
+        inf[i] <= isolation[parent[i]] || throw(
+            ArgumentError(
+                "host $(ids[i]) is infected after its infector, $(ids[parent[i]]), " *
+                    "was isolated"
+            )
+        )
+    end
+    return (; ids, inf, parent, onset, isolation, has_onset = :onset_time in names_)
 end
+
+# Sets the listed onset and isolation of a seeded host as it is infected, before
+# the onset derived from the incubation period is read, so the model's own
+# interventions act on the observed values.
+struct _ObservedTimes <: AbstractIntervention
+    onset::Dict{Int, Float64}
+    isolation::Dict{Int, Float64}
+end
+
+function on_infection_settled!(iv::_ObservedTimes, ind, state, rng)
+    if haskey(iv.onset, ind.id)
+        ind.state[:asymptomatic] = false
+        ind.state[:incubation_period] = typeof(ind.infection_time)(
+            iv.onset[ind.id] - ind.infection_time
+        )
+    end
+    haskey(iv.isolation, ind.id) && set_isolated!(ind, iv.isolation[ind.id]; release_time = Inf)
+    return nothing
+end
+
+# A listed isolation ends the host's infectious window, as a perfect isolation does.
+infectious_removal_time(iv::_ObservedTimes, ind::Individual) =get(iv.isolation, ind.id, Inf)
 
 # A model over a fixed population has named hosts, so the table seeds them: each
 # host in `cases` is infected at its listed time, and the model draws what
 # follows from them up to `now`, keeping the draw only if no other host is
-# infected.
+# infected and, where the table has an `onset_time` column, no host listed
+# without one has had symptoms by `now`. The listed infectors are recorded as
+# given, since the table is data about the past.
 function _initialise_observed_hosts(
         process::TransmissionModel, cases::AbstractDataFrame;
         interventions, attributes, progression, recorder, now, rng
     )
-    ids, times = _read_observed_hosts(cases, host_count(process))
+    obs = _read_observed_hosts(cases, host_count(process))
+    ids, times = obs.ids, obs.inf
+    any(!=(0), obs.parent) && !offspring_law_unchanged(attributes) && throw(
+        ArgumentError(
+            "cases names infectors, but the model draws the infectiousness of each " *
+                "host, which those infectors' offspring would be evidence about; " *
+                "leave out `parent_id` or the infectiousness draw"
+        )
+    )
     now_ = now === nothing ? maximum(times) : Float64(now)
     maximum(times) <= now_ || throw(
         ArgumentError("`now` ($now_) is before the latest infection in cases")
@@ -397,20 +460,36 @@ function _initialise_observed_hosts(
     validate_initial_cases(process, opts)
     validate_process_windows(process, progression)
     listed = Set(ids)
+    unreported = Set(ids[isnan.(obs.onset)])
+    onsets = Dict(id => t for (id, t) in zip(ids, obs.onset) if !isnan(t))
+    isolations = Dict(id => t for (id, t) in zip(ids, obs.isolation) if isfinite(t))
+    ivs = (interventions..., _ObservedTimes(onsets, isolations))
+    consistent(ind) = !get(ind.state, :infected, false) ||
+        (ind.id in listed && !(obs.has_onset && ind.id in unreported &&
+        get(ind.state, :onset_time, NaN) <= now_))
     for _ in 1:_MAX_CONDITIONING_ATTEMPTS
         state = simulate_once(
-            process, opts; interventions, attributes, progression,
+            process, opts; interventions = ivs, attributes, progression,
             observation = NoObservation(), recorder, rng
         )
-        all(
-            ind -> !get(ind.state, :infected, false) || ind.id in listed,
-            individuals(state)
-        ) && return state
+        all(consistent, individuals(state)) || continue
+        generation, chain = _generations(obs.parent, times)
+        for (i, id) in enumerate(ids)
+            obs.parent[i] == 0 && continue
+            ind = individuals(state)[id]
+            infector = individuals(state)[ids[obs.parent[i]]]
+            ind.parent_id = infector.id
+            ind.generation = generation[i]
+            ind.chain_id = individuals(state)[ids[chain[i]]].chain_id
+            ind.state[:index] = false
+            push!(infector.secondary_case_ids, id)
+        end
+        return state
     end
     throw(
         ArgumentError(
-            "every one of $_MAX_CONDITIONING_ATTEMPTS draws up to time $now_ infected a host " *
-                "outside `cases`, so the table is implausible under the model"
+            "every one of $_MAX_CONDITIONING_ATTEMPTS draws up to time $now_ was " *
+                "inconsistent with `cases`, so the table is implausible under the model"
         )
     )
 end
@@ -502,8 +581,18 @@ numbers in the population, and an `infection_time` column. Each named host is
 infected at its time as a chosen `initial_cases` host is, and the model draws
 the rest of the outbreak from them, up to `now`. The table is taken to list
 every host infected by `now`: draws with any other host infected are rejected.
-After 100,000 rejections `ArgumentError` is thrown. No other columns are
-read.
+After 100,000 rejections `ArgumentError` is thrown.
+
+The columns `parent_id`, `onset_time` and `isolation_time` mean what they do
+above. `parent_id` is recorded on the host as given, without changing who the
+model infects, and must name a listed host infected earlier; a host with none
+has an unknown infector among the listed hosts. A model that draws the
+infectiousness of each host, which listed infectors would be evidence about,
+is refused when `parent_id` is used. `onset_time` and `isolation_time` are set
+on the host as fixed values, and the interventions of the model act on them
+from then on, so a host isolated at `t` infects no one after `t`. With an
+`onset_time` column, a host listed without one is taken to have had no onset
+by `now`, and draws in which it did are rejected.
 
 ```julia
 model = ModelSpec(
