@@ -230,8 +230,6 @@ end
     end
 
     @testset "A revised dose moves to a later date unless the vaccination says otherwise" begin
-        # `_TestCampaignVaccination` keeps the default `may_move_dose`; a ring
-        # vaccination keeps its earlier-only rule.
         function revise(v, first_at, later_at)
             ind = Individual(id = 2, parent_id = 1, infection_time = 0.0)
             EpiBranch.initialise_individual!(v, ind, nothing)

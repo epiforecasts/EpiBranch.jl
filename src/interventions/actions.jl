@@ -346,12 +346,10 @@ may_revise(::RingVaccination, prior_trigger, new_trigger) = new_trigger < prior_
 """
     may_move_dose(vaccination, recorded_time, new_time) -> Bool
 
-Whether a revision [`revisable_dose_action`](@ref) proposes moves a dose
-recorded at `recorded_time` to `new_time`. The default is `true`: a revision
-that [`may_revise`](@ref) allows moves the dose, earlier or later.
-[`GroupVaccination`](@ref) and [`RingVaccination`](@ref) move it only when
-`new_time` is earlier, since a delay redrawn for an earlier trigger can land
-later than the dose already recorded."""
+Whether a revision from [`revisable_dose_action`](@ref) moves a dose recorded at
+`recorded_time` to `new_time`. The default is `true`; [`GroupVaccination`](@ref)
+and [`RingVaccination`](@ref) allow only an earlier `new_time`.
+"""
 may_move_dose(::AbstractVaccination, recorded_time, new_time) = true
 may_move_dose(::GroupVaccination, recorded_time, new_time) = new_time < recorded_time
 may_move_dose(::RingVaccination, recorded_time, new_time) = new_time < recorded_time
@@ -371,14 +369,10 @@ _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 """
     revisable_dose_action(v::AbstractVaccination, ind, trigger, time) -> InterventionAction
 
-Like [`dose_action`](@ref), for a vaccination whose dose follows `trigger`
-(the date of the trace or case that prompted it) and may be proposed again
-when a later search finds another. A first dose is recorded as
-[`record_dose!`](@ref) does. For someone already dosed, the action moves
+Like [`dose_action`](@ref), but for someone already dosed it moves
 `:vaccination_time` to `time` and redraws the delay to immunity when
-[`may_move_dose`](@ref) allows it, keeping protection and severity efficacy.
-A vaccination proposes the revision only where [`may_revise`](@ref) allows
-it for `v`, `trigger` and the trigger already recorded.
+[`may_move_dose`](@ref) allows it. A first dose is recorded as
+[`record_dose!`](@ref) does.
 """
 function revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
