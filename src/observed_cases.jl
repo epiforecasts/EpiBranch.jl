@@ -353,8 +353,7 @@ function _initialise_observed(
 end
 
 # The hosts named in a table of observed cases of a model over a fixed
-# population, with when each was infected, its infector (0 for none) and its
-# onset and isolation times (`NaN` and `Inf` where absent).
+# population, with infection, infector (0 for none), onset and isolation times.
 function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     names_ = Set(propertynames(cases))
     (:id in names_ && :infection_time in names_) || throw(
@@ -408,9 +407,7 @@ function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     return (; ids, inf, parent, onset, isolation, has_onset = :onset_time in names_)
 end
 
-# Sets the listed onset and isolation of a seeded host as it is infected, before
-# the onset derived from the incubation period is read, so the model's own
-# interventions act on the observed values.
+# Sets the listed onset and isolation of a seeded host as it is infected.
 struct _ObservedTimes <: AbstractIntervention
     onset::Dict{Int, Float64}
     isolation::Dict{Int, Float64}
@@ -427,15 +424,13 @@ function on_infection_settled!(iv::_ObservedTimes, ind, state, rng)
     return nothing
 end
 
-# A listed isolation ends the host's infectious window, as a perfect isolation does.
-infectious_removal_time(iv::_ObservedTimes, ind::Individual) =get(iv.isolation, ind.id, Inf)
+infectious_removal_time(iv::_ObservedTimes, ind::Individual) = get(iv.isolation, ind.id, Inf)
 
 # A model over a fixed population has named hosts, so the table seeds them: each
 # host in `cases` is infected at its listed time, and the model draws what
 # follows from them up to `now`, keeping the draw only if no other host is
 # infected and, where the table has an `onset_time` column, no host listed
-# without one has had symptoms by `now`. The listed infectors are recorded as
-# given, since the table is data about the past.
+# without one has had symptoms by `now`.
 function _initialise_observed_hosts(
         process::TransmissionModel, cases::AbstractDataFrame;
         interventions, attributes, progression, recorder, now, rng
