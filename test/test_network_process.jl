@@ -2148,8 +2148,8 @@ end
             attributes = clinical_presentation(incubation_period = 0.0)
         )
         return model, network_infections(
-            simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
-        )
+                simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+            )
     end
     # the same outbreak with leaf 2 infected at time 2.0
     function with_leaf_at_two(data, removal)
