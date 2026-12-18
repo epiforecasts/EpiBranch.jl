@@ -54,7 +54,9 @@ struct MultiTypeOffspring{
     alloc_probs::A
 end
 
-function MultiTypeOffspring(offspring_matrix::AbstractMatrix{<:Real}, dist_fn)
+# `F` makes the compiler specialise on the function `dist_fn`. This method only
+# passes it on, and without `F` it would stay an unspecialised `Function`.
+function MultiTypeOffspring(offspring_matrix::AbstractMatrix{<:Real}, dist_fn::F) where {F}
     n = size(offspring_matrix, 1)
     size(offspring_matrix, 2) == n || throw(
         ArgumentError(

@@ -136,7 +136,7 @@ function _poisson_mixture_expectation(f, d::_PoissonMixture, x::Real)
         t = centre + c * width
         lo < t < hi && push!(points, t)
     end
-    value, _ = quadgk(integrand, sort!(unique!(points))...; rtol = 1.0e-10, atol = 1.0e-300)
+    value, _ = quadgk(integrand, sort!(unique!(points)); rtol = 1.0e-10, atol = 1.0e-300)
     return value
 end
 
