@@ -1,1 +1,1 @@
-`HomogeneousProcess` and `MixingProcess` accept `n_initial = 0`, so a run fed only by `introductions` starts with no index case, as on the network and branching models. Negative values and values above the population size still raise an error.
+`HomogeneousProcess` and `MixingProcess` accept `n_initial = 0`. A run fed only by `introductions` then starts with no index case, as on the network and branching models. Negative values and values above the population size still raise an error.
