@@ -9,8 +9,13 @@ _draw_below(rng, p) = rand(rng) < p
 _time_value(x) = x
 
 # A pair's contact time from `open_t`, or later than `close_t` outside the window.
-_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t) =
+_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t, infector_id) =
     open_t + _traits_scaled_draw(pair_rng, kernel, m)
+
+# The delay from `reference` to the start of a case's own isolation. The
+# StochasticAD extension keeps it as a law and decides each contact of the case
+# against it, rather than drawing it.
+_isolation_delay(x, rng, individual, reference) = _sample_time(x, rng, individual)
 
 _proposal_time(rng, best, t) = _time_value(t)
 
@@ -59,7 +64,11 @@ Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter in the law of a sampled
 time is differentiated with the score function of the draw, added to the
-estimate of the run. A parameter of the contact kernel of a pair (on a
+estimate of the run. The delay of an `Isolation` is the exception on a
+`NetworkProcess` whose interventions are all isolations with no release or
+leak: each contact of the case is then a decision against the law of the delay,
+and the spread of the estimate does not grow with the outbreak. An outcome that
+reads the isolation time gets no derivative through it. A parameter of the contact kernel of a pair (on a
 `NetworkProcess`) is estimated through whether the contact falls inside the
 infectious window. This is a decision with the probability the kernel gives.
 The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate

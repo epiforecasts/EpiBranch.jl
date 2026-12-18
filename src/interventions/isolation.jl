@@ -374,11 +374,11 @@ end
 
 # When a test-positive case isolates itself: the trigger time plus the delay.
 function _self_isolation_time(iso::Isolation, individual, state)
-    delay = _sample_time(
-        iso.delay,
-        stream(state.rng, individual.id, (:isolation, :delay)), individual
+    reference = isolation_reference_time(iso.trigger, individual, state)
+    delay = _isolation_delay(
+        iso.delay, stream(state.rng, individual.id, (:isolation, :delay)), individual, reference
     )
-    return isolation_reference_time(iso.trigger, individual, state) + delay
+    return reference + delay
 end
 
 # The likelihood reads the stretch a lapsing isolation removed the host for.
