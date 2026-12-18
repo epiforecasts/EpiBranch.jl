@@ -10,7 +10,7 @@
 # from whoever the community reaches directly.
 
 """
-    HouseholdFinalStatuses(status)
+    HouseholdFinalStatuses(status; host_times = (;))
 
 Who in each household was ever infected by the end of follow-up, with no
 infection times at all: one entry per person, in the same order as a
@@ -19,15 +19,27 @@ someone infected by the end of follow-up, `false` for someone who was not,
 `missing` for someone whose status was not recorded. Pass it to
 `loglikelihood` with a [`HouseholdProcess`](@ref) or `ModelSpec` to evaluate its likelihood
 under the community hazard and within-household kernel (Ball 1986).
+
+`host_times` is a named tuple of per-person vectors, as for [`InfectionLayer`](@ref), that a
+community hazard `rate` of the form `(j, person) -> rate` reads as `person.state`.
 """
-struct HouseholdFinalStatuses
+struct HouseholdFinalStatuses{H <: NamedTuple}
     status::Vector{Union{Bool, Missing}}
+    host_times::H
 end
 
-HouseholdFinalStatuses(status::AbstractVector) =
-    HouseholdFinalStatuses(convert(Vector{Union{Bool, Missing}}, status))
+function HouseholdFinalStatuses(status::AbstractVector; host_times = (;))
+    host_times isa NamedTuple ||
+        throw(ArgumentError("host_times must be a named tuple of per-person vectors"))
+    all(length(v) == length(status) for v in values(host_times)) || throw(
+        ArgumentError("host_times must have one entry per person ($(length(status)))")
+    )
+    return HouseholdFinalStatuses(convert(Vector{Union{Bool, Missing}}, status), host_times)
+end
 
 Base.length(d::HouseholdFinalStatuses) = length(d.status)
+
+host_times(d::HouseholdFinalStatuses) = d.host_times
 
 # One person's own trait value: a number shared by everyone, or a vector with
 # one entry per person (as `HouseholdProcess`'s `external_hazard` is either).
@@ -302,13 +314,14 @@ function Distributions.loglikelihood(
         )
     )
     check_finite_community_end(_external_hazard(model), _community_end(model))
+    hazard = prepare_community_hazard(_external_hazard(model), data)
 
     ll = 0.0
     for mem in model.members
         m = length(mem)
         pi_esc = [
             _community_escape(
-                _external_hazard(model), mem[k], _community_end(model),
+                hazard, mem[k], _community_end(model),
                 _trait_value(susceptibility, mem[k])
             )
                 for k in 1:m
