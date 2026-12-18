@@ -164,7 +164,7 @@ using StableRNGs
         rate = (from, to) -> 0.0
         prog = sir(1.0)
         spec = ModelSpec(MixingProcess(; population_size = 10, rate); progression = prog)
-        @test_throws ArgumentError simulate(spec; n_initial = 0, rng = StableRNG(1))
+        @test_throws ArgumentError simulate(spec; n_initial = -1, rng = StableRNG(1))
         @test_throws ArgumentError simulate(spec; n_initial = 11, rng = StableRNG(1))
     end
 
