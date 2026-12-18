@@ -1199,7 +1199,7 @@ end
     end
 
     @testset "the infections after `now` match the infectiousness the hosts have left" begin
-        # Hosts infect from their own infection time, so the expected number of
+        # Hosts infect from their own infection time. The expected number of
         # infections they make in (now, now + h] is β times the infectious time
         # they spend there, with the population large enough to ignore depletion.
         h = 1.0
