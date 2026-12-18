@@ -944,3 +944,10 @@ for f in (
     @eval $f(state::CountSimulationState, args...; kwargs...) =
         $f(_realise!(state), args...; kwargs...)
 end
+
+function state_from_cases(
+        model::Union{TransmissionModel, ModelSpec}, counts::CountSimulationState;
+        now::Union{Real, Nothing} = counts.day, rng::AbstractRNG = Random.default_rng()
+    )
+    return state_from_cases(model, counts.counts; now, rng)
+end

@@ -74,6 +74,40 @@ function (w::_ObservedOffspring)(rng, ind, state)
     )
 end
 
+# The offspring of a window for cases handed over from daily counts. The
+# counts already hold every contact up to `now`, so a draw keeps only the
+# contacts that fall after it, with their times.
+struct _HandedOffOffspring{O, K, F, C, T <: Real}
+    base::O
+    kernel::K
+    from::F
+    from_key::Union{Symbol, Nothing}
+    calendar::C
+    cases::Int
+    now::T
+end
+
+function (w::_HandedOffOffspring)(rng, ind, state)
+    ind.id <= w.cases || return draw_offspring(rng, w.base, ind, state)
+    from_t = _state_time(ind, w.from, w.from_key)
+    isfinite(from_t) || return 0
+    kernel = _calendar_scaled_kernel(get_generation_time(w.kernel, ind), w.calendar, from_t)
+    n = draw_offspring(rng, w.base, ind, state)
+    counts = n isa Integer ? [Int(n)] : n
+    counts isa Vector{Int} || throw(
+        ArgumentError(
+            "starting from counts needs an offspring law that draws a number of " *
+                "contacts per case (or per type), not $(typeof(n))"
+        )
+    )
+    later = [typeof(from_t)[] for _ in counts]
+    for (type, count) in enumerate(counts), _ in 1:count
+        t = _window_infection_time(kernel, from_t, rng)
+        t > w.now && push!(later[type], t - from_t)
+    end
+    return length(later) == 1 ? OffspringTimes(only(later)) : _TypedOffsets(later)
+end
+
 # The columns of the observed cases, validated and converted: infection times,
 # the position of the infector of each case (0 for none), and the optional onset
 # and isolation times (`NaN` and `Inf` where absent).
@@ -253,9 +287,15 @@ function _redraw_until_no_onset_by!(ind, state, now)
     )
 end
 
+_observed_offspring(w, known, cutoff, now) = _ObservedOffspring(
+    w.offspring, w.kernel, w.from, w.from_key, w.calendar, known, cutoff, now
+)
+
 function _initialise_observed(
         process::BranchingProcess, cases::AbstractDataFrame;
-        interventions, attributes, progression, recorder, now, rng
+        interventions, attributes, progression, recorder, now, rng,
+        window_offspring = _observed_offspring,
+        draw_unlisted_onset! = _redraw_until_no_onset_by!
     )
     isempty(process.introductions) || throw(
         ArgumentError(
@@ -289,7 +329,7 @@ function _initialise_observed(
         end
         ind.generation = generation[i]
         if !listed
-            _redraw_until_no_onset_by!(ind, state, now_)
+            draw_unlisted_onset!(ind, state, now_)
         else
             ind.state[:incubation_period] = T(obs.onset[i] - obs.inf[i])
         end
@@ -317,10 +357,7 @@ function _initialise_observed(
     fill!(state.group_cases, 0)
 
     windows = map(enumerate(process.infectiousness)) do (k, w)
-        observed = _ObservedOffspring(
-            w.offspring, w.kernel, w.from, w.from_key, w.calendar, known[k],
-            T.(obs.isolation), T(now_)
-        )
+        observed = window_offspring(w, known[k], T.(obs.isolation), T(now_))
         Infectiousness(
             observed, w.from, w.from_key, w.until, w.kernel, w.calendar, w.name,
             w.contacts_from, w.traceable
@@ -532,6 +569,143 @@ function state_from_cases(
     )
     return _initialise_observed(
         spec.process, cases; interventions = spec.interventions,
+        attributes = spec.attributes, progression = spec.progression,
+        recorder = spec.recorder, now, rng
+    )
+end
+
+# ── Starting an individual-level run from daily counts ───────────────
+# Counts say how many people were infected on each day, not who infected whom.
+# Each count becomes that many hosts, chosen at random, infected at the start of
+# the day. The hosts infect no one before `now`, because the counts already
+# hold every infection up to there, and from `now` they transmit as the model
+# gives them, from the time since their own infection.
+
+# Blocks every infection before `now`, which are the ones the counts hold.
+struct _HandOff{T <: Real} <: AbstractIntervention
+    now::T
+end
+competing_risk(h::_HandOff, parent, contact, state) =
+    Risk(event_time = -Inf, block_probability = 1.0, release_time = h.now)
+prevents_contact(::_HandOff) = true
+
+function _initialise_handoff(
+        process::FixedPopulationProcess, counts::AbstractVector{<:Integer};
+        interventions, attributes, progression, recorder, now, rng
+    )
+    all(>=(0), counts) || throw(ArgumentError("daily counts must not be negative"))
+    n = sum(counts)
+    n > 0 || throw(ArgumentError("daily counts hold no infections"))
+    n <= host_count(process) || throw(
+        ArgumentError(
+            "the counts hold $n infections, more than the $(host_count(process)) hosts " *
+                "of the population"
+        )
+    )
+    now_ = now === nothing ? Float64(length(counts) - 1) : Float64(now)
+    length(counts) - 1 <= now_ || throw(
+        ArgumentError("`now` ($now_) is before the last day of the counts, $(length(counts) - 1)")
+    )
+    times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+    ids = _distinct_draw(rng, host_count(process), n)
+    shuffle!(rng, ids)
+    opts = SimOpts(;
+        initial_cases = ids, initial_times = times, max_cases = nothing,
+        max_generations = nothing, max_time = now_
+    )
+    validate_initial_cases(process, opts)
+    validate_process_windows(process, progression)
+    return simulate_once(
+        process, opts; interventions = [interventions; _HandOff(now_)], attributes,
+        progression, observation = NoObservation(), recorder, rng
+    )
+end
+
+# A branching process has no named hosts: each infection is an index case at its
+# time, and the contacts it makes before `now` are dropped.
+function _initialise_handoff(
+        process::BranchingProcess, counts::AbstractVector{<:Integer};
+        interventions, attributes, progression, recorder, now, rng
+    )
+    all(>=(0), counts) || throw(ArgumentError("daily counts must not be negative"))
+    sum(counts) > 0 || throw(ArgumentError("daily counts hold no infections"))
+    now_ = now === nothing ? Float64(length(counts) - 1) : Float64(now)
+    length(counts) - 1 <= now_ || throw(
+        ArgumentError("`now` ($now_) is before the last day of the counts, $(length(counts) - 1)")
+    )
+    process.n_types == 1 || throw(
+        ArgumentError("starting from counts is not supported for a multi-type process")
+    )
+    times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+    handed_off(w, known, _, now) = _HandedOffOffspring(
+        w.offspring, w.kernel, w.from, w.from_key, w.calendar, length(known), now
+    )
+    return _initialise_observed(
+        process, DataFrame(infection_time = times); interventions, attributes,
+        progression, recorder, now = now_, rng, window_offspring = handed_off,
+        draw_unlisted_onset! = (_, _, _) -> nothing
+    )
+end
+
+function _initialise_handoff(process::TransmissionModel, counts; kwargs...)
+    throw(
+        ArgumentError(
+            "starting from counts is not supported for a $(nameof(typeof(process)))"
+        )
+    )
+end
+
+"""
+    state_from_cases(model, counts::AbstractVector{<:Integer}; now = length(counts) - 1,
+                     rng = Random.default_rng())
+    state_from_cases(model, counts::CountSimulationState; now = counts.day,
+                     rng = Random.default_rng())
+
+Build the [`SimulationState`](@ref) of an individual-level `model` from the
+number of people infected on each day, to continue with
+`simulate(model, state; max_time)`. `counts` is the vector of daily infections
+from day 0, or a [`CountSimulationState`](@ref), whose `counts` are used. This
+is how interventions or a depleting population are added from some day on to a
+run on counts.
+
+The counts do not say who was infected, so for a model over a fixed
+population ([`HomogeneousProcess`](@ref), [`MixingProcess`](@ref),
+[`NetworkProcess`](@ref), [`HouseholdProcess`](@ref) and
+[`RoutedNetwork`](@ref)) each infection goes to a host chosen at random,
+infected at the start of its day. Nobody is infected between those times and
+`now`: the counts already hold them. From `now` each host transmits from the
+time since its own infection, as the model gives it, so it carries what
+infectiousness it has left. The `model` supplies the natural history, and its
+interventions act from `now`.
+
+```julia
+using EpiBranch, Distributions, Random
+
+model = ModelSpec(
+    HomogeneousProcess(transmission_rate = 0.3, population_size = 1000);
+    progression = [Transition(:recovered; from = :infection, delay = Gamma(4, 1), terminal = true)],
+)
+state = state_from_cases(model, [10, 14, 20, 31]; rng = Xoshiro(1))
+simulate(model, state; max_time = 15.0)
+```
+"""
+function state_from_cases(
+        model::TransmissionModel, counts::AbstractVector{<:Integer};
+        now::Union{Real, Nothing} = nothing, rng::AbstractRNG = Random.default_rng()
+    )
+    return _initialise_handoff(
+        model, counts; interventions = interventions(model),
+        attributes = attributes(model), progression = progression(model),
+        recorder = recorder(model), now, rng
+    )
+end
+
+function state_from_cases(
+        spec::ModelSpec, counts::AbstractVector{<:Integer};
+        now::Union{Real, Nothing} = nothing, rng::AbstractRNG = Random.default_rng()
+    )
+    return _initialise_handoff(
+        spec.process, counts; interventions = spec.interventions,
         attributes = spec.attributes, progression = spec.progression,
         recorder = spec.recorder, now, rng
     )
