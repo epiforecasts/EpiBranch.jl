@@ -16,8 +16,7 @@ these. Times are in the units of the model's delays; the documentation uses
 days throughout.
 
 # Keywords
-- `n_initial`: number of index cases (default 1). `0` starts the run with no
-  index case, for a run fed only by `introductions`.
+- `n_initial`: number of index cases (default 1). `0` starts with no index case.
 - `max_cases`, `max_generations`, `max_time` (days): stop the run once any of
   these is reached. Set one to `nothing` to remove that limit. The run always
   stops when transmission dies out. Every model settles cases in order of
@@ -44,8 +43,8 @@ days throughout.
   most `max_attempts` tries), for example to leave out outbreaks that died
   out after a few cases. An error is raised if no run qualifies.
 - `initial_cases`: for `HomogeneousProcess`, `NetworkProcess`, `RoutedNetwork`,
-  `HouseholdProcess` and `MixingProcess` only, the IDs of the people infected at time
-  zero (an empty vector is allowed). It replaces the random choice of index
+  `HouseholdProcess` and `MixingProcess` only, the IDs of the people infected
+  at time zero (an empty vector is allowed). It replaces the random choice of index
   cases. Give either `initial_cases` or `n_initial`, not both; IDs outside
   the population raise an error. With an [`IntroductionHazard`](@ref), everyone else can
   still be infected from outside from time zero. Other models raise an error
