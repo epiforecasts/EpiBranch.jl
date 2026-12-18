@@ -431,7 +431,7 @@ end
         @test isfinite(expected)
         @test loglikelihood(data, model(by_person)) ≈ expected
 
-        # A rate whose value differs between groups is read, not ignored.
+        # A rate with different values for the two groups changes the likelihood.
         other(j, person) = person.state[:group] == 1 ? 0.2 : 0.08
         @test loglikelihood(data, model(other)) != expected
 
