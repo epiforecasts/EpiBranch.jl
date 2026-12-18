@@ -631,16 +631,16 @@ end
         Lsum = compile_contact_pairs(lone; external_hazard = total)
         @test pairwise_surv_loglik(Exponential(1.0), lone, Lsum; external_hazard = total) ≈ log(α)
 
-        # 1 is an index case infectious over (0, 3]; 2 is infected at 3, when
+        # 1 is an index case infectious over [0, 3); 2 is infected at 2.5, when
         # mass action gives 1 and the importation 0.1, over a cumulative
-        # hazard of 3·1 + 3·0.1 since 0
+        # hazard of 2.5·1 + 2.5·0.1 since 0
         community = _TestInfections(
-            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
+            [1, 2], [0.0, 2.5], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
         @test pairwise_surv_loglik(Exponential(1.0), community; external_hazard = total) ≈
-            log(α) + log(1 + α) - 3.3
+            log(α) + log(1 + α) - 2.75
         @test pairwise_surv_loglik(Exponential(1.0), community; external_hazard = α + mass) ≈
-            log(α) + log(1 + α) - 3.3
+            log(α) + log(1 + α) - 2.75
 
         f(β) = pairwise_surv_loglik(
             Exponential(1.0), community;
@@ -680,26 +680,31 @@ end
         @test isnothing(EpiBranch.community_introduction_law(EpiBranch.prepare_community_hazard(SumHazard(0.0), community), 2))
     end
 
-    @testset "mass action counts I(t) over (open, close], matching a pairwise row" begin
-        # person 1 is a conditioned-on index case, infectious over (0, 3]; 2 is
-        # a secondary infected at the exact instant 1 is removed. A pairwise
-        # row and mass action must agree here, or a model mixing both kinds of
-        # source would score the same tie differently depending on which
-        # explained it.
-        household = _TestInfections(
-            [1, 1], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
-        )
-        @test pairwise_surv_loglik(Exponential(1.0), household) ≈ -3.0
-
+    @testset "mass action counts I(t) over [open, close), matching a pairwise row" begin
+        # person 1 is a conditioned-on index case, infectious until 3; 2 is a
+        # secondary infected at 3 or just before. A pairwise row and mass
+        # action must agree here, or a model mixing both kinds of source would
+        # score the same tie differently depending on which explained it.
         N = 5
-        community = _TestInfections(
-            [1, 2], [0.0, 3.0], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
-        )
-        # β = N makes the force of infection β·I(t)/N equal to 1 whenever 1 is
-        # infectious, matching the household kernel's constant hazard above
         mass_action = MassActionHazard(; transmission_rate = N, population_size = N)
-        @test pairwise_surv_loglik(Exponential(1.0), community; external_hazard = mass_action) ≈ -3.0
+        # β = N makes the force of infection β·I(t)/N equal to 1 whenever 1 is
+        # infectious, matching the household kernel's constant hazard
+        for (t2, expected) in ((2.5, -2.5), (3.0, -Inf))
+            household = _TestInfections(
+                [1, 1], [0.0, t2], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
+            )
+            @test pairwise_surv_loglik(Exponential(1.0), household) ≈ expected
+            community = _TestInfections(
+                [1, 2], [0.0, t2], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
+            )
+            @test pairwise_surv_loglik(
+                Exponential(1.0), community; external_hazard = mass_action
+            ) ≈ expected
+        end
 
+        community = _TestInfections(
+            [1, 2], [0.0, 2.5], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
+        )
         # differentiable in the transmission rate
         f(β) = pairwise_surv_loglik(
             Exponential(1.0), community;
@@ -1532,7 +1537,7 @@ end
     args = (
         [:household, :community], [empty_contacts, empty_contacts],
         [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
-        [0.0, 3.0], [true, false],
+        [0.0, 2.5], [true, false],
     )
     data = RoutedInfections(args...; community_end = 5.0)
     bare = MassActionHazard(; transmission_rate = 1.0, population_size = 5)
@@ -1540,7 +1545,7 @@ end
     hazard = RoutedMassActionHazard(
         :community, MassActionHazard(; transmission_rate = 5, population_size = 5)
     )
-    @test pairwise_surv_loglik(windows, data; external_hazard = hazard) ≈ -3.0
+    @test pairwise_surv_loglik(windows, data; external_hazard = hazard) ≈ -2.5
     @test_throws ArgumentError pairwise_surv_loglik(
         windows, data;
         external_hazard = RoutedMassActionHazard(

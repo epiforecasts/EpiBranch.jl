@@ -1811,9 +1811,9 @@ For a sample, give the community force of infection directly as the
 `external_hazard` instead of using `MassActionHazard`. It is a `Steps` schedule
 over calendar time, for instance from surveillance incidence.
 
-A person is counted in `I(t)` over `(infectious_time, removal_time]`, the same
-convention a pairwise row's own exposure uses, so a secondary infected at the
-exact moment their infector is removed enters the likelihood the same way in both. This
+A person is counted in `I(t)` from just after `infectious_time` until `removal_time`, the
+half-open window the simulator uses, so a secondary infected at the exact
+moment their infector is removed is not explained by that infector in either. This
 already leaves everybody out of their own `I(t)` at their own infection time,
 with no separate bookkeeping needed, because a person is infected no later than
 they become infectious.
@@ -1910,17 +1910,17 @@ struct _MassActionSchedule{Tt <: Real, Tv <: Real}
     N::Int
     breaks::Vector{Tt}
     counts::Vector{Int}
+    opens::Vector{Tt}
+    closes::Vector{Tt}
 end
 
-# A person counts over `(open, close]`, the same convention a pairwise row's
-# own exposure uses: counted from just after their window opens, and still
-# counted exactly when it closes. `searchsortedfirst` gives the count that was
-# in force *before* whichever break sits at `t` (the first break `>= t`),
-# which is the value that convention gives at `t` itself: a window opening
-# exactly at `t` has not yet added to it, and one closing exactly at `t` has
-# not yet been taken from it.
+# A person counts from just after their window opens until it closes: a window
+# closed at `t` is already gone at `t`, as the simulator's half-open window
+# `[open, close)` has it, while one opening at `t` has not yet been added, so
+# nobody is in their own `I(t)` at their own infection time. This is not a
+# lookup in `breaks`, which merge an opening and a closing at the same time.
 function _mass_action_count(s::_MassActionSchedule, t::Real)
-    return s.counts[searchsortedfirst(s.breaks, t)]
+    return (searchsortedfirst(s.opens, t) - 1) - searchsortedlast(s.closes, t)
 end
 
 _mass_action_rate(s::_MassActionSchedule, t::Real) = s.β * _mass_action_count(s, t) / s.N
@@ -1978,6 +1978,8 @@ function mass_action_schedule(
         isfinite(removal_time[i]) && push!(events, (Tt(removal_time[i]), -1))
     end
     sort!(events; by = first)
+    opens = Tt[e[1] for e in events if e[2] == 1]
+    closes = Tt[e[1] for e in events if e[2] == -1]
 
     breaks = Tt[]
     counts = Int[0]
@@ -1994,7 +1996,7 @@ function mass_action_schedule(
     end
     Tv = promote_type(typeof(m.transmission_rate), Float64)
     N = _mass_action_size(m.population, length(infectious_time))
-    return _MassActionSchedule(Tv(m.transmission_rate), N, breaks, counts)
+    return _MassActionSchedule(Tv(m.transmission_rate), N, breaks, counts, opens, closes)
 end
 
 function prepare_community_hazard(m::MassActionHazard, data::InfectionLayer)
@@ -2003,8 +2005,8 @@ end
 
 # Every person shares the one population-wide schedule: nobody is ever in
 # their own `I(t)`, because a person is infected no later than they become
-# infectious and `(open, close]` counting excludes their own window at and
-# before its own opening.
+# infectious and counting from just after the opening excludes their own window at
+# and before its own opening.
 community_introduction_law(s::_MassActionSchedule, j) = s
 _ext_partype(s::_MassActionSchedule, n) = Distributions.partype(s)
 
@@ -2668,7 +2670,7 @@ function _component_loglik(
             oi = _open_time(data, ρ, i)
             isfinite(oi) || continue
             rgaps = _route_gaps(kernel, ρ, gaps)
-            if oi < tj && tj <= _close_time(data, ρ, i) && !_removed_at(rgaps, i, tj)
+            if oi < tj && tj < _close_time(data, ρ, i) && !_removed_at(rgaps, i, tj)
                 pk = _infector_kernel(_pair_kernel(kernel, layout, r, data), scalings, i, oi)
                 lh = _loghazard(pk, tj - oi) + _leak_log_at(rgaps, i, tj)
                 _push!(acc, _scaled_loghazard(modifier, lh, tj))

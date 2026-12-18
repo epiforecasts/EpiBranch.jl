@@ -2135,3 +2135,46 @@ end
     @test run([recovered(5.0)]; interventions = [Isolation(delay = 2.0, duration = Inf)]) == 1
     @test run([recovered(2.5)]) == 5
 end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at a removal instant" begin
+    # Whole-day contact intervals and removals put infections on the instant
+    # their infector is removed whenever the window is closed on the right.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    contact = (i, j) -> DiscreteUniform(1, 3)
+    function simulated(removal, seed)
+        model = ModelSpec(
+            NetworkProcess(star, contact);
+            progression = [Transition(:recovered; from = :infection, delay = removal, terminal = true)],
+            attributes = clinical_presentation(incubation_period = 0.0)
+        )
+        return model, network_infections(
+            simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+        )
+    end
+    # the same outbreak with leaf 2 infected at time 2.0
+    function with_leaf_at_two(data, removal)
+        infection = copy(data.infection_time)
+        infectious = copy(data.infectious_time)
+        closing = copy(data.removal_time)
+        infection[2] = infectious[2] = 2.0
+        closing[2] = 2.0 + removal
+        return NetworkInfections(data.contacts, infection, infectious, closing, data.is_index)
+    end
+
+    for seed in 1:20
+        model, data = simulated(2.0, seed)
+        @test all(isfinite, filter(!isnan, data.infection_time)) &&
+            !any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test loglikelihood(with_leaf_at_two(data, 2.0), model) == -Inf
+    end
+
+    infected_at_two = false
+    for seed in 1:20
+        model, data = simulated(2.5, seed)
+        infected_at_two |= any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test isfinite(loglikelihood(with_leaf_at_two(data, 2.5), model))
+    end
+    @test infected_at_two
+end
