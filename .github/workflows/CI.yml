@@ -15,6 +15,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Coverage runs since Julia 1.11 build package images for the CPU of the
+      # runner. Hosted runners differ in their processors, so an image cached
+      # on one is rejected on the next and every dependency is rebuilt. A
+      # target that every hosted runner supports lets the cache be reused.
+      JULIA_CPU_TARGET: "x86-64-v3"
     strategy:
       fail-fast: false
       matrix:
