@@ -833,10 +833,19 @@ end
 _same_but_R(a::CountRules, b::CountRules) =
     size(a.channels) == size(b.channels) && a.allocation == b.allocation &&
     length(a.campaigns) == length(b.campaigns) &&
+    all(_same_value(x, y) for (x, y) in zip(a.campaigns, b.campaigns)) &&
     all(_same_but_R(x, y) for (x, y) in zip(a.channels, b.channels))
-_same_but_R(a::CountRule, b::CountRule) = a.ν == b.ν && a.g == b.g
-_same_but_R(a::OffspringCountRule, b::OffspringCountRule) = a.law == b.law && a.g == b.g
+_same_but_R(a::CountRule, b::CountRule) = _same_value(a.ν, b.ν) && a.g == b.g
+_same_but_R(a::OffspringCountRule, b::OffspringCountRule) = _same_value(a.law, b.law) && a.g == b.g
 _same_but_R(a, b) = false
+
+# Equality by content: `==` on a struct holding arrays compares them by
+# identity, so a rebuilt but equal distribution or campaign would differ.
+function _same_value(a, b)
+    a == b && return true
+    (typeof(a) == typeof(b) && !isbits(a) && fieldcount(typeof(a)) > 0) || return false
+    return all(_same_value(getfield(a, i), getfield(b, i)) for i in 1:fieldcount(typeof(a)))
+end
 
 # ── The people ───────────────────────────────────────────────────────
 
