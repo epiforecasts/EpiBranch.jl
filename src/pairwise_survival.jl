@@ -1739,7 +1739,7 @@ _takes_person(f::Function) = hasmethod(f, Tuple{Int, Any})
     community_introduction_law(source, j, person)
 
 The law of person `j`, built as `person`. A rate function `(j, person) -> rate`
-reads the person's attributes here; every other source gives
+reads the attributes of the person here; every other source gives
 `community_introduction_law(source, j)`.
 """
 community_introduction_law(source, j, person) = community_introduction_law(source, j)

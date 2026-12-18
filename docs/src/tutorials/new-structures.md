@@ -743,7 +743,7 @@ A structure takes its infections from outside as an `introductions` field, an [`
 | [`prepare_community_hazard`](@ref EpiBranch.prepare_community_hazard)`(source)` | The source with each rate turned into its distribution once, for passes that read it person by person. |
 | [`check_finite_community_end`](@ref EpiBranch.check_finite_community_end)`(source, community_end)` | Throws when the hazard is active and `community_end` is infinite. |
 
-A source that reads the person's attributes in a simulation also defines `community_introduction_law(source, j, person)`, which falls back to the method on the number.
+A source that reads the attributes of the person in a simulation also defines `community_introduction_law(source, j, person)`. This falls back to the method on the number.
 A new kind of hazard source defines `community_hazard_active`, `community_introduction_law` and `prepare_community_hazard` for its type.
 
 Initial cases are chosen once and read back by the likelihood:
