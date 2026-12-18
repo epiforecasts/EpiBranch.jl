@@ -159,6 +159,18 @@ end
                 i -> !isfinite(i.infection_time) || isinteger(i.infection_time),
                 direct.individuals
             )
+
+            # the calendar-folded discrete kernel simulates, and the likelihood refuses it
+            folded = simulate(
+                ModelSpec(NetworkProcess(star, Geometric(0.3); calendar = sched); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            @test n_infected(folded) >= 1
+            @test all(i -> !isfinite(i.infection_time) || i.infection_time >= 0, folded.individuals)
+            @test_throws ArgumentError loglikelihood(
+                network_infections(direct, NetworkProcess(star, Geometric(0.3))),
+                NetworkProcess(star, Geometric(0.3))
+            )
         end
 
         # community_end must be non-negative (Inf allowed); negative and NaN are rejected
