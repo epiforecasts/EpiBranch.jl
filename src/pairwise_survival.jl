@@ -1631,7 +1631,7 @@ _external_time_type(α::Real) = typeof(float(α))
 _external_time_type(d::Distribution) = _kernel_time_type(d)
 _external_time_type(v::AbstractVector) = mapreduce(_external_time_type, promote_type, v; init = Float64)
 _external_time_type(::Steps{T}) where {T} = T
-_external_time_type(f::Function) = _external_time_type(f(1))
+_external_time_type(f::Function) = _takes_person(f) ? Float64 : _external_time_type(f(1))
 _external_time_type(::Any) = Float64
 
 # One person's own external hazard: a rate, a distribution, or a calendar
@@ -1671,7 +1671,7 @@ function _check_external(source, n::Integer)
             "external_hazard has $(length(source)) entries for $n people"
         )
     )
-    if source isa Function
+    if source isa Function && !_takes_person(source)
         for j in 1:n
             _check_person_external(source(j), j)
         end
@@ -1723,10 +1723,37 @@ community_introduction_law(d::ContinuousUnivariateDistribution, j) = d
 community_introduction_law(α::Real, j) = community_hazard_active(α) ? _ext_survival(α) : nothing
 community_introduction_law(v::AbstractVector, j) = community_introduction_law(v[j], j)
 function community_introduction_law(f::Function, j)
+    _takes_person(f) && throw(
+        ArgumentError(
+            "this rate is a function of the person, which a likelihood does not have; " *
+                "give a function of the person's number to fit it"
+        )
+    )
     s = _check_person_external(f(j), j)
     return community_introduction_law(s, j)
 end
 community_introduction_law(source, j) = _calendar_external_survival(source)
+
+# A rate function of `(j, person)` reads the attributes of the person drawn
+# during the run; a function of `j` alone reads only their number.
+_takes_person(f::Function) = hasmethod(f, Tuple{Int, Any})
+
+"""
+    community_introduction_law(source, j, person)
+
+The law of person `j` when a simulation has already built them as `person`.
+A rate function of two arguments, `(j, person) -> rate`, reads their attributes
+here. For every other source this is `community_introduction_law(source, j)`.
+Define a method for a new kind of hazard source that reads the person.
+"""
+community_introduction_law(source, j, person) = community_introduction_law(source, j)
+community_introduction_law(v::AbstractVector, j, person) =
+    community_introduction_law(v[j], j, person)
+function community_introduction_law(f::Function, j, person)
+    _takes_person(f) || return community_introduction_law(f, j)
+    s = _check_person_external(f(j, person), j)
+    return community_introduction_law(s, j)
+end
 
 """
     prepare_community_hazard(source)
@@ -1764,6 +1791,11 @@ function _ext_draw(rng::AbstractRNG, source, j::Integer, susceptibility)
     d = community_introduction_law(source, j)
     d === nothing && return oftype(float(susceptibility), Inf)
     return _traits_scaled_draw(rng, d, susceptibility)
+end
+function _ext_draw(rng::AbstractRNG, source, j::Integer, person::Individual)
+    d = community_introduction_law(source, j, person)
+    d === nothing && return oftype(float(person.susceptibility), Inf)
+    return _traits_scaled_draw(rng, d, person.susceptibility)
 end
 
 # ── Mass action as an external hazard ────────────────────────────────
@@ -2095,8 +2127,13 @@ struct _SumSurvival{S <: Tuple}
     parts::S
 end
 
-function community_introduction_law(s::_PreparedSum, j)
-    parts = Tuple(filter(!isnothing, [community_introduction_law(p, j) for p in s.sources]))
+function community_introduction_law(s::_PreparedSum, j, person = nothing)
+    parts = Tuple(
+        filter(
+            !isnothing,
+            [person === nothing ? community_introduction_law(p, j) : community_introduction_law(p, j, person) for p in s.sources]
+        )
+    )
     isempty(parts) && return nothing
     length(parts) == 1 && return only(parts)
     return _SumSurvival(parts)
@@ -2246,6 +2283,7 @@ function _check_external_hosts(source::Union{Function, AbstractVector}, n, hosts
             DimensionMismatch("external_hazard has $(length(source)) entries for $n people")
         )
     end
+    source isa Function && _takes_person(source) && return nothing
     for j in hosts
         _check_person_external(source isa Function ? source(j) : source[j], j)
     end
