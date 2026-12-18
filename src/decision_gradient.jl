@@ -47,9 +47,7 @@ stochastic triples. Each probability the race draws against then has a
 derivative. `outcome(state)` returns a real number; `kwargs` go to `simulate`.
 Run `i` is seeded with `seed + i`, through a recording generator over
 [`CommonRandomNumbers`](@ref), so it is not the run
-`simulate(build(θ); rng = Xoshiro(seed + i))` gives. A decision draws from the
-stream of its person or pair, so a replay that changes one decision leaves the
-others on their draws. A run is
+`simulate(build(θ); rng = Xoshiro(seed + i))` gives. A run is
 simulated once with the triples, then once with plain numbers to find its
 alternatives, and replayed from the same seed under the alternative of one of
 its decisions, which `StochasticAD.propagate` picks in proportion to its

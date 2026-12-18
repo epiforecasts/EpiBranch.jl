@@ -35,9 +35,8 @@ Base.copy(r::_Recorder) =
     copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed, r.split, r.score
 )
 
-# A stream of its own for one person or pair, handed out when the recorder wraps
-# `CommonRandomNumbers`. Its decisions are counted by the recorder it came from,
-# so a decision has the same number in a run and its replay.
+# A keyed stream handed out over `CommonRandomNumbers`; its decisions are
+# counted by the recorder it came from.
 struct _Keyed{R <: _Recorder, S <: AbstractRNG} <: AbstractRNG
     rec::R
     rng::S
