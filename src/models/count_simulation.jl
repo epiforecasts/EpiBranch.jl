@@ -795,12 +795,9 @@ end
 
 Continue `state`, a [`CountSimulationState`](@ref), up to a later `max_time`.
 Every cohort already there keeps the infectiousness it was given, so the
-continuation extends the same run. The reproduction number of `model`, as
-`count_rule(model)` gives it, applies from the next day on, so a run can be
-continued under a changed reproduction number. Everything else in the rule,
-the offspring distribution of each cohort, the generation time, the types, the
-windows and the population, must match the state's own, or an `ArgumentError`
-is raised. `state` is mutated in place and returned.
+continuation extends the same run. The reproduction number of `model` applies
+from the next day on. The rest of its count rule must match the state's, or an
+`ArgumentError` is raised. `state` is mutated in place and returned.
 The people built from it so far are dropped and built again when next asked
 for. Like the run it continues, it stops once `max_cases` is reached. `model`
 must still run on the count-level path.
@@ -833,8 +830,6 @@ function simulate(
     return _count_advance!(state, max_time)
 end
 
-# Whether `b` differs from `a` at most in the reproduction number `R` of its
-# channels. The kept cohorts and the people built from them depend on the rest.
 _same_but_R(a::CountRules, b::CountRules) =
     size(a.channels) == size(b.channels) && a.allocation == b.allocation &&
     length(a.campaigns) == length(b.campaigns) &&
