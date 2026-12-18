@@ -1,4 +1,8 @@
 [deps]
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 EpiBranch = "d1aa5d78-c683-4158-9743-7109392647a5"
+JuliaC = "acedd4c2-ced6-4a15-accc-2607eb759ba2"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+EpiBranch = {path = "../.."}

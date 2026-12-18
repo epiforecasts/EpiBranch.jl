@@ -60,14 +60,23 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
+  # The build uses JuliaC.jl, so it runs on any Julia release from 1.12. On a
+  # later release, `--trim=safe` rejects code in the dependencies of
+  # CensoredDistributions (through SciMLBase), which EpiBranch loads. That leg
+  # reports the failure without failing the workflow until those packages pass.
   trim:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    continue-on-error: ${{ matrix.version != '1.12' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.12', '1']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         with:
-          version: '1.12'
+          version: ${{ matrix.version }}
       - run: julia --project=test/trim test/trim/runtests.jl
 
   # Codecov posts its status and comment only when this job tells it to
