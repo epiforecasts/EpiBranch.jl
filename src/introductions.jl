@@ -81,8 +81,8 @@ rate. To let it differ between people, give a vector with one rate,
 distribution or schedule per person, or a function `j -> rate, distribution or
 schedule` of person `j`'s number, or `(j, person) -> rate, distribution or
 schedule` to read the attributes of the person (the [`Individual`](@ref)) a
-simulation has built, such as their group. A rate that reads the person can be
-simulated but not used in a likelihood. Introductions happen only until day `until`,
+simulation has built, such as their group; this cannot be used in a likelihood.
+Introductions happen only until day `until`,
 which must be finite for a hazard that is in force: an unbounded window would
 infect everyone.
 

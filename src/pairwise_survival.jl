@@ -1725,8 +1725,7 @@ community_introduction_law(v::AbstractVector, j) = community_introduction_law(v[
 function community_introduction_law(f::Function, j)
     _takes_person(f) && throw(
         ArgumentError(
-            "this rate is a function of the person, which a likelihood does not have; " *
-                "give a function of the person's number to fit it"
+            "a rate that reads the person cannot be used in a likelihood"
         )
     )
     s = _check_person_external(f(j), j)
@@ -1734,17 +1733,14 @@ function community_introduction_law(f::Function, j)
 end
 community_introduction_law(source, j) = _calendar_external_survival(source)
 
-# A rate function of `(j, person)` reads the attributes of the person drawn
-# during the run; a function of `j` alone reads only their number.
 _takes_person(f::Function) = hasmethod(f, Tuple{Int, Any})
 
 """
     community_introduction_law(source, j, person)
 
-The law of person `j` when a simulation has already built them as `person`.
-A rate function of two arguments, `(j, person) -> rate`, reads their attributes
-here. For every other source this is `community_introduction_law(source, j)`.
-Define a method for a new kind of hazard source that reads the person.
+The law of person `j`, built as `person`. A rate function `(j, person) -> rate`
+reads the person's attributes here; every other source gives
+`community_introduction_law(source, j)`.
 """
 community_introduction_law(source, j, person) = community_introduction_law(source, j)
 community_introduction_law(v::AbstractVector, j, person) =
