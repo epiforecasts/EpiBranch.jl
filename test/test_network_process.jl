@@ -150,6 +150,11 @@ end
                 initial_cases = [1], rng = StableRNG(1)
             )
             @test n_infected(direct) == n_infected(wrapped)
+
+            # a calendar folds around a discrete kernel as around a continuous one
+            sched = Steps([3.0], [1.0, 0.5])
+            @test NetworkProcess(star, Geometric(0.3); calendar = sched) isa NetworkProcess
+            @test NetworkProcess(star, Exponential(2.0); calendar = sched) isa NetworkProcess
             @test all(
                 i -> !isfinite(i.infection_time) || isinteger(i.infection_time),
                 direct.individuals
