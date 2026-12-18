@@ -39,8 +39,9 @@ changed afterwards.
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
 
-- one continuous distribution shared by every contact, such as
-  `Exponential(2.0)` (mean 2 days);
+- one distribution shared by every contact, continuous such as
+  `Exponential(2.0)` (mean 2 days) or discrete such as `Geometric(0.3)` (a
+  whole number of days);
 - a function `(infector, susceptible) -> Distribution` of the two people's
   numbers, for covariates that change transmission between particular pairs;
 - a [`PairKernel`](@ref), which can also use the infector's infection time
@@ -175,6 +176,7 @@ end
 # A shared distribution is used as-is; a per-edge vector is validated to line
 # up with the adjacency list; anything else is taken to be a callable.
 _validate_kernel(k::ContinuousUnivariateDistribution, adj; route = nothing) = k
+_validate_kernel(k::DiscreteUnivariateDistribution, adj; route = nothing) = k
 function _validate_kernel(k::AbstractVector{<:AbstractVector}, adj; route = nothing)
     where_ = route === nothing ? "" : "route :$route: "
     length(k) == length(adj) || throw(
@@ -194,7 +196,17 @@ function _validate_kernel(k::AbstractVector{<:AbstractVector}, adj; route = noth
     return [collect(row) for row in k]
 end
 # A callable `(infector, susceptible) -> Distribution`.
-_validate_kernel(k, adj; route = nothing) = k
+_validate_kernel(::Nothing, adj; route = nothing) = nothing
+function _validate_kernel(k, adj; route = nothing)
+    (k isa Function || k isa PairKernel || !isempty(methods(k))) && return k
+    where_ = route === nothing ? "" : "route :$route: "
+    throw(
+        ArgumentError(
+            "$(where_)kernel must be a distribution, a function of the pair, a " *
+                "PairKernel or a per-edge vector of distributions; got $(typeof(k))"
+        )
+    )
+end
 
 # The contact-interval distribution for the `pos`-th neighbour of node `i`.
 # Takes the adjacency list rather than the model so `RoutedNetwork` can resolve
@@ -203,6 +215,7 @@ function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, state, from)
     return _resolve_kernel(m.edge_kernel, m.adjacency, i, pos, state, from)
 end
 _resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
+_resolve_kernel(k::DiscreteUnivariateDistribution, adjacency, i, pos, state, from) = k
 _resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
 function _resolve_kernel(k, adjacency, i, pos, state, from)
     return state_pair_kernel(k, i, adjacency[i][pos], state, from)

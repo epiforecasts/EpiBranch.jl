@@ -299,7 +299,7 @@ end
 # built around the kernel they were given. A kernel with a calendar of its own
 # or one listed per edge has no single place to put a second schedule.
 _with_calendar(kernel, calendar) = calendar === nothing ? kernel : _fold_calendar(kernel, calendar)
-_fold_calendar(kernel::ContinuousUnivariateDistribution, calendar) =
+_fold_calendar(kernel::UnivariateDistribution, calendar) =
     PairKernel(_ -> kernel, nothing, calendar, ())
 _fold_calendar(kernel::Function, calendar) =
     PairKernel(ctx -> kernel(ctx.infector, ctx.susceptible), nothing, calendar, ())
