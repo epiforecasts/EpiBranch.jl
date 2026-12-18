@@ -118,7 +118,7 @@ community hazard, conditioning on index cases according to `condition_on`:
 `pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard,
 susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
 `external_hazard`.
-The likelihood treats the contact interval as continuous and refuses a discrete kernel.
+The likelihood treats the contact interval as continuous and refuses a bare discrete kernel. It cannot see a discrete law inside a function or a kernel folded around a `calendar`, which it would evaluate as a density.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.

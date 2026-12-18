@@ -160,7 +160,7 @@ end
                 direct.individuals
             )
 
-            # a discrete kernel folded around a calendar simulates but the likelihood refuses it
+            # a discrete kernel simulates, also folded around a calendar; the likelihood refuses a bare one
             folded = simulate(
                 ModelSpec(NetworkProcess(star, Geometric(0.3); calendar = sched); progression = rec);
                 initial_cases = [1], rng = StableRNG(1)
