@@ -118,6 +118,7 @@ community hazard, conditioning on index cases according to `condition_on`:
 `pairwise_surv_loglik(model.edge_kernel, data, layout; external_hazard,
 susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
 `external_hazard`.
+The likelihood treats the contact interval as continuous and refuses a bare discrete kernel. A discrete law inside a function, or a kernel folded around a `calendar`, is invisible to it and is evaluated as a density.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
 is evaluated from the immunity times [`network_infections`](@ref) recorded.
@@ -129,6 +130,13 @@ function Distributions.loglikelihood(
         data::NetworkInfections, model::NetworkProcess;
         condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
         layout::Union{Nothing, ContactPairsLayout} = nothing
+    )
+    model.edge_kernel isa DiscreteUnivariateDistribution && throw(
+        ArgumentError(
+            "the likelihood treats the contact interval as continuous; a discrete " *
+                "kernel such as $(nameof(typeof(model.edge_kernel))) can be simulated " *
+                "but not evaluated"
+        )
     )
     if layout === nothing
         layout = compile_contact_pairs(

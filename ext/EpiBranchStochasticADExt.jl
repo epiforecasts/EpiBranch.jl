@@ -101,7 +101,9 @@ function EpiBranch._proposal_time(rec::_Recorder, best, t)
     rec.timed && isfinite(best) && throw(
         ArgumentError(
             "decision_gradient cannot differentiate a kernel parameter when two " *
-                "proposals compete to infect the same person (a network with a cycle)."
+                "proposals compete to infect the same person (a network with a cycle). The " *
+                "gradient would miss the derivative of the earlier proposal, which is the " *
+                "threshold of the comparison."
         )
     )
     return EpiBranch._time_value(t)
@@ -112,7 +114,9 @@ function EpiBranch._constant_threshold(rec::_Recorder, t, constant)
         ArgumentError(
             "decision_gradient cannot differentiate a kernel parameter under a risk " *
                 "that starts or ends at a time, such as isolation or quarantine: the " *
-                "risk is compared with a contact time."
+                "risk is compared with a contact time. The gradient would miss the " *
+                "derivative of the time at which the risk starts or ends, which is the " *
+                "threshold of the comparison."
         )
     )
     return nothing

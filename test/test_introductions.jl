@@ -377,3 +377,30 @@ end
         @test isapprox(sum(times) / 2000, 2.0; rtol = 0.1)
     end
 end
+
+@testset "An IntroductionHazard rate can read the person" begin
+    spec(rate) = ModelSpec(
+        HomogeneousProcess(;
+            transmission_rate = 0.0, population_size = 40,
+            introductions = IntroductionHazard(; rate, until = 5.0)
+        );
+        attributes = groups(2),
+        progression = [Transition(:recovered; from = :infection, delay = 1.0, terminal = true)]
+    )
+    by_person(j, person) = person.state[:group] == 1 ? 0.0 : 1000.0
+    for s in 1:3
+        state = simulate(spec(by_person); max_time = 5.0, rng = StableRNG(s))
+        inds = individuals(state)
+        infected = filter(i -> get(i.state, :infected, false), inds)
+        @test !isempty(infected)
+        @test all(i -> i.state[:group] == 2, infected)
+        @test all(i -> get(i.state, :infection_route, nothing) === :external, infected)
+    end
+
+    # A rate that takes only the number is unchanged.
+    state = simulate(spec(j -> j <= 20 ? 0.0 : 1000.0); max_time = 5.0, rng = StableRNG(1))
+    @test all(i -> i.id > 20, filter(i -> get(i.state, :infected, false), individuals(state)))
+
+    # The likelihood has no person to give a rate that needs one.
+    @test_throws ArgumentError EpiBranch.community_introduction_law(by_person, 1)
+end
