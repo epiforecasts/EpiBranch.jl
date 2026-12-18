@@ -683,13 +683,23 @@ function household_final_size(
         size::Integer, kernel, window;
         n_initial::Integer = 1
     )
+    return _household_final_size(Val(true), size, kernel, window, n_initial)
+end
+
+# `Val(false)` leaves out the extended-precision fallback, so that the function
+# compiles under `juliac --trim`, whose precision setting is not resolved at
+# compile time (see `_final_size_extended`). A household that needs the fallback
+# then throws, as one that loses accuracy even with it does.
+function _household_final_size(
+        extended::Val, size::Integer, kernel, window, n_initial::Integer
+    )
     size >= 1 || throw(ArgumentError("household size must be ≥ 1, got $size"))
     1 <= n_initial <= size || throw(
         ArgumentError(
             "n_initial must be between 1 and the household size, got $n_initial"
         )
     )
-    law = _final_size_law(size, kernel, window, n_initial)
+    law = _final_size_law(size, kernel, window, n_initial, extended)
     law === nothing && throw(
         ErrorException(
             "the final-size recursion lost accuracy for a household of $size, " *
@@ -700,8 +710,10 @@ function household_final_size(
 end
 
 # The final-size law, or `nothing` when the recursion cannot compute it accurately.
-function _final_size_law(size::Integer, kernel, window, n_initial::Integer)
-    p = _final_size_pmf(size - n_initial, n_initial, kernel, window)
+function _final_size_law(
+        size::Integer, kernel, window, n_initial::Integer, extended::Val = Val(true)
+    )
+    p = _final_size_pmf(size - n_initial, n_initial, kernel, window, extended)
     p === nothing && return nothing
     return DiscreteNonParametric(collect(n_initial:size), p ./ sum(p))
 end
@@ -711,21 +723,27 @@ end
 # ways to pick `j` susceptibles of whom a given `n - j` all escape every case
 # gives one equation; the system is triangular, so each `P[j]` follows from the
 # ones before it. `nothing` when rounding spoils the result.
-function _final_size_pmf(n::Int, a::Int, kernel, window)
+function _final_size_pmf(n::Int, a::Int, kernel, window, extended::Val = Val(true))
     n == 0 && return [1.0]
     p = _final_size_recursion(Float64, kernel, window, n, a)
     _is_accurate(p) && return max.(p, 0.0)
-    # The recursion subtracts terms far larger than the probabilities they
-    # leave, which in Float64 fails for households of a few dozen when escape
-    # probabilities are close to 1. A binomial coefficient costs at most `n`
-    # bits, so extended precision with a margin of a few bits per member
-    # recovers them, except for a window integrated by quadrature, whose
-    # tolerance already limits the accuracy of its escape probabilities.
-    p = setprecision(BigFloat, 64 + 4n) do
-        Float64.(_final_size_recursion(BigFloat, kernel, window, n, a))
-    end
+    p = _final_size_extended(extended, kernel, window, n, a)
+    p === nothing && return nothing
     return _is_accurate(p) ? max.(p, 0.0) : nothing
 end
+
+# The recursion subtracts terms far larger than the probabilities they
+# leave, which in Float64 fails for households of a few dozen when escape
+# probabilities are close to 1. A binomial coefficient costs at most `n`
+# bits, so extended precision with a margin of a few bits per member
+# recovers them, except for a window integrated by quadrature, whose
+# tolerance already limits the accuracy of its escape probabilities.
+function _final_size_extended(::Val{true}, kernel, window, n::Int, a::Int)
+    return setprecision(BigFloat, 64 + 4n) do
+        Float64.(_final_size_recursion(BigFloat, kernel, window, n, a))
+    end
+end
+_final_size_extended(::Val{false}, kernel, window, n::Int, a::Int) = nothing
 
 # Rounding can leave a probability a hair below zero; anything worse is a real
 # loss of accuracy.
