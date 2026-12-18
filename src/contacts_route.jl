@@ -179,7 +179,7 @@ function _propose_along!(
         c::_ContactsOf, race, infector_id, opening_id, open_t, close_t, traits, live, ri
     )
     for (id, t) in c.pending
-        open_t <= t <= close_t || continue
+        open_t <= t < close_t || continue
         _propose_contact!(race, id, infector_id, opening_id, t)
     end
     empty!(c.pending)

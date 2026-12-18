@@ -2116,3 +2116,22 @@ end
     @test sort(EpiBranch._distinct_draw(StableRNG(1), 5, 5)) == 1:5
     @test isempty(EpiBranch._distinct_draw(StableRNG(1), 5, 0))
 end
+
+@testset "a contact due when the infectious window closes does not infect" begin
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+    run(prog; interventions = []) = infected(
+        simulate(
+            ModelSpec(
+                NetworkProcess(star, (i, j) -> Dirac(2.0)); progression = prog,
+                interventions, attributes = clinical_presentation(incubation_period = 0.0)
+            );
+            initial_cases = [1], rng = StableRNG(1)
+        )
+    )
+    recovered(d) = Transition(:recovered; from = :infection, delay = d, terminal = true)
+    @test run([recovered(2.0)]) == 1
+    @test run([Transition(:isolated; from = :infection, delay = 2.0), recovered(5.0)]) == 1
+    @test run([recovered(5.0)]; interventions = [Isolation(delay = 2.0, duration = Inf)]) == 1
+    @test run([recovered(2.5)]) == 5
+end
