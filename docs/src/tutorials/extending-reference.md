@@ -1029,6 +1029,13 @@ whether a dose already admitted under `prior_trigger` may move to
 group and ring vaccination define it to allow a genuine improvement. An
 intervention of your own wanting the same behaviour defines this method for
 its type.
+
+A vaccination of your own proposes a revision with
+`EpiBranch.revisable_dose_action(v, ind, trigger, time)`, which records a
+first dose and moves an existing one. The move follows
+`EpiBranch.may_move_dose(v, recorded_time, new_time)`, which is `true` by
+default, so the dose goes to the new date whether earlier or later. Group and
+ring vaccination define it to move a dose only earlier.
 `EpiBranch.is_settled(state, ind)` says whether a person's fate is already
 fixed: `true` once a continuous-time model has finished its own round of
 proposals for `ind`, so nothing later can move it, and `false` for a person

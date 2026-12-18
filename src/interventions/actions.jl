@@ -343,6 +343,17 @@ may_revise(::AbstractIntervention, prior_trigger, new_trigger) = false
 may_revise(::GroupVaccination, prior_trigger, new_trigger) = new_trigger < prior_trigger
 may_revise(::RingVaccination, prior_trigger, new_trigger) = new_trigger < prior_trigger
 
+"""
+    may_move_dose(vaccination, recorded_time, new_time) -> Bool
+
+Whether a revision from [`revisable_dose_action`](@ref) moves a dose recorded at
+`recorded_time` to `new_time`. The default is `true`; [`GroupVaccination`](@ref)
+and [`RingVaccination`](@ref) allow only an earlier `new_time`.
+"""
+may_move_dose(::AbstractVaccination, recorded_time, new_time) = true
+may_move_dose(::GroupVaccination, recorded_time, new_time) = new_time < recorded_time
+may_move_dose(::RingVaccination, recorded_time, new_time) = new_time < recorded_time
+
 _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 
 # A dose reads whether its candidate already has one, and from where, to
@@ -355,17 +366,20 @@ _trigger_cache_key(v::AbstractVaccination) = _action_key(v, :trigger)
 # state needs no `claim!` at all; it simply runs its own `effect!` there
 # instead (see `InterventionAction`).
 #
-# A revision moves `:vaccination_time` to the new trigger plus a dose delay
-# for that trigger if that date is earlier than the recorded dose, and redraws the
-# delay to immunity. Protection and severity efficacy are kept, so it bypasses
-# `_record_vaccination!`.
-function _revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
+"""
+    revisable_dose_action(v::AbstractVaccination, ind, trigger, time) -> InterventionAction
+
+Like [`dose_action`](@ref), but for someone already dosed it moves
+`:vaccination_time` to `time` and redraws the delay to immunity when
+[`may_move_dose`](@ref) allows it. A first dose is recorded as
+[`record_dose!`](@ref) does.
+"""
+function revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
     label = dose_label(v)
     claim! = function (person, at, state)
         if get(person.state, _vaccinated_key(label), false)
-            # A delay redrawn for the earlier trigger can land later than the
-            # recorded dose, which then keeps its date.
-            at < person.state[_vaccination_time_key(label)] || return nothing
+            may_move_dose(v, person.state[_vaccination_time_key(label)], at) ||
+                return nothing
             person.state[_vaccination_time_key(label)] = at
             person.state[_immunity_time_key(label)] = at +
                 _sample_time(delay_to_immunity(v), state.rng, person)
@@ -429,7 +443,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
                 time = trace_t + delay
                 # An earlier date must still follow the dose this one requires.
                 _has_required_dose(rv, ind, time) &&
-                    push!(actions, _revisable_dose_action(rv, ind, trace_t, time))
+                    push!(actions, revisable_dose_action(rv, ind, trace_t, time))
             end
             continue
         end
@@ -443,7 +457,7 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         end
         _within_window(window, ind, time) || continue
         accepted = _accepts!(rv, ind, state)
-        accepted && push!(actions, _revisable_dose_action(rv, ind, trace_t, time))
+        accepted && push!(actions, revisable_dose_action(rv, ind, trace_t, time))
     end
     return actions
 end
@@ -479,7 +493,7 @@ function intervention_actions(gv::GroupVaccination, state, candidates)
                 push!(kept, id)
                 id in allowed || continue
                 delay = _dose_delay!(gv, ind, state, trigger)
-                push!(actions, _revisable_dose_action(gv, ind, trigger, trigger + delay))
+                push!(actions, revisable_dose_action(gv, ind, trigger, trigger + delay))
                 continue
             end
             get(ind.state, _coverage_declined_key(label), false) && continue
@@ -493,7 +507,7 @@ function intervention_actions(gv::GroupVaccination, state, candidates)
             # (for capacity, say) is offered again on a later call.
             push!(kept, id)
             delay = _dose_delay!(gv, ind, state, trigger)
-            push!(actions, _revisable_dose_action(gv, ind, trigger, trigger + delay))
+            push!(actions, revisable_dose_action(gv, ind, trigger, trigger + delay))
         end
         rec.queue[group] = kept
     end
