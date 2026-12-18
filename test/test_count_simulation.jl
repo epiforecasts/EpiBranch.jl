@@ -309,6 +309,38 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         )
     end
 
+    @testset "a continuation compares offspring rules and campaigns by content" begin
+        offspring(p) = BranchingProcess(Binomial(10, p), gt)
+        start = simulate(
+            offspring(0.2); n_initial = 10, max_time = 5.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test simulate(offspring(0.2), copy(start); max_time = 10.0).day == 10
+        @test_throws ArgumentError simulate(offspring(0.3), copy(start); max_time = 10.0)
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        renewal = BranchingProcess(Infectiousness(RenewalOffspring(1.5, g; k = 1.0)))
+        @test_throws ArgumentError simulate(renewal, copy(start); max_time = 10.0)
+
+        pop_model = BranchingProcess(Poisson(2.5), gt; population = Population(1000))
+        vaccinate(budget) = ModelSpec(
+            pop_model;
+            interventions = [
+                CapacityConstrained(
+                    GroupVaccination(leaky_efficacy = 1.0, group_key = :type);
+                    budget_per_period = Steps([-0.5, 0.5], [0.0, budget, 0.0]), period = 1.0
+                ),
+            ]
+        )
+        vstart = simulate(
+            vaccinate(100.0); n_initial = 5, max_time = 3.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test simulate(vaccinate(100.0), copy(vstart); max_time = 6.0).day == 6
+        @test_throws ArgumentError simulate(vaccinate(200.0), copy(vstart); max_time = 6.0)
+        @test_throws ArgumentError simulate(pop_model, copy(vstart); max_time = 6.0)
+    end
+
     @testset "a continuation stops at the run's max_cases" begin
         model = BranchingProcess(Poisson(3.0), gt)
         capped_run(max_time) = simulate(
