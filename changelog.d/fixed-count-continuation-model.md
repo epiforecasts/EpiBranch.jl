@@ -1,0 +1,1 @@
+`simulate(model, state::CountSimulationState; max_time)` now applies the reproduction number of `model` to the continuation, and raises an `ArgumentError` when the rest of its count rule differs from the state's.
