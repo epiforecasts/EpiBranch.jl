@@ -2137,8 +2137,8 @@ end
 end
 
 @testset "the likelihood of a simulated outbreak follows the simulator at a removal instant" begin
-    # Whole-day contact intervals and removals put infections on the instant
-    # their infector is removed whenever the window is closed on the right.
+    # With whole-day contact intervals and removals, infections can fall on the
+    # instant their infector is removed if the window is closed on the right.
     star = vcat([collect(2:5)], [[1] for _ in 2:5])
     contact = (i, j) -> DiscreteUniform(1, 3)
     function simulated(removal, seed)

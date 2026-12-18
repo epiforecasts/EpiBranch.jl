@@ -688,7 +688,7 @@ end
         N = 5
         mass_action = MassActionHazard(; transmission_rate = N, population_size = N)
         # β = N makes the force of infection β·I(t)/N equal to 1 whenever 1 is
-        # infectious, matching the household kernel's constant hazard
+        # infectious, matching the constant hazard of the household kernel
         for (t2, expected) in ((2.5, -2.5), (3.0, -Inf))
             household = _TestInfections(
                 [1, 1], [0.0, t2], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0

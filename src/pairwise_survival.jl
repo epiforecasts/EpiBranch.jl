@@ -1812,8 +1812,8 @@ For a sample, give the community force of infection directly as the
 over calendar time, for instance from surveillance incidence.
 
 A person is counted in `I(t)` from just after `infectious_time` until `removal_time`, the
-half-open window the simulator uses, so a secondary infected at the exact
-moment their infector is removed is not explained by that infector in either. This
+half-open window the simulator uses. A secondary infected at the exact
+moment their infector is removed is therefore not explained by that infector in either. This
 already leaves everybody out of their own `I(t)` at their own infection time,
 with no separate bookkeeping needed, because a person is infected no later than
 they become infectious.
@@ -1915,10 +1915,10 @@ struct _MassActionSchedule{Tt <: Real, Tv <: Real}
 end
 
 # A person counts from just after their window opens until it closes: a window
-# closed at `t` is already gone at `t`, as the simulator's half-open window
-# `[open, close)` has it, while one opening at `t` has not yet been added, so
-# nobody is in their own `I(t)` at their own infection time. This is not a
-# lookup in `breaks`, which merge an opening and a closing at the same time.
+# closed at `t` is already gone at `t`, as in the simulator's half-open window
+# `[open, close)`, and one opening at `t` is not yet added, so nobody is in
+# their own `I(t)` at their own infection time. A lookup in `breaks` would not
+# do here, because it merges an opening and a closing at the same time.
 function _mass_action_count(s::_MassActionSchedule, t::Real)
     return (searchsortedfirst(s.opens, t) - 1) - searchsortedlast(s.closes, t)
 end
