@@ -1916,8 +1916,8 @@ proposes_own_contacts(route) = false
 For route authors: the infections `route` proposes from `infector_id`'s
 window on this route, open at `open_t`. `close_t` is the window's close, or
 the run's time limit where the window has none and `capped` is `true`;
-either way, the window is `[open_t, close_t)`: propose only contacts
-strictly before `close_t`. Returns an iterable of
+either way, the window is `[open_t, close_t)`, so propose only contacts
+before `close_t`. Returns an iterable of
 `(target_id, time)` pairs, each an absolute time at which that contact would
 transmit if nothing blocked it.
 
