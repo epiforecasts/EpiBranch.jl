@@ -110,6 +110,24 @@ end
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
 
+    @testset "a replay keeps the other decisions on their draws" begin
+        # With every decision keyed by person or pair, blocking one more contact
+        # leaves the rest of the outbreak as it was, so the estimate per run is
+        # far less spread than the two independent outbreaks the shared
+        # sequence gave (a spread near 1800 for this model).
+        n = 160
+        ring = [sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(3.0)); progression = _recovery(4.0),
+            interventions = [MassVaccination(leaky_efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        n_runs = 400
+        r = decision_gradient(
+            build, [0.75], _infected; n_runs, seed, n_initial = 1, max_cases = n
+        )
+        @test r.stderr[1] * sqrt(n_runs) < 1200
+    end
+
     @testset "a contact kernel parameter, through whether the contact falls in the window" begin
         # Contacts of a pair form a Poisson process of rate λ over the infectious
         # period d, so the susceptible is infected with probability

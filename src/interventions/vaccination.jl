@@ -774,8 +774,9 @@ function _initialise_prior_dose!(e::VaccineEffect, individual, label, state)
     p = e.all_or_nothing_efficacy
     finite_duration = !(e.all_or_nothing_duration isa Real && isinf(e.all_or_nothing_duration))
     (p < 1 || finite_duration) || return nothing
-    protected = p >= 1 || _take_draw(state.rng, p)
-    duration = _draw_duration(e.all_or_nothing_duration, state.rng, individual)
+    rng = stream(state.rng, individual.id, (:prior_dose, label))
+    protected = p >= 1 || _take_draw(rng, p)
+    duration = _draw_duration(e.all_or_nothing_duration, rng, individual)
     individual.state[_vaccine_draw_key(label)] =
         VaccineDraw(protected, draw.leaky, draw.infectious, duration, draw.delay, (;))
     protected || _make_unprotected!(individual, label)
@@ -939,6 +940,7 @@ _is_zero(x) = false
 function _record_vaccination!(v::AbstractVaccination, contact, vacc_t, rng; symptoms = true)
     effect = vaccine_effect(v)
     label = dose_label(effect)
+    rng = stream(rng, contact.id, (:vaccination, label))
     contact.state[_vaccinated_key(label)] = true
     contact.state[_vaccination_time_key(label)] = vacc_t
     draw = draw_protection(effect, rng, contact)
