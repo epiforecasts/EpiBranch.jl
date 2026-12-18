@@ -20,8 +20,8 @@ someone infected by the end of follow-up, `false` for someone who was not,
 `loglikelihood` with a [`HouseholdProcess`](@ref) or `ModelSpec` to evaluate its likelihood
 under the community hazard and within-household kernel (Ball 1986).
 
-`host_times` is a named tuple of per-person vectors, as for [`InfectionLayer`](@ref), that a
-community hazard `rate` of the form `(j, person) -> rate` reads as `person.state`.
+`host_times` is a named tuple of per-person vectors that a community hazard
+`rate` of the form `(j, person) -> rate` reads as `person.state`.
 """
 struct HouseholdFinalStatuses{H <: NamedTuple}
     status::Vector{Union{Bool, Missing}}

@@ -81,7 +81,7 @@ rate. To let it differ between people, give a vector with one rate,
 distribution or schedule per person, or a function `j -> rate, distribution or
 schedule` of person `j`'s number, or `(j, person) -> rate, distribution or
 schedule` to read the attributes of the person (the [`Individual`](@ref)) a
-simulation has built, such as their group. A likelihood reads the same attributes from the record's `host_times` as `person.state`: name them in `host_times` when reading the record (`household_infections(state, model; host_times = (:group,))`) or pass them to [`HouseholdFinalStatuses`](@ref).
+simulation has built, such as their group. A likelihood reads them from the record's `host_times` as `person.state`, e.g. `household_infections(state, model; host_times = (:group,))`, or from [`HouseholdFinalStatuses`](@ref).
 Introductions happen only until day `until`,
 which must be finite for a hazard that is in force: an unbounded window would
 infect everyone.
