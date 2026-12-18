@@ -74,9 +74,7 @@ function (w::_ObservedOffspring)(rng, ind, state)
     )
 end
 
-# The offspring of a window for cases handed over from daily counts. The
-# counts already hold every contact up to `now`, so a draw keeps only the
-# contacts that fall after it, with their times.
+# Offspring of handed-over cases: keeps only the contacts after `now`.
 struct _HandedOffOffspring{O, K, F, C, T <: Real}
     base::O
     kernel::K
@@ -575,13 +573,8 @@ function state_from_cases(
 end
 
 # ── Starting an individual-level run from daily counts ───────────────
-# Counts say how many people were infected on each day, not who infected whom.
-# Each count becomes that many hosts, chosen at random, infected at the start of
-# the day. The hosts infect no one before `now`, because the counts already
-# hold every infection up to there, and from `now` they transmit as the model
-# gives them, from the time since their own infection.
 
-# Blocks every infection before `now`, which are the ones the counts hold.
+# Blocks every infection before `now`.
 struct _HandOff{T <: Real} <: AbstractIntervention
     now::T
 end
@@ -621,8 +614,6 @@ function _initialise_handoff(
     )
 end
 
-# A branching process has no named hosts: each infection is an index case at its
-# time, and the contacts it makes before `now` are dropped.
 function _initialise_handoff(
         process::BranchingProcess, counts::AbstractVector{<:Integer};
         interventions, attributes, progression, recorder, now, rng
@@ -661,22 +652,15 @@ end
     state_from_cases(model, counts::CountSimulationState; now = counts.day,
                      rng = Random.default_rng())
 
-Build the [`SimulationState`](@ref) of an individual-level `model` from the
-number of people infected on each day, to continue with
-`simulate(model, state; max_time)`. `counts` is the vector of daily infections
-from day 0, or a [`CountSimulationState`](@ref), whose `counts` are used. This
-is how interventions or a depleting population are added from some day on to a
-run on counts.
+Build the [`SimulationState`](@ref) of an individual-level `model` from daily
+infection counts (from day 0) or a [`CountSimulationState`](@ref), to continue
+with `simulate(model, state; max_time)`.
 
-The counts do not say who was infected, so for a model over a fixed
-population ([`HomogeneousProcess`](@ref), [`MixingProcess`](@ref),
-[`NetworkProcess`](@ref), [`HouseholdProcess`](@ref) and
-[`RoutedNetwork`](@ref)) each infection goes to a host chosen at random,
-infected at the start of its day. Nobody is infected between those times and
-`now`: the counts already hold them. From `now` each host transmits from the
-time since its own infection, as the model gives it, so it carries what
-infectiousness it has left. The `model` supplies the natural history, and its
-interventions act from `now`.
+On a fixed-population model each infection goes to a random host, infected at
+the start of its day, and no one is infected between then and `now`. After
+`now` each host transmits according to the time since its own infection. On a
+[`BranchingProcess`](@ref) each infection is an index case and only its contacts
+after `now` are kept. Multi-type processes and other models are not supported.
 
 ```julia
 using EpiBranch, Distributions, Random
