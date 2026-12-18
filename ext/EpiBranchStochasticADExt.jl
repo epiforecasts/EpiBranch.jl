@@ -11,9 +11,7 @@ using Distributions: Distributions, Bernoulli, Dirac, Distribution, invlogccdf, 
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
-# The start of a case's isolation, known only to lie in `[lower, upper)`. A
-# contact of the case is a decision against the law of the delay given that
-# interval, which then narrows. The isolation itself is never drawn.
+# The start of a case's isolation, known only to lie in `[lower, upper)`.
 mutable struct _LazyDelay
     law::Distribution
     reference::Float64
@@ -126,8 +124,6 @@ function EpiBranch._contact_time(
     return open_t + t
 end
 
-# The isolation of the infector starts after the contact at `t` with the
-# probability of the law of the delay, given what earlier contacts showed.
 function _before_isolation!(rec, delay, t, close_t)
     (t > close_t || t <= delay.lower) && return t
     t >= delay.upper && return oftype(t, Inf)
@@ -140,9 +136,6 @@ function _before_isolation!(rec, delay, t, close_t)
     return started_after ? t : oftype(t, Inf)
 end
 
-# A delay law is kept as a law, to be decided against each contact, when the
-# only thing a case's delay does is end its infectious period: isolation
-# without release on a network, with no other intervention.
 function EpiBranch._isolation_delay(x::Distribution, rec::_Recorder, individual, reference)
     (rec.pathwise && !(x isa Dirac) && isfinite(reference)) ||
         return EpiBranch._sample_time(x, rec, individual)
@@ -216,11 +209,6 @@ _isolation_only(iv) = iv isa EpiBranch.Isolation &&
     iv.post_isolation_transmission isa Real && iszero(iv.post_isolation_transmission) &&
     iv.duration isa Real && isinf(iv.duration) &&
     !(iv.test_sensitivity isa EpiBranch.AtTestTime)
-
-function _pathwise_delays(model)
-    return model.process isa EpiBranch.NetworkProcess && !isempty(model.interventions) &&
-        all(_isolation_only, model.interventions)
-end
 
 function _check_untimed(model)
     any(_orders_events, model.interventions) && throw(
@@ -324,7 +312,8 @@ function EpiBranch._decision_run(
         build, θ::AbstractVector{<:Real}, outcome, seed::Integer; kwargs...
     )
     plain_model = build(θ)
-    pathwise = _pathwise_delays(plain_model)
+    pathwise = plain_model.process isa EpiBranch.NetworkProcess &&
+        !isempty(plain_model.interventions) && all(_isolation_only, plain_model.interventions)
     scores = Float64[]
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed); pathwise)
