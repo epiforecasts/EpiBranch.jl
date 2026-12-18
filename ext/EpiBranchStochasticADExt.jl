@@ -7,19 +7,20 @@ module EpiBranchStochasticADExt
 # the choice of which alternative to evaluate.
 
 using EpiBranch: EpiBranch, simulate
-using Distributions: Distributions, Bernoulli, Dirac, Distribution, invlogccdf, logccdf, logpdf, params, partype
+using Distributions: Distributions, Bernoulli, Dirac, Distribution, cdf, quantile, invlogccdf, logccdf, logpdf, params, partype
 using Random: Random, AbstractRNG, Xoshiro
 using StochasticAD: StochasticAD, StochasticTriple
 
 # The start of a case's isolation, known only to lie in `[lower, upper)`.
 mutable struct _LazyDelay
+    iso::EpiBranch.Isolation
     law::Distribution
     reference::Float64
     lower::Float64
     upper::Float64
 end
 
-Base.copy(d::_LazyDelay) = _LazyDelay(d.law, d.reference, d.lower, d.upper)
+Base.copy(d::_LazyDelay) = _LazyDelay(d.iso, d.law, d.reference, d.lower, d.upper)
 
 # Wraps the generator of a run and counts its decisions. With triples it keeps
 # the draw of each decision whose probability carries a derivative, and in a
@@ -136,11 +137,30 @@ function _before_isolation!(rec, delay, t, close_t)
     return started_after ? t : oftype(t, Inf)
 end
 
-function EpiBranch._isolation_delay(x::Distribution, rec::_Recorder, individual, reference)
-    (rec.pathwise && !(x isa Dirac) && isfinite(reference)) ||
+function EpiBranch._isolation_delay(iso, rec::_Recorder, individual, reference)
+    x = iso.delay
+    (rec.pathwise && x isa Distribution && !(x isa Dirac) && isfinite(reference)) ||
         return EpiBranch._sample_time(x, rec, individual)
-    rec.delays[individual.id] = _LazyDelay(x, reference, reference, Inf)
+    rec.delays[individual.id] = _LazyDelay(iso, x, reference, reference, Inf)
     return Inf
+end
+
+# The start of an isolation is never drawn in the race. Once the run is over it
+# is drawn from the delay law given the interval the contacts left, as a plain
+# number, so that an outcome reading the isolation sees a value from the right
+# law. It carries no derivative.
+function _record_isolations!(state, rec::_Recorder)
+    people = EpiBranch.individuals(state)
+    for (id, d) in rec.delays
+        lo = d.lower > d.reference ? cdf(d.law, d.lower - d.reference) : 0.0
+        hi = isfinite(d.upper) ? cdf(d.law, d.upper - d.reference) : 1.0
+        u = lo + rand(rec.rng) * (hi - lo)
+        t = d.reference + quantile(d.law, u)
+        isfinite(t) || continue
+        ind = people[findfirst(p -> p.id == id, people)]
+        EpiBranch._isolate!(d.iso, ind, state, t, Inf)
+    end
+    return state
 end
 
 function EpiBranch._proposal_time(rec::_Recorder, best, t)
@@ -319,7 +339,8 @@ function EpiBranch._decision_run(
         rec = _Recorder(Xoshiro(seed); pathwise)
         spec = build(ϑ)
         _check_process(spec.process)
-        base = float(outcome(_check_state(simulate(spec; rng = rec, kwargs...))))
+        state = _check_state(simulate(spec; rng = rec, kwargs...))
+        base = float(outcome(_record_isolations!(state, rec)))
         rec.timed && _check_untimed(plain_model)
         split = rec.split
         push!(scores, rec.score)
@@ -332,8 +353,9 @@ function EpiBranch._decision_run(
             # again from the same stream. They take their original value until
             # the run diverges and draws of their own after that.
             forced = Dict(i => v for (i, v, o) in zip(indices, values, original) if v != o)
-            state = simulate(plain_model; rng = _Recorder(Xoshiro(seed), forced; split, pathwise), kwargs...)
-            return float(outcome(_check_state(state)))
+            rep = _Recorder(Xoshiro(seed), forced; split, pathwise)
+            state = _check_state(simulate(plain_model; rng = rep, kwargs...))
+            return float(outcome(_record_isolations!(state, rep)))
         end
         return StochasticAD.propagate(replay, draws)
     end

@@ -376,7 +376,7 @@ end
 function _self_isolation_time(iso::Isolation, individual, state)
     reference = isolation_reference_time(iso.trigger, individual, state)
     delay = _isolation_delay(
-        iso.delay, stream(state.rng, individual.id, (:isolation, :delay)), individual, reference
+        iso, stream(state.rng, individual.id, (:isolation, :delay)), individual, reference
     )
     return reference + delay
 end

@@ -324,6 +324,22 @@ end
         end
     end
 
+    @testset "an outcome that reads the isolation sees it recorded" begin
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(θ[1]), duration = Inf)]
+        )
+        isolated(st) = count(is_isolated, individuals(st))
+        r = decision_gradient(
+            build, [2.0], isolated; n_runs = 400, seed, n_initial = 1, max_cases = 160
+        )
+        @test r.value > 1
+    end
+
     @testset "a pair with a known answer for the earliest of two proposals" begin
         # Two seeds each propose a contact with the one susceptible, and the
         # earlier proposal is kept. The susceptible is infected unless both
