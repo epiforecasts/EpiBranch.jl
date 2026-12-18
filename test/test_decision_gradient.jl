@@ -112,9 +112,9 @@ end
 
     @testset "a replay keeps the other decisions on their draws" begin
         # With every decision keyed by person or pair, blocking one more contact
-        # leaves the rest of the outbreak as it was, so the estimate per run is
-        # far less spread than the two independent outbreaks the shared
-        # sequence gave (a spread near 1800 for this model).
+        # leaves the rest of the outbreak as it was. The estimate per run is
+        # then far less spread than with the two independent outbreaks of the
+        # shared sequence (a spread near 1800 for this model).
         n = 160
         ring = [sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n]
         build(θ) = ModelSpec(
