@@ -138,6 +138,18 @@ A package extension, `EpiBranchStochasticADExt`, like the ForwardDiff and Enzyme
 
 Derivatives of the containment probability and the final size are taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared as above. The tests cover both outcomes for the tracing coverage and the vaccine protection on a network, and for the isolation delay, the tracing delay and the incubation period (as the mean of an exponential law). Each derivative is compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ` give an infection probability of `θ / (θ + g)`. The earliest of two proposals is checked on a susceptible with two seeds, infected with probability `1 - (g / (θ + g))^2`.
 
+## Spread of the estimate with outbreak size
+
+The spread of the estimate grows with outbreak size. We measured it on a ring network of 40, 160 and 640 nodes with one seed, 2000 runs and a cap of a quarter of the nodes, against a central finite difference with common random numbers. The table gives the standard deviation of one run's estimate, then that of one run's finite difference, for the final size.
+
+| Parameter | Nodes | Estimate | Finite difference |
+|---|---|---|---|
+| Tracing coverage | 40, 160, 640 | 48, 90, 122 | 21, 36, 37 |
+| Vaccine efficacy | 40, 160, 640 | 75, 741, 1671 | 34, 139, 276 |
+| Isolation delay (mean of an exponential) | 40, 160, 640 | 15, 118, 950 | 3.6, 17, 85 |
+
+The estimates agree with the finite difference within their standard errors. In each row the standard error at 160 nodes is larger than at 40, as `test/test_decision_gradient.jl` checks. For tracing coverage and vaccine efficacy the ratio of the two spreads stays at about two to six. For the isolation delay it rises from about four to about eleven. At 640 nodes the final size therefore needs roughly a hundred times as many runs as the finite difference for the same precision. The spread of the containment probability does not grow with network size. At 640 nodes with a cap of 160 almost no run is contained, and both the estimate and the finite difference are zero.
+
 ## Not covered
 
 - The count path, which does not run through the individual race.
