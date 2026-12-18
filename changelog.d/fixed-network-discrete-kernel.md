@@ -1,0 +1,1 @@
+`NetworkProcess` accepts a discrete distribution such as `Geometric(0.3)` as the contact interval shared by every contact, and its constructor and that of `RoutedNetwork` raise an `ArgumentError` naming the type for a kernel that is neither a distribution nor callable.
