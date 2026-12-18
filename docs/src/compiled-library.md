@@ -52,7 +52,7 @@ compile_products(image)
 link_products(link)
 ```
 
-The library starts the Julia runtime on its first call, so the C program only declares the functions and links against it:
+The library starts the Julia runtime on its first call. The C program only declares the functions and links against it:
 
 ```c
 double extinction_probability(double R, double k);

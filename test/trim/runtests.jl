@@ -86,7 +86,7 @@ for (kind, p1, p2) in [(0, 0.6, 0.0), (1, 0.8, 0.5)], n_initial in (1, 3)
     )
 end
 
-# Arguments the Julia function rejects, which give NaN.
+# Arguments the Julia function rejects; the executable gives NaN for them.
 bad = [
     "extinction_probability -1.0 0.5",
     "probability_contain 2.5 0.16 1.5 0.1",

@@ -210,7 +210,7 @@ Base.@ccallable function reproduction_number(
 end
 
 # Multi-type offspring from the next-generation matrix `M` of `n` types, stored
-# column by column, whose entry `[i, j]` is the expected number of type-`i`
+# column by column, with entry `[i, j]` the expected number of type-`i`
 # cases from a type-`j` case. Each type's total count is Poisson, or negative
 # binomial with dispersion `k`.
 function multi_type_offspring(M::Ptr{Cdouble}, n::Integer, k::Float64)

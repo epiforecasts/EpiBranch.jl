@@ -283,9 +283,8 @@ function _independent_chain_size_logpdf(d, x::Integer, s::Integer)
 end
 
 # One convolution in log space of `coeffs` with `pmf`, over the first
-# `length(coeffs)` degrees. A function of its own, so that the reassigned
-# `coeffs` of the caller is not captured, which would box it and leave its type
-# unknown.
+# `length(coeffs)` degrees. Kept as its own function: a closure over the
+# reassigned `coeffs` of the caller would box it and leave its type unknown.
 function _log_convolve(coeffs::AbstractVector, pmf::AbstractVector)
     return [
         foldl(_logsumexp2, (coeffs[i + 1] + pmf[j - i + 1] for i in 0:j))

@@ -17,9 +17,9 @@ end
 _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n_types(o)]
 
 # The same laws with `nothing` for a sink type, whose cases have no offspring.
-# `Dirac(0)` beside another family has only an abstract type in common with it,
-# which leaves the type of each law unknown to the compiler. `nothing` beside a
-# law stays a small union, so each use is resolved when compiled.
+# Mixing `Dirac(0)` with another family leaves only an abstract common type, and
+# the compiler cannot infer the type of each law. `nothing` beside a law gives a
+# small union, which the compiler resolves at each use.
 # The element type is given up front, because a comprehension would join the
 # types of the laws it finds at run time.
 function _counted_laws(o::MultiTypeOffspring)
@@ -95,7 +95,7 @@ function _mean_matrix(o::MultiTypeOffspring, laws = _counted_laws(o))
 end
 
 # Spectral radius of a non-negative matrix.
-# The eigenvalues are left unsorted, since only the largest modulus is needed.
+# The eigenvalues are left unsorted because only the largest modulus is needed.
 function _spectral_radius(A::AbstractMatrix{<:LinearAlgebra.BlasReal})
     return maximum(abs, eigvals(A; sortby = nothing))
 end
@@ -284,8 +284,8 @@ function extinction_probability(
 end
 
 # One fixed-point step `q_j = G_j(Σ_i a_ij q_i)` for the types that can grow. A
-# function of its own, so that the generator inside it does not capture the
-# `q` that the caller reassigns, which would box it and leave its type unknown.
+# function of its own: a generator inside the caller would capture the `q` that
+# it reassigns, which boxes it and leaves its type unknown.
 function _extinction_step(o::MultiTypeOffspring, laws, can_grow, q, ::Type{T}) where {T}
     n = length(q)
     return T[

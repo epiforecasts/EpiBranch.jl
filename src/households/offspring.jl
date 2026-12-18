@@ -686,10 +686,10 @@ function household_final_size(
     return _household_final_size(Val(true), size, kernel, window, n_initial)
 end
 
-# `Val(false)` leaves out the extended-precision fallback, so that the function
-# compiles under `juliac --trim`, whose precision setting is not resolved at
-# compile time (see `_final_size_extended`). A household that needs the fallback
-# then throws, as one that loses accuracy even with it does.
+# `Val(false)` leaves out the extended-precision fallback, which `juliac --trim`
+# cannot compile because it does not resolve the precision setting at compile
+# time (see `_final_size_extended`). A household that needs the fallback then
+# throws, as does one that loses accuracy even with it.
 function _household_final_size(
         extended::Val, size::Integer, kernel, window, n_initial::Integer
     )
