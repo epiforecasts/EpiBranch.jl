@@ -135,8 +135,6 @@ end
         bad = [[Exponential(2.0)] for _ in ring]   # wrong per-node lengths
         @test_throws ArgumentError NetworkProcess(ring, bad)
 
-        # a discrete law is a shared kernel as it is; anything neither a
-        # distribution nor callable is refused by the constructor
         @test_throws ArgumentError NetworkProcess(ring, "Geometric")
         @test_throws ArgumentError NetworkProcess(ring, 3.0)
         let star = vcat([collect(2:5)], [[1] for _ in 2:5]),
