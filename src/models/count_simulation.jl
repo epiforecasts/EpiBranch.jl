@@ -305,10 +305,10 @@ Fields:
 - `extinct`: whether transmission had died out. At a `max_time` cut, whether no
   infection from the cases so far is still due.
 """
-mutable struct CountSimulationState{M, L, R <: CountRules} <: AbstractSimulationState
+mutable struct CountSimulationState{M, L} <: AbstractSimulationState
     model::M
     layers::L
-    rule::R
+    rule::CountRules
     counts::Vector{Int}
     max_generation::Union{Nothing, Int}
     max_cases::Union{Nothing, Int}
@@ -795,7 +795,12 @@ end
 
 Continue `state`, a [`CountSimulationState`](@ref), up to a later `max_time`.
 Every cohort already there keeps the infectiousness it was given, so the
-continuation extends the same run. `state` is mutated in place and returned.
+continuation extends the same run. The reproduction number of `model`, as
+`count_rule(model)` gives it, applies from the next day on, so a run can be
+continued under a changed reproduction number. Everything else in the rule,
+the offspring distribution of each cohort, the generation time, the types, the
+windows and the population, must match the state's own, or an `ArgumentError`
+is raised. `state` is mutated in place and returned.
 The people built from it so far are dropped and built again when next asked
 for. Like the run it continues, it stops once `max_cases` is reached. `model`
 must still run on the count-level path.
@@ -804,10 +809,18 @@ function simulate(
         model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState;
         max_time::Real, rng::AbstractRNG = state.rng
     )
-    count_rule(model) === nothing && throw(
+    rule = count_rule(model)
+    rule === nothing && throw(
         ArgumentError(
             "$(typeof(model)) does not run on the count-level path, so it cannot " *
                 "continue a CountSimulationState"
+        )
+    )
+    rules = _as_rules(rule)
+    _same_but_R(state.rule, rules) || throw(
+        ArgumentError(
+            "the rule of `model` differs from the state's in more than the " *
+                "reproduction number, so the state cannot be continued under it"
         )
     )
     max_time >= state.day || throw(
@@ -815,9 +828,20 @@ function simulate(
             "max_time ($max_time) must not be before the state's own day ($(state.day))"
         )
     )
+    state.rule = rules
     state.rng = rng
     return _count_advance!(state, max_time)
 end
+
+# Whether `b` differs from `a` at most in the reproduction number `R` of its
+# channels. The kept cohorts and the people built from them depend on the rest.
+_same_but_R(a::CountRules, b::CountRules) =
+    size(a.channels) == size(b.channels) && a.allocation == b.allocation &&
+    length(a.campaigns) == length(b.campaigns) &&
+    all(_same_but_R(x, y) for (x, y) in zip(a.channels, b.channels))
+_same_but_R(a::CountRule, b::CountRule) = a.ν == b.ν && a.g == b.g
+_same_but_R(a::OffspringCountRule, b::OffspringCountRule) = a.law == b.law && a.g == b.g
+_same_but_R(a, b) = false
 
 # ── The people ───────────────────────────────────────────────────────
 

@@ -289,6 +289,26 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         )
     end
 
+    @testset "a continuation follows the reproduction number of the model passed" begin
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        mk(R; k = 1.0) = BranchingProcess(Infectiousness(RenewalOffspring(R, g; k)))
+        start = simulate(
+            mk(1.5); n_initial = 20, max_time = 7.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        same = simulate(mk(1.5), copy(start); max_time = 40.0, rng = StableRNG(2))
+        zero_R = simulate(mk(0.0), copy(start); max_time = 40.0, rng = StableRNG(2))
+        @test zero_R.counts != same.counts
+        @test zero_R.cumulative_cases < same.cumulative_cases
+        @test all(iszero, zero_R.counts[(end - 10):end])
+        @test_throws ArgumentError simulate(mk(1.5; k = 0.5), copy(start); max_time = 40.0)
+        @test_throws ArgumentError simulate(
+            BranchingProcess(Infectiousness(RenewalOffspring(1.5, g[1:20] ./ sum(g[1:20]); k = 1.0))),
+            copy(start); max_time = 40.0
+        )
+    end
+
     @testset "a continuation stops at the run's max_cases" begin
         model = BranchingProcess(Poisson(3.0), gt)
         capped_run(max_time) = simulate(
