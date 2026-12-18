@@ -400,7 +400,7 @@ _dose_delay!(v, ind, state, trigger) =
 
 _accepts!(v, ind, state) =
     action_draw!(ind, _action_key(v, :acceptance)) do
-    _covers(v.coverage, ind, stream(state.rng, ind.id, (v, :acceptance)))
+    _covers(v.coverage, ind, stream(state.rng, ind.id, (dose_label(v), :acceptance)))
 end
 
 function intervention_actions(rv::RingVaccination, state, candidates)
