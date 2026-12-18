@@ -1284,3 +1284,27 @@ end
         n_initial = 5, rng = StableRNG(1)
     )
 end
+
+@testset "n_initial = 0 starts with no index case" begin
+    infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+    rec = [Transition(:recovered; from = :infection, delay = Exponential(10.0), terminal = true)]
+    intro = IntroducedCases(; times = [1.0, 2.0])
+    models = (
+        HomogeneousProcess(;
+            transmission_rate = 0.1, population_size = 100, introductions = intro
+        ),
+        MixingProcess(;
+            population_size = 100, rate = (from, to) -> 0.1 / 100, introductions = intro
+        ),
+    )
+    for m in models
+        spec = ModelSpec(m; progression = rec)
+        for s in 1:5
+            a = simulate(spec; n_initial = 0, max_time = 20.0, rng = StableRNG(s))
+            b = simulate(spec; initial_cases = Int[], max_time = 20.0, rng = StableRNG(s))
+            @test infected(a) == infected(b) >= 2
+            @test all(i -> i.infection_time >= 1.0, filter(i -> isfinite(i.infection_time), a.individuals))
+        end
+        @test_throws ArgumentError simulate(spec; n_initial = -1, rng = StableRNG(1))
+    end
+end
