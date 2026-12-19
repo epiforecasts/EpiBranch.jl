@@ -59,14 +59,14 @@ it exactly either way.
 struct CommonRandomNumbers{R <: Random.AbstractRNG} <: Random.AbstractRNG
     seed::UInt64
     rng::R
-    substreams::Dict{Any, Random.Xoshiro}
+    substreams::Dict{UInt64, Random.Xoshiro}
     lineage::Dict{Int, UInt64}
 end
 
 function CommonRandomNumbers(seed::Integer)
     s = UInt64(seed)
     return CommonRandomNumbers(
-        s, Random.Xoshiro(s), Dict{Any, Random.Xoshiro}(), Dict{Int, UInt64}()
+        s, Random.Xoshiro(s), Dict{UInt64, Random.Xoshiro}(), Dict{Int, UInt64}()
     )
 end
 
@@ -78,7 +78,7 @@ Random.rand(c::CommonRandomNumbers, sp::Random.SamplerType{UInt64}) = rand(c.rng
 # Probing a progression runs it on a copy of the generator. The copy must
 # include the positions of the substreams, and the original must stay untouched.
 function Base.copy(c::CommonRandomNumbers)
-    substreams = Dict{Any, Random.Xoshiro}(k => copy(v) for (k, v) in c.substreams)
+    substreams = Dict{UInt64, Random.Xoshiro}(k => copy(v) for (k, v) in c.substreams)
     return CommonRandomNumbers(c.seed, copy(c.rng), substreams, copy(c.lineage))
 end
 
@@ -87,17 +87,34 @@ end
 # asking for it twice (a pair resampled after a blocked contact, a step
 # revisited) carries on from where it left off rather than repeating.
 function stream(c::CommonRandomNumbers, id, purpose)
-    key = _stream_key(c, id)
-    return get!(c.substreams, (key, purpose)) do
-        Random.Xoshiro(hash((c.seed, key, purpose)))
-    end
+    h = hash((c.seed, _stream_key(c, id), purpose))
+    return get!(() -> _seeded_xoshiro(h), c.substreams, h)
+end
+
+# `Xoshiro(seed)` passes the seed through SHA-256, which costs more than the
+# rest of a draw for a person or pair. SplitMix64 expands the already hashed
+# seed into the four words of state instead, as the Xoshiro authors recommend.
+function _seeded_xoshiro(h::UInt64)
+    s0, h = _splitmix64(h)
+    s1, h = _splitmix64(h)
+    s2, h = _splitmix64(h)
+    s3, _ = _splitmix64(h)
+    return Random.Xoshiro(s0, s1, s2, s3)
+end
+
+function _splitmix64(x::UInt64)
+    x += 0x9e3779b97f4a7c15
+    z = x
+    z = (z ⊻ (z >> 30)) * 0xbf58476d1ce4e5b9
+    z = (z ⊻ (z >> 27)) * 0x94d049bb133111eb
+    return z ⊻ (z >> 31), x
 end
 
 # A person is keyed by their infector and their place among that infector's
 # contacts. Preventing one infection renumbers every later case but leaves the
 # keys of people outside the prevented subtree unchanged. Index cases have no
 # entry and are keyed by their id.
-_stream_key(c::CommonRandomNumbers, id::Integer) = get(c.lineage, Int(id), id)
+_stream_key(c::CommonRandomNumbers, id::Integer) = get(c.lineage, Int(id), UInt64(id))
 _stream_key(c::CommonRandomNumbers, id::Tuple) = map(i -> _stream_key(c, i), id)
 _stream_key(::CommonRandomNumbers, id) = id
 
