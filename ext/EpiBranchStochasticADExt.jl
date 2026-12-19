@@ -49,8 +49,8 @@ Base.copy(r::_Recorder) =
     r.pathwise, Dict(k => copy(v) for (k, v) in r.delays)
 )
 
-# A keyed stream handed out over `CommonRandomNumbers`; its decisions are
-# counted by the recorder it came from.
+# A keyed stream taken from `CommonRandomNumbers`. The recorder it came from
+# counts its decisions.
 struct _Keyed{R <: _Recorder, S <: AbstractRNG} <: AbstractRNG
     rec::R
     rng::S
