@@ -1,0 +1,1 @@
+`CommonRandomNumbers` seeds the generator of each person or pair with SplitMix64 and finds it by the hash of its key, which makes a run on it about as fast as one on a plain generator. The values it draws for a given seed differ from earlier versions.

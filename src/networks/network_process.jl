@@ -15,11 +15,6 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
-# Kept as given unless it is a vector of vectors with another integer type.
-_as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
-_as_adjacency(adjacency::Vector{<:Vector}) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
-_as_adjacency(adjacency) = adjacency
-
 # The contacts of person `i` as a vector of `Int`.
 _contacts(adjacency::Vector{Vector{Int}}, i) = adjacency[i]
 _contacts(adjacency, i) = Int.(adjacency[i])
@@ -37,8 +32,7 @@ early (recovery, isolation) therefore cuts their onward transmission.
 The network is the whole population. `adjacency[i]` lists the people person
 `i` is in contact with (numbered from 1). `adjacency` can be any
 `AbstractVector` of integer vectors, including a lazily filled one. It is kept
-as given, apart from a vector of vectors of another integer type, which is
-converted to `Int`, and must not be changed afterwards. The simulation reads a
+as given and must not be changed afterwards. The simulation reads a
 person's contacts only when they become infectious or an intervention lists
 their contacts. A per-edge kernel needs a stored network, because construction
 checks it against every person's contacts. The likelihood functions also need a
@@ -96,7 +90,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{A, K, I <: Tuple} <: FixedPopulationProcess
+struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple} <: FixedPopulationProcess
     adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
@@ -112,11 +106,10 @@ function NetworkProcess(
         introductions = nothing,
         calendar = nothing
     )
-    adj = _as_adjacency(adjacency)
-    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adj)
-    intros = validate_introductions(introductions, length(adj))
+    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
+    intros = validate_introductions(introductions, length(adjacency))
 
-    return NetworkProcess(adj, edge_kernel, from, Tuple(until), intros)
+    return NetworkProcess(adjacency, edge_kernel, from, Tuple(until), intros)
 end
 
 """

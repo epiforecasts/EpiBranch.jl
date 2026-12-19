@@ -920,7 +920,8 @@ end
 function _trace_attempt!(
         ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions
     )
-    iszero(traces(ct.trace_rate, infector, ind, state, rng)) && return nothing
+    trace_rng = stream(rng, (infector.id, ind.id), :traced)
+    iszero(traces(ct.trace_rate, infector, ind, state, trace_rng)) && return nothing
     trace_delay = _sample_time(ct.delay, rng, infector)
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
@@ -1258,7 +1259,8 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         # `case` reaches anyone new.
         source.id == case.parent_id || continue
         is_eligible(st.eligibility, case, source, state) || continue
-        iszero(traces(st.trace_rate, case, source, state, rng)) && continue
+        trace_rng = stream(rng, (case.id, source.id), :traced)
+        iszero(traces(st.trace_rate, case, source, state, trace_rng)) && continue
         trace_delay = _sample_time(st.delay, rng, case)
         base = trigger_time(st.eligibility, case, source, state)
         nb = not_before === nothing ? -Inf : not_before[i]
