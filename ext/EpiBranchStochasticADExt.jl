@@ -256,6 +256,8 @@ _isolation_only(iv) = iv isa EpiBranch.Isolation &&
     iv.duration isa Real && isinf(iv.duration) &&
     !(iv.test_sensitivity isa EpiBranch.AtTestTime)
 
+_delay_differentiated(iv) = iv.delay isa Distribution && partype(iv.delay) <: StochasticTriple
+
 function _check_untimed(model)
     any(_orders_events, model.interventions) && throw(
         ArgumentError(
@@ -359,12 +361,16 @@ function EpiBranch._decision_run(
         build, θ::AbstractVector{<:Real}, outcome, seed::Integer; kwargs...
     )
     plain_model = build(θ)
-    pathwise = plain_model.process isa EpiBranch.NetworkProcess &&
+    pathwise_shape = plain_model.process isa EpiBranch.NetworkProcess &&
         length(plain_model.interventions) == 1 && _isolation_only(only(plain_model.interventions))
     scores = Float64[]
     function run(ϑ)
-        rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise)
         spec = build(ϑ)
+        # The delay is kept as a law only where it carries a derivative; a
+        # constant delay keeps the plain draw, so that a kernel parameter is
+        # not refused.
+        pathwise = pathwise_shape && _delay_differentiated(only(spec.interventions))
+        rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise)
         _check_process(spec.process)
         state = _check_state(simulate(spec; rng = rec, kwargs...))
         base = float(outcome(_record_isolations!(state, rec)))

@@ -342,6 +342,24 @@ end
         end
     end
 
+    @testset "a kernel parameter with a constant isolation delay gets the timed-risk refusal" begin
+        # With no derivative in the delay the run takes the score path, which
+        # refuses a kernel parameter under a risk that starts at a time, as it
+        # does for a finite duration.
+        ring = [sort(unique([mod1(i + d, 40) for d in (-2, -1, 1, 2, 7)])) for i in 1:40]
+        model(θ, duration) = ModelSpec(
+            NetworkProcess(ring, Exponential(1 / θ[1])); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(2.0), duration)]
+        )
+        for duration in (Inf, 1000.0)
+            @test_throws r"risk that starts or ends at a time" decision_gradient(
+                θ -> model(θ, duration), [1.0], _infected;
+                n_runs = 10, seed, n_initial = 1, max_cases = 160
+            )
+        end
+    end
+
     @testset "two isolations are not differentiated pathwise" begin
         # The pathwise path tracks one isolation per case. With two, the score estimate is used.
         ring(n) = [
