@@ -15,12 +15,6 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
-# Kept as-is when it is already a `Vector{Vector{Int}}`: copying every
-# neighbour vector of a large network is the dominant cost of building a
-# `NetworkProcess` (see the constructor's docstring).
-_as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
-_as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
-
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), introductions = nothing,
@@ -32,9 +26,10 @@ provided they are still infectious by then. Ending someone's infectious period
 early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
-`i` is in contact with (numbered from 1). When `adjacency` is already a
-`Vector{Vector{Int}}`, it is kept as given rather than copied. It must not be
-changed afterwards.
+`i` is in contact with (numbered from 1). `adjacency` can be any vector of
+integer vectors and is kept as given rather than copied, so a network stored as
+flat arrays works when indexing it returns a view of each person's neighbours.
+It must not be changed afterwards.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
@@ -88,8 +83,8 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{K, I <: Tuple} <: FixedPopulationProcess
-    adjacency::Vector{Vector{Int}}   # adjacency[i] = graph neighbours of node i
+struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple} <: FixedPopulationProcess
+    adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
@@ -104,11 +99,10 @@ function NetworkProcess(
         introductions = nothing,
         calendar = nothing
     )
-    adj = _as_adjacency(adjacency)
-    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adj)
-    intros = validate_introductions(introductions, length(adj))
+    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
+    intros = validate_introductions(introductions, length(adjacency))
 
-    return NetworkProcess(adj, edge_kernel, from, Tuple(until), intros)
+    return NetworkProcess(adjacency, edge_kernel, from, Tuple(until), intros)
 end
 
 """

@@ -1,0 +1,1 @@
+`NetworkProcess` and `NetworkInfections` keep any vector of integer vectors as given instead of copying it into a `Vector{Vector{Int}}`, so a network stored as flat arrays, with a view of each person's neighbours, works without expansion.

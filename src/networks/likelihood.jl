@@ -43,13 +43,11 @@ function NetworkInfections(
         infection_time, infectious_time, removal_time, is_index; community_end = Inf,
         followup_end = Inf, host_times = (;), seeded = nothing
     )
-    adj = contacts isa Vector{Vector{Int}} ? contacts :
-        Vector{Int}[Int.(nbrs) for nbrs in contacts]
     fields = infection_layer_fields(
-        length(adj), infection_time, infectious_time,
+        length(contacts), infection_time, infectious_time,
         removal_time, is_index; community_end, followup_end, host_times, seeded
     )
-    return NetworkInfections(adj, fields...)
+    return NetworkInfections(contacts, fields...)
 end
 
 Base.length(d::NetworkInfections) = length(d.contacts)
