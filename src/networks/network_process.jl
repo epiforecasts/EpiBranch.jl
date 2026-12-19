@@ -35,12 +35,13 @@ provided they are still infectious by then. Ending someone's infectious period
 early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
-`i` is in contact with (numbered from 1). `adjacency` can be any indexable
-collection with a length. It is kept as given, apart from a vector of vectors
-of another integer type, which is converted to `Int`, and must not be changed
-afterwards. The simulation reads the contacts of a person only when they become
-infectious or an intervention lists their contacts. The likelihood functions
-need a stored network.
+`i` is in contact with (numbered from 1). `adjacency` can be any
+`AbstractVector` of integer vectors, including a lazily filled one. It is kept
+as given, apart from a vector of vectors of another integer type, which is
+converted to `Int`, and must not be changed afterwards. The simulation reads the contacts of a person only when they become
+infectious or an intervention lists their contacts. A per-edge kernel is
+checked against every person's contacts at construction, so it needs a stored
+network. The likelihood functions need a stored network.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
