@@ -174,8 +174,9 @@ end
 # The contact-interval kernel is stored in whatever form the constructor was
 # given (a shared distribution, a callable `(infector, susceptible) ->
 # Distribution`, or a per-edge vector parallel to the adjacency list) and
-# resolved per contact by `_edge_kernel(model, infector, position, state, from)`, where
-# `position` is the index of the neighbour within `adjacency[infector]`.
+# resolved per contact by `_edge_kernel(model, infector, position, neighbour, state, from)`, where
+# `position` is the index of the neighbour within `adjacency[infector]`, which
+# the caller has already read: resolving a kernel never reads the adjacency again.
 # These take the adjacency list, so a `RoutedNetwork` route can pass its own
 # `reach`. `route` names that route in an error message; a model with one
 # kernel leaves it off.
@@ -216,14 +217,14 @@ function _validate_kernel(k, adj; route = nothing)
 end
 
 # The contact-interval distribution for the `pos`-th neighbour of node `i`.
-# Takes the adjacency list rather than the model so `RoutedNetwork` can resolve
-# a route's own kernel against its own `reach` the same way.
-function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, state, from)
-    return _resolve_kernel(m.edge_kernel, m.adjacency, i, pos, state, from)
+# `nb` is the neighbour the caller has already read, so a lazy adjacency is not
+# read again; `RoutedNetwork` resolves a route's own kernel the same way.
+function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, nb, state, from)
+    return _resolve_kernel(m.edge_kernel, nb, i, pos, state, from)
 end
-_resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
-_resolve_kernel(k::DiscreteUnivariateDistribution, adjacency, i, pos, state, from) = k
-_resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
-function _resolve_kernel(k, adjacency, i, pos, state, from)
-    return state_pair_kernel(k, i, Int(adjacency[i][pos]), state, from)
+_resolve_kernel(k::ContinuousUnivariateDistribution, nb, i, pos, state, from) = k
+_resolve_kernel(k::DiscreteUnivariateDistribution, nb, i, pos, state, from) = k
+_resolve_kernel(k::AbstractVector, nb, i, pos, state, from) = k[i][pos]
+function _resolve_kernel(k, nb, i, pos, state, from)
+    return state_pair_kernel(k, i, Int(nb), state, from)
 end

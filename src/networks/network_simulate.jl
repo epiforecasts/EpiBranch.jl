@@ -59,7 +59,7 @@ function simulate_once(
         arrivals = introduction_arrivals(model, sim_opts, rng),
         seeded = sim_opts.initial_cases,
         targets = (inf, st) -> (
-            (nb, _edge_kernel(model, inf, k, st, from))
+            (nb, _edge_kernel(model, inf, k, nb, st, from))
                 for (k, nb) in enumerate(_contacts(model.adjacency, inf))
         ),
         # Infected neighbours stay in `targets`: `HostImmunity` holds them back

@@ -231,6 +231,24 @@ end
         @test length(unique(reads)) <= 2
     end
 
+    @testset "a callable kernel does not read a lazy network again" begin
+        n = 60
+        ring = ring_adjacency(n)
+        reads = Int[]
+        lazy = LazyAdjacency(ring, reads)
+        kern(i, j) = Exponential(2.0)
+        mk(adj) = ModelSpec(NetworkProcess(adj, kern); progression = _sir(5.0))
+        s_lazy = simulate(mk(lazy); rng = StableRNG(3))
+        s_stored = simulate(mk(ring); rng = StableRNG(3))
+        @test isequal(
+            [i.infection_time for i in individuals(s_lazy)],
+            [i.infection_time for i in individuals(s_stored)]
+        )
+        # one read of each infectious person's contacts, none per neighbour
+        n_inf = count(i -> isfinite(i.infection_time), individuals(s_lazy))
+        @test length(reads) <= 2 * n_inf
+    end
+
     @testset "n_initial larger than the population is refused" begin
         m = ModelSpec(
             NetworkProcess(ring_adjacency(10), Exponential(2.0));
