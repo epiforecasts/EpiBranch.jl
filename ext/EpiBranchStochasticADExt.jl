@@ -333,7 +333,7 @@ function EpiBranch._decision_run(
     )
     plain_model = build(θ)
     pathwise = plain_model.process isa EpiBranch.NetworkProcess &&
-        !isempty(plain_model.interventions) && all(_isolation_only, plain_model.interventions)
+        length(plain_model.interventions) == 1 && _isolation_only(only(plain_model.interventions))
     scores = Float64[]
     function run(ϑ)
         rec = _Recorder(Xoshiro(seed); pathwise)

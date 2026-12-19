@@ -324,6 +324,29 @@ end
         end
     end
 
+    @testset "two isolations are not differentiated pathwise" begin
+        # The pathwise path tracks one isolation per case, so two keep the score estimate.
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+            ]
+        )
+        fd = _fd_mean(
+            build, [2.0], _infected, 1, 0.2; n_runs = 10000, seed = 500,
+            n_initial = 1, max_cases = 160
+        )
+        r = decision_gradient(
+            build, [2.0], _infected; n_runs = 4000, seed, n_initial = 1, max_cases = 160
+        )
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+    end
+
     @testset "an outcome that reads the isolation sees it recorded" begin
         ring(n) = [
             sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
