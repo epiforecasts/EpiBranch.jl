@@ -2086,7 +2086,9 @@ function _propose_along!(
         pair_rng = stream(rng, (infector_id, target_id), (:contact, ri))
         m = traits ?
             infector.infectiousness * _realised!(state, target_id).susceptibility : 1.0
-        cand = _contact_time(rng, race.max_time, pair_rng, kernel, m, open_t, close_t)
+        cand = _contact_time(
+            rng, race.max_time, pair_rng, kernel, m, open_t, close_t, infector_id
+        )
         cand <= close_t || continue
         _propose!(race, k, opening_id, cand)
     end

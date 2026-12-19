@@ -296,6 +296,73 @@ end
         end
     end
 
+    @testset "an isolation delay is differentiated through the contacts it precedes" begin
+        # A finite duration longer than the infectious period gives the same
+        # model, and a delay in it is differentiated by the score of its draw.
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        isolation(n, duration) = θ -> ModelSpec(
+            NetworkProcess(ring(n), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(θ[1]), duration)]
+        )
+        n_runs = 1000
+        for n in (40, 160, 640)
+            fd = _fd_mean(
+                isolation(n, Inf), [2.0], _infected, 1, 0.2; n_runs = 10000, seed = 500,
+                n_initial = 1, max_cases = 160
+            )
+            r = decision_gradient(
+                isolation(n, Inf), [2.0], _infected; n_runs, seed, n_initial = 1, max_cases = 160
+            )
+            score = decision_gradient(
+                isolation(n, 1000.0), [2.0], _infected; n_runs, seed, n_initial = 1, max_cases = 160
+            )
+            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+            @test r.stderr[1] < score.stderr[1] / 2
+        end
+    end
+
+    @testset "two isolations are not differentiated pathwise" begin
+        # The pathwise path tracks one isolation per case. With two, the score estimate is used.
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+            ]
+        )
+        fd = _fd_mean(
+            build, [2.0], _infected, 1, 0.2; n_runs = 10000, seed = 500,
+            n_initial = 1, max_cases = 160
+        )
+        r = decision_gradient(
+            build, [2.0], _infected; n_runs = 4000, seed, n_initial = 1, max_cases = 160
+        )
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+    end
+
+    @testset "an outcome that reads the isolation sees it recorded" begin
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(θ[1]), duration = Inf)]
+        )
+        isolated(st) = count(is_isolated, individuals(st))
+        r = decision_gradient(
+            build, [2.0], isolated; n_runs = 400, seed, n_initial = 1, max_cases = 160
+        )
+        @test r.value > 1
+    end
+
     @testset "a pair with a known answer for the earliest of two proposals" begin
         # Two seeds each propose a contact with the one susceptible, and the
         # earlier proposal is kept. The susceptible is infected unless both
@@ -325,7 +392,7 @@ end
         shape(θ) = ModelSpec(
             NetworkProcess(adj, Exponential(1.0)); progression = _recovery(5.0),
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = Inf)]
+            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = 1000.0)]
         )
         err = try
             decision_gradient(shape, [2.0], _infected; n_runs = 5, seed, n_initial = 1, max_cases = 12)
