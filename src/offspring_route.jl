@@ -493,7 +493,7 @@ function _propose_along!(
     for k in o.pending
         o.tree.slots[k] == 0 && continue  # dropped when tracing reached it
         t = o.tree.drawn[abs(o.tree.slots[k])].time
-        if t <= close_t
+        if t < close_t || t == close_t == Inf
             _propose!(race, k, opening_id, t)
         else
             _birth!(o.tree, race, k)
