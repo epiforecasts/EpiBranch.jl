@@ -40,6 +40,15 @@ end
             rand(EpiBranch.stream(CommonRandomNumbers(7), 5, :contact))
     end
 
+    @testset "a person's key has one type with or without an infector" begin
+        # A key of two possible types makes every lookup dispatch at run time,
+        # which slowed a run on CommonRandomNumbers to twice a plain one.
+        c = CommonRandomNumbers(7)
+        EpiBranch.register_lineage!(c, 2, 1, 1)
+        @test (@inferred EpiBranch._stream_key(c, 1)) isa UInt64
+        @test (@inferred EpiBranch._stream_key(c, 2)) isa UInt64
+    end
+
     @testset "a draw not routed through stream behaves like an ordinary rng" begin
         c = CommonRandomNumbers(3)
         c2 = CommonRandomNumbers(3)

@@ -62,6 +62,14 @@ function EpiBranch.apply_trace!(a::_CountingAction, contact, state, trace_time, 
     return nothing
 end
 
+# Neighbours as `Int32` in one array with an offset per person, indexing to a view.
+struct FlatAdjacency <: AbstractVector{SubArray{Int32, 1, Vector{Int32}, Tuple{UnitRange{Int}}, true}}
+    neighbours::Vector{Int32}
+    offsets::Vector{Int}
+end
+Base.size(a::FlatAdjacency) = (length(a.offsets) - 1,)
+Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):a.offsets[i + 1])
+
 @testset "NetworkProcess" begin
     @testset "construction" begin
         ring = ring_adjacency(5)
@@ -74,11 +82,24 @@ end
         # a Vector{Vector{Int}} is kept as given rather than copied
         @test m.adjacency === ring
 
-        # other element types are still converted to Vector{Vector{Int}}
         ring32 = [Int32.(nbrs) for nbrs in ring]
         m32 = NetworkProcess(ring32, Exponential(2.0))
-        @test m32.adjacency isa Vector{Vector{Int}}
-        @test m32.adjacency == ring
+        @test m32.adjacency === ring32
+
+        flat = FlatAdjacency(Int32.(reduce(vcat, ring)), Int[0; cumsum(length.(ring))])
+        mflat = NetworkProcess(flat, Exponential(2.0))
+        @test mflat.adjacency === flat
+        @test EpiBranch.host_count(mflat) == 5
+        rec = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+        sim(p) = simulate(
+            ModelSpec(p; progression = rec); initial_cases = [1], rng = StableRNG(7)
+        )
+        times(s) = [i.infection_time for i in s.individuals]
+        @test times(sim(mflat)) == times(sim(m))
+        d_flat = network_infections(sim(mflat), mflat)
+        d_list = network_infections(sim(m), m)
+        @test d_flat.contacts === flat
+        @test loglikelihood(d_flat, mflat) == loglikelihood(d_list, m)
         @test isempty(introductions(m))
         @test EpiBranch.population_size(m) isa EpiBranch.NoPopulation
 
@@ -134,6 +155,44 @@ end
         @test NetworkProcess(ring, edge_k) isa NetworkProcess
         bad = [[Exponential(2.0)] for _ in ring]   # wrong per-node lengths
         @test_throws ArgumentError NetworkProcess(ring, bad)
+
+        @test_throws ArgumentError NetworkProcess(ring, "Geometric")
+        @test_throws ArgumentError NetworkProcess(ring, 3.0)
+        let star = vcat([collect(2:5)], [[1] for _ in 2:5]),
+                rec = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)],
+                n_infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+
+            direct = simulate(
+                ModelSpec(NetworkProcess(star, Geometric(0.3)); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            wrapped = simulate(
+                ModelSpec(NetworkProcess(star, (i, j) -> Geometric(0.3)); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            @test n_infected(direct) == n_infected(wrapped)
+
+            # a calendar folds around a discrete kernel as around a continuous one
+            sched = Steps([3.0], [1.0, 0.5])
+            @test NetworkProcess(star, Geometric(0.3); calendar = sched) isa NetworkProcess
+            @test NetworkProcess(star, Exponential(2.0); calendar = sched) isa NetworkProcess
+            @test all(
+                i -> !isfinite(i.infection_time) || isinteger(i.infection_time),
+                direct.individuals
+            )
+
+            # a discrete kernel can be simulated, also folded around a calendar, but the likelihood refuses a bare one
+            folded = simulate(
+                ModelSpec(NetworkProcess(star, Geometric(0.3); calendar = sched); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            @test n_infected(folded) >= 1
+            @test all(i -> !isfinite(i.infection_time) || i.infection_time >= 0, folded.individuals)
+            @test_throws ArgumentError loglikelihood(
+                network_infections(direct, NetworkProcess(star, Geometric(0.3))),
+                NetworkProcess(star, Geometric(0.3))
+            )
+        end
 
         # community_end must be non-negative (Inf allowed); negative and NaN are rejected
         @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = Inf)) isa NetworkProcess

@@ -45,8 +45,9 @@ delay, an incubation period).
 `build(θ)` returns a `ModelSpec` and is called with `StochasticAD`
 stochastic triples. Each probability the race draws against then has a
 derivative. `outcome(state)` returns a real number; `kwargs` go to `simulate`.
-Run `i` is seeded with `seed + i`, through a recording generator, so it is
-not the run `simulate(build(θ); rng = Xoshiro(seed + i))` gives. A run is
+Run `i` is seeded with `seed + i`, through a recording generator over
+[`CommonRandomNumbers`](@ref), so it is not the run
+`simulate(build(θ); rng = Xoshiro(seed + i))` gives. A run is
 simulated once with the triples, then once with plain numbers to find its
 alternatives, and replayed from the same seed under the alternative of one of
 its decisions, which `StochasticAD.propagate` picks in proportion to its
@@ -65,9 +66,9 @@ infectious window. This is a decision with the probability the kernel gives.
 The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate
 omits the derivative through the contact times. For a kernel parameter, an
 `ArgumentError` refuses the cases where this would bias the estimate: two
-proposals competing to infect the same person, a risk that starts or ends at a
-time, contact tracing, ring vaccination, a capacity limit, a `Scheduled`
-window, a vaccine that is not in force from time zero (a later
+proposals competing to infect the same person (a network with a cycle), a risk
+that starts or ends at a time (isolation, quarantine), contact tracing, ring
+vaccination, a capacity limit, a `Scheduled` window, a vaccine that is not in force from time zero (a later
 `eligibility_time`, a `delay_to_immunity`, waning or an end to protection), a
 time horizon, and a contact drawn again after it was blocked. A time that is
 itself a parameter (a delay, a window, a duration) raises an `ArgumentError`,

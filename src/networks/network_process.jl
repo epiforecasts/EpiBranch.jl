@@ -15,12 +15,6 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
-# Kept as-is when it is already a `Vector{Vector{Int}}`: copying every
-# neighbour vector of a large network is the dominant cost of building a
-# `NetworkProcess` (see the constructor's docstring).
-_as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
-_as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
-
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), introductions = nothing,
@@ -32,15 +26,15 @@ provided they are still infectious by then. Ending someone's infectious period
 early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
-`i` is in contact with (numbered from 1). When `adjacency` is already a
-`Vector{Vector{Int}}`, it is kept as given rather than copied. It must not be
-changed afterwards.
+`i` is in contact with (numbered from 1). `adjacency` can be any vector of
+integer vectors and is kept as given. It must not be changed afterwards.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
 
-- one continuous distribution shared by every contact, such as
-  `Exponential(2.0)` (mean 2 days);
+- one distribution shared by every contact, continuous such as
+  `Exponential(2.0)` (mean 2 days) or discrete such as `Geometric(0.3)` (a
+  whole number of days);
 - a function `(infector, susceptible) -> Distribution` of the two people's
   numbers, for covariates that change transmission between particular pairs;
 - a [`PairKernel`](@ref), which can also use the infector's infection time
@@ -87,8 +81,8 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{K, I <: Tuple} <: FixedPopulationProcess
-    adjacency::Vector{Vector{Int}}   # adjacency[i] = graph neighbours of node i
+struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple} <: FixedPopulationProcess
+    adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
@@ -103,11 +97,10 @@ function NetworkProcess(
         introductions = nothing,
         calendar = nothing
     )
-    adj = _as_adjacency(adjacency)
-    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adj)
-    intros = validate_introductions(introductions, length(adj))
+    edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
+    intros = validate_introductions(introductions, length(adjacency))
 
-    return NetworkProcess(adj, edge_kernel, from, Tuple(until), intros)
+    return NetworkProcess(adjacency, edge_kernel, from, Tuple(until), intros)
 end
 
 """
@@ -175,6 +168,7 @@ end
 # A shared distribution is used as-is; a per-edge vector is validated to line
 # up with the adjacency list; anything else is taken to be a callable.
 _validate_kernel(k::ContinuousUnivariateDistribution, adj; route = nothing) = k
+_validate_kernel(k::DiscreteUnivariateDistribution, adj; route = nothing) = k
 function _validate_kernel(k::AbstractVector{<:AbstractVector}, adj; route = nothing)
     where_ = route === nothing ? "" : "route :$route: "
     length(k) == length(adj) || throw(
@@ -194,7 +188,17 @@ function _validate_kernel(k::AbstractVector{<:AbstractVector}, adj; route = noth
     return [collect(row) for row in k]
 end
 # A callable `(infector, susceptible) -> Distribution`.
-_validate_kernel(k, adj; route = nothing) = k
+_validate_kernel(::Nothing, adj; route = nothing) = nothing
+function _validate_kernel(k, adj; route = nothing)
+    (k isa Function || k isa PairKernel || !isempty(methods(k))) && return k
+    where_ = route === nothing ? "" : "route :$route: "
+    throw(
+        ArgumentError(
+            "$(where_)kernel must be a distribution, a function of the pair, a " *
+                "PairKernel or a per-edge vector of distributions; got $(typeof(k))"
+        )
+    )
+end
 
 # The contact-interval distribution for the `pos`-th neighbour of node `i`.
 # Takes the adjacency list rather than the model so `RoutedNetwork` can resolve
@@ -203,6 +207,7 @@ function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, state, from)
     return _resolve_kernel(m.edge_kernel, m.adjacency, i, pos, state, from)
 end
 _resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
+_resolve_kernel(k::DiscreteUnivariateDistribution, adjacency, i, pos, state, from) = k
 _resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
 function _resolve_kernel(k, adjacency, i, pos, state, from)
     return state_pair_kernel(k, i, adjacency[i][pos], state, from)

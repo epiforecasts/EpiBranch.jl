@@ -74,6 +74,38 @@ function (w::_ObservedOffspring)(rng, ind, state)
     )
 end
 
+# Offspring of handed-over cases: keeps only the contacts after `now`.
+struct _HandedOffOffspring{O, K, F, C, T <: Real}
+    base::O
+    kernel::K
+    from::F
+    from_key::Union{Symbol, Nothing}
+    calendar::C
+    cases::Int
+    now::T
+end
+
+function (w::_HandedOffOffspring)(rng, ind, state)
+    ind.id <= w.cases || return draw_offspring(rng, w.base, ind, state)
+    from_t = _state_time(ind, w.from, w.from_key)
+    isfinite(from_t) || return 0
+    kernel = _calendar_scaled_kernel(get_generation_time(w.kernel, ind), w.calendar, from_t)
+    n = draw_offspring(rng, w.base, ind, state)
+    counts = n isa Integer ? [Int(n)] : n
+    counts isa Vector{Int} || throw(
+        ArgumentError(
+            "starting from counts needs an offspring law that draws a number of " *
+                "contacts per case (or per type), not $(typeof(n))"
+        )
+    )
+    later = [typeof(from_t)[] for _ in counts]
+    for (type, count) in enumerate(counts), _ in 1:count
+        t = _window_infection_time(kernel, from_t, rng)
+        t > w.now && push!(later[type], t - from_t)
+    end
+    return length(later) == 1 ? OffspringTimes(only(later)) : _TypedOffsets(later)
+end
+
 # The columns of the observed cases, validated and converted: infection times,
 # the position of the infector of each case (0 for none), and the optional onset
 # and isolation times (`NaN` and `Inf` where absent).
@@ -253,9 +285,15 @@ function _redraw_until_no_onset_by!(ind, state, now)
     )
 end
 
+_observed_offspring(w, known, cutoff, now) = _ObservedOffspring(
+    w.offspring, w.kernel, w.from, w.from_key, w.calendar, known, cutoff, now
+)
+
 function _initialise_observed(
         process::BranchingProcess, cases::AbstractDataFrame;
-        interventions, attributes, progression, recorder, now, rng
+        interventions, attributes, progression, recorder, now, rng,
+        window_offspring = _observed_offspring,
+        draw_unlisted_onset! = _redraw_until_no_onset_by!
     )
     isempty(process.introductions) || throw(
         ArgumentError(
@@ -289,7 +327,7 @@ function _initialise_observed(
         end
         ind.generation = generation[i]
         if !listed
-            _redraw_until_no_onset_by!(ind, state, now_)
+            draw_unlisted_onset!(ind, state, now_)
         else
             ind.state[:incubation_period] = T(obs.onset[i] - obs.inf[i])
         end
@@ -317,10 +355,7 @@ function _initialise_observed(
     fill!(state.group_cases, 0)
 
     windows = map(enumerate(process.infectiousness)) do (k, w)
-        observed = _ObservedOffspring(
-            w.offspring, w.kernel, w.from, w.from_key, w.calendar, known[k],
-            T.(obs.isolation), T(now_)
-        )
+        observed = window_offspring(w, known[k], T.(obs.isolation), T(now_))
         Infectiousness(
             observed, w.from, w.from_key, w.until, w.kernel, w.calendar, w.name,
             w.contacts_from, w.traceable
@@ -353,7 +388,7 @@ function _initialise_observed(
 end
 
 # The hosts named in a table of observed cases of a model over a fixed
-# population, and when each was infected.
+# population, with infection, infector (0 for none), onset and isolation times.
 function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     names_ = Set(propertynames(cases))
     (:id in names_ && :infection_time in names_) || throw(
@@ -362,11 +397,12 @@ function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
                 "`infection_time` column for a model over a fixed population"
         )
     )
-    unknown = setdiff(names_, (:id, :infection_time))
+    unknown = setdiff(names_, (:id, :infection_time, :parent_id, :onset_time, :isolation_time))
     isempty(unknown) || throw(
         ArgumentError(
             "cases has columns $(sort!(collect(unknown))) that a model over a fixed " *
-                "population does not read; the columns read are id and infection_time"
+                "population does not read; the columns read are id, parent_id, " *
+                "infection_time, onset_time and isolation_time"
         )
     )
     nrow(cases) > 0 || throw(ArgumentError("cases has no rows"))
@@ -374,18 +410,75 @@ function _read_observed_hosts(cases::AbstractDataFrame, n::Integer)
     all(i -> i isa Integer, cases.id) || throw(
         ArgumentError("`id` must be the host numbers, integers in 1:$n")
     )
-    return collect(Int, cases.id), _required_times(cases.infection_time, "infection_time")
+    ids = collect(Int, cases.id)
+    inf = _required_times(cases.infection_time, "infection_time")
+    position = Dict(id => i for (i, id) in enumerate(ids))
+    parent = zeros(Int, length(ids))
+    if :parent_id in names_
+        for (i, p) in enumerate(cases.parent_id)
+            ismissing(p) && continue
+            haskey(position, p) || throw(
+                ArgumentError("host $(ids[i]) names an infector, $p, that is not in cases")
+            )
+            parent[i] = position[p]
+        end
+    end
+    onset = _optional_times(cases, :onset_time, NaN)
+    isolation = _optional_times(cases, :isolation_time, Inf)
+    for i in eachindex(ids)
+        parent[i] == 0 && continue
+        inf[parent[i]] < inf[i] || throw(
+            ArgumentError(
+                "host $(ids[i]) is not infected after its infector, $(ids[parent[i]])"
+            )
+        )
+        inf[i] <= isolation[parent[i]] || throw(
+            ArgumentError(
+                "host $(ids[i]) is infected after its infector, $(ids[parent[i]]), " *
+                    "was isolated"
+            )
+        )
+    end
+    return (; ids, inf, parent, onset, isolation, has_onset = :onset_time in names_)
 end
+
+# Sets the listed onset and isolation of a seeded host as it is infected.
+struct _ObservedTimes <: AbstractIntervention
+    onset::Dict{Int, Float64}
+    isolation::Dict{Int, Float64}
+end
+
+function on_infection_settled!(iv::_ObservedTimes, ind, state, rng)
+    if haskey(iv.onset, ind.id)
+        ind.state[:asymptomatic] = false
+        ind.state[:incubation_period] = typeof(ind.infection_time)(
+            iv.onset[ind.id] - ind.infection_time
+        )
+    end
+    haskey(iv.isolation, ind.id) && set_isolated!(ind, iv.isolation[ind.id]; release_time = Inf)
+    return nothing
+end
+
+infectious_removal_time(iv::_ObservedTimes, ind::Individual) = get(iv.isolation, ind.id, Inf)
 
 # A model over a fixed population has named hosts, so the table seeds them: each
 # host in `cases` is infected at its listed time, and the model draws what
 # follows from them up to `now`, keeping the draw only if no other host is
-# infected.
+# infected and, where the table has an `onset_time` column, no host listed
+# without one has had symptoms by `now`.
 function _initialise_observed_hosts(
         process::TransmissionModel, cases::AbstractDataFrame;
         interventions, attributes, progression, recorder, now, rng
     )
-    ids, times = _read_observed_hosts(cases, host_count(process))
+    obs = _read_observed_hosts(cases, host_count(process))
+    ids, times = obs.ids, obs.inf
+    any(!=(0), obs.parent) && !offspring_law_unchanged(attributes) && throw(
+        ArgumentError(
+            "cases names infectors, but the model draws the infectiousness of each " *
+                "host, which those infectors' offspring would be evidence about; " *
+                "leave out `parent_id` or the infectiousness draw"
+        )
+    )
     now_ = now === nothing ? maximum(times) : Float64(now)
     maximum(times) <= now_ || throw(
         ArgumentError("`now` ($now_) is before the latest infection in cases")
@@ -397,20 +490,40 @@ function _initialise_observed_hosts(
     validate_initial_cases(process, opts)
     validate_process_windows(process, progression)
     listed = Set(ids)
+    unreported = Set(ids[isnan.(obs.onset)])
+    onsets = Dict(id => t for (id, t) in zip(ids, obs.onset) if !isnan(t))
+    isolations = Dict(id => t for (id, t) in zip(ids, obs.isolation) if isfinite(t))
+    ivs = (interventions..., _ObservedTimes(onsets, isolations))
+    consistent(ind) = !get(ind.state, :infected, false) ||
+        (
+        ind.id in listed && !(
+            obs.has_onset && ind.id in unreported &&
+                get(ind.state, :onset_time, NaN) <= now_
+        )
+    )
     for _ in 1:_MAX_CONDITIONING_ATTEMPTS
         state = simulate_once(
-            process, opts; interventions, attributes, progression,
+            process, opts; interventions = ivs, attributes, progression,
             observation = NoObservation(), recorder, rng
         )
-        all(
-            ind -> !get(ind.state, :infected, false) || ind.id in listed,
-            individuals(state)
-        ) && return state
+        all(consistent, individuals(state)) || continue
+        generation, chain = _generations(obs.parent, times)
+        for (i, id) in enumerate(ids)
+            obs.parent[i] == 0 && continue
+            ind = individuals(state)[id]
+            infector = individuals(state)[ids[obs.parent[i]]]
+            ind.parent_id = infector.id
+            ind.generation = generation[i]
+            ind.chain_id = individuals(state)[ids[chain[i]]].chain_id
+            ind.state[:index] = false
+            push!(infector.secondary_case_ids, id)
+        end
+        return state
     end
     throw(
         ArgumentError(
-            "every one of $_MAX_CONDITIONING_ATTEMPTS draws up to time $now_ infected a host " *
-                "outside `cases`, so the table is implausible under the model"
+            "every one of $_MAX_CONDITIONING_ATTEMPTS draws up to time $now_ was " *
+                "inconsistent with `cases`, so the table is implausible under the model"
         )
     )
 end
@@ -502,8 +615,18 @@ numbers in the population, and an `infection_time` column. Each named host is
 infected at its time as a chosen `initial_cases` host is, and the model draws
 the rest of the outbreak from them, up to `now`. The table is taken to list
 every host infected by `now`: draws with any other host infected are rejected.
-After 100,000 rejections `ArgumentError` is thrown. No other columns are
-read.
+After 100,000 rejections `ArgumentError` is thrown.
+
+The columns `parent_id`, `onset_time` and `isolation_time` mean what they do
+above. `parent_id` is recorded on the host as given, without changing who the
+model infects, and must name a listed host infected earlier; a host with none
+has an unknown infector among the listed hosts. A model that draws the
+infectiousness of each host, which listed infectors would be evidence about,
+is refused when `parent_id` is used. `onset_time` and `isolation_time` are set
+on the host as fixed values, and the interventions of the model act on them
+from then on, so a host isolated at `t` infects no one after `t`. With an
+`onset_time` column, a host listed without one is taken to have had no onset
+by `now`, and draws in which it did are rejected.
 
 ```julia
 model = ModelSpec(
@@ -532,6 +655,129 @@ function state_from_cases(
     )
     return _initialise_observed(
         spec.process, cases; interventions = spec.interventions,
+        attributes = spec.attributes, progression = spec.progression,
+        recorder = spec.recorder, now, rng
+    )
+end
+
+# ── Starting an individual-level run from daily counts ───────────────
+
+# Blocks every infection before `now`.
+struct _HandOff{T <: Real} <: AbstractIntervention
+    now::T
+end
+competing_risk(h::_HandOff, parent, contact, state) =
+    Risk(event_time = -Inf, block_probability = 1.0, release_time = h.now)
+prevents_contact(::_HandOff) = true
+
+function _initialise_handoff(
+        process::FixedPopulationProcess, counts::AbstractVector{<:Integer};
+        interventions, attributes, progression, recorder, now, rng
+    )
+    all(>=(0), counts) || throw(ArgumentError("daily counts must not be negative"))
+    n = sum(counts)
+    n > 0 || throw(ArgumentError("daily counts hold no infections"))
+    n <= host_count(process) || throw(
+        ArgumentError(
+            "the counts hold $n infections, more than the $(host_count(process)) hosts " *
+                "of the population"
+        )
+    )
+    now_ = now === nothing ? Float64(length(counts) - 1) : Float64(now)
+    length(counts) - 1 <= now_ || throw(
+        ArgumentError("`now` ($now_) is before the last day of the counts, $(length(counts) - 1)")
+    )
+    times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+    ids = _distinct_draw(rng, host_count(process), n)
+    shuffle!(rng, ids)
+    opts = SimOpts(;
+        initial_cases = ids, initial_times = times, max_cases = nothing,
+        max_generations = nothing, max_time = now_
+    )
+    validate_initial_cases(process, opts)
+    validate_process_windows(process, progression)
+    return simulate_once(
+        process, opts; interventions = [interventions; _HandOff(now_)], attributes,
+        progression, observation = NoObservation(), recorder, rng
+    )
+end
+
+function _initialise_handoff(
+        process::BranchingProcess, counts::AbstractVector{<:Integer};
+        interventions, attributes, progression, recorder, now, rng
+    )
+    all(>=(0), counts) || throw(ArgumentError("daily counts must not be negative"))
+    sum(counts) > 0 || throw(ArgumentError("daily counts hold no infections"))
+    now_ = now === nothing ? Float64(length(counts) - 1) : Float64(now)
+    length(counts) - 1 <= now_ || throw(
+        ArgumentError("`now` ($now_) is before the last day of the counts, $(length(counts) - 1)")
+    )
+    process.n_types == 1 || throw(
+        ArgumentError("starting from counts is not supported for a multi-type process")
+    )
+    times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+    handed_off(w, known, _, now) = _HandedOffOffspring(
+        w.offspring, w.kernel, w.from, w.from_key, w.calendar, length(known), now
+    )
+    return _initialise_observed(
+        process, DataFrame(infection_time = times); interventions, attributes,
+        progression, recorder, now = now_, rng, window_offspring = handed_off,
+        draw_unlisted_onset! = (_, _, _) -> nothing
+    )
+end
+
+function _initialise_handoff(process::TransmissionModel, counts; kwargs...)
+    throw(
+        ArgumentError(
+            "starting from counts is not supported for a $(nameof(typeof(process)))"
+        )
+    )
+end
+
+"""
+    state_from_cases(model, counts::AbstractVector{<:Integer}; now = length(counts) - 1,
+                     rng = Random.default_rng())
+    state_from_cases(model, counts::CountSimulationState; now = counts.day,
+                     rng = Random.default_rng())
+
+Build the [`SimulationState`](@ref) of an individual-level `model` from daily
+infection counts (from day 0) or a [`CountSimulationState`](@ref), to continue
+with `simulate(model, state; max_time)`.
+
+On a fixed-population model each infection goes to a random host, infected at
+the start of its day, and no one is infected between then and `now`. After
+`now` each host transmits according to the time since its own infection. On a
+[`BranchingProcess`](@ref) each infection is an index case and only its contacts
+after `now` are kept. Multi-type processes and other models are not supported.
+
+```julia
+using EpiBranch, Distributions, Random
+
+model = ModelSpec(
+    HomogeneousProcess(transmission_rate = 0.3, population_size = 1000);
+    progression = [Transition(:recovered; from = :infection, delay = Gamma(4, 1), terminal = true)],
+)
+state = state_from_cases(model, [10, 14, 20, 31]; rng = Xoshiro(1))
+simulate(model, state; max_time = 15.0)
+```
+"""
+function state_from_cases(
+        model::TransmissionModel, counts::AbstractVector{<:Integer};
+        now::Union{Real, Nothing} = nothing, rng::AbstractRNG = Random.default_rng()
+    )
+    return _initialise_handoff(
+        model, counts; interventions = interventions(model),
+        attributes = attributes(model), progression = progression(model),
+        recorder = recorder(model), now, rng
+    )
+end
+
+function state_from_cases(
+        spec::ModelSpec, counts::AbstractVector{<:Integer};
+        now::Union{Real, Nothing} = nothing, rng::AbstractRNG = Random.default_rng()
+    )
+    return _initialise_handoff(
+        spec.process, counts; interventions = spec.interventions,
         attributes = spec.attributes, progression = spec.progression,
         recorder = spec.recorder, now, rng
     )
