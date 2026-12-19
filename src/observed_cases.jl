@@ -495,8 +495,12 @@ function _initialise_observed_hosts(
     isolations = Dict(id => t for (id, t) in zip(ids, obs.isolation) if isfinite(t))
     ivs = (interventions..., _ObservedTimes(onsets, isolations))
     consistent(ind) = !get(ind.state, :infected, false) ||
-        (ind.id in listed && !(obs.has_onset && ind.id in unreported &&
-        get(ind.state, :onset_time, NaN) <= now_))
+        (
+        ind.id in listed && !(
+            obs.has_onset && ind.id in unreported &&
+                get(ind.state, :onset_time, NaN) <= now_
+        )
+    )
     for _ in 1:_MAX_CONDITIONING_ATTEMPTS
         state = simulate_once(
             process, opts; interventions = ivs, attributes, progression,
