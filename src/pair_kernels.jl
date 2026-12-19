@@ -226,7 +226,7 @@ kernel = PairKernel(context -> Exponential(exp(0.1 * context.infector_infection_
 
 With `state` given, `callback(context, source, target)` also receives a record
 for each of the two people. In simulation, `state` is usually a function of the
-individual that builds this record, but a vector of records also works when the
+individual that builds this record. A vector of records also works if the
 records never change. For the likelihood, pass a vector of records indexed by
 person number as `state`, or extract them from a simulation with
 [`record_kernel`](@ref); the callback is the same in both.
@@ -246,8 +246,8 @@ records, nothing can change, and passing a non-empty `watches` is an error.
 
 Simulation checks a `state` function against its `watches`, which is slow on
 large networks. If the records are known beforehand and never change, pass a
-vector with one record for every person number in the population as `state`
-instead; the record for an individual is `records[individual.id]`.
+vector with one record per person number in the population as `state`
+instead. The record for an individual is `records[individual.id]`.
 
 `calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule, a callable
 `t -> multiplier`, or any other type with a
