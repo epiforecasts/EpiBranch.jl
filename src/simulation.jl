@@ -1477,7 +1477,7 @@ end
 # with one of a few types has each loop compiled for its own type.
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
-    for risk in risks
+    for (i, risk) in enumerate(risks)
         event_t = _sample_time(risk.event_time, rng, parent, contact, state)
         _constant_threshold(rng, event_t, 0.0)
         event_t > transmission_time && continue
@@ -1492,7 +1492,8 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        _draw_decision(rng, prob) && return true
+        _draw_decision(stream(rng, (parent.id, contact.id), (:block, i)), prob) &&
+            return true
     end
     return false
 end

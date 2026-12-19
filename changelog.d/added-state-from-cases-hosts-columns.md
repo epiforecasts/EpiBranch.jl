@@ -1,0 +1,1 @@
+`state_from_cases` for a model over a fixed population now reads the `parent_id`, `onset_time` and `isolation_time` columns: infectors are recorded as listed, and onset and isolation are fixed on the seeded hosts, so a host isolated at `t` infects no one after `t`.
