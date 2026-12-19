@@ -174,9 +174,11 @@ end
 # The contact-interval kernel is stored in whatever form the constructor was
 # given (a shared distribution, a callable `(infector, susceptible) ->
 # Distribution`, or a per-edge vector parallel to the adjacency list) and
-# resolved per contact by `_edge_kernel(model, infector, position, neighbour, state, from)`, where
-# `position` is the index of the neighbour within `adjacency[infector]`, which
-# the caller has already read: resolving a kernel never reads the adjacency again.
+# resolved per contact by
+# `_edge_kernel(model, infector, position, neighbour, state, from)`.
+# `position` is the index of the neighbour in `adjacency[infector]`. The caller
+# has already read that neighbour, so resolving a kernel never reads the
+# adjacency again.
 # These take the adjacency list, so a `RoutedNetwork` route can pass its own
 # `reach`. `route` names that route in an error message; a model with one
 # kernel leaves it off.
@@ -218,7 +220,7 @@ end
 
 # The contact-interval distribution for the `pos`-th neighbour of node `i`.
 # `nb` is the neighbour the caller has already read, so a lazy adjacency is not
-# read again; `RoutedNetwork` resolves a route's own kernel the same way.
+# read again. `RoutedNetwork` resolves the kernel of a route in the same way.
 function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, nb, state, from)
     return _resolve_kernel(m.edge_kernel, nb, i, pos, state, from)
 end
