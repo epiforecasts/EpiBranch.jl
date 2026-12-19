@@ -244,10 +244,8 @@ a field such as `ind.susceptibility`. With no `state`, or with a vector of
 records, nothing can change, and passing a non-empty `watches` is an error.
 
 A `state` function is checked against its `watches` during simulation, which
-costs time that grows with the number of people reached but not yet settled,
-even with `watches = ()`. For records that do not change, such as a group or
-place for each person, pass the vector of records as `state` in simulation too:
-it is not checked and costs about as much as a kernel with no `state`.
+is slow on large networks. For records that do not change, pass the vector of
+records as `state` instead.
 
 `calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule, a callable
 `t -> multiplier`, or any other type with a
