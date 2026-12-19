@@ -366,9 +366,8 @@ function EpiBranch._decision_run(
     scores = Float64[]
     function run(ϑ)
         spec = build(ϑ)
-        # The delay is kept as a law only where it carries a derivative; a
-        # constant delay keeps the plain draw, so that a kernel parameter is
-        # not refused.
+        # The delay is kept as a law only when it has a derivative. A constant
+        # delay keeps the plain draw, which avoids refusing a kernel parameter.
         pathwise = pathwise_shape && _delay_differentiated(only(spec.interventions))
         rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise)
         _check_process(spec.process)
