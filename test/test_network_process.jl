@@ -62,6 +62,14 @@ function EpiBranch.apply_trace!(a::_CountingAction, contact, state, trace_time, 
     return nothing
 end
 
+# Neighbours as `Int32` in one array with an offset per person, indexing to a view.
+struct FlatAdjacency <: AbstractVector{SubArray{Int32, 1, Vector{Int32}, Tuple{UnitRange{Int}}, true}}
+    neighbours::Vector{Int32}
+    offsets::Vector{Int}
+end
+Base.size(a::FlatAdjacency) = (length(a.offsets) - 1,)
+Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):a.offsets[i + 1])
+
 @testset "NetworkProcess" begin
     @testset "construction" begin
         ring = ring_adjacency(5)
@@ -74,11 +82,24 @@ end
         # a Vector{Vector{Int}} is kept as given rather than copied
         @test m.adjacency === ring
 
-        # other element types are still converted to Vector{Vector{Int}}
         ring32 = [Int32.(nbrs) for nbrs in ring]
         m32 = NetworkProcess(ring32, Exponential(2.0))
-        @test m32.adjacency isa Vector{Vector{Int}}
-        @test m32.adjacency == ring
+        @test m32.adjacency === ring32
+
+        flat = FlatAdjacency(Int32.(reduce(vcat, ring)), Int[0; cumsum(length.(ring))])
+        mflat = NetworkProcess(flat, Exponential(2.0))
+        @test mflat.adjacency === flat
+        @test EpiBranch.host_count(mflat) == 5
+        rec = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+        sim(p) = simulate(
+            ModelSpec(p; progression = rec); initial_cases = [1], rng = StableRNG(7)
+        )
+        times(s) = [i.infection_time for i in s.individuals]
+        @test times(sim(mflat)) == times(sim(m))
+        d_flat = network_infections(sim(mflat), mflat)
+        d_list = network_infections(sim(m), m)
+        @test d_flat.contacts === flat
+        @test loglikelihood(d_flat, mflat) == loglikelihood(d_list, m)
         @test isempty(introductions(m))
         @test EpiBranch.population_size(m) isa EpiBranch.NoPopulation
 
