@@ -2178,3 +2178,24 @@ end
     end
     @test infected_at_two
 end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at the opening instant" begin
+    # A whole-day contact interval that includes 0 lets a contact fall exactly
+    # when its infector's window opens; the simulator accepts it, so the
+    # likelihood must count it too.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    model = ModelSpec(
+        NetworkProcess(star, (i, j) -> DiscreteUniform(0, 3));
+        progression = [Transition(:recovered; from = :infection, delay = 2.5, terminal = true)],
+        attributes = clinical_presentation(incubation_period = 0.0)
+    )
+    infected_at_opening = false
+    for seed in 1:20
+        data = network_infections(
+            simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+        )
+        infected_at_opening |= any(==(0.0), data.infection_time[2:end])
+        @test isfinite(loglikelihood(data, model))
+    end
+    @test infected_at_opening
+end

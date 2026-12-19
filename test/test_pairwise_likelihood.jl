@@ -702,6 +702,23 @@ end
             ) ≈ expected
         end
 
+        # 1 becomes infectious at 1 and 2 is infected at that instant, which
+        # both count, as the simulator accepts a contact at the opening
+        household = _TestInfections(
+            [1, 1], [0.0, 1.0], [1.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
+        )
+        @test pairwise_surv_loglik(Exponential(1.0), household) ≈ 0.0
+        # even when 2 becomes infectious at once, 2 is not in their own I(t)
+        for infectious_2 in (NaN, 1.0)
+            community = _TestInfections(
+                [1, 2], [0.0, 1.0], [1.0, infectious_2], [3.0, isnan(infectious_2) ? Inf : 3.0],
+                [true, false]; community_end = 5.0
+            )
+            @test pairwise_surv_loglik(
+                Exponential(1.0), community; external_hazard = mass_action
+            ) ≈ 0.0
+        end
+
         community = _TestInfections(
             [1, 2], [0.0, 2.5], [0.0, NaN], [3.0, Inf], [true, false]; community_end = 5.0
         )
