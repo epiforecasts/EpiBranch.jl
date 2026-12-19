@@ -1157,3 +1157,89 @@ end
         end
     end
 end
+
+@testset "an individual-level run from daily counts" begin
+    recovery = Gamma(4, 1)
+    model = ModelSpec(
+        HomogeneousProcess(; transmission_rate = 0.3, population_size = 20_000);
+        progression = [Transition(:recovered; from = :infection, delay = recovery, terminal = true)]
+    )
+    counts = [20, 30, 40]
+    now = 2.0
+
+    @testset "each count becomes that many hosts infected at the start of their day" begin
+        state = state_from_cases(model, counts; rng = StableRNG(1))
+        infected = filter(ind -> get(ind.state, :infected, false), individuals(state))
+        @test length(infected) == sum(counts)
+        @test sort([ind.infection_time for ind in infected]) ==
+            sort(reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)]))
+        @test allunique(ind.id for ind in infected)
+        @test all(ind -> ind.state[:index], infected)
+    end
+
+    @testset "a count-level state hands over its counts" begin
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        count_state = simulate(
+            BranchingProcess(Infectiousness(RenewalOffspring(1.3, g; k = 1.0)));
+            n_initial = 10, max_time = 20.0, max_cases = nothing, max_generations = nothing,
+            rng = StableRNG(1)
+        )
+        small = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 0.3, population_size = 1000);
+            progression = [Transition(:recovered; from = :infection, delay = recovery, terminal = true)]
+        )
+        state = state_from_cases(small, count_state; rng = StableRNG(3))
+        @test state.cumulative_cases == count_state.cumulative_cases
+        simulate(small, state; max_time = 30.0)
+        @test state.cumulative_cases > count_state.cumulative_cases
+        @test_throws ArgumentError state_from_cases(
+            HomogeneousProcess(; transmission_rate = 0.3, population_size = 50), count_state
+        )
+    end
+
+    @testset "the infections after `now` match the infectiousness the hosts have left" begin
+        # Hosts infect from their own infection time. The expected number of
+        # infections they make in (now, now + h] is β times the infectious time
+        # they spend there, with the population large enough to ignore depletion.
+        h = 1.0
+        times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+        infectious_time = sum(
+            sum(ccdf(recovery, s - t) for s in (now + h / 2000):(h / 1000):(now + h)) * h / 1000
+                for t in times
+        )
+        expected = 0.3 * infectious_time
+        children = map(1:300) do i
+            state = state_from_cases(model, counts; now, rng = StableRNG(i))
+            seeds = Set(ind.id for ind in individuals(state) if get(ind.state, :infected, false))
+            simulate(model, state; max_time = now + h)
+            count(
+                ind -> get(ind.state, :infected, false) && ind.parent_id in seeds &&
+                    ind.infection_time > now, individuals(state)
+            )
+        end
+        @test abs(mean(children) - expected) < 4 * std(children) / sqrt(length(children))
+    end
+
+    @testset "a branching process drops the contacts made before `now`" begin
+        R, kernel = 0.8, Gamma(2.5, 2.0)
+        bp = BranchingProcess(Poisson(R), kernel)
+        counts_bp = [30, 20]
+        now_bp = 3.0
+        expected = R * (30 * ccdf(kernel, now_bp) + 20 * ccdf(kernel, now_bp - 1))
+        later = map(1:300) do i
+            state = state_from_cases(bp, counts_bp; now = now_bp, rng = StableRNG(i))
+            @test state.cumulative_cases == 50
+            simulate(bp, state; max_time = 200.0)
+            count(ind -> get(ind.state, :infected, false) && 1 <= ind.parent_id <= 50, individuals(state))
+        end
+        @test abs(mean(later) - expected) < 4 * std(later) / sqrt(length(later))
+    end
+
+    @testset "bad counts are refused" begin
+        @test_throws ArgumentError state_from_cases(model, [0, 0])
+        @test_throws ArgumentError state_from_cases(model, [3, -1])
+        @test_throws ArgumentError state_from_cases(model, [3, 2]; now = 0.0)
+        @test_throws ArgumentError state_from_cases(model, [30_000])
+    end
+end

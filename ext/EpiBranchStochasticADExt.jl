@@ -8,7 +8,7 @@ module EpiBranchStochasticADExt
 
 using EpiBranch: EpiBranch, simulate
 using Distributions: Distributions, Bernoulli, Dirac, Distribution, cdf, quantile, invlogccdf, logccdf, logpdf, params, partype
-using Random: Random, AbstractRNG, Xoshiro
+using Random: Random, AbstractRNG
 using StochasticAD: StochasticAD, StochasticTriple
 
 # The start of a case's isolation, known only to lie in `[lower, upper)`.
@@ -49,19 +49,44 @@ Base.copy(r::_Recorder) =
     r.pathwise, Dict(k => copy(v) for (k, v) in r.delays)
 )
 
+# A keyed stream handed out over `CommonRandomNumbers`; its decisions are
+# counted by the recorder it came from.
+struct _Keyed{R <: _Recorder, S <: AbstractRNG} <: AbstractRNG
+    rec::R
+    rng::S
+end
+
+Random.rng_native_52(k::_Keyed) = Random.rng_native_52(k.rng)
+Random.rand(k::_Keyed, sp::Random.SamplerType{UInt64}) = rand(k.rng, sp)
+
+const _Source = Union{_Recorder, _Keyed}
+_core(r::_Recorder) = r
+_core(k::_Keyed) = k.rec
+_source(r::_Recorder) = r.rng
+_source(k::_Keyed) = k.rng
+
+EpiBranch.stream(rec::_Recorder, id, purpose) = _keyed(rec, rec.rng, id, purpose)
+_keyed(rec, ::AbstractRNG, id, purpose) = rec
+_keyed(rec, c::EpiBranch.CommonRandomNumbers, id, purpose) =
+    _Keyed(rec, EpiBranch.stream(c, id, purpose))
+EpiBranch.register_lineage!(rec::_Recorder, id, parent_id, place) =
+    EpiBranch.register_lineage!(rec.rng, id, parent_id, place)
+
 # The uniform is consumed whether or not the decision is forced. A replay
 # therefore stays on the stream of the original run.
-function EpiBranch._draw_decision(rec::_Recorder, p::StochasticTriple)
+function EpiBranch._draw_decision(r::_Source, p::StochasticTriple)
+    rec = _core(r)
     rec.count += 1
-    draw = rand(rec.rng, Bernoulli(p))
+    draw = rand(_source(r), Bernoulli(p))
     push!(rec.indices, rec.count)
     push!(rec.draws, draw)
     return StochasticAD.value(draw) == 1
 end
 
-function EpiBranch._draw_decision(rec::_Recorder, p::Real)
+function EpiBranch._draw_decision(r::_Source, p::Real)
+    rec = _core(r)
     rec.count += 1
-    hit = rand(rec.rng, Bernoulli(p)) == 1
+    hit = rand(_source(r), Bernoulli(p)) == 1
     forced = get(rec.forced, rec.count, nothing)
     return forced === nothing ? hit : forced == 1
 end
@@ -70,11 +95,11 @@ end
 # recorder keeps the draw as a decision, so a parameter of the take is
 # differentiated through it. A plain run through the generator gets a draw
 # that it multiplies by.
-EpiBranch._take_draw(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
+EpiBranch._take_draw(rec::_Source, p) = EpiBranch._draw_decision(rec, p)
 
 # Every draw against a probability, whichever intervention or attribute makes
 # it, is a decision of the run.
-EpiBranch._draw_below(rec::_Recorder, p) = EpiBranch._draw_decision(rec, p)
+EpiBranch._draw_below(rec::_Source, p) = EpiBranch._draw_decision(rec, p)
 
 # A triple enters probabilities only. The number type of the state stays
 # Float64 because a state of triples would need a placeholder time to start from.
@@ -116,7 +141,7 @@ function EpiBranch._contact_time(
     m <= 0 && return oftype(open_t, Inf)
     window = close_t - open_t
     ℓ = isfinite(window) ? m * logccdf(kernel, window) : -Inf
-    inside = isfinite(window) ? EpiBranch._draw_decision(rec, -expm1(ℓ)) : true
+    inside = isfinite(window) ? EpiBranch._draw_decision(pair_rng, -expm1(ℓ)) : true
     v = rand(pair_rng)
     inside || return oftype(open_t, Inf)
     lp = log1p(v * expm1(ℓ)) / m
@@ -137,10 +162,11 @@ function _before_isolation!(rec, delay, t, close_t)
     return started_after ? t : oftype(t, Inf)
 end
 
-function EpiBranch._isolation_delay(iso, rec::_Recorder, individual, reference)
+function EpiBranch._isolation_delay(iso, r::_Source, individual, reference)
+    rec = _core(r)
     x = iso.delay
     (rec.pathwise && x isa Distribution && !(x isa Dirac) && isfinite(reference)) ||
-        return EpiBranch._sample_time(x, rec, individual)
+        return EpiBranch._sample_time(x, r, individual)
     rec.delays[individual.id] = _LazyDelay(iso, x, reference, reference, Inf)
     return Inf
 end
@@ -275,9 +301,10 @@ end
 
 # The run reads the value of the draw and keeps the derivative of its
 # log-density in `rec.score`.
-function EpiBranch._sample_time(x, rec::_Recorder, args...)
+function EpiBranch._sample_time(x, r::_Source, args...)
+    rec = _core(r)
     d = EpiBranch.resolve(x, args...)
-    t = rand(rec, d)
+    t = rand(r, d)
     if d isa Distribution && !(d isa Dirac) && !(t isa StochasticTriple)
         hasmethod(params, Tuple{typeof(d)}) &&
             any(p -> p isa StochasticTriple, params(d)) && throw(
@@ -324,7 +351,7 @@ _contribution(::Real) = 0.0
 # One plain run before the first estimate, so that a model on the count-level
 # path is refused before triples reach it.
 function EpiBranch._decision_check(build, θ::AbstractVector{<:Real}, seed::Integer; kwargs...)
-    _check_state(simulate(build(θ); rng = _Recorder(Xoshiro(seed)), kwargs...))
+    _check_state(simulate(build(θ); rng = _Recorder(EpiBranch.CommonRandomNumbers(seed)), kwargs...))
     return nothing
 end
 
@@ -336,7 +363,7 @@ function EpiBranch._decision_run(
         length(plain_model.interventions) == 1 && _isolation_only(only(plain_model.interventions))
     scores = Float64[]
     function run(ϑ)
-        rec = _Recorder(Xoshiro(seed); pathwise)
+        rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise)
         spec = build(ϑ)
         _check_process(spec.process)
         state = _check_state(simulate(spec; rng = rec, kwargs...))
@@ -353,7 +380,7 @@ function EpiBranch._decision_run(
             # again from the same stream. They take their original value until
             # the run diverges and draws of their own after that.
             forced = Dict(i => v for (i, v, o) in zip(indices, values, original) if v != o)
-            rep = _Recorder(Xoshiro(seed), forced; split, pathwise)
+            rep = _Recorder(EpiBranch.CommonRandomNumbers(seed), forced; split, pathwise)
             state = _check_state(simulate(plain_model; rng = rep, kwargs...))
             return float(outcome(_record_isolations!(state, rep)))
         end
