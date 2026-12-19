@@ -15,10 +15,7 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
-# Kept as given unless it is a plain vector of vectors with another integer
-# type. Copying every neighbour list of a large network is the dominant cost of
-# building a `NetworkProcess`, and any other collection may compute its
-# contacts on access, so it is never traversed here.
+# Kept as given unless it is a vector of vectors with another integer type.
 _as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
 _as_adjacency(adjacency::Vector{<:Vector}) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
 _as_adjacency(adjacency) = adjacency
@@ -39,14 +36,11 @@ early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
 `i` is in contact with (numbered from 1). `adjacency` can be any indexable
-collection with a length, such as a vector of vectors or a type that draws the
-contacts of person `i` the first time `adjacency[i]` is read and remembers
-them. It is kept as given rather than copied, apart from a vector of vectors of
-another integer type, which is converted to `Int`, and must not be changed
-afterwards. The simulation reads the contacts of a person only when they
-become infectious or an intervention lists their contacts, so a run costs only
-the contacts of the people it reaches. The likelihood functions need a stored
-network, and `show` does not count the edges of one that is not.
+collection with a length. It is kept as given, apart from a vector of vectors
+of another integer type, which is converted to `Int`, and must not be changed
+afterwards. The simulation reads the contacts of a person only when they become
+infectious or an intervention lists their contacts. The likelihood functions
+need a stored network.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
