@@ -82,8 +82,6 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         # a Vector{Vector{Int}} is kept as given rather than copied
         @test m.adjacency === ring
 
-        # any vector of integer vectors is kept as given, including a flat
-        # layout that returns a view of each person's neighbours
         ring32 = [Int32.(nbrs) for nbrs in ring]
         m32 = NetworkProcess(ring32, Exponential(2.0))
         @test m32.adjacency === ring32

@@ -27,9 +27,7 @@ early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
 `i` is in contact with (numbered from 1). `adjacency` can be any vector of
-integer vectors and is kept as given rather than copied, so a network stored as
-flat arrays works when indexing it returns a view of each person's neighbours.
-It must not be changed afterwards.
+integer vectors and is kept as given. It must not be changed afterwards.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
