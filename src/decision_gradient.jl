@@ -62,7 +62,7 @@ test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter in the law of a sampled
 time is differentiated with the score function of the draw, added to the
 estimate of the run. The delay of an `Isolation` is instead differentiated
-through each contact of the case, on a `NetworkProcess` whose only intervention is
+through each contact of the case, on a `NetworkProcess` with a single intervention,
 an isolation with no release or leak. The isolation is recorded after the run, drawn from the delay
 given the contacts, so an outcome that reads its time gets no derivative through it. A parameter of the contact kernel of a pair (on a
 `NetworkProcess`) is estimated through whether the contact falls inside the

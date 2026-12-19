@@ -325,7 +325,7 @@ end
     end
 
     @testset "two isolations are not differentiated pathwise" begin
-        # The pathwise path tracks one isolation per case, so two keep the score estimate.
+        # The pathwise path tracks one isolation per case. With two, the score estimate is used.
         ring(n) = [
             sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
         ]
