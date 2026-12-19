@@ -1812,9 +1812,9 @@ For a sample, give the community force of infection directly as the
 over calendar time, for instance from surveillance incidence.
 
 A person is counted in `I(t)` over `[infectious_time, removal_time)`, the
-half-open window the simulator uses, in the same way as a pairwise row. A secondary infected at the exact
-moment their infector is removed is therefore not explained by that infector, and one infected at the
-moment their infector becomes infectious is. Everybody is left out of their own `I(t)`.
+half-open window the simulator uses, as in a pairwise row. A secondary infected at the exact
+moment their infector is removed is therefore not explained by that infector, but one infected at the
+moment their infector becomes infectious is. Nobody is counted in their own `I(t)`.
 
 With nobody infectious before the first case, mass action alone cannot explain
 an index case: [`pairwise_surv_loglik`](@ref) conditions on index cases under
@@ -1915,12 +1915,12 @@ struct _MassActionSchedule{Tt <: Real, Tv <: Real}
     self::Int
 end
 
-# A person counts over `[open, close)`, the simulator's half-open window: one
-# opening at `t` is already counted at `t`, and one closing at `t` is already
+# A person counts over `[open, close)`, the simulator's half-open window: a
+# window opening at `t` is counted at `t`, and one closing at `t` is already
 # gone. The person `self` faces the hazard from everybody else, so their own
 # window, which opens no earlier than their own infection, is left out. A
-# lookup in `breaks` would not do here, because it merges an opening and a
-# closing at the same time.
+# lookup in `breaks` would merge an opening and a closing at the same time,
+# so it cannot be used here.
 function _mass_action_count(s::_MassActionSchedule, t::Real)
     n = searchsortedlast(s.opens, t) - searchsortedlast(s.closes, t)
     if s.self > 0 && s.own_open[s.self] <= t < s.own_close[s.self]
@@ -2013,8 +2013,8 @@ function prepare_community_hazard(m::MassActionHazard, data::InfectionLayer)
     return mass_action_schedule(m, data.infectious_time, data.removal_time)
 end
 
-# Every person shares the one population-wide schedule, apart from leaving
-# their own window out of their own `I(t)`.
+# Every person shares the one population-wide schedule, except that their own
+# window is left out of their own `I(t)`.
 function community_introduction_law(s::_MassActionSchedule, j)
     j isa Integer && 1 <= j <= length(s.own_open) || return s
     return _MassActionSchedule(

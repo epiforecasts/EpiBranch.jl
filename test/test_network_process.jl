@@ -2181,8 +2181,8 @@ end
 
 @testset "the likelihood of a simulated outbreak follows the simulator at the opening instant" begin
     # A whole-day contact interval that includes 0 lets a contact fall exactly
-    # when its infector's window opens; the simulator accepts it, so the
-    # likelihood must count it too.
+    # when its infector's window opens. The simulator accepts such a contact,
+    # so the likelihood must count it too.
     star = vcat([collect(2:5)], [[1] for _ in 2:5])
     model = ModelSpec(
         NetworkProcess(star, (i, j) -> DiscreteUniform(0, 3));
