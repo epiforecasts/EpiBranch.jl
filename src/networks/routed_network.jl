@@ -315,7 +315,7 @@ function _route_targets(w::RouteWindow, tracing::Bool)
     proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
-        (nb, _resolve_kernel(kernel, adjacency, inf, pos, st, w.from))
+        (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.from))
             for (pos, nb) in enumerate(adjacency[inf])
     )
 end
