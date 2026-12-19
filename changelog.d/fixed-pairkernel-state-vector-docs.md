@@ -1,1 +1,1 @@
-The `PairKernel` docstring now says that a vector of records also works as `state` in simulation, and is the form to use for records that do not change.
+The `PairKernel` docstring now says that a vector of records also works as `state` in simulation. Use it for records that do not change.

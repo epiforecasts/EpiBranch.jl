@@ -243,9 +243,9 @@ when the function reads no state key (for example one that looks people up by
 a field such as `ind.susceptibility`. With no `state`, or with a vector of
 records, nothing can change, and passing a non-empty `watches` is an error.
 
-A `state` function is checked against its `watches` during simulation, which
-is slow on large networks. For records that do not change, pass the vector of
-records as `state` instead.
+Simulation checks a `state` function against its `watches`, which is slow on
+large networks. For records that do not change, pass the vector of records as
+`state` instead.
 
 `calendar`, a [`Steps`](@ref) or [`Seasonal`](@ref) schedule, a callable
 `t -> multiplier`, or any other type with a
