@@ -1,0 +1,1 @@
+`NetworkProcess` takes any indexable collection as `adjacency` and uses it as given, so contacts can be drawn when a person is first reached instead of building the whole network before the run. The simulation reads the contacts of a person only when they become infectious or an intervention lists their contacts. The likelihood functions still need a stored network.

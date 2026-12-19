@@ -15,11 +15,17 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
-# Kept as-is when it is already a `Vector{Vector{Int}}`: copying every
-# neighbour vector of a large network is the dominant cost of building a
-# `NetworkProcess` (see the constructor's docstring).
+# Kept as given unless it is a plain vector of vectors with another integer
+# type. Copying every neighbour list of a large network is the dominant cost of
+# building a `NetworkProcess`, and any other collection may compute its
+# contacts on access, so it is never traversed here.
 _as_adjacency(adjacency::Vector{Vector{Int}}) = adjacency
-_as_adjacency(adjacency) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
+_as_adjacency(adjacency::Vector{<:Vector}) = Vector{Int}[Int.(nbrs) for nbrs in adjacency]
+_as_adjacency(adjacency) = adjacency
+
+# The contacts of person `i` as a vector of `Int`.
+_contacts(adjacency::Vector{Vector{Int}}, i) = adjacency[i]
+_contacts(adjacency, i) = Int.(adjacency[i])
 
 """
     NetworkProcess(adjacency, kernel; from = nothing,
@@ -32,9 +38,15 @@ provided they are still infectious by then. Ending someone's infectious period
 early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
-`i` is in contact with (numbered from 1). When `adjacency` is already a
-`Vector{Vector{Int}}`, it is kept as given rather than copied. It must not be
-changed afterwards.
+`i` is in contact with (numbered from 1). `adjacency` can be any indexable
+collection with a length, such as a vector of vectors or a type that draws the
+contacts of person `i` the first time `adjacency[i]` is read and remembers
+them. It is kept as given rather than copied, apart from a vector of vectors of
+another integer type, which is converted to `Int`, and must not be changed
+afterwards. The simulation reads the contacts of a person only when they
+become infectious or an intervention lists their contacts, so a run costs only
+the contacts of the people it reaches. The likelihood functions need a stored
+network, and `show` does not count the edges of one that is not.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
@@ -88,8 +100,8 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{K, I <: Tuple} <: FixedPopulationProcess
-    adjacency::Vector{Vector{Int}}   # adjacency[i] = graph neighbours of node i
+struct NetworkProcess{A, K, I <: Tuple} <: FixedPopulationProcess
+    adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
     until::Tuple                     # removal states that close the infectious window
@@ -152,12 +164,13 @@ supplies_contacts(::NetworkProcess) = true
 
 function Base.show(io::IO, m::NetworkProcess)
     n = length(m.adjacency)
-    n_edges = sum(length, m.adjacency; init = 0) ÷ 2
+    n_edges = m.adjacency isa Vector{<:Vector} ? sum(length, m.adjacency; init = 0) ÷ 2 : nothing
     kstr = m.edge_kernel isa Distribution ? nameof(typeof(m.edge_kernel)) :
         m.edge_kernel isa AbstractVector ? "per-edge" : "Function"
     from = m.from === nothing ? "" : ", from=:$(m.from)"
     return print(
-        io, "NetworkProcess(nodes=$n, edges=$n_edges, kernel=$kstr", from,
+        io, "NetworkProcess(nodes=$n", n_edges === nothing ? "" : ", edges=$n_edges",
+        ", kernel=$kstr", from,
         community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end
@@ -218,5 +231,5 @@ _resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, f
 _resolve_kernel(k::DiscreteUnivariateDistribution, adjacency, i, pos, state, from) = k
 _resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
 function _resolve_kernel(k, adjacency, i, pos, state, from)
-    return state_pair_kernel(k, i, adjacency[i][pos], state, from)
+    return state_pair_kernel(k, i, Int(adjacency[i][pos]), state, from)
 end
