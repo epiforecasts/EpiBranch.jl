@@ -531,8 +531,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     # before its own infection is settled, when the onset is not yet known, so
     # the recorded time is held back to the onset.
     onset = onset_time(individual)
-    traced_time = isnan(onset) || onset > traced_isolation_until(individual) ? Inf :
-        max(traced_isolation_time(individual), onset)
+    traced_time = isnan(onset) ? Inf : _traced_isolation_at(individual, onset)
     # A trigger that never happens for the case gives `NaN`, which must not
     # swallow a traced isolation in the `min` below.
     test_time = is_test_positive(individual) ?

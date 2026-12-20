@@ -937,3 +937,12 @@ end
     # The trace stays on record for contacts it no longer isolates.
     @test limited_traced > length(limited_gaps)
 end
+
+@testset "A contact flagged twice is isolated through the flag covering their onset" begin
+    ind = Individual(id = 1)
+    EpiBranch.flag_for_isolation!(ind, 10.0; until = 31.0)
+    EpiBranch.flag_for_isolation!(ind, 50.0; until = 71.0)
+    @test EpiBranch._traced_isolation_at(ind, 40.0) == 50.0
+    @test EpiBranch._traced_isolation_at(ind, 20.0) == 20.0
+    @test EpiBranch._traced_isolation_at(ind, 80.0) == Inf
+end

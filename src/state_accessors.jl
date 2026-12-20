@@ -117,13 +117,14 @@ earliest `time`. `time` may precede the onset, or be given before the onset is
 known.
 
 A flag with an `until` isolates only a person whose onset is no later than
-`until`; see [`traced_isolation_until`](@ref). The latest `until` is kept.
+`until`; see [`traced_isolation_until`](@ref). Each `(time, until)` pair is
+kept, so a person flagged more than once is isolated through the earliest
+flag whose `until` covers their onset.
 """
 function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf)
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    ind.state[:_traced_isolation_until] = max(
-        haskey(ind.state, :_traced_isolation_until) ? traced_isolation_until(ind) : -Inf, until
-    )
+    windows = get!(() -> Tuple{Float64, Float64}[], ind.state, :_traced_isolation_windows)
+    push!(windows, (Float64(time), Float64(until)))
     return nothing
 end
 
@@ -134,7 +135,22 @@ For extension authors: the latest `until` given to [`flag_for_isolation!`](@ref)
 for `individual`, or `Inf` if there is none.
 """
 function traced_isolation_until(ind::Individual{T}) where {T}
-    return _state_real(ind.state, :_traced_isolation_until, T(Inf))
+    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows === nothing && return T(Inf)
+    return T(maximum(last, windows))
+end
+
+# The time a person with this onset is isolated through their flags: the
+# earliest flag whose `until` covers the onset, held back to the onset. `Inf`
+# if none does. A time set without `flag_for_isolation!` has no limit.
+function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
+    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows === nothing && return T(max(traced_isolation_time(ind), onset))
+    best = T(Inf)
+    for (time, until) in windows
+        onset <= until && (best = min(best, T(max(time, onset))))
+    end
+    return best
 end
 
 """
@@ -152,7 +168,7 @@ end
 # Withdraws a flag recorded by `flag_for_isolation!`.
 function _clear_isolation_flag!(ind::Individual)
     delete!(ind.state, :_traced_isolation_time)
-    delete!(ind.state, :_traced_isolation_until)
+    delete!(ind.state, :_traced_isolation_windows)
     return nothing
 end
 
