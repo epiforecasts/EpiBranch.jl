@@ -869,6 +869,7 @@ set_isolated!
 clear_isolated!
 EpiBranch.flag_for_isolation!
 EpiBranch.traced_isolation_time
+EpiBranch.traced_isolation_until
 ```
 
 #### Isolation and contact tracing rules

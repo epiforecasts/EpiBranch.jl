@@ -1,0 +1,1 @@
+`FlagOnly` takes a `follow_up` period in days. A traced contact whose onset comes after it is no longer isolated because of the trace, and the trace stays on record. The default, `Inf`, keeps the present behaviour. `flag_for_isolation!` takes a matching `until` keyword, read back with `traced_isolation_until`.

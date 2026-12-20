@@ -105,7 +105,7 @@ function _recorded_isolation_time(ind::Individual{T}) where {T}
 end
 
 """
-    flag_for_isolation!(individual, time)
+    flag_for_isolation!(individual, time; until = Inf)
 
 For extension authors: record that `individual` has been traced and should be
 isolated once they show symptoms. [`Isolation`](@ref) then isolates them at
@@ -115,10 +115,28 @@ is the hand-over that [`FlagOnly`](@ref) uses, open to a tracer or other
 intervention written outside the package. A person flagged more than once keeps the
 earliest `time`. `time` may precede the onset, or be given before the onset is
 known.
+
+A flag with an `until` isolates only a person whose onset is no later than
+`until`; see [`traced_isolation_until`](@ref). A person flagged more than once
+keeps the latest `until`.
 """
-function flag_for_isolation!(ind::Individual, time::Real)
+function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf)
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
+    ind.state[:_traced_isolation_until] = max(
+        haskey(ind.state, :_traced_isolation_until) ? traced_isolation_until(ind) : -Inf, until
+    )
     return nothing
+end
+
+"""
+    traced_isolation_until(individual) -> Float64
+
+For extension authors: the latest `until` given to [`flag_for_isolation!`](@ref)
+for `individual`, or `Inf` if there is none. A reader that isolates on symptoms
+does not isolate through the flag a person whose onset is later than this.
+"""
+function traced_isolation_until(ind::Individual{T}) where {T}
+    return _state_real(ind.state, :_traced_isolation_until, T(Inf))
 end
 
 """
@@ -134,7 +152,11 @@ function traced_isolation_time(ind::Individual{T}) where {T}
 end
 
 # Withdraws a flag recorded by `flag_for_isolation!`.
-_clear_isolation_flag!(ind::Individual) = (delete!(ind.state, :_traced_isolation_time); nothing)
+function _clear_isolation_flag!(ind::Individual)
+    delete!(ind.state, :_traced_isolation_time)
+    delete!(ind.state, :_traced_isolation_until)
+    return nothing
+end
 
 """
     is_ring_hop(individual) -> Bool

@@ -906,3 +906,37 @@ end
     @test state isa EpiBranch.SimulationState
     @test EpiBranch._param_time_type(Dirac(2.0)) === Float64
 end
+
+@testset "FlagOnly follow_up limits isolation through a trace" begin
+    function ring(n)
+        return [[mod1(i - 1, n), mod1(i + 1, n)] for i in 1:n]
+    end
+    function isolated_gaps(follow_up)
+        spec = ModelSpec(
+            NetworkProcess(ring(400), Exponential(40.0); from = :onset, until = (:recovered,));
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :onset, delay = Gamma(2, 30), terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(3.0), FlagOnly(; follow_up)),
+                Isolation(delay = 0.0, duration = Inf, test_sensitivity = 0.0),
+            ]
+        )
+        state = simulate(spec; n_initial = 5, rng = StableRNG(1))
+        inds = [i for i in state.individuals if isfinite(i.infection_time)]
+        gaps = [i.state[:isolation_time] - i.state[:trace_time] for i in inds if is_isolated(i)]
+        return gaps, count(is_traced, inds)
+    end
+
+    @test FlagOnly().follow_up == Inf
+    @test_throws ArgumentError FlagOnly(follow_up = -1.0)
+
+    open_gaps, _ = isolated_gaps(Inf)
+    @test any(>(21), open_gaps)
+    limited_gaps, limited_traced = isolated_gaps(21.0)
+    @test !isempty(limited_gaps)
+    @test all(<=(21), limited_gaps)
+    # The trace stays on record for contacts it no longer isolates.
+    @test limited_traced > length(limited_gaps)
+end
