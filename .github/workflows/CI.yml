@@ -14,7 +14,11 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # With the cache restored a job takes 10 to 18 minutes. Building every
+    # dependency for all CPU targets below takes about 20 minutes more, when
+    # the cache is empty after a new Julia release, a dependency update or an
+    # eviction, and the limit leaves room for that.
+    timeout-minutes: 45
     env:
       # Runners differ in CPU, and packages compiled for one CPU are rebuilt on
       # another, which took 10 to 13 minutes of every job even with the cache
