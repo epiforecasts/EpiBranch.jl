@@ -62,6 +62,16 @@ function EpiBranch.apply_trace!(a::_CountingAction, contact, state, trace_time, 
     return nothing
 end
 
+struct LazyAdjacency <: AbstractVector{Vector{Int32}}
+    stored::Vector{Vector{Int}}
+    reads::Vector{Int}
+end
+Base.size(a::LazyAdjacency) = size(a.stored)
+function Base.getindex(a::LazyAdjacency, i::Int)
+    push!(a.reads, i)
+    return Int32.(a.stored[i])
+end
+
 # Neighbours as `Int32` in one array with an offset per person, indexing to a view.
 struct FlatAdjacency <: AbstractVector{SubArray{Int32, 1, Vector{Int32}, Tuple{UnitRange{Int}}, true}}
     neighbours::Vector{Int32}
@@ -211,6 +221,53 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         state = simulate(m; rng = StableRNG(1))
         k = n_infected(state)
         @test 1 < k <= n                        # spread beyond the index, bounded by the graph
+    end
+
+    @testset "contacts of a lazy network are read only for people it reaches" begin
+        n = 60
+        ring = ring_adjacency(n)
+        reads = Int[]
+        lazy = LazyAdjacency(ring, reads)
+        mk(adj) = ModelSpec(
+            NetworkProcess(adj, Exponential(2.0)); progression = _sir(5.0)
+        )
+        proc = NetworkProcess(lazy, Exponential(2.0))
+        @test proc.adjacency === lazy
+        @test isempty(reads)                    # construction reads nothing
+        @test sprint(show, proc) isa String
+        @test isempty(reads)                    # nor does printing
+
+        s_lazy = simulate(mk(lazy); rng = StableRNG(3))
+        s_stored = simulate(mk(ring); rng = StableRNG(3))
+        @test isequal(
+            [i.infection_time for i in individuals(s_lazy)],
+            [i.infection_time for i in individuals(s_stored)]
+        )
+        @test n_infected(s_lazy) > 1
+        @test !isempty(reads)
+
+        # a short outbreak touches few people's contacts
+        empty!(reads)
+        simulate(mk(lazy); n_initial = 1, max_time = 0.0, rng = StableRNG(3))
+        @test length(unique(reads)) <= 2
+    end
+
+    @testset "a callable kernel does not read a lazy network again" begin
+        n = 60
+        ring = ring_adjacency(n)
+        reads = Int[]
+        lazy = LazyAdjacency(ring, reads)
+        kern(i, j) = Exponential(2.0)
+        mk(adj) = ModelSpec(NetworkProcess(adj, kern); progression = _sir(5.0))
+        s_lazy = simulate(mk(lazy); rng = StableRNG(3))
+        s_stored = simulate(mk(ring); rng = StableRNG(3))
+        @test isequal(
+            [i.infection_time for i in individuals(s_lazy)],
+            [i.infection_time for i in individuals(s_stored)]
+        )
+        # one read of each infectious person's contacts, none per neighbour
+        n_inf = count(i -> isfinite(i.infection_time), individuals(s_lazy))
+        @test length(reads) <= 2 * n_inf
     end
 
     @testset "n_initial larger than the population is refused" begin

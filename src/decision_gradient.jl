@@ -9,8 +9,10 @@ _draw_below(rng, p) = rand(rng) < p
 _time_value(x) = x
 
 # A pair's contact time from `open_t`, or later than `close_t` outside the window.
-_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t) =
+_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t, infector_id) =
     open_t + _traits_scaled_draw(pair_rng, kernel, m)
+
+_isolation_delay(iso, rng, individual, reference) = _sample_time(iso.delay, rng, individual)
 
 _proposal_time(rng, best, t) = _time_value(t)
 
@@ -60,7 +62,10 @@ Every draw against a probability is a decision: vaccine efficacy and coverage,
 test sensitivity, the probability of a transition or of being asymptomatic,
 the leak of isolation, tracing coverage. A parameter in the law of a sampled
 time is differentiated with the score function of the draw, added to the
-estimate of the run. A parameter of the contact kernel of a pair (on a
+estimate of the run. The delay of an `Isolation` is instead differentiated
+through each contact of the case, on a `NetworkProcess` with a single intervention,
+an isolation with no release or leak. The isolation is recorded after the run, drawn from the delay
+given the contacts, so an outcome that reads its time gets no derivative through it. A parameter of the contact kernel of a pair (on a
 `NetworkProcess`) is estimated through whether the contact falls inside the
 infectious window. This is a decision with the probability the kernel gives.
 The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate
