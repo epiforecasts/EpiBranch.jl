@@ -15,6 +15,10 @@
 # infectious window early (recovery, isolation) genuinely curtails onward
 # transmission, which a coin flip per edge cannot represent.
 
+# The contacts of person `i` as a vector of `Int`.
+_contacts(adjacency::Vector{Vector{Int}}, i) = adjacency[i]
+_contacts(adjacency, i) = Int.(adjacency[i])
+
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), introductions = nothing,
@@ -26,8 +30,13 @@ provided they are still infectious by then. Ending someone's infectious period
 early (recovery, isolation) therefore cuts their onward transmission.
 
 The network is the whole population. `adjacency[i]` lists the people person
-`i` is in contact with (numbered from 1). `adjacency` can be any vector of
-integer vectors and is kept as given. It must not be changed afterwards.
+`i` is in contact with (numbered from 1). `adjacency` can be any
+`AbstractVector` of integer vectors, including a lazily filled one. It is kept
+as given and must not be changed afterwards. The simulation reads a
+person's contacts only when they become infectious or an intervention lists
+their contacts. A per-edge kernel needs a stored network, because construction
+checks it against every person's contacts. The likelihood functions also need a
+stored network.
 
 `kernel` is the **contact interval**, the delay in days from a person becoming
 infectious to their infecting contact with a neighbour. It can be:
@@ -144,12 +153,13 @@ supplies_contacts(::NetworkProcess) = true
 
 function Base.show(io::IO, m::NetworkProcess)
     n = length(m.adjacency)
-    n_edges = sum(length, m.adjacency; init = 0) ÷ 2
+    n_edges = m.adjacency isa Vector{<:Vector} ? sum(length, m.adjacency; init = 0) ÷ 2 : nothing
     kstr = m.edge_kernel isa Distribution ? nameof(typeof(m.edge_kernel)) :
         m.edge_kernel isa AbstractVector ? "per-edge" : "Function"
     from = m.from === nothing ? "" : ", from=:$(m.from)"
     return print(
-        io, "NetworkProcess(nodes=$n, edges=$n_edges, kernel=$kstr", from,
+        io, "NetworkProcess(nodes=$n", n_edges === nothing ? "" : ", edges=$n_edges",
+        ", kernel=$kstr", from,
         community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end
@@ -159,8 +169,11 @@ end
 # The contact-interval kernel is stored in whatever form the constructor was
 # given (a shared distribution, a callable `(infector, susceptible) ->
 # Distribution`, or a per-edge vector parallel to the adjacency list) and
-# resolved per contact by `_edge_kernel(model, infector, position, state, from)`, where
-# `position` is the index of the neighbour within `adjacency[infector]`.
+# resolved per contact by
+# `_edge_kernel(model, infector, position, neighbour, state, from)`.
+# `position` is the index of the neighbour in `adjacency[infector]`. The caller
+# has already read that neighbour, so resolving a kernel never reads the
+# adjacency again.
 # These take the adjacency list, so a `RoutedNetwork` route can pass its own
 # `reach`. `route` names that route in an error message; a model with one
 # kernel leaves it off.
@@ -201,14 +214,14 @@ function _validate_kernel(k, adj; route = nothing)
 end
 
 # The contact-interval distribution for the `pos`-th neighbour of node `i`.
-# Takes the adjacency list rather than the model so `RoutedNetwork` can resolve
-# a route's own kernel against its own `reach` the same way.
-function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, state, from)
-    return _resolve_kernel(m.edge_kernel, m.adjacency, i, pos, state, from)
+# `nb` is the neighbour the caller has already read, so a lazy adjacency is not
+# read again. `RoutedNetwork` resolves the kernel of a route in the same way.
+function _edge_kernel(m::NetworkProcess, i::Int, pos::Int, nb, state, from)
+    return _resolve_kernel(m.edge_kernel, nb, i, pos, state, from)
 end
-_resolve_kernel(k::ContinuousUnivariateDistribution, adjacency, i, pos, state, from) = k
-_resolve_kernel(k::DiscreteUnivariateDistribution, adjacency, i, pos, state, from) = k
-_resolve_kernel(k::AbstractVector, adjacency, i, pos, state, from) = k[i][pos]
-function _resolve_kernel(k, adjacency, i, pos, state, from)
-    return state_pair_kernel(k, i, adjacency[i][pos], state, from)
+_resolve_kernel(k::ContinuousUnivariateDistribution, nb, i, pos, state, from) = k
+_resolve_kernel(k::DiscreteUnivariateDistribution, nb, i, pos, state, from) = k
+_resolve_kernel(k::AbstractVector, nb, i, pos, state, from) = k[i][pos]
+function _resolve_kernel(k, nb, i, pos, state, from)
+    return state_pair_kernel(k, i, Int(nb), state, from)
 end

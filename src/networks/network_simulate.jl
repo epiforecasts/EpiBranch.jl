@@ -59,13 +59,13 @@ function simulate_once(
         arrivals = introduction_arrivals(model, sim_opts, rng),
         seeded = sim_opts.initial_cases,
         targets = (inf, st) -> (
-            (nb, _edge_kernel(model, inf, k, st, from))
-                for (k, nb) in enumerate(model.adjacency[inf])
+            (nb, _edge_kernel(model, inf, k, nb, st, from))
+                for (k, nb) in enumerate(_contacts(model.adjacency, inf))
         ),
         # Infected neighbours stay in `targets`: `HostImmunity` holds them back
         # until `susceptible_again_time`, after which they can be reinfected.
         # Tracing reads the adjacency directly.
-        contacts = (inf, st) -> model.adjacency[inf]
+        contacts = (inf, st) -> _contacts(model.adjacency, inf)
     )
 
     _mark_external!(state, model)
