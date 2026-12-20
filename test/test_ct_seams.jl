@@ -946,3 +946,12 @@ end
     @test EpiBranch._traced_isolation_at(ind, 20.0) == 20.0
     @test EpiBranch._traced_isolation_at(ind, 80.0) == Inf
 end
+
+@testset "The flag accessors report the earliest time and the latest limit" begin
+    ind = Individual(id = 1)
+    @test EpiBranch.traced_isolation_until(ind) == Inf
+    EpiBranch.flag_for_isolation!(ind, 10.0; until = 31.0)
+    EpiBranch.flag_for_isolation!(ind, 50.0; until = 71.0)
+    @test EpiBranch.traced_isolation_time(ind) == 10.0
+    @test EpiBranch.traced_isolation_until(ind) == 71.0
+end

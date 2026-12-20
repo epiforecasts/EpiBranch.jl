@@ -123,8 +123,8 @@ flag whose `until` covers their onset.
 """
 function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf)
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    windows = get!(() -> Tuple{Float64, Float64}[], ind.state, :_traced_isolation_windows)
-    push!(windows, (Float64(time), Float64(until)))
+    windows = get!(() -> Tuple{Real, Real}[], ind.state, :_traced_isolation_windows)
+    push!(windows, (time, until))
     return nothing
 end
 
