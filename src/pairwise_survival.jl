@@ -1725,7 +1725,7 @@ community_introduction_law(v::AbstractVector, j) = community_introduction_law(v[
 function community_introduction_law(f::Function, j)
     _takes_person(f) && throw(
         ArgumentError(
-            "a rate that reads the person cannot be used in a likelihood"
+            "a rate that reads the person needs the data's recorded state"
         )
     )
     s = _check_person_external(f(j), j)
@@ -1766,6 +1766,20 @@ prepare_community_hazard(d::ContinuousUnivariateDistribution) = d
 prepare_community_hazard(v::AbstractVector) = map(s -> community_introduction_law(s, 0), v)
 prepare_community_hazard(f::Function) = f
 prepare_community_hazard(source) = _calendar_external_survival(source)
+
+# Binds a `(j, person) -> rate` to the recorded `host_times` columns.
+struct _RecordedPersonRate{F, H <: NamedTuple}
+    rate::F
+    columns::H
+end
+function community_introduction_law(r::_RecordedPersonRate, j)
+    person = (; id = j, state = map(column -> column[j], r.columns))
+    return community_introduction_law(r.rate, j, person)
+end
+function prepare_community_hazard(f::Function, data)
+    _takes_person(f) || return f
+    return _RecordedPersonRate(f, host_times(data))
+end
 
 prepare_community_hazard(source, data) = prepare_community_hazard(source)
 

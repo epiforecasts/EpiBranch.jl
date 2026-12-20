@@ -58,14 +58,12 @@ function simulate_once(
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
         seeded = sim_opts.initial_cases,
-        targets = (inf, st) -> (
-            (nb, _edge_kernel(model, inf, k, st, from))
-                for (k, nb) in enumerate(model.adjacency[inf])
-        ),
+        targets = _network_targets(model, from),
+        transmission = model.edge_kernel,
         # Infected neighbours stay in `targets`: `HostImmunity` holds them back
         # until `susceptible_again_time`, after which they can be reinfected.
         # Tracing reads the adjacency directly.
-        contacts = (inf, st) -> model.adjacency[inf]
+        contacts = (inf, st) -> _contacts(model.adjacency, inf)
     )
 
     _mark_external!(state, model)
@@ -73,6 +71,25 @@ function simulate_once(
     # `simulate` does. A no-op for the default `NoObservation`.
     apply_observation!(observation, state, rng)
     return state
+end
+
+function _network_targets(model::NetworkProcess, from)
+    return (inf, st) -> (
+        (nb, _edge_kernel(model, inf, k, nb, st, from))
+            for (k, nb) in enumerate(_contacts(model.adjacency, inf))
+    )
+end
+
+function continuation_transmission(model::NetworkProcess, state, continuation)
+    model.edge_kernel === continuation.transmission && return nothing
+    from = something(model.from, infectious_from(state.transitions))
+    window = continuation.rts[1][1]
+    return (;
+        routes = ((window, _network_targets(model, from)),),
+        watches = (watched_records(model.edge_kernel),),
+        projections = (kernel_projection(model.edge_kernel),),
+        transmission = model.edge_kernel,
+    )
 end
 
 # Seed the candidate table over all nodes: `n_initial` distinct random nodes at
