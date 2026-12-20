@@ -118,7 +118,7 @@ known.
 
 A flag with an `until` isolates only a person whose onset is no later than
 `until`; see [`traced_isolation_until`](@ref). Each `(time, until)` pair is
-kept, so a person flagged more than once is isolated through the earliest
+kept. A person flagged more than once is isolated through the earliest
 flag whose `until` covers their onset.
 """
 function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf)
