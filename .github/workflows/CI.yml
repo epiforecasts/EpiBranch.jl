@@ -21,9 +21,11 @@ jobs:
         version:
           - '1'
           - 'lts'
-        # The root suite runs as six jobs of similar length, so that none
-        # reaches the job timeout. `test/runtests.jl` lists which files make up
-        # each group; `Pkg.test()` without the variable runs them all.
+        # The root suite runs as one job per group, of similar length, so that
+        # none reaches the job timeout. `test/runtests.jl` lists which files
+        # make up each group; `Pkg.test()` without the variable runs them all.
+        # Reactant has a group of its own because building it and the Enzyme
+        # release it pins takes about five minutes.
         group:
           - engine
           - ad
@@ -31,6 +33,7 @@ jobs:
           - interventions
           - analytical
           - inference
+          - reactant
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
