@@ -756,19 +756,19 @@ end
     runs = 150
     # With no intervention the race keeps no proposal lists, with a blocking one it does.
     for ivs in (AbstractIntervention[], [Isolation(delay = Exponential(2.0), duration = Inf)])
-    single = [
-        infected(simulate(net_model(0.2, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
-            for r in 1:runs
-    ]
-    paused = map(1:runs) do r
-        state = simulate(net_model(1.0, ivs); n_initial = 5, max_time = 20.0, rng = StableRNG(r))
-        infected(simulate(net_model(0.2, ivs), state; max_time = 50.0, rng = StableRNG(1000 + r)))
-    end
-    unchanged = [
-        infected(simulate(net_model(1.0, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
-            for r in 1:runs
-    ]
-    @test mean(unchanged) > 1.5 * mean(single)
-    @test abs(mean(paused) - mean(single)) < 0.2 * mean(single)
+        single = [
+            infected(simulate(net_model(0.2, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
+                for r in 1:runs
+        ]
+        paused = map(1:runs) do r
+            state = simulate(net_model(1.0, ivs); n_initial = 5, max_time = 20.0, rng = StableRNG(r))
+            infected(simulate(net_model(0.2, ivs), state; max_time = 50.0, rng = StableRNG(1000 + r)))
+        end
+        unchanged = [
+            infected(simulate(net_model(1.0, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
+                for r in 1:runs
+        ]
+        @test mean(unchanged) > 1.5 * mean(single)
+        @test abs(mean(paused) - mean(single)) < 0.2 * mean(single)
     end
 end
