@@ -377,3 +377,97 @@ end
         @test isapprox(sum(times) / 2000, 2.0; rtol = 0.1)
     end
 end
+
+@testset "An IntroductionHazard rate can read the person" begin
+    spec(rate) = ModelSpec(
+        HomogeneousProcess(;
+            transmission_rate = 0.0, population_size = 40,
+            introductions = IntroductionHazard(; rate, until = 5.0)
+        );
+        attributes = groups(2),
+        progression = [Transition(:recovered; from = :infection, delay = 1.0, terminal = true)]
+    )
+    by_person(j, person) = person.state[:group] == 1 ? 0.0 : 1000.0
+    for s in 1:3
+        state = simulate(spec(by_person); max_time = 5.0, rng = StableRNG(s))
+        inds = individuals(state)
+        infected = filter(i -> get(i.state, :infected, false), inds)
+        @test !isempty(infected)
+        @test all(i -> i.state[:group] == 2, infected)
+        @test all(i -> get(i.state, :infection_route, nothing) === :external, infected)
+    end
+
+    # A rate that takes only the number is unchanged.
+    state = simulate(spec(j -> j <= 20 ? 0.0 : 1000.0); max_time = 5.0, rng = StableRNG(1))
+    @test all(i -> i.id > 20, filter(i -> get(i.state, :infected, false), individuals(state)))
+
+    # A rate that needs a person gets none from the law of a number alone.
+    @test_throws ArgumentError EpiBranch.community_introduction_law(by_person, 1)
+end
+
+@testset "A person-reading IntroductionHazard rate in the likelihoods" begin
+    by_person(j, person) = person.state[:group] == 1 ? 0.02 : 0.08
+    sir = [
+        Transition(:infectious; from = :infection, delay = 1.0),
+        Transition(:recovered; from = :infectious, delay = 4.0, terminal = true),
+    ]
+    by_group(group) = [g == 1 ? 0.02 : 0.08 for g in group]
+
+    @testset "household" begin
+        model(rate) = ModelSpec(
+            HouseholdProcess(
+                fill(4, 60), Exponential(3.0);
+                introductions = IntroductionHazard(; rate, until = 30.0)
+            );
+            attributes = groups(2), progression = sir
+        )
+        data = household_infections(
+            simulate(model(by_person); rng = StableRNG(3)), model(by_person);
+            host_times = (:group,)
+        )
+        group = data.host_times.group
+        @test length(unique(group)) == 2
+        expected = loglikelihood(data, model(by_group(group)))
+        @test isfinite(expected)
+        @test loglikelihood(data, model(by_person)) ≈ expected
+
+        # A rate with different values for the two groups changes the likelihood.
+        other(j, person) = person.state[:group] == 1 ? 0.2 : 0.08
+        @test loglikelihood(data, model(other)) != expected
+
+        # Without the attribute recorded, the rate cannot read it.
+        bare = household_infections(simulate(model(by_person); rng = StableRNG(3)), model(by_person))
+        @test_throws Exception loglikelihood(bare, model(by_person))
+    end
+
+    @testset "network" begin
+        n = 30
+        adj = [[mod1(i + 1, n), mod1(i - 1, n)] for i in 1:n]
+        model(rate) = ModelSpec(
+            NetworkProcess(adj, Exponential(3.0); introductions = IntroductionHazard(; rate, until = 30.0));
+            attributes = groups(2), progression = sir
+        )
+        data = network_infections(
+            simulate(model(by_person); rng = StableRNG(4)), model(by_person);
+            host_times = (:group,)
+        )
+        expected = loglikelihood(data, model(by_group(data.host_times.group)))
+        @test isfinite(expected)
+        @test loglikelihood(data, model(by_person)) ≈ expected
+    end
+
+    @testset "final statuses" begin
+        process(rate) = HouseholdProcess(
+            fill(2, 6), Exponential(3.0);
+            introductions = IntroductionHazard(; rate, until = 30.0)
+        )
+        group = repeat([1, 2], 6)
+        status = [true, false, false, true, true, true, false, false, true, false, false, true]
+        data = HouseholdFinalStatuses(status; host_times = (; group))
+        expected = loglikelihood(
+            HouseholdFinalStatuses(status), process(by_group(group)); window = 4.0
+        )
+        @test loglikelihood(data, process(by_person); window = 4.0) ≈ expected
+        @test_throws ArgumentError HouseholdFinalStatuses(status; host_times = (; group = [1, 2]))
+    end
+end

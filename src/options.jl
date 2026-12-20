@@ -318,8 +318,7 @@ end
 function _seed_external!(best, members, state, extsrc, Tobs, rng, skip = ())
     for k in eachindex(members)
         members[k] in skip && continue
-        susceptibility = _realised!(state, members[k]).susceptibility
-        t = _ext_draw(rng, extsrc, members[k], susceptibility)
+        t = _ext_draw(rng, extsrc, members[k], _realised!(state, members[k]))
         t <= Tobs && (best[k] = t)
     end
     return nothing

@@ -353,13 +353,84 @@ end
         @test_throws "implausible" state_from_cases(spec, cases; now = 6.0, rng = StableRNG(1))
     end
 
+    @testset "parent_id, onset_time and isolation_time" begin
+        spec = ModelSpec(models[:homogeneous]; progression = sir)
+        tree = DataFrame(
+            id = [12, 31, 5], parent_id = [missing, 12, 31], infection_time = [0.0, 1.5, 2.0]
+        )
+        state = state_from_cases(spec, tree; now = 4.0, rng = StableRNG(1))
+        @test [state.individuals[i].parent_id for i in (12, 31, 5)] == [0, 12, 31]
+        @test [state.individuals[i].generation for i in (12, 31, 5)] == [0, 1, 2]
+        @test state.individuals[12].secondary_case_ids == [31]
+        @test [state.individuals[i].state[:index] for i in (12, 31, 5)] == [true, false, false]
+        @test state.individuals[5].chain_id == state.individuals[12].chain_id
+
+        @test_throws "infected after" state_from_cases(
+            spec, DataFrame(id = [1, 2], parent_id = [2, missing], infection_time = [0.0, 1.0])
+        )
+        @test_throws "not in cases" state_from_cases(
+            spec, DataFrame(id = [1, 2], parent_id = [9, missing], infection_time = [0.0, 1.0])
+        )
+        @test_throws "isolated" state_from_cases(
+            spec, DataFrame(
+                id = [1, 2], parent_id = [missing, 1], infection_time = [0.0, 3.0],
+                isolation_time = [1.0, missing]
+            )
+        )
+
+        # A model that draws the infectiousness of each host cannot take infectors.
+        heterogeneous = ModelSpec(
+            models[:homogeneous]; progression = sir,
+            attributes = [transmission_traits(infectiousness = Gamma(2.0, 0.5))]
+        )
+        @test_throws "infectiousness" state_from_cases(heterogeneous, tree; now = 4.0)
+        @test state_from_cases(
+            heterogeneous, cases; now = 4.0, rng = StableRNG(1)
+        ).cumulative_cases == 3
+
+        # Onset and isolation are fixed on the seeded hosts.
+        timed = DataFrame(
+            id = [12, 31], infection_time = [0.0, 1.0], onset_time = [2.0, missing],
+            isolation_time = [3.0, missing]
+        )
+        incubating = ModelSpec(
+            models[:homogeneous]; progression = sir,
+            attributes = [clinical_presentation(incubation_period = Exponential(5.0))]
+        )
+        for seed in 1:20
+            state = state_from_cases(incubating, timed; now = 4.0, rng = StableRNG(seed))
+            @test state.individuals[12].state[:onset_time] == 2.0
+            @test !is_asymptomatic(state.individuals[12])
+            # A host listed without an onset had none by `now`.
+            onset = get(state.individuals[31].state, :onset_time, NaN)
+            @test isnan(onset) || onset > 4.0
+        end
+
+        # A host isolated at t infects no one after t.
+        fast = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 2.0, population_size = 60);
+            progression = sir
+        )
+        seed_host = DataFrame(id = [1], infection_time = [0.0], isolation_time = [0.5])
+        for seed in 1:10
+            later = simulate(
+                fast, state_from_cases(fast, seed_host; now = 0.5, rng = StableRNG(seed));
+                max_time = 20.0, rng = StableRNG(seed)
+            )
+            @test all(
+                i -> !get(i.state, :infected, false) || i.id == 1,
+                individuals(later)
+            )
+        end
+    end
+
     @testset "invalid tables are refused" begin
         spec = ModelSpec(models[:homogeneous]; progression = sir)
         @test_throws ArgumentError state_from_cases(spec, DataFrame(infection_time = [0.0]))
         @test_throws ArgumentError state_from_cases(spec, DataFrame(id = [41], infection_time = [0.0]))
         @test_throws ArgumentError state_from_cases(spec, DataFrame(id = [1, 1], infection_time = [0.0, 1.0]))
         @test_throws ArgumentError state_from_cases(
-            spec, DataFrame(id = [1], infection_time = [0.0], parent_id = [missing])
+            spec, DataFrame(id = [1], infection_time = [0.0], type = [1])
         )
         @test_throws ArgumentError state_from_cases(spec, cases; now = 1.0)
         @test_throws ArgumentError state_from_cases(

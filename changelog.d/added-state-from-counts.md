@@ -1,0 +1,1 @@
+`state_from_cases` takes daily infection counts, or a `CountSimulationState`, and builds the state of an individual-level model (a fixed-population model or a `BranchingProcess`) from them, so interventions or depletion can be added from some day on. Each infection becomes a host infected at the start of its day, and no one is infected before `now`.

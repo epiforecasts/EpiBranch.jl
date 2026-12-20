@@ -246,7 +246,7 @@ simulation: the cases and the contacts they exposed for a
 To project an outbreak that has already started, build its state from a table
 of the cases observed so far with
 [`state_from_cases`](@ref) and continue it with
-`simulate(model, state; max_time)`.
+`simulate(model, state; max_time)`. The same function builds the state of an individual-level model from the daily infections of a count-level run, to add individual-level layers from some day on.
 
 With RecipesBase loaded, as it is by Plots.jl, `plot(state)` draws the transmission tree of a [`SimulationState`](@ref): infection time on the horizontal axis, one row per case, and a line from each case to their infector.
 
@@ -888,6 +888,8 @@ EpiBranch.apply_trace!
 ```@docs
 EpiBranch.vaccine_effect
 EpiBranch.dose_action
+EpiBranch.revisable_dose_action
+EpiBranch.may_move_dose
 EpiBranch.record_dose!
 EpiBranch.record_effect_draws!
 EpiBranch.store_draw!
