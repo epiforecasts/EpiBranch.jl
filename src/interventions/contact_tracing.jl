@@ -1133,6 +1133,7 @@ function keep_active(ct::ContactTracing, state, targets, is_new)
     for t in targets
         is_traced(t) || continue
         get(t.state, :_ring_remaining, 0)::Int > 0 || continue
+        get(t.state, :_walk_hops, 0)::Int < ct.depth || continue
         push!(ids, t.id)
     end
     return ids
