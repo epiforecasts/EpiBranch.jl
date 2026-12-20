@@ -1863,8 +1863,8 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         st = simulate(model; initial_cases = [1], rng = StableRNG(1))
         inds = individuals(st)
         @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
-        # Person 3 carries budget from an earlier ring, but is two hops from
-        # person 1, so a second walk from person 1 must not go on through it.
+        # Person 3 has budget left by an earlier ring but is two hops from
+        # person 1, so a second walk from person 1 must stop there.
         foreach(i -> delete!(i.state, :_ring_propagated), inds)
         inds[3].state[:_ring_remaining] = 1
         EpiBranch._walk_ring!(
