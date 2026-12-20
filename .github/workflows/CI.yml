@@ -56,19 +56,13 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }}
           include-matrix: false
       - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1.7.0
-      # Coverage is measured on the current release only, where every
-      # extension loads; the CensoredDistributions one needs Julia 1.11. With
-      # coverage on, Julia builds every dependency a second time for that
-      # setting, so measuring it on one release halves the building.
       - uses: julia-actions/julia-runtest@e89ac6c957d7c4d7e0cb3162f12d8290a008f9d1 # v1.13.0
         with:
-          coverage: ${{ matrix.version == '1' }}
+          coverage: true
         env:
           EPIBRANCH_TEST_GROUP: ${{ matrix.group }}
       - uses: julia-actions/julia-processcoverage@03114f09f119417c3242a9fb6e0b722676aedf38 # v1.2.2
-        if: matrix.version == '1'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: matrix.version == '1'
         with:
           files: lcov.info
           # One flag per group: a group that fails to upload keeps its last
