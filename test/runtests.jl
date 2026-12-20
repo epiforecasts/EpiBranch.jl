@@ -27,7 +27,7 @@ include("testutils/titre_vaccine.jl")
 # (density dependence, structure, populations, mixing, count-level
 # simulation, data handling), interventions, analytical (closed forms, chain statistics,
 # multitype models), inference (likelihoods) or reactant (the Reactant
-# backend, whose build is slow enough to need a job of its own). Keep the
+# backend, which CI runs in a job of its own, outside `Pkg.test()`). Keep the
 # running times of the groups close.
 const TEST_GROUPS = (
     engine = [
