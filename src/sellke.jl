@@ -851,7 +851,7 @@ function _sellke_race_typed!(
         introduction = nothing, watches = nothing, projections = nothing,
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing, arrivals = ()
+        seeded = nothing, arrivals = (), transmission = nothing, retransmit = false
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -982,10 +982,16 @@ function _sellke_race_typed!(
     # can redraw its contacts from the pause (a listed route always can, a route
     # proposing its own contacts if it is a `resumable_route`). The lists are
     # then rebuilt from those redraws, at no cost to a run that never needs them.
-    redraws = resume !== nothing && blockers && !resume.may_block &&
+    redraws = resume !== nothing && (retransmit || (blockers && !resume.may_block)) &&
         _proposal_fallback(members) &&
         all(((_, rt),) -> !proposes_own_contacts(rt) || resumable_route(rt), rts)
     may_block = resume === nothing ? blockers : (resume.may_block || redraws)
+    resume !== nothing && retransmit && !redraws && throw(
+        ArgumentError(
+            "the model given at the continuation changes the transmission, but a " *
+                "route of the paused race cannot redraw its pending contacts"
+        )
+    )
     resume !== nothing && blockers && !may_block && throw(
         ArgumentError(
             "a continuation call's `interventions`/`risks` can block contacts, " *
@@ -1018,7 +1024,9 @@ function _sellke_race_typed!(
     openings, proposals, head, represents, queue =
         _race_queue_buffers(resume, buffers, may_block, m)
     if redraws
-        _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+        _reset_proposals!(
+            queue, proposals, head, best, represents, processed, openings, resume.may_block
+        )
     end
     # An admitted action's effect is deferred onto this same queue, as an
     # event naming no member (`0`, which no case position ever is) and
@@ -1106,7 +1114,7 @@ function _sellke_race_typed!(
         queue, proposals, head, best, represents, processed, pos, state, rng, members,
         watch, snapshot, watched_keys, may_block, max_time, reinfects,
         route_projections, full_snapshot, interventions = typed_interventions,
-        creating, buffers,
+        creating, buffers, transmission,
     )
     # What tracing and the interventions' actions read as a case's contacts. A
     # route that creates contacts as it goes creates a ring member's when the
@@ -1521,7 +1529,7 @@ function _finish_race!(
             rts, race.members, contacts, introduction, watches,
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time, race.interventions
+            race.may_block, cut_by_max_time, race.interventions, race.transmission
         )
     end
     return extinct
@@ -1540,10 +1548,11 @@ function _race_queue_buffers(resume, buffers, may_block, m)
     return buffers.openings, buffers.proposals, buffers.head, buffers.represents, buffers.queue
 end
 
-# Start the proposal lists of a resumed race that kept none. Only what no
-# route redraws survives: the deferred actions and the members' seeded or
-# introduced times, which keep their place in the queue as proposals now.
-function _reset_proposals!(queue, proposals, head, best, represents, processed, openings)
+# Start the proposal lists afresh for a resumed race. `represents` indexes
+# `proposals` if the race kept lists (`lists`), else `openings`.
+function _reset_proposals!(
+        queue, proposals, head, best, represents, processed, openings, lists
+    )
     T = eltype(best)
     actions = Any[]
     _each_event(event -> event.member == 0 && push!(actions, event), queue)
@@ -1551,8 +1560,10 @@ function _reset_proposals!(queue, proposals, head, best, represents, processed, 
     kept = Tuple{Int, Int, T}[]
     for k in eachindex(best)
         w = represents[k]
-        (processed[k] || w == 0 || openings[w].infector != 0) && continue
-        push!(kept, (k, w, best[k]))
+        (processed[k] || w == 0) && continue
+        o = lists ? proposals[w].opening : w
+        openings[o].infector != 0 && continue
+        push!(kept, (k, o, best[k]))
     end
     empty!(proposals)
     resize!(head, length(best))
@@ -1617,7 +1628,7 @@ function _propose_after!(
     )
     (; state, rng, pos, processed) = race
     infector = individuals(state)[infector_id]
-    elapsed = paused - open_t
+    elapsed = max(paused - open_t, zero(paused))
     for (target_id, kernel) in route_targets(infector_id, state)
         k = get(pos, target_id, 0)
         (k == 0 || processed[k]) && continue
@@ -1676,7 +1687,8 @@ with whatever bookkeeping a route keeps on itself (such as `MassAction`'s
 cut group pairs), the members it raced over, its `contacts`/`introduction`/
 `watches`/`projections`, the case and generation caps besides `max_time`
 itself, and the buffers its queue and every other pending proposal live in.
-`may_block` is kept too, because it sized those buffers: a continuation call
+`transmission` is what the transmission of the model was built from. `may_block`
+is kept too, because it sized those buffers: a continuation call
 whose `interventions`/`risks` would recompute it differently is refused
 rather than indexing buffers sized for the old value. `cut_by_max_time` is
 `false` when a stopping rule or `max_generation` ended the race rather than
@@ -1699,6 +1711,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     may_block::Bool
     cut_by_max_time::Bool
     interventions::Tuple
+    transmission::Any
 end
 
 # Interventions are model data and stay the same during a run, so a copied
@@ -1708,7 +1721,7 @@ end
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     fields = map(fieldnames(typeof(c))) do name
         value = getfield(c, name)
-        name === :interventions ? value : Base.deepcopy_internal(value, seen)
+        name in (:interventions, :transmission) ? value : Base.deepcopy_internal(value, seen)
     end
     return typeof(c)(fields...)
 end
