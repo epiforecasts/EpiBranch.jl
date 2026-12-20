@@ -729,3 +729,46 @@ end
         @test length(individuals(state)) == n
     end
 end
+
+@testset "A continuation uses the transmission of the model it is given" begin
+    function ring(n, k)
+        return [unique([mod1(i + d, n) for d in vcat(-k:-1, 1:k)]) for i in 1:n]
+    end
+    adjacency = [unique(vcat(a, [mod1(i * 7 + 3, 600)])) for (i, a) in enumerate(ring(600, 3))]
+    adjacency = [filter(!=(i), a) for (i, a) in enumerate(adjacency)]
+    function net_model(multiplier, ivs)
+        return ModelSpec(
+            NetworkProcess(
+                adjacency,
+                PairKernel(
+                    ctx -> Exponential(1 / 0.08); calendar = Steps([20.0], [1.0, multiplier])
+                );
+                until = (:recovered,)
+            );
+            interventions = ivs,
+            progression = [
+                Transition(:infectious; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :infectious, delay = Gamma(2, 6), terminal = true),
+            ]
+        )
+    end
+    infected(state) = count(is_infected, state.individuals)
+    runs = 150
+    # With no intervention the race keeps no proposal lists, with a blocking one it does.
+    for ivs in (AbstractIntervention[], [Isolation(delay = Exponential(2.0), duration = Inf)])
+        single = [
+            infected(simulate(net_model(0.2, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
+                for r in 1:runs
+        ]
+        paused = map(1:runs) do r
+            state = simulate(net_model(1.0, ivs); n_initial = 5, max_time = 20.0, rng = StableRNG(r))
+            infected(simulate(net_model(0.2, ivs), state; max_time = 50.0, rng = StableRNG(1000 + r)))
+        end
+        unchanged = [
+            infected(simulate(net_model(1.0, ivs); n_initial = 5, max_time = 50.0, rng = StableRNG(r)))
+                for r in 1:runs
+        ]
+        @test mean(unchanged) > 1.5 * mean(single)
+        @test abs(mean(paused) - mean(single)) < 0.2 * mean(single)
+    end
+end
