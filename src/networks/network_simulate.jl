@@ -80,8 +80,6 @@ function _network_targets(model::NetworkProcess, from)
     )
 end
 
-# A continuation given a model with another edge kernel draws every pending
-# contact again from it, on the paused run's contact network.
 function continuation_transmission(model::NetworkProcess, state, continuation)
     model.edge_kernel === continuation.transmission && return nothing
     from = something(model.from, infectious_from(state.transitions))

@@ -199,10 +199,8 @@ function simulate(
     )
 end
 
-# What a continuation takes from the model it is given where its transmission
-# differs from the paused run's: a named tuple of `routes`, `watches`,
-# `projections` and `transmission`, which the race then uses to redraw every
-# pending contact. `nothing` keeps the paused run's routes.
+# A named tuple of `routes`, `watches`, `projections` and `transmission` where
+# the model's transmission differs from the paused run's, else `nothing`.
 continuation_transmission(process, state, continuation) = nothing
 
 # Shared by both `simulate` continuation methods (a bare process and a

@@ -972,9 +972,6 @@ function _sellke_race_typed!(
     # can redraw its contacts from the pause (a listed route always can, a route
     # proposing its own contacts if it is a `resumable_route`). The lists are
     # then rebuilt from those redraws, at no cost to a run that never needs them.
-    # A continuation that changed the transmission (`retransmit`) redraws every
-    # pending contact from the new routes, and so keeps the lists whether or
-    # not anything can block.
     redraws = resume !== nothing && (retransmit || (blockers && !resume.may_block)) &&
         _proposal_fallback(members) &&
         all(((_, rt),) -> !proposes_own_contacts(rt) || resumable_route(rt), rts)
@@ -1541,10 +1538,8 @@ function _race_queue_buffers(resume, buffers, may_block, m)
     return buffers.openings, buffers.proposals, buffers.head, buffers.represents, buffers.queue
 end
 
-# Start the proposal lists afresh for a resumed race, whether it kept lists
-# (`lists`, so `represents` indexes `proposals`) or not (it indexes `openings`).
-# Only what no route redraws survives: the deferred actions and the members'
-# seeded or introduced times, which keep their place in the queue as proposals now.
+# Start the proposal lists afresh for a resumed race. `represents` indexes
+# `proposals` if the race kept lists (`lists`), else `openings`.
 function _reset_proposals!(
         queue, proposals, head, best, represents, processed, openings, lists
     )
@@ -1682,9 +1677,8 @@ with whatever bookkeeping a route keeps on itself (such as `MassAction`'s
 cut group pairs), the members it raced over, its `contacts`/`introduction`/
 `watches`/`projections`, the case and generation caps besides `max_time`
 itself, and the buffers its queue and every other pending proposal live in.
-`transmission` is what the model's transmission was built from, which a
-continuation compares with its own model's to see whether to redraw the pending
-contacts. `may_block` is kept too, because it sized those buffers: a continuation call
+`transmission` is what the model's transmission was built from. `may_block`
+is kept too, because it sized those buffers: a continuation call
 whose `interventions`/`risks` would recompute it differently is refused
 rather than indexing buffers sized for the old value. `cut_by_max_time` is
 `false` when a stopping rule or `max_generation` ended the race rather than
@@ -1714,7 +1708,6 @@ end
 # continuation keeps the same objects. A continued run finds the interventions
 # added since the pause by identity, and a deep-copied intervention holding a
 # vector (a `DiscreteNonParametric` delay, say) is not identical to the model's.
-# `transmission` is likewise compared by identity with the next model's.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     fields = map(fieldnames(typeof(c))) do name
         value = getfield(c, name)
