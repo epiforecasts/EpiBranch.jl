@@ -1677,7 +1677,7 @@ with whatever bookkeeping a route keeps on itself (such as `MassAction`'s
 cut group pairs), the members it raced over, its `contacts`/`introduction`/
 `watches`/`projections`, the case and generation caps besides `max_time`
 itself, and the buffers its queue and every other pending proposal live in.
-`transmission` is what the model's transmission was built from. `may_block`
+`transmission` is what the transmission of the model was built from. `may_block`
 is kept too, because it sized those buffers: a continuation call
 whose `interventions`/`risks` would recompute it differently is refused
 rather than indexing buffers sized for the old value. `cut_by_max_time` is

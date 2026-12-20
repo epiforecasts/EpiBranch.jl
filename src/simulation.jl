@@ -200,7 +200,7 @@ function simulate(
 end
 
 # A named tuple of `routes`, `watches`, `projections` and `transmission` where
-# the model's transmission differs from the paused run's, else `nothing`.
+# the transmission of the model differs from that of the paused run, else `nothing`.
 continuation_transmission(process, state, continuation) = nothing
 
 # Shared by both `simulate` continuation methods (a bare process and a
