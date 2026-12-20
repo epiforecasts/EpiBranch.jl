@@ -908,12 +908,9 @@ end
 end
 
 @testset "FlagOnly follow_up limits isolation through a trace" begin
-    function ring(n)
-        return [[mod1(i - 1, n), mod1(i + 1, n)] for i in 1:n]
-    end
     function isolated_gaps(follow_up)
         spec = ModelSpec(
-            NetworkProcess(ring(400), Exponential(40.0); from = :onset, until = (:recovered,));
+            NetworkProcess([[mod1(i - 1, 400), mod1(i + 1, 400)] for i in 1:400], Exponential(40.0); from = :onset, until = (:recovered,));
             progression = [
                 Transition(:onset; from = :infection, delay = Gamma(2, 3)),
                 Transition(:recovered; from = :onset, delay = Gamma(2, 30), terminal = true),

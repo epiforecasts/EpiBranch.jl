@@ -546,10 +546,8 @@ their own self-reported isolation or the later of the trace time and their
 symptom onset. An asymptomatic contact is never isolated this way.
 
 `follow_up` is the number of days after the trace for which the contact is
-followed. A contact whose onset comes later than that is no longer isolated
-because of the trace, and is found as any other case is. The default follows
-the contact for the rest of the run. The trace stays on record either way
-([`is_traced`](@ref), `:trace_time`).
+followed. A contact whose onset comes later is not isolated because of the
+trace; the trace stays on record ([`is_traced`](@ref), `:trace_time`).
 """
 struct FlagOnly{F <: Real} <: TraceAction
     follow_up::F
