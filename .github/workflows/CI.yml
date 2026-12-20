@@ -45,13 +45,18 @@ jobs:
           cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }}
           include-matrix: false
       - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1.7.0
+      # Coverage is measured on the LTS release only. With coverage on, Julia
+      # builds every dependency a second time for that setting, which took
+      # ten of the 27 minutes of a job on the current release.
       - uses: julia-actions/julia-runtest@e89ac6c957d7c4d7e0cb3162f12d8290a008f9d1 # v1.13.0
         with:
-          coverage: true
+          coverage: ${{ matrix.version == 'lts' }}
         env:
           EPIBRANCH_TEST_GROUP: ${{ matrix.group }}
       - uses: julia-actions/julia-processcoverage@03114f09f119417c3242a9fb6e0b722676aedf38 # v1.2.2
+        if: matrix.version == 'lts'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: matrix.version == 'lts'
         with:
           files: lcov.info
           # One flag per group: a group that fails to upload keeps its last
