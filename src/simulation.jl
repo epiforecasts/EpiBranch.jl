@@ -195,15 +195,21 @@ function simulate(
     )
     return _continue_sellke!(
         state, rng, max_time, interventions(model), transmission_risks(model),
-        recorder(model)
+        recorder(model), model
     )
 end
+
+# A named tuple of `routes`, `watches`, `projections` and `transmission` where
+# the transmission of the model differs from that of the paused run, else `nothing`.
+continuation_transmission(process, state, continuation) = nothing
 
 # Shared by both `simulate` continuation methods (a bare process and a
 # `ModelSpec`): resume `state`'s leftover race to `max_time`, with the
 # modelling layers a continuation needs (not `attributes`, `progression` or
 # `observation`, which do not reach the race again) supplied explicitly.
-function _continue_sellke!(state::SimulationState, rng, max_time, ivs, risks, recorder_)
+function _continue_sellke!(
+        state::SimulationState, rng, max_time, ivs, risks, recorder_, process
+    )
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && return state
     max_time > continuation.max_time || throw(
@@ -212,13 +218,17 @@ function _continue_sellke!(state::SimulationState, rng, max_time, ivs, risks, re
                 "($(continuation.max_time)) to continue it"
         )
     )
+    changed = continuation_transmission(process, state, continuation)
     extinct = _sellke_race!(
         state, continuation.members, rng;
-        routes = continuation.rts,
+        routes = changed === nothing ? continuation.rts : changed.routes,
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
         contacts = continuation.contacts, risks,
-        introduction = continuation.introduction, watches = continuation.watches,
-        projections = continuation.projections, max_time,
+        introduction = continuation.introduction,
+        watches = changed === nothing ? continuation.watches : changed.watches,
+        projections = changed === nothing ? continuation.projections : changed.projections,
+        transmission = changed === nothing ? continuation.transmission : changed.transmission,
+        retransmit = changed !== nothing, max_time,
         max_generation = continuation.max_generation,
         stopping_rules = continuation.stopping_rules, recorder = recorder_,
         resume = continuation

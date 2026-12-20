@@ -629,7 +629,7 @@ function simulate(
     end
     _continue_sellke!(
         state, rng, max_time, spec.interventions, transmission_risks(spec.process),
-        spec.recorder
+        spec.recorder, spec.process
     )
     return _classify_cases!(state, spec.case_definition, max_time)
 end
