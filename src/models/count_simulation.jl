@@ -305,10 +305,10 @@ Fields:
 - `extinct`: whether transmission had died out. At a `max_time` cut, whether no
   infection from the cases so far is still due.
 """
-mutable struct CountSimulationState{M, L, R <: CountRules} <: AbstractSimulationState
+mutable struct CountSimulationState{M, L} <: AbstractSimulationState
     model::M
     layers::L
-    rule::R
+    rule::CountRules
     counts::Vector{Int}
     max_generation::Union{Nothing, Int}
     max_cases::Union{Nothing, Int}
@@ -845,7 +845,9 @@ end
 
 Continue `state`, a [`CountSimulationState`](@ref), up to a later `max_time`.
 Every cohort already there keeps the infectiousness it was given, so the
-continuation extends the same run. `state` is mutated in place and returned.
+continuation extends the same run. The reproduction number of `model` applies
+from the next day on. The rest of its count rule must match the state's, or an
+`ArgumentError` is raised. `state` is mutated in place and returned.
 The people built from it so far are dropped and built again when next asked
 for. Like the run it continues, it stops once `max_cases` is reached. `model`
 must still run on the count-level path.
@@ -854,10 +856,18 @@ function simulate(
         model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState;
         max_time::Real, rng::AbstractRNG = state.rng
     )
-    count_rule(model) === nothing && throw(
+    rule = count_rule(model)
+    rule === nothing && throw(
         ArgumentError(
             "$(typeof(model)) does not run on the count-level path, so it cannot " *
                 "continue a CountSimulationState"
+        )
+    )
+    rules = _as_rules(rule)
+    _same_but_R(state.rule, rules) || throw(
+        ArgumentError(
+            "the rule of `model` differs from the state's in more than the " *
+                "reproduction number, so the state cannot be continued under it"
         )
     )
     max_time >= state.day || throw(
@@ -865,8 +875,26 @@ function simulate(
             "max_time ($max_time) must not be before the state's own day ($(state.day))"
         )
     )
+    state.rule = rules
     state.rng = rng
     return _count_advance!(state, max_time)
+end
+
+_same_but_R(a::CountRules, b::CountRules) =
+    size(a.channels) == size(b.channels) && a.allocation == b.allocation &&
+    length(a.campaigns) == length(b.campaigns) &&
+    all(_same_value(x, y) for (x, y) in zip(a.campaigns, b.campaigns)) &&
+    all(_same_but_R(x, y) for (x, y) in zip(a.channels, b.channels))
+_same_but_R(a::CountRule, b::CountRule) = _same_value(a.ν, b.ν) && a.g == b.g
+_same_but_R(a::OffspringCountRule, b::OffspringCountRule) = _same_value(a.law, b.law) && a.g == b.g
+_same_but_R(a, b) = false
+
+# Equality by content. `==` on a struct holding arrays compares the arrays by
+# identity, and a rebuilt but equal distribution or campaign would differ.
+function _same_value(a, b)
+    a == b && return true
+    (typeof(a) == typeof(b) && !isbits(a) && fieldcount(typeof(a)) > 0) || return false
+    return all(_same_value(getfield(a, i), getfield(b, i)) for i in 1:fieldcount(typeof(a)))
 end
 
 """
