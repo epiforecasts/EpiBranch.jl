@@ -155,6 +155,95 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         )
     end
 
+    @testset "contact tracing and ring vaccination act during the step" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.8,
+                    delay_to_immunity = 10.0
+                ),
+            ]
+        )
+        for seed in 1:6
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            doses = count(ind -> haskey(ind.state, :vaccination_time), individuals(state))
+            levels = continue_with_infections!(
+                model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
+            )
+            @test state.cumulative_cases == length(before) + 3
+            @test levels[1] > 0
+            @test count(ind -> haskey(ind.state, :vaccination_time), individuals(state)) >
+                doses
+        end
+    end
+
+    @testset "an action applied mid-step protects its person from later draws" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 1.0, all_or_nothing_efficacy = 1.0, coverage = 0.5,
+                    delay_to_immunity = 0.1
+                ),
+            ]
+        )
+        immune_before_end = 0
+        for seed in 1:6
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            continue_with_infections!(
+                model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
+            )
+            for ind in individuals(state)
+                is_infected(ind) && ind.id ∉ before || continue
+                # Nobody is infected once their dose has taken effect.
+                @test ind.infection_time < immunity_time(ind)
+            end
+            last_draw = maximum(
+                ind.infection_time for ind in individuals(state)
+                    if is_infected(ind) && ind.id ∉ before
+            )
+            immune_before_end += count(
+                ind -> 4.0 < immunity_time(ind) < last_draw, individuals(state)
+            )
+        end
+        # Doses took effect before the last draw, so the check above could have failed.
+        @test immune_before_end > 0
+    end
+
+    @testset "other blocks are refused alongside actions" begin
+        mixed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                PartialBlock(),
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        state = simulate(mixed; n_initial = 3, max_time = 5.0, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            mixed, state, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+    end
+
     @testset "refusals leave the state unchanged" begin
         model = ModelSpec(
             NetworkProcess(band(60, 3), Exponential(5.0)); progression = recover(8.0)

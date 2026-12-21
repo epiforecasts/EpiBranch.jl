@@ -200,8 +200,13 @@ contacts over the step (`NaN` if nothing was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
-[`MixingProcess`](@ref)), and have no introductions. Interventions must not
-propose actions, and any contact they block must be blocked for good, through an infectious removal time or
+[`MixingProcess`](@ref)), and have no introductions. Interventions may propose
+actions, such as contact tracing and ring vaccination; those due up to each
+drawn infection are applied before the hazards are listed again, the rest at
+`max_time`. A draw fails if an action has protected its person. The next draw
+starts from the time of the failed one. The level is approximate because it
+counts the hazard of contacts with that person up to the failed draw. Any
+contact an intervention blocks must be blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
 `state` unchanged. Afterwards `state` is paused at `max_time`.
@@ -244,12 +249,6 @@ function continue_with_infections!(
         )
     )
     ivs = interventions(model)
-    any(proposes_actions, ivs) && throw(
-        ArgumentError(
-            "an intervention that proposes actions acts during the step, so its " *
-                "effect on the hazards cannot be listed"
-        )
-    )
     work, levels = nothing, nothing
     for _ in 1:_MAX_STEP_ATTEMPTS
         work = copy(state)
@@ -291,6 +290,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     # Keeps the queue from emptying, which would end the race as extinct.
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
+    acting = any(proposes_actions, ivs)
     t = t0
     while any(>(0), values(remaining))
         pairs = _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t)
@@ -328,19 +328,26 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         pick = ps[_pick(state.rng, weights)]
         target = _pick_target(state.rng, pick.target)
         event_time = pick.open + (tau - pick.open)
+        # The last event and the end of the step are adjacent floats.
+        event_time > t || throw(_StuckStep())
         _step_race!(
             state, model, _forced_route(pick.infector, target, tau - pick.open),
             event_time
         )
-        is_infected(individuals(state)[target]) || throw(
-            ArgumentError(
-                "the contact drawn from person $(pick.infector) to $target was " *
-                    "blocked by a risk whose hazard cannot be listed"
+        t = event_time
+        if !is_infected(individuals(state)[target])
+            # A listed contact fails only if an action has protected the target since the
+            # hazards were listed. A block that cannot be listed is refused at listing.
+            acting || throw(
+                ArgumentError(
+                    "the contact drawn from person $(pick.infector) to $target was " *
+                        "blocked by a risk whose hazard cannot be listed"
+                )
             )
-        )
+            continue
+        end
         push!(infectors, target)
         remaining[winner] -= 1
-        t = event_time
     end
     pairs = _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t)
     for g in keys(hazard)
