@@ -1,1 +1,1 @@
-Arrivals from `IntroducedCases` now record `:infection_route = :arrival` instead of `:external`, so a finished run tells them apart from infections under `IntroductionHazard`, which keep `:external`. Code that read `:external` to find `IntroducedCases` arrivals must now read `:arrival`.
+Arrivals from `IntroducedCases` now record `:infection_route = :arrival` instead of `:external`. A finished run can then distinguish them from infections under `IntroductionHazard`, which keep `:external`. Code that read `:external` to find `IntroducedCases` arrivals must now read `:arrival`.
