@@ -536,13 +536,27 @@ function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
     return nothing
 end
 
-"""Record the contact as traced without quarantining them: they keep
+"""
+    FlagOnly(; follow_up = Inf)
+
+Record the contact as traced without quarantining them: they keep
 transmitting until they would be isolated as a case. If they develop
 symptoms, [`Isolation`](@ref) then isolates them at whichever comes first,
 their own self-reported isolation or the later of the trace time and their
-symptom onset. An asymptomatic contact is never isolated this way."""
-struct FlagOnly <: TraceAction end
-function apply_trace!(::FlagOnly, contact, state, trace_time, rng)
+symptom onset. An asymptomatic contact is never isolated this way.
+
+`follow_up` is the number of days after the trace for which the contact is
+followed. A contact whose onset comes later is not isolated because of the
+trace; the trace stays on record ([`is_traced`](@ref), `:trace_time`).
+"""
+struct FlagOnly{F <: Real} <: TraceAction
+    follow_up::F
+end
+function FlagOnly(; follow_up::Real = Inf)
+    follow_up >= 0 || throw(ArgumentError("`follow_up` must not be negative, got $follow_up."))
+    return FlagOnly(follow_up)
+end
+function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     is_asymptomatic(contact) && return nothing
@@ -553,7 +567,7 @@ function apply_trace!(::FlagOnly, contact, state, trace_time, rng)
     # A contact reached by several infectors keeps its earliest trace.
     ind_onset = onset_time(contact)
     traced_iso = isnan(ind_onset) ? trace_time : max(ind_onset, trace_time)
-    flag_for_isolation!(contact, traced_iso)
+    flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up)
     return nothing
 end
 
@@ -1133,6 +1147,7 @@ function keep_active(ct::ContactTracing, state, targets, is_new)
     for t in targets
         is_traced(t) || continue
         get(t.state, :_ring_remaining, 0)::Int > 0 || continue
+        get(t.state, :_walk_hops, 0)::Int < ct.depth || continue
         push!(ids, t.id)
     end
     return ids

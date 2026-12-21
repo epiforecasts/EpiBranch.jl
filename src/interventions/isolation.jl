@@ -374,11 +374,11 @@ end
 
 # When a test-positive case isolates itself: the trigger time plus the delay.
 function _self_isolation_time(iso::Isolation, individual, state)
-    delay = _sample_time(
-        iso.delay,
-        stream(state.rng, individual.id, (:isolation, :delay)), individual
+    reference = isolation_reference_time(iso.trigger, individual, state)
+    delay = _isolation_delay(
+        iso, stream(state.rng, individual.id, (:isolation, :delay)), individual, reference
     )
-    return isolation_reference_time(iso.trigger, individual, state) + delay
+    return reference + delay
 end
 
 # The likelihood reads the stretch a lapsing isolation removed the host for.
@@ -531,8 +531,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     # before its own infection is settled, when the onset is not yet known, so
     # the recorded time is held back to the onset.
     onset = onset_time(individual)
-    traced_time = isnan(onset) ? Inf :
-        max(traced_isolation_time(individual), onset)
+    traced_time = isnan(onset) ? Inf : _traced_isolation_at(individual, onset)
     # A trigger that never happens for the case gives `NaN`, which must not
     # swallow a traced isolation in the `min` below.
     test_time = is_test_positive(individual) ?

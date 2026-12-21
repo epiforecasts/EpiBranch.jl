@@ -1,0 +1,28 @@
+name: Cache Cleanup
+
+# Every pull request saves Julia caches of its own, 0.5 to 1.7 GB per Julia
+# version. Open pull requests together exceed the repository's 10 GB cache
+# limit, and GitHub then evicts main's caches too, so jobs on main and on new
+# pull requests rebuild every dependency. This deletes a pull request's caches
+# once it is closed or merged.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cache-cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete the caches of the pull request
+        run: |
+          gh cache list --ref "refs/pull/$PR/merge" --limit 100 --json id --jq '.[].id' |
+            xargs -r -n1 gh cache delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}

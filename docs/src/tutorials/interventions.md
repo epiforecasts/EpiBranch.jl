@@ -159,6 +159,8 @@ happens to a traced contact:
   transmitting. If they develop symptoms, they are isolated at onset or at
   the trace, whichever is later, unless the usual onset-to-isolation delay
   would isolate them sooner. Asymptomatic contacts are never isolated.
+  `FlagOnly(follow_up = 21.0)` follows a contact for 21 days after the trace:
+  one whose onset comes later is not isolated because of the trace.
 - `action = RecordOnly()` only records the trace (`is_traced`, `trace_time`).
 
 Until the section on scheduled interventions, isolation and quarantine last
