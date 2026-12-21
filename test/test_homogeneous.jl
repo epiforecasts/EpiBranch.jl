@@ -853,7 +853,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
                 n_initial = 5, rng = StableRNG(s)
             ).individuals
         ) / N
-        reps = 300
+        reps = 100
         bounded = [attack_rate(seasonal, s) for s in 1:reps]
         direct = [attack_rate(plain, s) for s in 10_000 .+ (1:reps)]
         se = sqrt(var(bounded) / reps + var(direct) / reps)

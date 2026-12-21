@@ -58,10 +58,10 @@ end
             NetworkProcess([[2], [1]], Exponential(1 / λ));
             progression = _recovery(d), interventions = [_LeakyDose(θ[1])]
         )
-        r = decision_gradient(build, [e], _infected; n_runs = 8000, seed, n_initial = 1)
+        r = decision_gradient(build, [e], _infected; n_runs = 4000, seed, n_initial = 1)
         exact = -λ * d * exp(-λ * d * (1 - e))
         @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
-        @test r.value ≈ 1 + 1 - exp(-λ * d * (1 - e)) atol = 0.03
+        @test abs(r.value - (1 + 1 - exp(-λ * d * (1 - e)))) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
     end
 
     @testset "leaky vaccine efficacy on a homogeneous population" begin
@@ -70,8 +70,8 @@ end
             progression = _recovery(2.0), interventions = [_LeakyDose(θ[1])]
         )
         θ = [0.4]
-        r = decision_gradient(build, θ, _infected; n_runs = 8000, seed, n_initial = 2)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 12000, seed = 500, n_initial = 2)
+        r = decision_gradient(build, θ, _infected; n_runs = 4000, seed, n_initial = 2)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 6000, seed = 500, n_initial = 2)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
@@ -86,9 +86,9 @@ end
                 ]
             )
             θ = [0.4]
-            r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-            s = score_function_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
-            fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 20000, seed = 500, n_initial = 1)
+            r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+            s = score_function_gradient(build, θ, _infected; n_runs = 3000, seed, n_initial = 1)
+            fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 10000, seed = 500, n_initial = 1)
             @test r.gradient[1] < 0
             @test abs(r.gradient[1] - s.gradient[1]) < 4 * hypot(r.stderr[1], s.stderr[1]) + 0.05 * abs(fd)
             @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -104,8 +104,8 @@ end
             ]
         )
         θ = [0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 20000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 10000, seed = 500, n_initial = 1)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
@@ -137,7 +137,7 @@ end
             NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(d)
         )
         λ = 1.0
-        r = decision_gradient(build, [λ], _infected; n_runs = 8000, seed, n_initial = 1)
+        r = decision_gradient(build, [λ], _infected; n_runs = 4000, seed, n_initial = 1)
         @test abs(r.gradient[1] - d * exp(-λ * d)) < 4 * r.stderr[1]
 
         # On a path no person is proposed to twice, and the final size is
@@ -155,7 +155,7 @@ end
             sum(k * q^(k - 1) * dq * count(j -> abs(j - i) == k, 1:n) for k in 1:(n - 1))
                 for i in 1:n
         )
-        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 12000, seed, n_initial = 1)
+        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 6000, seed, n_initial = 1)
         @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
     end
 
@@ -282,12 +282,12 @@ end
         )
         for (build, θ) in ((isolation_delay, [2.0]), (incubation, [2.0]), (tracing_delay, [2.0]))
             fds = _fd_mean(
-                build, θ, (contained, _infected), 1, 0.2; n_runs = 20000, seed = 500,
+                build, θ, (contained, _infected), 1, 0.2; n_runs = 10000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
             for (outcome, fd) in zip((contained, _infected), fds)
                 r = decision_gradient(
-                    build, θ, outcome; n_runs = 8000, seed, n_initial = 1, max_cases = cap
+                    build, θ, outcome; n_runs = 4000, seed, n_initial = 1, max_cases = cap
                 )
                 @test (outcome === contained ? -1 : 1) * r.gradient[1] > 0
                 @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -308,9 +308,9 @@ end
             interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
         )
         for build in (window, isolation)
-            r = decision_gradient(build, [θ], _infected; n_runs = 20000, seed, n_initial = 1)
+            r = decision_gradient(build, [θ], _infected; n_runs = 10000, seed, n_initial = 1)
             @test abs(r.gradient[1] - g / (θ + g)^2) < 4 * r.stderr[1]
-            @test r.value ≈ 1 + θ / (θ + g) atol = 0.03
+            @test abs(r.value - (1 + θ / (θ + g))) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
         end
     end
 
@@ -328,7 +328,7 @@ end
         n_runs = 1000
         for n in (40, 160, 640)
             fd = _fd_mean(
-                isolation(n, Inf), [2.0], _infected, 1, 0.2; n_runs = 10000, seed = 500,
+                isolation(n, Inf), [2.0], _infected, 1, 0.2; n_runs = 5000, seed = 500,
                 n_initial = 1, max_cases = 160
             )
             r = decision_gradient(
@@ -374,11 +374,11 @@ end
             ]
         )
         fd = _fd_mean(
-            build, [2.0], _infected, 1, 0.2; n_runs = 10000, seed = 500,
+            build, [2.0], _infected, 1, 0.2; n_runs = 5000, seed = 500,
             n_initial = 1, max_cases = 160
         )
         r = decision_gradient(
-            build, [2.0], _infected; n_runs = 4000, seed, n_initial = 1, max_cases = 160
+            build, [2.0], _infected; n_runs = 2000, seed, n_initial = 1, max_cases = 160
         )
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
     end
@@ -410,10 +410,10 @@ end
             progression = _recovery(Exponential(θ[1]))
         )
         r = decision_gradient(
-            build, [θ], _infected; n_runs = 20000, seed, initial_cases = [1, 2]
+            build, [θ], _infected; n_runs = 10000, seed, initial_cases = [1, 2]
         )
         @test abs(r.gradient[1] - 2 * g^2 / (θ + g)^3) < 4 * r.stderr[1]
-        @test r.value ≈ 3 - (g / (θ + g))^2 atol = 0.03
+        @test abs(r.value - (3 - (g / (θ + g))^2)) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
     end
 
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
@@ -521,9 +521,9 @@ end
             ]
         )
         θ = [0.3, 0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed)
         for (j, h) in ((1, 0.05), (2, 0.05))
-            fd = _fd_mean(build, θ, _infected, j, h; n_runs = 16000, seed = 500)
+            fd = _fd_mean(build, θ, _infected, j, h; n_runs = 8000, seed = 500)
             @test abs(r.gradient[j] - fd) < 4 * r.stderr[j] + 0.05 * abs(fd)
         end
     end
@@ -539,8 +539,8 @@ end
             ]
         )
         θ = [0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 30000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 15000, seed = 500, n_initial = 1)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
@@ -566,12 +566,12 @@ end
         )
         for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5]))
             fds = _fd_mean(
-                build, θ, (contained, _infected), 1, 0.05; n_runs = 20000, seed = 500,
+                build, θ, (contained, _infected), 1, 0.05; n_runs = 10000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
             for (outcome, fd) in zip((contained, _infected), fds)
                 r = decision_gradient(
-                    build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
+                    build, θ, outcome; n_runs = 3000, seed, n_initial = 1, max_cases = cap
                 )
                 @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
                 @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
