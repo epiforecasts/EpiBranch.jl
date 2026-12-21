@@ -764,7 +764,10 @@ function _walk_ring!(
         # its own account. `_trace_pair!` reads this to trace from such a
         # `src` as a ring member only, rather than reseeding.
         hopped = src !== infector
-        hopped && (src.state[:_ring_hop] = true)
+        if hopped
+            src.state[:_ring_hop] = true
+            src.state[:_walk_origin] = infector.id
+        end
         for iv in interventions
             if timed
                 trace_contacts!(iv, state, src, pending, not_before)
@@ -772,7 +775,10 @@ function _walk_ring!(
                 trace_contacts!(iv, state, src, pending)
             end
         end
-        hopped && delete!(src.state, :_ring_hop)
+        if hopped
+            delete!(src.state, :_ring_hop)
+            delete!(src.state, :_walk_origin)
+        end
         for ind in pending
             push!(visited, ind.id)
         end

@@ -906,7 +906,9 @@ function _trace_pair!(
             infector.state, :trace_time, trigger_time(TraceEveryone(), infector, state)
         )
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
-        origin = get(infector.state, :trace_origin, infector.id)::Int
+        # The case that started the running walk, set by `_walk_ring!` on a
+        # member it passes through; the walk's own root is its origin.
+        origin = get(infector.state, :_walk_origin, infector.id)::Int
         _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&

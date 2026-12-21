@@ -391,6 +391,30 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         # offered: a ring past the case's own neighbours included.
         @test reached == Set([2, 3, 4])
 
+        # Two detected cases whose walks share a member: a person only the
+        # later walk reaches takes that walk's case as origin, even when it
+        # passes through a member whose own kept trace is from the earlier
+        # walk. Edges 1-2, 2-3, 3-4, 4-5 and 4-6; cases 1 and 5, with 1
+        # detected first. The walk from 1 stops at 4, which the walk from 5
+        # reaches with budget to spare and grows from.
+        let ct = ContactTracing(TraceEveryone(), 1.0, Dirac(0.0), Quarantine(duration = Inf); depth = 3)
+            state = empty_state(; rng = StableRNG(1))
+            EpiBranch.add_individuals!(state, 6, [ct])
+            inds = individuals(state)
+            for (id, t) in ((1, 1.0), (5, 5.0))
+                inds[id].state[:infected] = true
+                inds[id].infection_time = 0.0
+                set_isolated!(inds[id], t; release_time = Inf)
+            end
+            adj = Dict(1 => [2], 2 => [1, 3], 3 => [2, 4], 4 => [3, 5, 6], 5 => [4], 6 => [4])
+            contacts = (i, st) -> adj[i]
+            pos = Dict(i => i for i in 1:6)
+            EpiBranch._trace_from!(state, inds[1], [ct], contacts, pos)
+            EpiBranch._trace_from!(state, inds[5], [ct], contacts, pos)
+            @test inds[4].state[:trace_origin] == 1
+            @test inds[6].state[:trace_origin] == 5
+        end
+
         # The ring stops at its radius.
         inds, reached = walk(2)
         @test is_traced(inds[3])
