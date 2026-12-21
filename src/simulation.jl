@@ -201,7 +201,14 @@ end
 
 # A named tuple of `routes`, `watches`, `projections` and `transmission` where
 # the transmission of the model differs from that of the paused run, else `nothing`.
-continuation_transmission(process, state, continuation) = nothing
+function continuation_transmission(process, state, continuation)
+    marker = continuation.transmission
+    marker isa _StepMarker || return nothing
+    return (;
+        routes = continuation.rts, watches = continuation.watches,
+        projections = continuation.projections, transmission = marker.transmission,
+    )
+end
 
 # Shared by both `simulate` continuation methods (a bare process and a
 # `ModelSpec`): resume `state`'s leftover race to `max_time`, with the

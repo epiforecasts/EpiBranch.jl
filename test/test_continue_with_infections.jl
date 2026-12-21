@@ -183,3 +183,107 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         )
     end
 end
+
+@testset "continue_with_infections! under mass action" begin
+    recover(d) = [Transition(:recovered; from = :infection, delay = d, terminal = true)]
+    group_of(ind) = ind.id <= 80 ? :a : :b
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+        progression = recover(6.0)
+    )
+
+    @testset "counts, times and infectors" begin
+        carried = Int[]
+        for seed in 1:5
+            state = simulate(model; n_initial = 3, max_time = 5.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            levels = continue_with_infections!(
+                model, state, Dict(:a => 4, :b => 3); max_time = 6.0, group = group_of
+            )
+            new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+            @test count(ind -> group_of(ind) == :a, new) == 4
+            @test count(ind -> group_of(ind) == :b, new) == 3
+            @test all(ind -> 5.0 < ind.infection_time <= 6.0, new)
+            @test all(
+                ind -> individuals(state)[ind.parent_id].infection_time < ind.infection_time,
+                new
+            )
+            @test all(>(0), values(levels))
+            @test state.continuation.max_time == 6.0
+            # Carrying on redraws the pending contacts from the original route.
+            push!(carried, simulate(model, state; max_time = 12.0).cumulative_cases)
+            @test carried[end] >= length(before) + 7
+        end
+        @test maximum(carried) > 40
+    end
+
+    @testset "other blocks are refused" begin
+        partial = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0), interventions = [PartialBlock()]
+        )
+        state = simulate(partial; n_initial = 3, max_time = 5.0, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            partial, state, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+    end
+
+    @testset "the level is the count over the summed hazard" begin
+        # Two people, one infective: the rate of the pair is β/N = 1, so the hazard
+        # equals the time at risk.
+        small = ModelSpec(
+            HomogeneousProcess(transmission_rate = 2.0, population_size = 2);
+            progression = recover(100.0)
+        )
+        state = simulate(small; initial_cases = [1], max_time = 0.001, rng = StableRNG(2))
+        levels = continue_with_infections!(
+            small, state, Dict(:x => 1); max_time = 3.0, group = ind -> :x
+        )
+        infected_at = individuals(state)[2].infection_time
+        @test levels[:x] ≈ 1 / (infected_at - 0.001)
+    end
+
+    @testset "the level averages one over counts drawn from the model" begin
+        rng = StableRNG(8)
+        levels = Float64[]
+        for _ in 1:300
+            base = simulate(model; n_initial = 4, max_time = 5.0, rng = rng)
+            natural = simulate(model, copy(base); max_time = 6.0, rng = rng)
+            counts = Dict(
+                g => count(
+                    ind -> is_infected(ind) && group_of(ind) == g &&
+                        ind.infection_time > 5.0, individuals(natural)
+                ) for g in (:a, :b)
+            )
+            lv = continue_with_infections!(
+                model, copy(base), counts; max_time = 6.0, group = group_of
+            )
+            append!(levels, values(lv))
+        end
+        @test mean(filter(!isnan, levels)) ≈ 1 atol = 0.1
+    end
+
+    @testset "mixing groups, a calendar and isolation" begin
+        by_band(ind) = ind.state[:age_band]
+        mixing = ModelSpec(
+            MixingProcess(;
+                population = Population([50, 50]), mixing_by = (:age_band,),
+                mixing = FrequencyDependent([2.0 0.5; 0.5 2.0]),
+                calendar = Steps([2.0], [1.0, 2.0])
+            );
+            progression = recover(6.0),
+            interventions = [Isolation(delay = Exponential(1.0), duration = Inf)]
+        )
+        for seed in 1:3
+            state = simulate(mixing; n_initial = 3, max_time = 1.5, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            levels = continue_with_infections!(
+                mixing, state, Dict(1 => 2, 2 => 1); max_time = 3.0, group = by_band
+            )
+            new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+            @test count(ind -> by_band(ind) == 1, new) == 2
+            @test count(ind -> by_band(ind) == 2, new) == 1
+            @test all(>(0), values(levels))
+        end
+    end
+end

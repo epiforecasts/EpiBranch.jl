@@ -1,0 +1,1 @@
+`continue_with_infections!` also continues a paused `HomogeneousProcess` or `MixingProcess` run with a given number of people infected in each group, drawn from the mass-action hazards of the pending contacts.
