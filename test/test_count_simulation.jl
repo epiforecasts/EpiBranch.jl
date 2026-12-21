@@ -1261,7 +1261,7 @@ end
         @test state.counts == [counts; 30; 20]
         @test state.day == 5
         @test levels[1] ≈ 30 / mean_due(length(counts) + 1)
-        # The second day is caused by people infected on the first, which the step includes.
+        # The step counts people infected on the first day as causes of the second.
         counts2 = [counts; 30]
         due2 = sum(R * gt.p[l] * counts2[length(counts2) + 1 - l] for l in 1:3)
         @test levels[2] ≈ 20 / due2

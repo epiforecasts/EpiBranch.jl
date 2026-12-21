@@ -100,7 +100,7 @@ state
 
 ## Continuing with given infections
 
-[`continue_with_infections!`](@ref) takes the number infected in each type on each day in place of the Poisson draw, and returns the level of transmission each count implies: the count over the mean number due. Days go in order, so a step of one day has no infections caused within it. The model must not use an [`EpiBranch.OffspringCountRule`](@ref).
+[`continue_with_infections!`](@ref) takes the number infected in each type on each day in place of the Poisson draw, and returns the level of transmission each count implies: the count over the mean number due. Days go in order. A step of one day has no infections caused within it. The model must not use an [`EpiBranch.OffspringCountRule`](@ref).
 
 ```julia
 # Type rows, day columns: 30, 25 and 20 people on the next three days.
