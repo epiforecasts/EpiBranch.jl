@@ -523,7 +523,7 @@ levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
 simulate(model, state; max_time = 10.0)    # carries on from day 5
 ```
 
-An intervention can be used if it ends a person's infectious period (isolation) or blocks contacts for good and declares it with `EpiBranch.standing_block`. Any other blocking intervention, or one that proposes actions, is refused with an error. The same call works on the state of a [`HomogeneousProcess`](@ref) or a [`MixingProcess`](@ref), where every pair of people is in contact at the rate the model gives it.
+An intervention can be used if it ends a person's infectious period (isolation) or blocks contacts for good and declares it with `EpiBranch.standing_block`. An intervention that proposes actions, such as [`ContactTracing`](@ref) or [`RingVaccination`](@ref), is also supported: its actions are applied up to each drawn infection and the rest at `max_time`. Any other blocking intervention is refused with an error. The same call works on the state of a [`HomogeneousProcess`](@ref) or a [`MixingProcess`](@ref), where every pair of people is in contact at the rate the model gives it.
 
 ## Fitting on a network
 
