@@ -204,8 +204,9 @@ or one of mass-action mixing ([`HomogeneousProcess`](@ref),
 actions, such as contact tracing and ring vaccination; those due up to each
 drawn infection are applied before the hazards are listed again, the rest at
 `max_time`. A draw fails if an action has protected its person. The next draw
-starts from the time of the failed one. Any contact an intervention blocks must
-be blocked for good, through an infectious removal time or
+starts from the time of the failed one, and the level then counts the hazard of
+contacts with that person up to the failed draw, so it is approximate. Any
+contact an intervention blocks must be blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
 `state` unchanged. Afterwards `state` is paused at `max_time`.
@@ -333,7 +334,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         )
         t = event_time
         if !is_infected(individuals(state)[target])
-            # An action may have protected the target since the hazards were listed.
+            # A listed contact fails only when an action has protected the target since the
+            # hazards were listed: a block that cannot be listed is refused when listing.
             acting || throw(
                 ArgumentError(
                     "the contact drawn from person $(pick.infector) to $target was " *

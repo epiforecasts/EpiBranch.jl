@@ -229,6 +229,21 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         @test immune_before_end > 0
     end
 
+    @testset "other blocks are refused alongside actions" begin
+        mixed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                PartialBlock(),
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        state = simulate(mixed; n_initial = 3, max_time = 5.0, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            mixed, state, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+    end
+
     @testset "refusals leave the state unchanged" begin
         model = ModelSpec(
             NetworkProcess(band(60, 3), Exponential(5.0)); progression = recover(8.0)
