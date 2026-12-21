@@ -443,4 +443,9 @@ end
     infected = count(is_infected, individuals(state))
     @test infected == n0 + 39
     @test length(state.continuation.buffers.openings) <= infected + 3
+    # The next step reads the open infectors from the state, not from everyone realised.
+    listed = state.continuation.transmission.infectors
+    @test all(i -> is_infected(individuals(state)[i]), listed)
+    @test length(listed) < infected
+    @test allunique(listed)
 end

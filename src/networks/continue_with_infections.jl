@@ -5,9 +5,13 @@ struct _ForcedStep{P, R}
     process::P
     route::R
 end
+# `infectors` lists the infected people whose window may still be open, kept so the next
+# step need not scan everyone realised.
 struct _StepMarker{T}
     transmission::T
+    infectors::Union{Nothing, Vector{Int}}
 end
+_StepMarker(transmission) = _StepMarker(transmission, nothing)
 
 struct _StuckStep <: Exception end
 const _MAX_STEP_ATTEMPTS = 200
@@ -293,7 +297,9 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
-    infectors = [i for i in eachindex(people) if is_infected(people[i])]
+    marker = original.transmission
+    infectors = marker isa _StepMarker && marker.infectors !== nothing ?
+        copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     remaining = Dict{Any, Int}(g => n for (g, n) in infections)
     hazard = Dict{Any, Float64}(g => 0.0 for g in keys(infections))
     # Keeps the queue from emptying, which would end the race as extinct.
@@ -366,10 +372,11 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
     _compact_openings!(c.buffers.openings, t1)
+    unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
         map(fieldnames(_RaceContinuation)) do name
             name in (:rts, :watches, :projections) ? getfield(original, name) :
-                name === :transmission ? _StepMarker(original.transmission) : getfield(c, name)
+                name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
