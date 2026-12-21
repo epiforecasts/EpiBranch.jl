@@ -5,8 +5,8 @@ struct _ForcedStep{P, R}
     process::P
     route::R
 end
-# `infectors` lists the infected people whose window may still be open, kept so the next
-# step need not scan everyone realised.
+# `infectors` lists the infected people whose window may still be open. The next step reads
+# it instead of scanning everyone realised.
 struct _StepMarker{T}
     transmission::T
     infectors::Union{Nothing, Vector{Int}}
