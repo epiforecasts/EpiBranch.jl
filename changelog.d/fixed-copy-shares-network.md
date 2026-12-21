@@ -1,0 +1,1 @@
+Copying a paused network run no longer copies the contact network: a copy shares the `contacts` function and the routes that are plain functions of the model, so it costs in proportion to the people reached rather than to the network.

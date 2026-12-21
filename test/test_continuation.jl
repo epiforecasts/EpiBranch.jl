@@ -569,6 +569,26 @@ end
         @test same(state, deep)
     end
 
+    @testset "a copy of a network run shares the contact network" begin
+        adjacency = [[mod1(i - 1, 300), mod1(i + 1, 300)] for i in 1:300]
+        net = ModelSpec(
+            NetworkProcess(adjacency, Exponential(5.0); until = (:recovered,));
+            progression = [
+                Transition(:infectious; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :infectious, delay = Gamma(2, 6), terminal = true),
+            ]
+        )
+        state = simulate(net; n_initial = 2, max_time = 10.0, rng = StableRNG(3))
+        copied = copy(state)
+        deep = deepcopy(state)
+        @test copied.continuation.contacts === state.continuation.contacts
+        @test copied.continuation.rts[1][2] === state.continuation.rts[1][2]
+        simulate(net, copied; max_time = 40.0)
+        simulate(net, deep; max_time = 40.0)
+        @test copied.cumulative_cases > state.cumulative_cases
+        @test same(copied, deep)
+    end
+
     @testset "common random numbers retain independent substreams" begin
         state = simulate(model; max_time = 5.0, n_initial = 5, rng = CommonRandomNumbers(11))
         rand(EpiBranch.stream(state.rng, 1, :contact))
