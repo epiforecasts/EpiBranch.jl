@@ -1,0 +1,1 @@
+`ContactTracing` records `:trace_origin` for each traced person: the case whose detection started the walk that reached them. It equals `:traced_by` when `depth = 1`, and for a contact of a contact at `depth > 1` it names the detected case while `:traced_by` still names the infector.
