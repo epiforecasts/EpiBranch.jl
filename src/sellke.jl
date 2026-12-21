@@ -90,8 +90,7 @@ _innermost(iv::AbstractIntervention) = iv
 
 # The `route` of the opening a chosen initial case is seeded through.
 const _SEEDED_ROUTE = -1
-# The `route` of the opening an introduced case (an arrival) comes through. It
-# is put to the risks like a community introduction.
+# The `route` of the opening an arrival comes through.
 const _ARRIVAL_ROUTE = -2
 
 # One case's window on one route: who it is, which route, and when that window
@@ -2240,7 +2239,7 @@ whatever the risks, and recorded with `:seeded` set rather than as
 introductions. A model that gives `introduction` and also seeds chosen initial
 cases must pass them as `seeded`: left out, they are recorded as community
 introductions and put to the risks. A community introduction's `:infection_route` is
-`:external` and an arrival's is `:arrival`, including on a model that also names routes.
+`:external` and an arrival's is `:arrival`.
 
 A `progression` whose transitions can reach `:susceptible_again` (see
 [`susceptible_again_time`](@ref)) lets a settled member become a target once

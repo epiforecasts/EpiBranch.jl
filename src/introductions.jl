@@ -23,7 +23,7 @@ finite end: `max_time` or `until`. `until` is the last day an arrival can
 happen; later `times` are dropped.
 
 Arrivals come in addition to the index cases at time 0 and are recorded with
-`:infection_route = :arrival`, which tells them from the cases an
+`:infection_route = :arrival`, unlike the cases an
 [`IntroductionHazard`](@ref) infects (`:external`). In a [`BranchingProcess`](@ref) each arrival's
 type is drawn uniformly from the types. In a model of a fixed population each
 arrival infects a host chosen at random from those not yet infected on its day,
