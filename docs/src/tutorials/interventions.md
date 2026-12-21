@@ -504,6 +504,48 @@ println("Extinct: $(round(extinct, digits=3)); no onsets in weeks 12-20: $(round
 
 The two shares differ because they define containment differently: an outbreak that has died out can still have a case with onset inside it, and one that is alive can have none. Pass the same `max_cases` to `is_extinct`: a run stopped at the cap before week 12 has no onsets in the window, and without `max_cases` it would be counted as contained.
 
+## Comparing two responses on shared random numbers
+
+With a plain generator such as `StableRNG`, adding an intervention shifts every later random draw. Two runs with the same seed then describe different outbreaks. With [`CommonRandomNumbers`](@ref) as `rng`, each chance event comes from its own stream keyed by person, pair and purpose. The runs agree until the added intervention changes something.
+
+The example adds a ring vaccination campaign from day 40 to a network model with contact tracing, and counts who is infected by day 40 in both runs:
+
+```@example interventions
+function random_network(rng, n, k)
+    adjacency = [Int[] for _ in 1:n]
+    for i in 1:n, _ in 1:k
+        j = rand(rng, 1:n)
+        j == i && continue
+        push!(adjacency[i], j); push!(adjacency[j], i)
+    end
+    return unique!.(adjacency)
+end
+adjacency = random_network(StableRNG(1), 5_000, 4)
+tracing = ContactTracing(OnSymptomOnset(), 0.5, Dirac(3.0), FlagOnly(follow_up = 21.0))
+ring = RingVaccination(leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0,
+    coverage = 0.8, delay_to_immunity = 10.0)
+network_model(interventions) = ModelSpec(
+    NetworkProcess(adjacency, Exponential(30.0); from = :onset, until = (:recovered,));
+    progression = [Transition(:onset; from = :infection, delay = Gamma(2, 3)),
+        Transition(:recovered; from = :onset, delay = Gamma(2, 4), terminal = true)],
+    interventions)
+infected_by(state, t) = Set(i for (i, ind) in enumerate(state.individuals)
+    if is_infected(ind) && ind.infection_time <= t)
+
+for (name, make_rng) in [("StableRNG", StableRNG), ("CommonRandomNumbers", CommonRandomNumbers)]
+    for seed in 1:3
+        without = simulate(network_model([tracing]); n_initial = 10, max_time = 60.0, rng = make_rng(seed))
+        with = simulate(network_model([tracing, Scheduled(ring; start_time = 40.0)]);
+            n_initial = 10, max_time = 60.0, rng = make_rng(seed))
+        a, b = infected_by(without, 40.0), infected_by(with, 40.0)
+        println(name, " seed ", seed, ": without the campaign ", length(a),
+            ", with it ", length(b), ", in both ", length(intersect(a, b)))
+    end
+end
+```
+
+With `StableRNG` the two runs share only the people infected at the start. With `CommonRandomNumbers` the infected sets are identical. Count simulation excludes `CommonRandomNumbers` (see [Count simulation](count-simulation.md)).
+
 ## Writing your own intervention
 
 To write an intervention that is not built in, or to see how the built-in
