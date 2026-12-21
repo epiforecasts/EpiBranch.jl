@@ -739,6 +739,7 @@ function _walk_ring!(
     # Concrete element types keep the `trace_contacts!` calls below statically
     # dispatched; `Individual` alone is a `UnionAll`.
     frontier = typeof(infector)[infector]
+    hops = Dict{Int, Int}(infector.id => 0)
     while !isempty(frontier)
         src = popfirst!(frontier)
         pending = typeof(infector)[]
@@ -779,12 +780,21 @@ function _walk_ring!(
         # marks contacts a generation step created, and the race has no
         # generations, so it is all false.
         is_new = falses(length(pending))
+        nhop = hops[src.id] + 1
+        for ind in pending
+            ind.state[:_walk_hops] = nhop
+        end
         for iv in interventions
             for id in keep_active(iv, state, pending, is_new)
                 k = get(pos, id, 0)
                 k == 0 && continue
+                haskey(hops, id) && continue
+                hops[id] = nhop
                 push!(frontier, individuals(state)[id])
             end
+        end
+        for ind in pending
+            delete!(ind.state, :_walk_hops)
         end
     end
     delete!(visited, infector.id)

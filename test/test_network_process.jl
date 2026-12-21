@@ -1847,6 +1847,32 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         @test !is_traced(individuals(st1)[3])
     end
 
+    @testset "A depth-2 ring stops at its own depth through a member with budget left by an earlier ring" begin
+        adj = [[2], [1, 3], [2, 4, 5], [3], [3, 6], [5]]
+        model = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0e9));
+            attributes = clinical_presentation(incubation_period = Dirac(2.0)),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 10.0, terminal = true),
+            ],
+            interventions = [
+                Isolation(delay = Dirac(1.0), duration = Inf),
+                ContactTracing(OnIsolation(), 1.0, Dirac(0.0), FlagOnly(); depth = 2),
+            ]
+        )
+        st = simulate(model; initial_cases = [1], rng = StableRNG(1))
+        inds = individuals(st)
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+        # Person 3 has budget left by an earlier ring but is two hops from
+        # person 1, so a second walk from person 1 must stop there.
+        foreach(i -> delete!(i.state, :_ring_propagated), inds)
+        inds[3].state[:_ring_remaining] = 1
+        EpiBranch._walk_ring!(
+            st, inds[1], model.interventions, (id, s) -> adj[id], Dict(i => i for i in 1:6)
+        )
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+    end
+
     @testset "ContactTracing reaches a neighbour infected before the traced case" begin
         # Person 1 has no symptoms and infects person 2 before tracing from
         # person 2 ever begins. By the time person 1 is discovered as person
