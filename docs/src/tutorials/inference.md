@@ -419,7 +419,7 @@ Compare the credible interval with the true R printed above.
     A likelihood estimated by simulation is noisy. NUTS follows the slope of the
     likelihood and cannot be used (Mooncake raises an error). Metropolis-Hastings (`MH`) needs
     only likelihood values. `MH()` with no argument draws each proposal from the prior and accepts few of them; `MH(fill(0.01, 1, 1))` proposes a small step from the current value instead and mixes several times faster. Metropolis-Hastings is slower than NUTS and needs more draws, so check
-    convergence as above. The fit here is short, and its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
+    convergence as above. The fit here is short. Its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
     (`StableRNG(1)` above) and refit: if the estimates move, increase `n_sim`.
     Each likelihood evaluation runs `n_sim` simulations, and fitting takes
     much longer than with an exact formula.
