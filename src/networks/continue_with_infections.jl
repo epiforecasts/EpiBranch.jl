@@ -201,11 +201,10 @@ contacts over the step (`NaN` if nothing was at risk).
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
 [`MixingProcess`](@ref)), and have no introductions. Interventions may propose
-actions, such as contact tracing and ring vaccination. The actions due up to each
-drawn infection are applied before the hazards are listed again, and the rest at
-`max_time`. An action that takes effect between two infections is not seen by the
-hazards listed before it. If it has protected the person a draw picked, that draw
-fails and the next starts from its time. Any contact an intervention blocks must be
+actions, such as contact tracing and ring vaccination; those due up to each
+drawn infection are applied before the hazards are listed again, the rest at
+`max_time`. A draw whose person an action has protected fails, and the next
+starts from its time. Any contact an intervention blocks must be
 blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
@@ -334,9 +333,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         )
         t = event_time
         if !is_infected(individuals(state)[target])
-            # An action due before `tau`, such as a dose taking effect, can have
-            # protected the target since the hazards were listed: the draw fails
-            # and the next one starts from `tau`.
+            # An action may have protected the target since the hazards were listed.
             acting || throw(
                 ArgumentError(
                     "the contact drawn from person $(pick.infector) to $target was " *
