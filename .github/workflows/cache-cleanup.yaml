@@ -1,16 +1,16 @@
 name: Cache Cleanup
 
-# The repository has 10 GB for caches, and GitHub evicts the oldest once it is
-# full. A pull request's run saves about 3 GB of Julia caches that only that
-# pull request can restore, so a few runs evict main's caches, and jobs on main
-# and on every new pull request then rebuild all dependencies. Pull request
-# runs restore main's caches; this deletes the caches a pull request's run
-# saved as soon as the run finishes, and any left when the pull request is
-# closed or merged.
+# The repository has 10 GB for caches, and GitHub evicts the least recently
+# used once it is full. Main's Julia caches are what every new pull request
+# starts from, so CI runs on pull requests only restore them and save none
+# (see `CI.yml`). That relies on an internal input of julia-actions/cache, so
+# this deletes any cache a pull request's CI run saved all the same, as soon
+# as the run finishes, and a pull request's remaining caches once it is closed
+# or merged.
 
 on:
   workflow_run:
-    workflows: [CI, Benchmark]
+    workflows: [CI]
     types: [completed]
   pull_request:
     types: [closed]

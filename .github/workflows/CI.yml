@@ -58,6 +58,14 @@ jobs:
           # A failed job can leave packages half built, and as the first job
           # to finish it would save them for every later run.
           save-always: false
+          # Pull request runs only restore main's caches. Each would otherwise
+          # save about 3 GB, and with a few running at once the store passes
+          # its 10 GB limit and evicts main's caches, which every new pull
+          # request starts from. The action has no restore-only mode, so this
+          # sets the job status its post step reads (an internal input) to one
+          # it does not save for. `cache-cleanup.yaml` deletes any cache a pull
+          # request run saves all the same.
+          _job-status: ${{ github.event_name == 'pull_request' && 'skipped' || job.status }}
       - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1.7.0
       - uses: julia-actions/julia-runtest@e89ac6c957d7c4d7e0cb3162f12d8290a008f9d1 # v1.13.0
         with:
@@ -98,7 +106,9 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
         with:
+          # As for the test jobs above.
           save-always: false
+          _job-status: ${{ github.event_name == 'pull_request' && 'skipped' || job.status }}
       - run: julia --color=yes --check-bounds=yes --project=test/reactant test/reactant/runtests.jl
 
   # Codecov posts its status and comment only when this job tells it to
@@ -146,7 +156,9 @@ jobs:
           version: '1'
       - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
         with:
+          # As for the test jobs above.
           save-always: false
+          _job-status: ${{ github.event_name == 'pull_request' && 'skipped' || job.status }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
