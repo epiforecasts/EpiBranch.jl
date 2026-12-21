@@ -136,7 +136,7 @@ end
 if VERSION >= v"1.11"
     # Reverse-mode (Mooncake) coverage of the same analytical likelihoods. Each
     # gradient is taken with respect to the distribution parameters and must match
-    # the ForwardDiff gradient — so the reverse path is exercised end to end without
+    # the ForwardDiff gradient. This exercises the reverse path end to end without
     # the DIT harness that trips over the data constructor.
     @testset "AD (Mooncake reverse mode)" begin
         sizes_data = [1, 2, 1, 3, 1, 5, 2]

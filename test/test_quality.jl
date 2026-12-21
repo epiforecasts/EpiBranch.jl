@@ -22,7 +22,7 @@ if VERSION >= v"1.11"
         checked = 0
         for (dir, _, files) in walkdir(root)
             # The rendered site is generated, and `.git` holds no source. The match
-            # is on a path component, since a checkout's own path can contain
+            # is on a path component because a checkout's own path can contain
             # `.git`.
             parts = splitpath(relpath(dir, root))
             (occursin(joinpath("docs", "build"), dir) || ".git" in parts) && continue
