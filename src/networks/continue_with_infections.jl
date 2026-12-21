@@ -70,8 +70,7 @@ end
 _pick_target(rng, target::Int) = target
 _pick_target(rng, targets::_TargetSet) = targets.ids[_pick(rng, targets.weights)]
 
-# Forget infectors whose window has closed by `t`: it never reopens, and reading them
-# through `individuals(state)` would copy each one.
+# Drop infectors whose window has closed by `t`.
 function _drop_closed!(infectors, state, w, ivs, t)
     people = _people_to_read(state.individuals)
     return filter!(i -> Float64(_route_close(people[i], w, ivs)) > t, infectors)
@@ -376,9 +375,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
 end
 
-# Every resumed call adds an opening for each infector still open, so the list grows with
-# the calls made. A resumed call redraws from one opening per open infector, the earliest,
-# and the list is only read by position while a call's own proposals are in the queue.
+# Keep one opening, the earliest, per open infector and route.
 function _compact_openings!(openings, t1)
     special = findfirst(o -> o.infector != 0, openings)
     keep = special === nothing ? length(openings) : special - 1
