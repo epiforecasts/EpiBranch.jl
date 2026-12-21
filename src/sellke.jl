@@ -1279,7 +1279,7 @@ function _sellke_race_typed!(
                         certain_release === nothing ? nothing :
                             certain_release - open_t
                     )
-                    proposals[p] = _at(proposals[p], nxt <= close_t ? nxt : T(Inf))
+                    proposals[p] = _at(proposals[p], nxt < close_t ? nxt : T(Inf))
                 end
                 _requeue!(queue, proposals, head, best, represents, j)
                 continue
@@ -1303,7 +1303,7 @@ function _sellke_race_typed!(
                 source_ext, close_t = introduction
                 kernel = community_introduction_law(source_ext, members[j], ind)
                 nxt = _next_contact(rng, kernel, ind.susceptibility, bt, close_t)
-                nxt <= close_t &&
+                nxt < close_t &&
                     _propose!(queue, proposals, head, best, represents, j, 1, nxt, true)
             end
         end
@@ -1638,7 +1638,7 @@ function _propose_after!(
         pair_rng = stream(rng, (infector_id, target_id), (:redraw, ri, paused))
         lp = log(rand(pair_rng)) / m + logccdf(kernel, elapsed)
         cand = open_t + _time_at_log_survival(kernel, lp)
-        cand <= close_t || continue
+        cand < close_t || continue
         _propose!(race, k, opening_id, cand)
     end
     return nothing
@@ -1950,7 +1950,8 @@ proposes_own_contacts(route) = false
 For route authors: the infections `route` proposes from `infector_id`'s
 window on this route, open at `open_t`. `close_t` is the window's close, or
 the run's time limit where the window has none and `capped` is `true`;
-either way, propose only contacts up to `close_t`. Returns an iterable of
+either way, the window is `[open_t, close_t)`, so propose only contacts
+before `close_t`. Returns an iterable of
 `(target_id, time)` pairs, each an absolute time at which that contact would
 transmit if nothing blocked it.
 
@@ -2077,7 +2078,7 @@ function _propose_along!(
         )
         window = close_t - open_t
         capped = !isfinite(window) && isfinite(race.max_time)
-        capped && (close_t = race.max_time)
+        capped && (close_t = nextfloat(race.max_time))
         for (target_id, t) in propose_along(
                 route_targets, infector_id, race.state, open_t, close_t, capped, traits
             )
@@ -2123,7 +2124,7 @@ function _propose_along!(
         cand = _contact_time(
             rng, race.max_time, pair_rng, kernel, m, open_t, close_t, infector_id
         )
-        cand <= close_t || continue
+        cand < close_t || continue
         _propose!(race, k, opening_id, cand)
     end
     return nothing
@@ -2715,7 +2716,7 @@ function _redraw_moved!(
                 dt = _draw_beyond(pair_rng, kernel, m, dt)
             end
             candidate = opening.open_t + dt
-            candidate <= opening.close_t || continue
+            candidate < opening.close_t || continue
             _propose!(
                 queue, proposals, head, best, represents, j, oi, candidate, true
             )
