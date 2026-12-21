@@ -1,4 +1,5 @@
 using ForwardDiff
+using LinearAlgebra: diag
 
 @testset "Incidence moments" begin
     @testset "Discretised generation interval" begin
