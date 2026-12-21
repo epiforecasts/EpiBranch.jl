@@ -385,7 +385,6 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @test all(is_traced, inds[2:4])
         @test [inds[i].state[:_ring_remaining] for i in 2:4] == [2, 1, 0]
         @test [inds[i].state[:traced_by] for i in 2:4] == [1, 2, 3]
-        # Every contact in the walk points to the case that started it.
         @test [inds[i].state[:trace_origin] for i in 2:4] == [1, 1, 1]
         @test !any(is_infected, inds[2:4])
         # The walk reports who it reached, which is what the action layer is

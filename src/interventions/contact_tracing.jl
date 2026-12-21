@@ -859,8 +859,7 @@ end
 # which `compute_trace_level!` searches for the nearest index case. `:traced_by`
 # is the one of them that reached `ind` first, by the earliest `trace_time`
 # and the first recorded on a tie, which makes reading a single tracer
-# deterministic. `:trace_origin` is the case whose detection started the walk
-# that reached `ind`, kept for the same trace as `:traced_by`.
+# deterministic. `:trace_origin` is kept for the same trace as `:traced_by`.
 # Called before `_record_trace_time!`, which overwrites the time it compares to.
 function _record_tracer!(ind::Individual, tracer::Int, trace_time, origin::Int = tracer)
     tracers = get!(() -> Int[], ind.state, :tracers)::Vector{Int}
