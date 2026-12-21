@@ -824,7 +824,7 @@ function _reset_traced!(ind::Individual, owner::Symbol)
     ind.state[:quarantined] =
         other_traced && !isempty(get(ind.state, _own_handles_key(other), ()))
     if owner === :contact
-        for k in (:traced_by, :tracers, :trace_level, :_ring_remaining, :_ring_propagated)
+        for k in (:traced_by, :trace_origin, :tracers, :trace_level, :_ring_remaining, :_ring_propagated)
             delete!(ind.state, k)
         end
     else
@@ -859,14 +859,15 @@ end
 # which `compute_trace_level!` searches for the nearest index case. `:traced_by`
 # is the one of them that reached `ind` first, by the earliest `trace_time`
 # and the first recorded on a tie, which makes reading a single tracer
-# deterministic.
+# deterministic. `:trace_origin` is kept for the same trace as `:traced_by`.
 # Called before `_record_trace_time!`, which overwrites the time it compares to.
-function _record_tracer!(ind::Individual, tracer::Int, trace_time)
+function _record_tracer!(ind::Individual, tracer::Int, trace_time, origin::Int = tracer)
     tracers = get!(() -> Int[], ind.state, :tracers)::Vector{Int}
     tracer in tracers || push!(tracers, tracer)
     if !haskey(ind.state, :traced_by) ||
             trace_time < _state_real(ind.state, :trace_time, Inf)
         ind.state[:traced_by] = tracer
+        ind.state[:trace_origin] = origin
     end
     return nothing
 end
@@ -905,7 +906,10 @@ function _trace_pair!(
             infector.state, :trace_time, trigger_time(TraceEveryone(), infector, state)
         )
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
-        _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions)
+        # The case that started the running walk, set by `_walk_ring!` on a
+        # member it passes through; the root of the walk is its origin.
+        origin = get(infector.state, :_walk_origin, infector.id)::Int
+        _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
@@ -919,7 +923,7 @@ function _trace_pair!(
         if (objectid(ct), ind.id) ∉ offered
             push!(offered, (objectid(ct), ind.id))
             base = trigger_time(ct.eligibility, infector, ind, state)
-            _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions)
+            _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions, infector.id)
         end
     end
     return nothing
@@ -932,7 +936,8 @@ end
 # action that follows up the contact (`apply_trace!`, a quarantine's removal
 # or a flag) is queued, so `CapacityConstrained` can still turn it down.
 function _trace_attempt!(
-        ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions
+        ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions,
+        origin
     )
     trace_rng = stream(rng, (infector.id, ind.id), :traced)
     iszero(traces(ct.trace_rate, infector, ind, state, trace_rng)) && return nothing
@@ -946,7 +951,7 @@ function _trace_attempt!(
     # `duration` function, can see it. Interventions that act on a traced
     # contact time themselves from this, which is the same whatever the
     # trace action and the contact's own clinical course.
-    _record_tracer!(ind, infector.id, trace_time)
+    _record_tracer!(ind, infector.id, trace_time, origin)
     _record_trace_time!(ind, trace_time, :contact)
     ind.state[:traced] = true
     if isfinite(trace_time)
