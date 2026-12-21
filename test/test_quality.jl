@@ -2,7 +2,7 @@ using Aqua
 using Pkg
 using Runic
 
-# These checks find the same things on every Julia version, so they run once, on
+# These checks find the same things on every Julia version. They run once, on
 # the newest version in CI, and the oldest supported version skips them.
 if VERSION >= v"1.11"
     @testset "Code quality (Aqua.jl)" begin
