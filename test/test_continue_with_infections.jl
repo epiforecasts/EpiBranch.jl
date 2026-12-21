@@ -229,8 +229,8 @@ end
     end
 
     @testset "the level is the count over the summed hazard" begin
-        # Two people, one infective: the pair's rate is β/N = 1, so the hazard is
-        # the time at risk.
+        # Two people, one infective: the rate of the pair is β/N = 1, so the hazard
+        # equals the time at risk.
         small = ModelSpec(
             HomogeneousProcess(transmission_rate = 2.0, population_size = 2);
             progression = recover(100.0)
