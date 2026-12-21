@@ -2,8 +2,6 @@ using Aqua
 using Pkg
 using Runic
 
-# The checks on the code itself find the same things on either Julia version,
-# so they run on the newer one only. The doctests run in the docs build.
 if VERSION >= v"1.11"
     @testset "Code quality (Aqua.jl)" begin
         Aqua.test_all(

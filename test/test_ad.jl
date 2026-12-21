@@ -133,10 +133,6 @@ end
     @test ForwardDiff.derivative(f_gen, 1.0) ≈ ForwardDiff.derivative(f_vec, 1.0)
 end
 
-# The Enzyme and Mooncake reverse-mode testsets compile gradients slowly and
-# catch the same failures on either Julia version, so they run on the newer one
-# only (Enzyme cannot compile some of these on 1.10). The ForwardDiff checks
-# above run on both.
 if VERSION >= v"1.11"
     # Reverse-mode (Mooncake) coverage of the same analytical likelihoods. Each
     # gradient is taken with respect to the distribution parameters and must match
@@ -174,8 +170,6 @@ if VERSION >= v"1.11"
         enzyme = AutoEnzyme(; mode = Enzyme.Reverse)
         enzyme_activity = AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
 
-        enzyme_bare = enzyme
-
         function check(f, x, backends)
             g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
             for backend in backends
@@ -201,12 +195,12 @@ if VERSION >= v"1.11"
             (R -> logpdf(chain_length_distribution(BranchingProcess(Poisson(R[1]))), 2), [0.5]),
         ]
         for (f, x) in bare_model
-            check(f, x, (mooncake, enzyme_bare))
+            check(f, x, (mooncake, enzyme))
         end
         @test only(
             check(
                 R -> summed(chain_size_distribution(BranchingProcess(Poisson(R[1])))),
-                [0.4], (mooncake, enzyme_bare)
+                [0.4], (mooncake, enzyme)
             )
         ) ≈ 8.5
 
@@ -225,8 +219,8 @@ if VERSION >= v"1.11"
         for f in intervention_cases
             check(f, [0.5], (mooncake,))
         end
-        check(intervention_cases[1], [0.5], (enzyme_bare,))
-        check(intervention_cases[3], [0.5], (enzyme_bare,))
+        check(intervention_cases[1], [0.5], (enzyme,))
+        check(intervention_cases[3], [0.5], (enzyme,))
 
         spec_cases = [
             R -> loglikelihood(
@@ -245,7 +239,7 @@ if VERSION >= v"1.11"
         for f in spec_cases
             check(f, [0.5], (mooncake,))
         end
-        check(spec_cases[3], [0.5], (enzyme_bare,))
+        check(spec_cases[3], [0.5], (enzyme,))
 
         # Enzyme refuses a chain-length likelihood estimated by simulation and gives
         # the extension's message instead of a compilation error from the simulator.
@@ -300,8 +294,7 @@ if VERSION >= v"1.11"
         end
         x0 = [1.2, 0.5, 2.0, 2.0, 0.7, 2.0]
         g_forward = DifferentiationInterface.gradient(moment_loglik, AutoForwardDiff(), x0)
-        backends = Any[AutoMooncake(; config = nothing)]
-        push!(backends, AutoEnzyme(; mode = Enzyme.Reverse))
+        backends = [AutoMooncake(; config = nothing), AutoEnzyme(; mode = Enzyme.Reverse)]
         for backend in backends
             g = DifferentiationInterface.gradient(moment_loglik, backend, x0)
             @test g ≈ g_forward rtol = 1.0e-6
