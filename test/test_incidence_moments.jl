@@ -535,10 +535,13 @@ using ForwardDiff
             end
             return counts
         end
-        nsim = 20000
+        # Tolerances are 4 Monte Carlo standard errors at `nsim` runs.
+        nsim = 5000
+        mc_mean_tol(mom) = 4 * maximum(sqrt.(diag(mom.cov) ./ nsim))
+        mc_cov_tol(mom) = 4 * maximum(sqrt.((diag(mom.cov) * diag(mom.cov)' .+ mom.cov .^ 2) ./ nsim))
         sims = reduce(hcat, (binned(StableRNG(i)) for i in 1:nsim))'
         emp_mean = vec(sum(sims, dims = 1)) ./ nsim
-        @test maximum(abs.(emp_mean .- m.mean)) < 0.02
+        @test maximum(abs.(emp_mean .- m.mean)) < mc_mean_tol(m)
         # Seeds spread uniformly over step 0 differ visibly at step 1.
         @test abs(emp_mean[1] - uniform.mean[1]) > 0.05
 
@@ -546,7 +549,7 @@ using ForwardDiff
         late = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = 0.6)
         late_sims = reduce(hcat, (binned(StableRNG(i), 0.6) for i in 1:nsim))'
         late_mean = vec(sum(late_sims, dims = 1)) ./ nsim
-        @test maximum(abs.(late_mean .- late.mean)) < 0.02
+        @test maximum(abs.(late_mean .- late.mean)) < mc_mean_tol(late)
         @test abs(late.mean[1] - m.mean[1]) > 0.05
 
         # A distribution of seed times mixes over the sub-step the seed falls in,
@@ -555,8 +558,8 @@ using ForwardDiff
         for (st, substeps) in ((Uniform(0, 1), 1), (Uniform(0.5, 1), 2))
             mix = incidence_moments(NegBin(R, 0.5), gt, n; n_initial, seed_time = st, substeps)
             draws = reduce(hcat, (binned(StableRNG(i), st) for i in 1:nsim))'
-            @test maximum(abs.(vec(mean(draws, dims = 1)) .- mix.mean)) < 0.03
-            @test maximum(abs.(cov(draws) .- mix.cov)) < 0.12
+            @test maximum(abs.(vec(mean(draws, dims = 1)) .- mix.mean)) < mc_mean_tol(mix)
+            @test maximum(abs.(cov(draws) .- mix.cov)) < mc_cov_tol(mix)
         end
 
         # A seed reported after a fixed delay of c steps lands in step floor(c).
