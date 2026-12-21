@@ -426,3 +426,26 @@ end
         end
     end
 end
+
+@testset "the stored state of a paused network run stays small over many steps" begin
+    adjacency = [[mod1(i - 1, 400), mod1(i + 1, 400), mod1(i + 7, 400)] for i in 1:400]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(3.0); until = (:recovered,));
+        progression = [Transition(:recovered; from = :infection, delay = 4.0, terminal = true)]
+    )
+    state = simulate(model; n_initial = 5, max_time = 1.0, rng = StableRNG(3))
+    n0 = count(is_infected, individuals(state))
+    for day in 2:40
+        continue_with_infections!(
+            model, state, Dict(1 => 1); max_time = Float64(day), group = ind -> 1
+        )
+    end
+    infected = count(is_infected, individuals(state))
+    @test infected == n0 + 39
+    @test length(state.continuation.buffers.openings) <= infected + 3
+    # The state holds the open infectors for the next step to read.
+    listed = state.continuation.transmission.infectors
+    @test all(i -> is_infected(individuals(state)[i]), listed)
+    @test length(listed) < infected
+    @test allunique(listed)
+end

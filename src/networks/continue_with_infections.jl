@@ -5,9 +5,13 @@ struct _ForcedStep{P, R}
     process::P
     route::R
 end
+# `infectors` lists the infected people whose window may still be open. The next step reads
+# it instead of scanning everyone realised.
 struct _StepMarker{T}
     transmission::T
+    infectors::Union{Nothing, Vector{Int}}
 end
+_StepMarker(transmission) = _StepMarker(transmission, nothing)
 
 struct _StuckStep <: Exception end
 const _MAX_STEP_ATTEMPTS = 200
@@ -70,11 +74,18 @@ end
 _pick_target(rng, target::Int) = target
 _pick_target(rng, targets::_TargetSet) = targets.ids[_pick(rng, targets.weights)]
 
+# Drop infectors whose window has closed by `t`.
+function _drop_closed!(infectors, state, w, ivs, t)
+    people = _people_to_read(state.individuals)
+    return filter!(i -> Float64(_route_close(people[i], w, ivs)) > t, infectors)
+end
+
 # Every pair at time `t` with an uninfected target and an infector window not yet closed.
 function _pending_pairs(
         process::NetworkProcess, route::Function, state::SimulationState, w, from, ivs, sources,
         group, infectors, t
     )
+    _drop_closed!(infectors, state, w, ivs, t)
     people = individuals(state)
     pairs = _PendingPair[]
     for i in infectors
@@ -115,11 +126,12 @@ end
 
 # The time in `(t, t1]` at which the group's hazard reaches fraction `v` of its total.
 function _invert_group_hazard(ps, t, t1, v)
+    base = sum(p -> _pair_cumhazard(p, t), ps)
     target = v * _group_hazard(ps, t, t1)
     lo, hi = t, t1
-    for _ in 1:80
+    while nextfloat(lo) < hi
         mid = (lo + hi) / 2
-        _group_hazard(ps, t, mid) < target ? (lo = mid) : (hi = mid)
+        (sum(p -> _pair_cumhazard(p, mid), ps) - base) < target ? (lo = mid) : (hi = mid)
     end
     return hi
 end
@@ -129,6 +141,7 @@ function _pending_pairs(
         process, route::MassAction, state::SimulationState, w, from, ivs, sources,
         group, infectors, t
     )
+    _drop_closed!(infectors, state, w, ivs, t)
     people = individuals(state)
     pairs = _PendingPair[]
     for i in infectors
@@ -283,8 +296,10 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     from = something(process.from, infectious_from(state.transitions))
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
-    people = individuals(state)
-    infectors = [i for i in eachindex(people) if is_infected(people[i])]
+    people = _people_to_read(state.individuals)
+    marker = original.transmission
+    infectors = marker isa _StepMarker && marker.infectors !== nothing ?
+        copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     remaining = Dict{Any, Int}(g => n for (g, n) in infections)
     hazard = Dict{Any, Float64}(g => 0.0 for g in keys(infections))
     # Keeps the queue from emptying, which would end the race as extinct.
@@ -356,13 +371,39 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     _step_race!(state, model, (inf, st) -> (), t1)
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
+    _compact_openings!(c.buffers.openings, t1)
+    unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
         map(fieldnames(_RaceContinuation)) do name
             name in (:rts, :watches, :projections) ? getfield(original, name) :
-                name === :transmission ? _StepMarker(original.transmission) : getfield(c, name)
+                name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
+end
+
+# Keep one opening, the earliest, per open infector and route.
+function _compact_openings!(openings, t1)
+    special = findfirst(o -> o.infector != 0, openings)
+    keep = special === nothing ? length(openings) : special - 1
+    first_of = Dict{Tuple{Int, Int}, Int}()
+    for idx in (keep + 1):length(openings)
+        o = openings[idx]
+        o.close_t > t1 || continue
+        key = (o.infector, o.route)
+        j = get(first_of, key, 0)
+        if j == 0
+            first_of[key] = idx
+        elseif o.open_t < openings[j].open_t
+            openings[j] = _RouteOpening(o.infector, o.route, o.open_t, openings[j].close_t)
+        end
+    end
+    kept = sort!(collect(values(first_of)))
+    for (n, idx) in enumerate(kept)
+        openings[keep + n] = openings[idx]
+    end
+    resize!(openings, keep + length(kept))
+    return openings
 end
 
 function _pick(rng, weights)
