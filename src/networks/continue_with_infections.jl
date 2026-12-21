@@ -137,12 +137,12 @@ its group; a group left out has none infected.
 
 Infections are drawn in order of time from the hazards of the pending contacts,
 which are recomputed after each one. Each time is placed as if the hazards
-stayed as they are at the previous infection, so the draw approximates the
-natural process conditioned on the counts when the hazards rise a lot within the
-step (a person infected early adds contacts that make a later infection more
-likely), and it is closest for short steps. Returns a dictionary with, for each group,
-the count over the hazard its contacts carried over the step (`NaN` if nothing
-was at risk).
+stayed at their values after the previous infection. The draw is therefore an
+approximation to the natural process conditioned on the counts when the hazards
+rise a lot within the step (a person infected early adds contacts that make a
+later infection more likely), and it is closest for short steps. Returns a
+dictionary with, for each group, the count divided by the summed hazard of its
+contacts over the step (`NaN` if nothing was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval
 and no introductions. Interventions must not propose actions, and any contact

@@ -514,7 +514,7 @@ along the network, by someone in their own household or a neighbouring one.
 
 ## Continuing with given infections
 
-To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time, so a person infected earlier in the step can infect later in it. It returns the level of transmission each count implies: the count over the hazard its group carried over the step.
+To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns the level of transmission each count implies: the count divided by the hazard of its group over the step.
 
 ```julia
 state = simulate(model; n_initial = 3, max_time = 4.0)
