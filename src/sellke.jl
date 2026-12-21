@@ -1601,7 +1601,6 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         infector_id = opening.infector
         (infector_id == 0 || infector_id in seen) && continue
         push!(seen, infector_id)
-        # A window that opens after the pause keeps its own opening time.
         opening_id = _store_opening!(
             members, buffers.openings, infector_id, ri,
             max(old_max_time, opened[infector_id]), opening.close_t
