@@ -1847,6 +1847,32 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         @test !is_traced(individuals(st1)[3])
     end
 
+    @testset "A depth-2 ring stops at its own depth through a member with budget left by an earlier ring" begin
+        adj = [[2], [1, 3], [2, 4, 5], [3], [3, 6], [5]]
+        model = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0e9));
+            attributes = clinical_presentation(incubation_period = Dirac(2.0)),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 10.0, terminal = true),
+            ],
+            interventions = [
+                Isolation(delay = Dirac(1.0), duration = Inf),
+                ContactTracing(OnIsolation(), 1.0, Dirac(0.0), FlagOnly(); depth = 2),
+            ]
+        )
+        st = simulate(model; initial_cases = [1], rng = StableRNG(1))
+        inds = individuals(st)
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+        # Person 3 has budget left by an earlier ring but is two hops from
+        # person 1, so a second walk from person 1 must stop there.
+        foreach(i -> delete!(i.state, :_ring_propagated), inds)
+        inds[3].state[:_ring_remaining] = 1
+        EpiBranch._walk_ring!(
+            st, inds[1], model.interventions, (id, s) -> adj[id], Dict(i => i for i in 1:6)
+        )
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+    end
+
     @testset "ContactTracing reaches a neighbour infected before the traced case" begin
         # Person 1 has no symptoms and infects person 2 before tracing from
         # person 2 ever begins. By the time person 1 is discovered as person
@@ -2231,4 +2257,87 @@ end
     @test all(f -> abs(f - 1 / 15) < 0.006, freq)
     @test sort(EpiBranch._distinct_draw(StableRNG(1), 5, 5)) == 1:5
     @test isempty(EpiBranch._distinct_draw(StableRNG(1), 5, 0))
+end
+
+@testset "a contact due when the infectious window closes does not infect" begin
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+    run(prog; interventions = []) = infected(
+        simulate(
+            ModelSpec(
+                NetworkProcess(star, (i, j) -> Dirac(2.0)); progression = prog,
+                interventions, attributes = clinical_presentation(incubation_period = 0.0)
+            );
+            initial_cases = [1], rng = StableRNG(1)
+        )
+    )
+    recovered(d) = Transition(:recovered; from = :infection, delay = d, terminal = true)
+    @test run([recovered(2.0)]) == 1
+    @test run([Transition(:isolated; from = :infection, delay = 2.0), recovered(5.0)]) == 1
+    @test run([recovered(5.0)]; interventions = [Isolation(delay = 2.0, duration = Inf)]) == 1
+    @test run([recovered(2.5)]) == 5
+end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at a removal instant" begin
+    # With whole-day contact intervals and removals, infections can fall on the
+    # instant their infector is removed if the window is closed on the right.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    contact = (i, j) -> DiscreteUniform(1, 3)
+    function simulated(removal, seed)
+        model = ModelSpec(
+            NetworkProcess(star, contact);
+            progression = [Transition(:recovered; from = :infection, delay = removal, terminal = true)],
+            attributes = clinical_presentation(incubation_period = 0.0)
+        )
+        return model, network_infections(
+                simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+            )
+    end
+    # the same outbreak with leaf 2 infected at time 2.0
+    function with_leaf_at_two(data, removal)
+        infection = copy(data.infection_time)
+        infectious = copy(data.infectious_time)
+        closing = copy(data.removal_time)
+        infection[2] = infectious[2] = 2.0
+        closing[2] = 2.0 + removal
+        return NetworkInfections(data.contacts, infection, infectious, closing, data.is_index)
+    end
+
+    for seed in 1:20
+        model, data = simulated(2.0, seed)
+        @test all(isfinite, filter(!isnan, data.infection_time)) &&
+            !any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test loglikelihood(with_leaf_at_two(data, 2.0), model) == -Inf
+    end
+
+    infected_at_two = false
+    for seed in 1:20
+        model, data = simulated(2.5, seed)
+        infected_at_two |= any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test isfinite(loglikelihood(with_leaf_at_two(data, 2.5), model))
+    end
+    @test infected_at_two
+end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at the opening instant" begin
+    # A whole-day contact interval that includes 0 lets a contact fall exactly
+    # when its infector's window opens. The simulator accepts such a contact,
+    # so the likelihood must count it too.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    model = ModelSpec(
+        NetworkProcess(star, (i, j) -> DiscreteUniform(0, 3));
+        progression = [Transition(:recovered; from = :infection, delay = 2.5, terminal = true)],
+        attributes = clinical_presentation(incubation_period = 0.0)
+    )
+    infected_at_opening = false
+    for seed in 1:20
+        data = network_infections(
+            simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+        )
+        infected_at_opening |= any(==(0.0), data.infection_time[2:end])
+        @test isfinite(loglikelihood(data, model))
+    end
+    @test infected_at_opening
 end

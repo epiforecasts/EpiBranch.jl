@@ -1243,3 +1243,111 @@ end
         @test_throws ArgumentError state_from_cases(model, [30_000])
     end
 end
+
+@testset "Continuing a count-level run with given infections" begin
+    gt = DiscreteNonParametric(1:3, [0.3, 0.5, 0.2])
+    R = 2.0
+    model = BranchingProcess(Poisson(R), gt)
+    start(model; kwargs...) = simulate(
+        model; n_initial = 6, max_time = 3, max_cases = nothing, max_generations = nothing,
+        rng = StableRNG(4), kwargs...
+    )
+
+    @testset "the counts are the given ones and the level is the count over the mean" begin
+        state = start(model)
+        counts = copy(state.counts)
+        mean_due(t) = sum(R * gt.p[l] * counts[t - l] for l in 1:3 if t - l >= 1)
+        levels = continue_with_infections!(model, state, [30 20])
+        @test state.counts == [counts; 30; 20]
+        @test state.day == 5
+        @test levels[1] ≈ 30 / mean_due(length(counts) + 1)
+        # The step counts people infected on the first day as causes of the second.
+        counts2 = [counts; 30]
+        due2 = sum(R * gt.p[l] * counts2[length(counts2) + 1 - l] for l in 1:3)
+        @test levels[2] ≈ 20 / due2
+        @test continue_with_infections!(model, state, [10]) isa Vector
+        @test state.counts[end] == 10
+    end
+
+    @testset "the people built from the state have the given counts" begin
+        state = start(model)
+        continue_with_infections!(model, state, [25 15])
+        people = individuals(state)
+        @test length(people) == state.cumulative_cases
+        @test count(i -> i.infection_time == 4.0, people) == 25
+        @test count(i -> i.infection_time == 5.0, people) == 15
+    end
+
+    @testset "the level averages one when the counts are drawn from the model" begin
+        levels = map(1:400) do i
+            state = simulate(
+                model; n_initial = 20, max_time = 3, max_cases = nothing,
+                max_generations = nothing, rng = StableRNG(i)
+            )
+            before = state.counts[end]
+            simulate(model, state; max_time = 4)
+            twin = simulate(
+                model; n_initial = 20, max_time = 3, max_cases = nothing,
+                max_generations = nothing, rng = StableRNG(i)
+            )
+            only(continue_with_infections!(model, twin, [state.counts[end]]))
+        end
+        @test abs(mean(levels) - 1) < 4 * std(levels) / sqrt(length(levels))
+    end
+
+    @testset "types do not affect one another and a finite population is depleted" begin
+        M = [1.2 0.4; 0.4 1.2]
+        two = BranchingProcess(M, R -> Poisson(R), gt; population = Population([200, 120]))
+        state = simulate(
+            two; index_types = [1, 1, 2], max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(2)
+        )
+        before = copy(state.susceptibles)
+        levels = continue_with_infections!(two, state, [12 5; 0 9])
+        @test state.generation_counts[end - 1] == reshape([12, 0], 2, 1)
+        @test state.generation_counts[end] == reshape([5, 9], 2, 1)
+        @test state.susceptibles == before .- [17, 9]
+        @test levels[2, 1] == 0.0
+        @test all(isfinite, levels) && all(>=(0), levels)
+        probe = simulate(
+            two; index_types = [1, 1, 2], max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(2)
+        )
+        @test_throws ArgumentError continue_with_infections!(two, copy(probe), [probe.susceptibles[1] + 1, 0])
+        @test continue_with_infections!(two, copy(probe), [probe.susceptibles[1], 0])[1] == Inf
+        kept = copy(probe)
+        @test_throws ArgumentError continue_with_infections!(
+            two, probe, [1 0 0; 1 probe.susceptibles[2] + 1 0]
+        )
+        @test probe.susceptibles == kept.susceptibles
+        @test probe.day == kept.day && probe.counts == kept.counts
+    end
+
+    @testset "a finite population gives the level that inverts the expected count" begin
+        finite = BranchingProcess(Poisson(R), gt; population = Population(300))
+        state = start(finite)
+        sus, counts = state.susceptibles[1], copy(state.counts)
+        potential = sum(R * gt.p[l] * counts[end + 1 - l] for l in 1:3)
+        level = only(continue_with_infections!(finite, state, [25]))
+        @test level ≈ -300 * log1p(-25 / sus) / potential
+        @test state.susceptibles[1] == sus - 25
+    end
+
+    @testset "impossible or unsupported inputs are refused" begin
+        quiet = BranchingProcess(Poisson(0.0), gt)
+        dead = simulate(
+            quiet; n_initial = 2, max_time = 8, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test_throws ArgumentError continue_with_infections!(quiet, dead, [3])
+        @test_throws DimensionMismatch continue_with_infections!(model, start(model), [1 2; 3 4])
+        @test_throws ArgumentError continue_with_infections!(model, start(model), [-1])
+        counted = BranchingProcess(Binomial(4, 0.5), gt)
+        state = simulate(
+            counted; n_initial = 4, max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test state isa CountSimulationState
+        @test_throws ArgumentError continue_with_infections!(counted, state, [2])
+    end
+end
