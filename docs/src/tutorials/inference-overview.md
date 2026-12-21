@@ -12,4 +12,3 @@ The table gives, for each kind of data, a method shown in the tutorials and the 
 | Households: final statuses only | [`HouseholdFinalStatuses`](@ref) likelihood | Infection times are available but the likelihood ignores them | [Final statuses only, with no infection times](@ref) |
 | Daily counts, followed over time | Bootstrap particle filter, with a noisy log marginal likelihood because the number of particles is finite | Too few particles | [Filtering an outbreak over time](@ref) |
 | Networks | Pairwise survival likelihood, maximised over a grid of contact intervals | Removals depend on who infected whom, as with [`SourceTracing`](@ref) | [Fitting on a network](@ref) |
-| Weekly counts on a large network, or households with unreported onsets: no tractable likelihood | Neural posterior estimation, trained on simulations | The data lie outside the range of the training simulations, or the model does not fit the data | [Neural posterior estimation](@ref) |

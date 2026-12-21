@@ -298,19 +298,20 @@ end
     @testset "a bare MassActionHazard is rejected; RoutedMassActionHazard reads one route" begin
         # two unconnected people on both routes, so only the external hazard
         # can contribute anything: 1 is a conditioned-on index case infectious on
-        # the community route over (0, 3]; 2 is a secondary infected at the
-        # exact instant 1 is removed, which a pairwise row and mass action
+        # the community route until 3; 2 is a secondary infected at 2.5, or at
+        # the exact instant 1 is removed, which a pairwise row and mass action
         # must agree on (see the core likelihood's own boundary test)
         empty_contacts = [Int[], Int[]]
         windows = [
             RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
-        data = RoutedNetworkInfections(
+        make_data(t2) = RoutedNetworkInfections(
             [:household, :community], [empty_contacts, empty_contacts],
             [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
-            [0.0, 3.0], [true, false]; community_end = 5.0
+            [0.0, t2], [true, false]; community_end = 5.0
         )
+        data = make_data(2.5)
 
         bare = MassActionHazard(; transmission_rate = 1.0, population_size = 5)
         @test_throws ArgumentError pairwise_surv_loglik(windows, data; external_hazard = bare)
@@ -319,7 +320,9 @@ end
         routed = RoutedMassActionHazard(
             :community, MassActionHazard(; transmission_rate = N, population_size = N)
         )
-        @test pairwise_surv_loglik(windows, data; external_hazard = routed) ≈ -3.0
+        @test pairwise_surv_loglik(windows, data; external_hazard = routed) ≈ -2.5
+        # nobody is explained by an infector removed at that instant
+        @test pairwise_surv_loglik(windows, make_data(3.0); external_hazard = routed) == -Inf
 
         @test_throws ArgumentError pairwise_surv_loglik(
             windows, data;

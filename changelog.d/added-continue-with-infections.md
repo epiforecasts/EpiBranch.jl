@@ -1,0 +1,1 @@
+`continue_with_infections!(model, state, infections)` continues a `CountSimulationState` with a given number of people infected in each type on each day, and returns the level of transmission each count implies.

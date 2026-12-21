@@ -209,7 +209,7 @@ export Mixing, FrequencyDependent, DensityDependent
 export read_contacts, ContactFileFormat, CSVFormat, NetCDFFormat
 export epicurve, chain_size_plot, containment_plot, end_of_outbreak_plot
 export transmission_timing, implied_R
-export state_from_cases
+export state_from_cases, continue_with_infections!
 export Individual, InfectionEpisode, close_episode!, SimulationState
 export AbstractSimulationState, CountSimulationState, individuals
 export SimOpts
