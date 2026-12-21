@@ -1,0 +1,1 @@
+`continue_with_infections!` no longer refuses a step on a network whose infectious period starts at onset (`from = :onset`): the opening stored for an infector whose onset falls after the pause is dated at that onset, not at the pause.
