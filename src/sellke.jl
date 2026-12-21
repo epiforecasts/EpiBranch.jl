@@ -90,6 +90,9 @@ _innermost(iv::AbstractIntervention) = iv
 
 # The `route` of the opening a chosen initial case is seeded through.
 const _SEEDED_ROUTE = -1
+# The `route` of the opening an introduced case (an arrival) comes through. It
+# is put to the risks like a community introduction.
+const _ARRIVAL_ROUTE = -2
 
 # One case's window on one route: who it is, which route, and when that window
 # opened and closes. Every proposal a case makes along a route shares one of
@@ -1092,6 +1095,10 @@ function _sellke_race_typed!(
         # slot its position in `openings` implies.
         live && _watch_opening!(watch, 0, false)
     end
+    if resume === nothing && !isempty(arrivals)
+        push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
+        live && _watch_opening!(watch, 0, false)
+    end
     seeded_ids = seeded === nothing ? nothing : Set{Int}(seeded)
     # Proposals a redraw has unlinked, which stay in `proposals` and the heap
     # until they are compacted away.
@@ -1112,7 +1119,7 @@ function _sellke_race_typed!(
     # Every field is bound once and only mutated in place.
     race = (;
         queue, proposals, head, best, represents, processed, pos, state, rng, members,
-        watch, snapshot, watched_keys, may_block, max_time, reinfects,
+        openings, watch, snapshot, watched_keys, may_block, max_time, reinfects,
         route_projections, full_snapshot, interventions = typed_interventions,
         creating, buffers, transmission,
     )
@@ -1230,9 +1237,9 @@ function _sellke_race_typed!(
         if checks && !is_seeded && (infector_id != 0 || introduction !== nothing)
             blocked, prevented, permanent, certain_release = _proposal_blocked(
                 state, source, ind, bt, risks,
-                opening.route == 0 ? introduction_interventions :
+                opening.route <= 0 ? introduction_interventions :
                     route_interventions[opening.route],
-                opening.route == 0 ? _sellke_builtin_risk_blocks :
+                opening.route <= 0 ? _sellke_builtin_risk_blocks :
                     _on_route((_, rt) -> _route_builtin_blocks(rt), rts, opening.route)
             )
             if blocked
@@ -1243,7 +1250,7 @@ function _sellke_race_typed!(
                 # docstring).
                 # A block that stops the meeting leaves no contact to record, to
                 # keep drawing for or to list on the infector.
-                prevented && opening.route != 0 && _on_route(
+                prevented && opening.route > 0 && _on_route(
                     (_, rt) -> _withdraw_contact!(rt, race, source, ind), rts, opening.route
                 )
                 keeps_drawing = !prevented && _logs_blocked(members, source, ind) &&
@@ -1255,7 +1262,7 @@ function _sellke_race_typed!(
                 if permanent && !keeps_drawing
                     proposals[p] = _at(proposals[p], T(Inf))
                 else
-                    if opening.route == 0
+                    if opening.route <= 0
                         source_ext, close_t = introduction
                         kernel = community_introduction_law(source_ext, members[j], ind)
                         open_t = zero(T)
@@ -1338,6 +1345,8 @@ function _sellke_race_typed!(
             )
         elseif is_seeded
             ind.state[:seeded] = true
+        elseif opening.route == _ARRIVAL_ROUTE
+            ind.state[:infection_route] = :arrival
         elseif introduction !== nothing
             ind.state[:infection_route] = :external
         end
@@ -1795,7 +1804,8 @@ function _arrive!(race, t)
         isempty(free) && return nothing
         k = rand(race.rng, free)
     end
-    return _propose!(race, k, 1, t)
+    arrival = findfirst(o -> o.route == _ARRIVAL_ROUTE, race.openings)
+    return _propose!(race, k, arrival, t)
 end
 
 # Each member's position in `members`, by id.
@@ -2229,8 +2239,8 @@ seeded as index cases even when `introduction` is given: infected at the seed
 whatever the risks, and recorded with `:seeded` set rather than as
 introductions. A model that gives `introduction` and also seeds chosen initial
 cases must pass them as `seeded`: left out, they are recorded as community
-introductions and put to the risks. An introduced case's `:infection_route` is
-`:external`, including on a model that also names routes.
+introductions and put to the risks. A community introduction's `:infection_route` is
+`:external` and an arrival's is `:arrival`, including on a model that also names routes.
 
 A `progression` whose transitions can reach `:susceptible_again` (see
 [`susceptible_again_time`](@ref)) lets a settled member become a target once

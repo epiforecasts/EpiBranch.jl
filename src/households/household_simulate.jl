@@ -84,7 +84,6 @@ function simulate_once(
         )
     )
 
-    _mark_external!(state, model)
     # Apply the observation model (under-reporting, report delays), as core
     # `simulate` does. A no-op for the default `NoObservation`.
     apply_observation!(observation, state, rng)

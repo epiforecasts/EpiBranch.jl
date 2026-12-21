@@ -300,7 +300,6 @@ function simulate_once(
         )
     )
 
-    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end

@@ -35,7 +35,7 @@ underscore are internal.
 | Key | Type | Default | Set by | When set |
 |---|---|---|---|---|
 | `:infected` | `Bool` | `true` | Simulation | When infection is decided |
-| `:infection_route` | `Symbol` | — | Simulation (models with routes; `:external` for a case introduced by an `IntroductionHazard` or `IntroducedCases`) | When infection is decided |
+| `:infection_route` | `Symbol` | — | Simulation (models with routes; `:external` for a case an `IntroductionHazard` infects, `:arrival` for a case from `IntroducedCases`) | When infection is decided |
 | `:censor_until` | `Tuple` | `()` | Simulation (`BranchingProcess` with `Infectiousness` windows that name `until` states) | When a contact is created on a window with `until` states, which it names |
 | `:index` | `Bool` | `false` | Simulation (continuous-time models) | When the case's infector is fixed; `true` for a case infected from outside the population |
 | `:seeded` | `Bool` | absent | Simulation (household and network models) | When infection is decided; `true` only for a chosen `initial_case`, which is infected at day 0 whatever the risks and is not an introduction from outside |

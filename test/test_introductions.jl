@@ -14,7 +14,7 @@ using StableRNGs
         @test [i.infection_time for i in inds] == [0.0, times...]
         @test all(i -> i.state[:index], inds)
         @test [get(i.state, :infection_route, nothing) for i in inds] ==
-            [nothing, :external, :external, :external]
+            [nothing, :arrival, :arrival, :arrival]
         @test state.cumulative_cases == 4
     end
 
@@ -27,7 +27,7 @@ using StableRNGs
     @testset "Offspring of an import come after it" begin
         model = BranchingProcess(Poisson(2.0), Exponential(5.0); introductions = IntroducedCases(times = [50.0]))
         state = simulate(model; max_cases = 200, rng = StableRNG(2))
-        imported = filter(i -> get(i.state, :infection_route, nothing) === :external, individuals(state))
+        imported = filter(i -> get(i.state, :infection_route, nothing) === :arrival, individuals(state))
         @test length(imported) == 1
         @test all(i -> i.infection_time >= 50.0, individuals(state)[imported[1].secondary_case_ids])
     end
@@ -89,7 +89,7 @@ end
         ]
         @test isapprox(sum(counts) / 300, 20.0; atol = 0.7)
         state = simulate(quiet(0.5); max_time = 40.0, rng = StableRNG(1))
-        @test all(i -> get(i.state, :infection_route, nothing) === :external, individuals(state)[2:end])
+        @test all(i -> get(i.state, :infection_route, nothing) === :arrival, individuals(state)[2:end])
         @test all(<(40.0), imported(state))
     end
 
@@ -202,7 +202,7 @@ end
         # A household model seeds every household's index case; the others seed one.
         state = simulate(spec; initial_cases = [1], max_time = 10.0, rng = StableRNG(1))
         cases = infected(state)
-        external = filter(i -> get(i.state, :infection_route, nothing) === :external, cases)
+        external = filter(i -> get(i.state, :infection_route, nothing) === :arrival, cases)
         @test sort([i.infection_time for i in external]) == [1.0, 2.5, 4.0]
         @test allunique(i.id for i in external)
         @test all(i -> i.state[:index], external)
@@ -214,7 +214,7 @@ end
         counts = [
             length(
                 filter(
-                    i -> get(i.state, :infection_route, nothing) === :external,
+                    i -> get(i.state, :infection_route, nothing) === :arrival,
                     infected(simulate(spec; initial_cases = [1], max_time = 50.0, rng = StableRNG(s)))
                 )
             )
@@ -250,6 +250,10 @@ end
             rng = StableRNG(2)
         )
         @test any(i -> i.infection_time == 5.0, infected(state))
+        routes(s) = [(i.infection_time, i.state[:infection_route]) for i in infected(s) if haskey(i.state, :infection_route)]
+        @test count(r -> r[2] === :arrival, routes(state)) == 1
+        @test only(filter(r -> r[2] === :arrival, routes(state)))[1] == 5.0
+        @test all(r -> r[2] in (:arrival, :external), routes(state))
         @test_throws "plain number" models[:homogeneous](0.01)
         @test_throws ArgumentError models[:homogeneous](
             (IntroducedCases(times = [1.0]), IntroducedCases(times = [2.0]))
@@ -287,7 +291,7 @@ end
                 initial_cases = [1], max_time = 20.0, rng = StableRNG(seed)
             )
             external = filter(
-                i -> get(i.state, :infection_route, nothing) === :external,
+                i -> get(i.state, :infection_route, nothing) === :arrival,
                 individuals(state)
             )
             @test sort([i.infection_time for i in external]) == arrivals
