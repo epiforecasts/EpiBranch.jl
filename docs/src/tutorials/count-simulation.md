@@ -100,7 +100,7 @@ state
 
 ## Continuing with given infections
 
-To follow a recorded course, [`continue_with_infections!`](@ref) takes the number infected in each type on each day in place of the Poisson draw, and returns the level of transmission each count implies: the count over the mean number the model has due. The infections are shared among the cohorts as they would be given that count, whatever the level, so the draw needs no weight, and the counts of one type do not change the draw for another. Days go in order, so an infection on the second day of a step can come from one on the first. A step of one day therefore has no infections caused within it. The model must have a Poisson-mixture offspring law, not an [`EpiBranch.OffspringCountRule`](@ref).
+[`continue_with_infections!`](@ref) takes the number infected in each type on each day in place of the Poisson draw, and returns the level of transmission each count implies: the count over the mean number due. Days go in order, so a step of one day has no infections caused within it. The model must not use an [`EpiBranch.OffspringCountRule`](@ref).
 
 ```julia
 # Type rows, day columns: 30, 25 and 20 people on the next three days.

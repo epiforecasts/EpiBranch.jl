@@ -668,8 +668,6 @@ function _deplete_sources!(s, ::CountRule, sources, inflow, by_class, ::Nothing)
     return s
 end
 
-# Share the `n` infections of type `i` among the sources in proportion to the
-# contacts each made.
 function _share_kept!(s, i, n, sources, inflow, by_class)
     n == 0 && return s
     allocation = s.rule.allocation
@@ -685,10 +683,7 @@ function _share_kept!(s, i, n, sources, inflow, by_class)
     return s
 end
 
-# The infections of a day set by the caller rather than drawn. Each type's
-# count is shared among the sources as it would be given that count, and the
-# level of transmission it implies goes in `levels`: the factor on the mean
-# number of infections of the type for which the count is its expectation.
+# The infections of a day set by the caller; `levels` receives the level each implies.
 struct _GivenInfections
     counts::Vector{Int}
     levels::Vector{Float64}
@@ -877,30 +872,20 @@ end
 """
     continue_with_infections!(model, state::CountSimulationState, infections)
 
-Continue `state`, a [`CountSimulationState`](@ref), with a given number of
-people infected in each type on each day, in place of the Poisson draw of
-[`simulate`](@ref). `infections[i, d]` is the number of type `i` infected on day
-`state.day + d`; a vector gives one day. Given the count, who is infected does
-not depend on the level of transmission: the infections are shared among the
-cohorts in proportion to the infections each is due to cause, and a type's
-count does not affect the draw for another type. Days are taken in order, so
-infections on a day come from people infected on earlier days, including earlier
-days of the step.
+Continue `state` with `infections[i, d]` people infected of type `i` on day
+`state.day + d`, in place of the Poisson draw of [`simulate`](@ref); a vector
+gives one day. Each type's count is shared among the cohorts in proportion to
+the infections each is due to cause. Days are taken in order.
 
-Returns the level of transmission each count implies, as an array of the shape of
-`infections`: the factor on the model's mean number of infections of a type
-on that day for which the count is its expectation, which is the count over the
-mean number due. In a finite population, the expectation is that of the
-susceptibles left, and a count equal to all of them gives `Inf`. A day with no
-infection due gives `NaN`. A count that cannot happen is an error: infections
-where none are due, or more than the susceptibles left.
+Returns an array of the shape of `infections` with the level of transmission
+each count implies: the count over the mean number due, or in a finite
+population the factor for which the count is the expectation over the
+susceptibles left (`Inf` for all of them). A day with nothing due gives `NaN`.
 
-`state` is mutated in place, as in [`simulate`](@ref), and the people built from it
-so far are dropped. An error raised partway through leaves the days before it
-applied. The model must run on the count-level path with a [`CountRule`](@ref),
-so that transmission has a level to imply: a model with an
-[`OffspringCountRule`](@ref) is refused. Vaccination campaigns act on the
-susceptibles as they do in `simulate`.
+Throws an error for more infections than susceptibles left, infections where
+none are due, negative counts, a wrong number of types, or a model with an
+[`OffspringCountRule`](@ref). `state` is mutated in place and the people built
+from it are dropped.
 
 ```julia
 model = BranchingProcess(Poisson(2.0), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
