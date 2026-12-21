@@ -203,9 +203,9 @@ or one of mass-action mixing ([`HomogeneousProcess`](@ref),
 [`MixingProcess`](@ref)), and have no introductions. Interventions may propose
 actions, such as contact tracing and ring vaccination; those due up to each
 drawn infection are applied before the hazards are listed again, the rest at
-`max_time`. A draw whose person an action has protected fails, and the next
-starts from its time. Any contact an intervention blocks must be
-blocked for good, through an infectious removal time or
+`max_time`. A draw fails if an action has protected its person. The next draw
+starts from the time of the failed one. Any contact an intervention blocks must
+be blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
 `state` unchanged. Afterwards `state` is paused at `max_time`.
