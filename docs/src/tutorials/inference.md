@@ -404,8 +404,7 @@ This way the cap does not bias the estimate.
 end
 
 # a random walk with standard deviation 0.1 on log R; the first 250 draws are
-# dropped while the walk moves away from its starting point. This is a short run
-# with a small n_sim to keep the page quick; see the note below for longer ones.
+# dropped while the walk moves away from its starting point
 posterior = sample(
     StableRNG(13), intervention_model(observed_sizes, iso, clinical),
     MH(fill(0.01, 1, 1)), 1000; discard_initial = 250, progress=false
@@ -414,20 +413,20 @@ println("True R = $true_R")
 summarise_posterior(posterior, :R)
 ```
 
-Compare the credible interval with the true R printed above. The run is short, so treat the interval as a demonstration of the method and not as a precise estimate.
+Compare the credible interval with the true R printed above.
 
 !!! note "Choosing a sampler for simulated likelihoods"
     A likelihood estimated by simulation is noisy. NUTS follows the slope of the
     likelihood and cannot be used (Mooncake raises an error). Metropolis-Hastings (`MH`) needs
     only likelihood values. `MH()` with no argument draws each proposal from the prior and accepts few of them; `MH(fill(0.01, 1, 1))` proposes a small step from the current value instead and mixes several times faster. Metropolis-Hastings is slower than NUTS and needs more draws, so check
-    convergence as above. The fit here is short, and with few proposals accepted its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
+    convergence as above. The fit here is short, and its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
     (`StableRNG(1)` above) and refit: if the estimates move, increase `n_sim`.
     Each likelihood evaluation runs `n_sim` simulations, and fitting takes
     much longer than with an exact formula.
 
     Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. Compare with a larger `n_sim`, or with an exact formula on a case that has one, before trusting a fit.
 
-    The small `n_sim` and short chain used here keep the page quick. A small `n_sim` can make credible intervals too narrow or biased, so for an analysis use a larger `n_sim` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
+    For an analysis, use a larger `n_sim` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
 
 ## Filtering an outbreak over time
 
