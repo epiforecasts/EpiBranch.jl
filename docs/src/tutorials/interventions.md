@@ -506,7 +506,7 @@ The two shares differ because they define containment differently: an outbreak t
 
 ## Comparing two responses on shared random numbers
 
-With a plain generator such as `StableRNG`, adding an intervention to a model shifts every later random draw, so two runs with the same seed describe two different outbreaks. Pass [`CommonRandomNumbers`](@ref) as `rng` instead and each chance event, such as a contact time for a pair of people or a draw of an intervention, comes from its own stream keyed by person, pair and purpose. The runs then agree until the added intervention changes something.
+With a plain generator such as `StableRNG`, adding an intervention shifts every later random draw, so two runs with the same seed describe different outbreaks. With [`CommonRandomNumbers`](@ref) as `rng`, each chance event comes from its own stream keyed by person, pair and purpose, and the runs agree until the added intervention changes something.
 
 The example adds a ring vaccination campaign from day 40 to a network model with contact tracing, and counts who is infected by day 40 in both runs:
 
@@ -544,7 +544,7 @@ for (name, make_rng) in [("StableRNG", StableRNG), ("CommonRandomNumbers", Commo
 end
 ```
 
-With `StableRNG` the two runs share only the people infected at the start. With `CommonRandomNumbers` the infected sets are identical, so any difference between the runs later on comes from the campaign. Runs on `CommonRandomNumbers` are not run on counts, see [Count simulation](count-simulation.md).
+With `StableRNG` the two runs share only the people infected at the start. With `CommonRandomNumbers` the infected sets are identical. `CommonRandomNumbers` is excluded from count simulation, see [Count simulation](count-simulation.md).
 
 ## Writing your own intervention
 
