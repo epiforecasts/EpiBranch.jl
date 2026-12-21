@@ -2238,8 +2238,8 @@ seeded as index cases even when `introduction` is given: infected at the seed
 whatever the risks, and recorded with `:seeded` set rather than as
 introductions. A model that gives `introduction` and also seeds chosen initial
 cases must pass them as `seeded`: left out, they are recorded as community
-introductions and put to the risks. A community introduction's `:infection_route` is
-`:external` and an arrival's is `:arrival`.
+introductions and put to the risks. The `:infection_route` is `:external` for a community
+introduction and `:arrival` for an arrival.
 
 A `progression` whose transitions can reach `:susceptible_again` (see
 [`susceptible_again_time`](@ref)) lets a settled member become a target once
