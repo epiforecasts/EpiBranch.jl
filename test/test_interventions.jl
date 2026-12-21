@@ -392,7 +392,7 @@ Distributions.logpdf(::_UnboundedDelay, ::Real) = 0.0
         @test reached == Set([2, 3, 4])
 
         # Two detected cases whose walks share a member: a person only the
-        # later walk reaches takes that walk's case as origin, even when it
+        # later walk reaches takes the case of that walk as origin, even when it
         # passes through a member whose own kept trace is from the earlier
         # walk. Edges 1-2, 2-3, 3-4, 4-5 and 4-6; cases 1 and 5, with 1
         # detected first. The walk from 1 stops at 4, which the walk from 5

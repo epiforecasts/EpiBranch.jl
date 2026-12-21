@@ -907,7 +907,7 @@ function _trace_pair!(
         )
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
         # The case that started the running walk, set by `_walk_ring!` on a
-        # member it passes through; the walk's own root is its origin.
+        # member it passes through; the root of the walk is its origin.
         origin = get(infector.state, :_walk_origin, infector.id)::Int
         _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
