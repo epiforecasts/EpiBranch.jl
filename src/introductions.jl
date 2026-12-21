@@ -23,8 +23,9 @@ finite end: `max_time` or `until`. `until` is the last day an arrival can
 happen; later `times` are dropped.
 
 Arrivals come in addition to the index cases at time 0 and are recorded with
-`:infection_route = :external`. In a [`BranchingProcess`](@ref) each arrival's
-type is drawn uniformly from the types. In a model of a fixed population each
+`:infection_route = :arrival`, whereas cases from an
+[`IntroductionHazard`](@ref) are recorded as `:external`. In a [`BranchingProcess`](@ref) the
+type of each arrival is drawn uniformly from the types. In a model of a fixed population each
 arrival infects a host chosen at random from those not yet infected on its day,
 never one that contact has infected earlier.
 
@@ -260,18 +261,6 @@ function seed_observed_cases!(best, opts::SimOpts)
         for (id, t) in zip(opts.initial_cases, opts.initial_times)
             best[id] = convert(eltype(best), t)
         end
-    end
-    return nothing
-end
-
-# A case introduced after the start has no infector and is not an index case at
-# time 0: it came from outside.
-function _mark_external!(state, model)
-    _find_introduction(IntroducedCases, model) === nothing && return nothing
-    for ind in individuals(state)
-        get(ind.state, :index, false)::Bool && ind.infection_time > 0 &&
-            !get(ind.state, :seeded, false)::Bool &&
-            (ind.state[:infection_route] = :external)
     end
     return nothing
 end

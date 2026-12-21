@@ -66,7 +66,6 @@ function simulate_once(
         contacts = (inf, st) -> _contacts(model.adjacency, inf)
     )
 
-    _mark_external!(state, model)
     # Apply the observation model (under-reporting, report delays), as core
     # `simulate` does. A no-op for the default `NoObservation`.
     apply_observation!(observation, state, rng)

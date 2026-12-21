@@ -325,7 +325,7 @@ its own size. The `immune` of the population are never infected.
 `introductions` is an [`IntroducedCases`](@ref): cases arriving from outside at
 given times or at a rate per day, in addition to the `n_initial` index cases at
 time 0. A rate needs `max_time` or `until`. Each arrival's `:infection_route` is
-`:external`, and in a multi-type model its type is drawn uniformly from the
+`:arrival`, and in a multi-type model its type is drawn uniformly from the
 types; `index_types` applies only to the index cases at time 0. Only the
 offspring route of `BranchingProcess` reads `introductions`; a model with its
 own `initialise_state` does not. A [`IntroductionHazard`](@ref) is refused,

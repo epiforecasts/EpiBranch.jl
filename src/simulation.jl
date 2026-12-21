@@ -1058,7 +1058,7 @@ function initialise_state(
                 state, 1, interventions; n_types = n_types(model), infection_time = t
             )
         )
-        ind.state[:infection_route] = :external
+        ind.state[:infection_route] = :arrival
     end
     return state
 end

@@ -226,7 +226,6 @@ function _simulate_mass_action(
         risks = transmission_risks(model), recorder
     )
 
-    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end
