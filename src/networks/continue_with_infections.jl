@@ -1,24 +1,6 @@
 # ── Continuing a network run with given infections by group ──────────
-#
-# At a pause every pending contact of a `NetworkProcess` is a listed pair: an
-# infectious person, a neighbour not yet infected, the kernel's hazard from the
-# time the infector's window opened, and the two people's infectiousness and
-# susceptibility as a multiplier on it. A group's infections are drawn from
-# those hazards one at a time in the order they fall. Each draw is the first
-# of the group's remaining infections, placed on the step by the cumulative
-# hazard of the group, and the earliest group goes next, so a person infected
-# earlier in the step can infect later in it.
-#
-# Each infection is then settled by the ordinary race, resumed for just that
-# pair: the route offers the one drawn contact, with its time as a point mass,
-# and nothing else, so the race settles the case, its natural history and
-# whatever the interventions do on infection, exactly as it would for a contact
-# it had drawn itself. The state is left paused at the end of the step with a
-# marker for its transmission, so the next `simulate(model, state; max_time)`
-# redraws every pending contact from the kernel after that time.
 
-# Takes the place of the process in `_continue_sellke!` so that the race is
-# resumed over `route` in place of the network.
+# Stands in for the process in `_continue_sellke!` so the race resumes over `route`.
 struct _ForcedStep{P, R}
     process::P
     route::R
@@ -35,8 +17,7 @@ function continuation_transmission(f::_ForcedStep, state, continuation)
     )
 end
 
-# One contact still to come: the infector's window `[open, close)` on this pair,
-# the kernel measured from `open`, the rate multiplier and the target's group.
+# A pending contact: window `[open, close)`, kernel measured from `open`.
 struct _PendingPair{K, G}
     infector::Int
     target::Int
@@ -52,9 +33,7 @@ _pair_cumhazard(p::_PendingPair, s) =
 _pair_hazard(p::_PendingPair, s) =
     p.open <= s < p.close ? p.mult * hazard(p.kernel, s - p.open) : 0.0
 
-# The time from which a block on this pair never lifts, or `Inf`. Only a block
-# that is certain, never released and declared standing, or already closed
-# with the infector's window, can be left out of a hazard.
+# The time from which a block on this pair never lifts, or `Inf`.
 function _standing_block_from(sources, parent, contact, state)
     from = Inf
     for source in sources
@@ -81,8 +60,7 @@ function _standing_block_from(sources, parent, contact, state)
     return from
 end
 
-# Every pending pair at time `t` whose infector's window is still open or yet to
-# open and whose target is not infected.
+# Every pair at time `t` with an uninfected target and an infector window not yet closed.
 function _pending_pairs(process, state::SimulationState, w, from, ivs, sources, group, infectors, t)
     people = individuals(state)
     pairs = _PendingPair[]
@@ -113,7 +91,7 @@ function _pending_pairs(process, state::SimulationState, w, from, ivs, sources, 
     return pairs
 end
 
-# The hazard of the pairs of one group summed over `(t, s]`.
+# Hazard of a group's pairs over `(t, s]`.
 function _group_hazard(ps, t, s)
     total = 0.0
     for p in ps
@@ -122,8 +100,7 @@ function _group_hazard(ps, t, s)
     return total
 end
 
-# The time in `(t, t1]` at which the group's cumulative hazard reaches the
-# fraction `v` of its total over the step.
+# The time in `(t, t1]` at which the group's hazard reaches fraction `v` of its total.
 function _invert_group_hazard(ps, t, t1, v)
     target = v * _group_hazard(ps, t, t1)
     lo, hi = t, t1
@@ -137,7 +114,6 @@ end
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
-_no_route = (inf, st) -> ()
 
 # Resume the paused race to `max_time`, with `route` as its only contacts.
 function _step_race!(state::SimulationState, model, route, max_time)
@@ -156,31 +132,20 @@ _process(model::TransmissionModel) = model
                               max_time, group)
 
 Continue a paused network run to `max_time` with `infections[g]` people infected
-in each group `g` over the step, in place of the infections the race would draw.
-`infections` maps each group to its count, and `group` is a function of an
-[`Individual`](@ref) giving the group of the person at risk. A group left out has
-none infected.
+in each group `g` over the step. `group` maps an [`Individual`](@ref) at risk to
+its group; a group left out has none infected.
 
-Each infection is drawn from the hazards of the contacts still pending, with its
-own time, taking them in order of time: a person infected earlier in the step
-can infect later in it, and the hazards are worked out again after each
-infection. Who is infected does not depend on the level of transmission in a
-group. A draw that uses up one group's infections before the person needed to
-reach another has been infected is made again.
-
-Returns a dictionary with the level of transmission each count implies: the
-count over the hazard the group's contacts carried over the step, counted for
-each person only until they were infected. It is the factor on the contact rate
-for which the count is the expectation. A group with nothing at risk gives
-`NaN`.
+Infections are drawn in order of time from the hazards of the pending contacts,
+which are recomputed after each one. Returns a dictionary with, for each group,
+the count over the hazard its contacts carried over the step (`NaN` if nothing
+was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval
-and no introductions. Its interventions must not propose actions, and any
-contact they block must be blocked for good: through an infectious removal time
-or a block declared with `EpiBranch.standing_block`. Any other model is refused,
-as are infections where none are due, more infections than people at risk and
-negative counts. After an error `state` is unchanged. The step leaves `state`
-paused at `max_time`, so `simulate(model, state; max_time)` continues it.
+and no introductions. Interventions must not propose actions, and any contact
+they block must be blocked for good, through an infectious removal time or
+`EpiBranch.standing_block`. Other models, infections where none are due, more
+infections than people at risk and negative counts throw an error, leaving
+`state` unchanged. Afterwards `state` is paused at `max_time`.
 
 ```julia
 model = ModelSpec(NetworkProcess(adjacency, Exponential(5.0));
@@ -226,9 +191,6 @@ function continue_with_infections!(
                 "effect on the hazards cannot be listed"
         )
     )
-    # The groups reach one another through the people infected in the step, and
-    # a draw can use up one group's infections before the person needed to reach
-    # another has been infected. Such a draw is started again.
     work, levels = nothing, nothing
     for _ in 1:_MAX_STEP_ATTEMPTS
         work = copy(state)
@@ -266,8 +228,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     infectors = [i for i in eachindex(people) if is_infected(people[i])]
     remaining = Dict{Any, Int}(g => n for (g, n) in infections)
     hazard = Dict{Any, Float64}(g => 0.0 for g in keys(infections))
-    # An event that never falls keeps the queue from emptying, which would end
-    # the race as extinct and drop its continuation between two infections.
+    # Keeps the queue from emptying, which would end the race as extinct.
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
     t = t0
@@ -281,7 +242,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         for (g, r) in remaining
             r > 0 || continue
             ps = get(by_group, g, nothing)
-            # A group nothing yet reaches can be reached later in the step.
             ps === nothing && continue
             _group_hazard(ps, t, t1) > 0 || continue
             isfinite(_group_hazard(ps, t, t1)) || throw(
@@ -325,7 +285,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     for g in keys(hazard)
         hazard[g] += _group_hazard(filter(p -> isequal(p.group, g), pairs), t, t1)
     end
-    _step_race!(state, model, _no_route, t1)
+    _step_race!(state, model, (inf, st) -> (), t1)
     empty!(state.continuation.buffers.queue)
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
 end
