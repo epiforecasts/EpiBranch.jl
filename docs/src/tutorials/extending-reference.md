@@ -80,6 +80,7 @@ underscore are internal.
 | `:_ring_remaining` | `Int` | `0` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
 | `:_ring_propagated` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
 | `:_ring_hop` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk; read through `is_ring_hop`. Marks an already-settled case the walk passes through. It is traced from as a ring member only and is not reseeded |
+| `:_walk_origin` | `Int` | — | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk, together with `:_ring_hop`; internal. Holds the id of the case whose walk is running, so that a contact traced through a hopped member takes that case as its `:trace_origin`. A `trace_contacts!` method outside the package can read it with `get(state, :_walk_origin, id)` |
 | `:_walk_hops` | `Int` | `0` | The ring walk (`depth > 1`) | `keep_active` for `ContactTracing`; internal. Set on each member offered to `keep_active` and removed immediately afterwards. It holds the number of hops from the case, and the walk continues from a member only while this is below `depth`. A `keep_active` method outside the package that bounds its own ring can read it with `get(state, :_walk_hops, 0)` |
 | `:traced_by` | `Int` | — | `ContactTracing` | `trace_contacts!` |
 | `:trace_origin` | `Int` | — | `ContactTracing` | `trace_contacts!`; the case whose detection started the walk that reached the person |
