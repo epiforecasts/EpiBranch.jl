@@ -107,7 +107,8 @@ household members they also meet in the community. The intervention then traces 
 its own probability, so the two multiply.
 
 A case infected on one of these routes records the route's `name` in its
-`:infection_route`, and a community introduction records `:external`. Both
+`:infection_route`, a community introduction (`IntroductionHazard`) records
+`:external`, and an arrival from `IntroducedCases` records `:arrival`. All
 appear in [`linelist`](@ref), so cases can be broken down by setting.
 
 As for [`NetworkProcess`](@ref), each node is created only once a route
