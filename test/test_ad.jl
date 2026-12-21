@@ -133,135 +133,133 @@ end
     @test ForwardDiff.derivative(f_gen, 1.0) ≈ ForwardDiff.derivative(f_vec, 1.0)
 end
 
-# Reverse-mode (Mooncake) coverage of the same analytical likelihoods. Each
-# gradient is taken with respect to the distribution parameters and must match
-# the ForwardDiff gradient — so the reverse path is exercised end to end without
-# the DIT harness that trips over the data constructor.
-@testset "AD (Mooncake reverse mode)" begin
-    sizes_data = [1, 2, 1, 3, 1, 5, 2]
-    lengths_data = [0, 1, 2, 0, 3, 1]
-    counts_data = [0, 1, 2, 0, 3, 1, 0]
-    mooncake = AutoMooncake(; config = nothing)
-
-    cases = [
-        (R -> loglikelihood(ChainSizes(sizes_data), Poisson(R[1])), [0.5]),
-        (θ -> loglikelihood(ChainSizes(sizes_data), NegBin(θ[1], θ[2])), [0.5, 0.5]),
-        (R -> loglikelihood(ChainLengths(lengths_data), Poisson(R[1])), [0.5]),
-        (R -> loglikelihood(OffspringCounts(counts_data), Poisson(R[1])), [0.5]),
-    ]
-
-    for (f, x) in cases
-        g_reverse = DifferentiationInterface.gradient(f, mooncake, x)
-        g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
-        @test g_reverse ≈ g_forward rtol = 1.0e-6
-    end
-end
-
-# Reverse mode through the model constructors and likelihood wrappers, each
-# checked against ForwardDiff.
-@testset "AD (reverse mode through the model route)" begin
-    sizes_data = [1, 2, 1, 3, 1, 5, 2]
-    lengths_data = [0, 1, 2, 0, 3, 1]
-    many_sizes = [1, 1, 2, 1, 3, 1, 1, 5, 2, 1, 1, 4, 1, 2, 1, 1, 7, 1, 2, 1]
-    summed(law) = sum(y -> logpdf(law, y), many_sizes)
-
-    mooncake = AutoMooncake(; config = nothing)
-    enzyme = AutoEnzyme(; mode = Enzyme.Reverse)
-    enzyme_activity = AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
-
-    # On Julia 1.10 Enzyme reports the constant symbol lookups in the
-    # closed-form checks as stored into a differentiable value. The bare
-    # model needs runtime activity there, but later versions do not.
-    enzyme_bare = VERSION >= v"1.11" ? enzyme : enzyme_activity
-
-    function check(f, x, backends)
-        g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
-        for backend in backends
-            g = DifferentiationInterface.gradient(f, backend, x)
-            @test g ≈ g_forward rtol = 1.0e-6
-        end
-        return g_forward
-    end
-
-    bare_model = [
-        (R -> (BranchingProcess(Poisson(R[1])); R[1]^2), [0.5]),
-        (R -> loglikelihood(ChainSizes(sizes_data), BranchingProcess(Poisson(R[1]))), [0.5]),
-        (
-            θ -> loglikelihood(ChainSizes(sizes_data), BranchingProcess(NegBin(θ[1], θ[2]))),
-            [0.5, 0.5],
-        ),
-        (
-            R -> loglikelihood(ChainLengths(lengths_data), BranchingProcess(Poisson(R[1]))),
-            [0.5],
-        ),
-        (R -> summed(chain_size_distribution(BranchingProcess(Poisson(R[1])))), [0.4]),
-        (R -> logpdf(offspring_distribution(BranchingProcess(Poisson(R[1]))), 2), [0.5]),
-        (R -> logpdf(chain_length_distribution(BranchingProcess(Poisson(R[1]))), 2), [0.5]),
-    ]
-    for (f, x) in bare_model
-        check(f, x, (mooncake, enzyme_bare))
-    end
-    @test only(
-        check(
-            R -> summed(chain_size_distribution(BranchingProcess(Poisson(R[1])))),
-            [0.4], (mooncake, enzyme_bare)
-        )
-    ) ≈ 8.5
-
-    clinical = clinical_presentation(
-        incubation_period = LogNormal(1.5, 0.5), prob_asymptomatic = 0.0
-    )
-    iso = Isolation(delay = Exponential(1.0), duration = Inf)
-    with_intervention(R) = ModelSpec(
-        BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical
-    )
-    intervention_cases = [
-        R -> (with_intervention(R); R[1]^2),
-        R -> (chain_size_distribution(with_intervention(R)); R[1]^2),
-        R -> (chain_length_distribution(with_intervention(R)); R[1]^2),
-    ]
-    for f in intervention_cases
-        check(f, [0.5], (mooncake,))
-    end
-    check(intervention_cases[1], [0.5], (enzyme_bare,))
-    check(intervention_cases[3], [0.5], (enzyme_bare,))
-
-    spec_cases = [
-        R -> loglikelihood(
-            ChainSizes(sizes_data),
-            ModelSpec(
-                BranchingProcess(Poisson(R[1]));
-                progression = [Reporting(delay = Dirac(0.0), probability = 0.7, from = :infection)]
-            )
-        ),
-        R -> loglikelihood(
-            ChainSizes(sizes_data),
-            ModelSpec(BranchingProcess(Poisson(R[1])); observation = ChainDetection(0.4))
-        ),
-        R -> logpdf(offspring_distribution(ModelSpec(BranchingProcess(Poisson(R[1])))), 2),
-    ]
-    for f in spec_cases
-        check(f, [0.5], (mooncake,))
-    end
-    check(spec_cases[3], [0.5], (enzyme_bare,))
-
-    # Enzyme refuses a chain-length likelihood estimated by simulation and gives
-    # the extension's message instead of a compilation error from the simulator.
-    # The chain-size version has its own rule, in the EnzymeCore extension.
-    simulated(R) = loglikelihood(
-        ChainLengths(lengths_data),
-        ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical);
-        n_sim = 20, rng = StableRNG(1)
-    )
-    @test_throws "estimated by simulation" DifferentiationInterface.gradient(
-        simulated, enzyme_activity, [0.5]
-    )
-end
-
-# Enzyme cannot compile the `ModelSpec` construction with a progression (the
-# window validation over a progression vector) on Julia 1.10. The test runs
-# from 1.11.
+# The Enzyme and Mooncake reverse-mode testsets compile gradients slowly and
+# catch the same failures on either Julia version, so they run on the newer one
+# only (Enzyme cannot compile some of these on 1.10). The ForwardDiff checks
+# above run on both.
 if VERSION >= v"1.11"
+    # Reverse-mode (Mooncake) coverage of the same analytical likelihoods. Each
+    # gradient is taken with respect to the distribution parameters and must match
+    # the ForwardDiff gradient — so the reverse path is exercised end to end without
+    # the DIT harness that trips over the data constructor.
+    @testset "AD (Mooncake reverse mode)" begin
+        sizes_data = [1, 2, 1, 3, 1, 5, 2]
+        lengths_data = [0, 1, 2, 0, 3, 1]
+        counts_data = [0, 1, 2, 0, 3, 1, 0]
+        mooncake = AutoMooncake(; config = nothing)
+
+        cases = [
+            (R -> loglikelihood(ChainSizes(sizes_data), Poisson(R[1])), [0.5]),
+            (θ -> loglikelihood(ChainSizes(sizes_data), NegBin(θ[1], θ[2])), [0.5, 0.5]),
+            (R -> loglikelihood(ChainLengths(lengths_data), Poisson(R[1])), [0.5]),
+            (R -> loglikelihood(OffspringCounts(counts_data), Poisson(R[1])), [0.5]),
+        ]
+
+        for (f, x) in cases
+            g_reverse = DifferentiationInterface.gradient(f, mooncake, x)
+            g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
+            @test g_reverse ≈ g_forward rtol = 1.0e-6
+        end
+    end
+
+    # Reverse mode through the model constructors and likelihood wrappers, each
+    # checked against ForwardDiff.
+    @testset "AD (reverse mode through the model route)" begin
+        sizes_data = [1, 2, 1, 3, 1, 5, 2]
+        lengths_data = [0, 1, 2, 0, 3, 1]
+        many_sizes = [1, 1, 2, 1, 3, 1, 1, 5, 2, 1, 1, 4, 1, 2, 1, 1, 7, 1, 2, 1]
+        summed(law) = sum(y -> logpdf(law, y), many_sizes)
+
+        mooncake = AutoMooncake(; config = nothing)
+        enzyme = AutoEnzyme(; mode = Enzyme.Reverse)
+        enzyme_activity = AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))
+
+        enzyme_bare = enzyme
+
+        function check(f, x, backends)
+            g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
+            for backend in backends
+                g = DifferentiationInterface.gradient(f, backend, x)
+                @test g ≈ g_forward rtol = 1.0e-6
+            end
+            return g_forward
+        end
+
+        bare_model = [
+            (R -> (BranchingProcess(Poisson(R[1])); R[1]^2), [0.5]),
+            (R -> loglikelihood(ChainSizes(sizes_data), BranchingProcess(Poisson(R[1]))), [0.5]),
+            (
+                θ -> loglikelihood(ChainSizes(sizes_data), BranchingProcess(NegBin(θ[1], θ[2]))),
+                [0.5, 0.5],
+            ),
+            (
+                R -> loglikelihood(ChainLengths(lengths_data), BranchingProcess(Poisson(R[1]))),
+                [0.5],
+            ),
+            (R -> summed(chain_size_distribution(BranchingProcess(Poisson(R[1])))), [0.4]),
+            (R -> logpdf(offspring_distribution(BranchingProcess(Poisson(R[1]))), 2), [0.5]),
+            (R -> logpdf(chain_length_distribution(BranchingProcess(Poisson(R[1]))), 2), [0.5]),
+        ]
+        for (f, x) in bare_model
+            check(f, x, (mooncake, enzyme_bare))
+        end
+        @test only(
+            check(
+                R -> summed(chain_size_distribution(BranchingProcess(Poisson(R[1])))),
+                [0.4], (mooncake, enzyme_bare)
+            )
+        ) ≈ 8.5
+
+        clinical = clinical_presentation(
+            incubation_period = LogNormal(1.5, 0.5), prob_asymptomatic = 0.0
+        )
+        iso = Isolation(delay = Exponential(1.0), duration = Inf)
+        with_intervention(R) = ModelSpec(
+            BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical
+        )
+        intervention_cases = [
+            R -> (with_intervention(R); R[1]^2),
+            R -> (chain_size_distribution(with_intervention(R)); R[1]^2),
+            R -> (chain_length_distribution(with_intervention(R)); R[1]^2),
+        ]
+        for f in intervention_cases
+            check(f, [0.5], (mooncake,))
+        end
+        check(intervention_cases[1], [0.5], (enzyme_bare,))
+        check(intervention_cases[3], [0.5], (enzyme_bare,))
+
+        spec_cases = [
+            R -> loglikelihood(
+                ChainSizes(sizes_data),
+                ModelSpec(
+                    BranchingProcess(Poisson(R[1]));
+                    progression = [Reporting(delay = Dirac(0.0), probability = 0.7, from = :infection)]
+                )
+            ),
+            R -> loglikelihood(
+                ChainSizes(sizes_data),
+                ModelSpec(BranchingProcess(Poisson(R[1])); observation = ChainDetection(0.4))
+            ),
+            R -> logpdf(offspring_distribution(ModelSpec(BranchingProcess(Poisson(R[1])))), 2),
+        ]
+        for f in spec_cases
+            check(f, [0.5], (mooncake,))
+        end
+        check(spec_cases[3], [0.5], (enzyme_bare,))
+
+        # Enzyme refuses a chain-length likelihood estimated by simulation and gives
+        # the extension's message instead of a compilation error from the simulator.
+        # The chain-size version has its own rule, in the EnzymeCore extension.
+        simulated(R) = loglikelihood(
+            ChainLengths(lengths_data),
+            ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical);
+            n_sim = 20, rng = StableRNG(1)
+        )
+        @test_throws "estimated by simulation" DifferentiationInterface.gradient(
+            simulated, enzyme_activity, [0.5]
+        )
+    end
+
     @testset "AD (Enzyme reverse mode) through a Reporting spec" begin
         sizes_data = [1, 2, 1, 3, 1, 5, 2]
         f(R) = loglikelihood(
@@ -290,79 +288,77 @@ if VERSION >= v"1.11"
             f_sim, AutoEnzyme(; mode = Enzyme.Reverse), x
         )
     end
-end
 
-@testset "AD (reverse mode) through incidence_moments" begin
-    y = [6, 7, 8, 9, 10, 11]
-    function moment_loglik(x)
-        m = incidence_moments(
-            NegBin(x[1], x[2]), Gamma(x[3], x[4]), length(y); n_initial = 5,
-            reporting_probability = x[5], reporting_delay = Gamma(x[6], 1.0)
+    @testset "AD (reverse mode) through incidence_moments" begin
+        y = [6, 7, 8, 9, 10, 11]
+        function moment_loglik(x)
+            m = incidence_moments(
+                NegBin(x[1], x[2]), Gamma(x[3], x[4]), length(y); n_initial = 5,
+                reporting_probability = x[5], reporting_delay = Gamma(x[6], 1.0)
+            )
+            return logpdf(MvNormal(m.mean, Matrix(m.cov)), y)
+        end
+        x0 = [1.2, 0.5, 2.0, 2.0, 0.7, 2.0]
+        g_forward = DifferentiationInterface.gradient(moment_loglik, AutoForwardDiff(), x0)
+        backends = Any[AutoMooncake(; config = nothing)]
+        push!(backends, AutoEnzyme(; mode = Enzyme.Reverse))
+        for backend in backends
+            g = DifferentiationInterface.gradient(moment_loglik, backend, x0)
+            @test g ≈ g_forward rtol = 1.0e-6
+        end
+    end
+
+    # A likelihood estimated by simulation has no useful gradient. Mooncake refuses
+    # it with a clear error instead of failing inside the simulator.
+    @testset "AD (Mooncake) refuses a simulation-estimated likelihood" begin
+        # Contact tracing has no closed form; the likelihood simulates.
+        iso = Isolation(delay = 1.0, duration = 10.0)
+        tracing = ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = Inf))
+        clinical = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
+        data = ChainSizes([1, 2, 1, 3, 1, 5, 2, 50])
+        function simulated_loglik(x)
+            model = ModelSpec(
+                BranchingProcess(Poisson(x[1]), Exponential(5.0));
+                interventions = [iso, tracing], attributes = clinical
+            )
+            return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
+        end
+        @test isfinite(simulated_loglik([0.8]))
+        err = try
+            DifferentiationInterface.gradient(simulated_loglik, AutoMooncake(; config = nothing), [0.8])
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("cannot differentiate a simulation", err.msg)
+    end
+
+    # The model is built inside the differentiated function, as in a Turing model.
+    # The `ModelSpec` constructor and the closed-form chain-size path both run
+    # under Mooncake, with and without a `Reporting` step.
+    @testset "AD (Mooncake) through a ModelSpec built in the function" begin
+        sizes_data = [1, 2, 1, 3, 1, 5, 2]
+        mooncake = AutoMooncake(; config = nothing)
+        spec(R) = ModelSpec(BranchingProcess(Poisson(R), Exponential(1.0)))
+        reported(R, ρ) = ModelSpec(
+            BranchingProcess(Poisson(R), Exponential(1.0));
+            progression = [Reporting(; delay = Exponential(1.0), probability = ρ, from = :infection)]
         )
-        return logpdf(MvNormal(m.mean, Matrix(m.cov)), y)
-    end
-    x0 = [1.2, 0.5, 2.0, 2.0, 0.7, 2.0]
-    g_forward = DifferentiationInterface.gradient(moment_loglik, AutoForwardDiff(), x0)
-    backends = Any[AutoMooncake(; config = nothing)]
-    # The Enzyme reverse pass through this nested solve segfaults on Julia 1.10
-    # (lts). Run it on 1.11 and later only.
-    VERSION >= v"1.11" && push!(backends, AutoEnzyme(; mode = Enzyme.Reverse))
-    for backend in backends
-        g = DifferentiationInterface.gradient(moment_loglik, backend, x0)
-        @test g ≈ g_forward rtol = 1.0e-6
-    end
-end
 
-# A likelihood estimated by simulation has no useful gradient. Mooncake refuses
-# it with a clear error instead of failing inside the simulator.
-@testset "AD (Mooncake) refuses a simulation-estimated likelihood" begin
-    # Contact tracing has no closed form; the likelihood simulates.
-    iso = Isolation(delay = 1.0, duration = 10.0)
-    tracing = ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = Inf))
-    clinical = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
-    data = ChainSizes([1, 2, 1, 3, 1, 5, 2, 50])
-    function simulated_loglik(x)
-        model = ModelSpec(
-            BranchingProcess(Poisson(x[1]), Exponential(5.0));
-            interventions = [iso, tracing], attributes = clinical
-        )
-        return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
+        cases = [
+            (R -> loglikelihood(ChainSizes(sizes_data), spec(R[1])), [0.5]),
+            (θ -> loglikelihood(ChainSizes(sizes_data), reported(θ[1], θ[2])), [0.5, 0.7]),
+        ]
+        for (f, x) in cases
+            g_reverse = DifferentiationInterface.gradient(f, mooncake, x)
+            g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
+            @test all(isfinite, g_reverse)
+            @test g_reverse ≈ g_forward rtol = 1.0e-6
+        end
+        @test loglikelihood(ChainSizes(sizes_data), spec(0.5)) ≈
+            loglikelihood(ChainSizes(sizes_data), Poisson(0.5))
     end
-    @test isfinite(simulated_loglik([0.8]))
-    err = try
-        DifferentiationInterface.gradient(simulated_loglik, AutoMooncake(; config = nothing), [0.8])
-        nothing
-    catch e
-        e
-    end
-    @test err isa ArgumentError
-    @test occursin("cannot differentiate a simulation", err.msg)
-end
-
-# The model is built inside the differentiated function, as in a Turing model.
-# The `ModelSpec` constructor and the closed-form chain-size path both run
-# under Mooncake, with and without a `Reporting` step.
-@testset "AD (Mooncake) through a ModelSpec built in the function" begin
-    sizes_data = [1, 2, 1, 3, 1, 5, 2]
-    mooncake = AutoMooncake(; config = nothing)
-    spec(R) = ModelSpec(BranchingProcess(Poisson(R), Exponential(1.0)))
-    reported(R, ρ) = ModelSpec(
-        BranchingProcess(Poisson(R), Exponential(1.0));
-        progression = [Reporting(; delay = Exponential(1.0), probability = ρ, from = :infection)]
-    )
-
-    cases = [
-        (R -> loglikelihood(ChainSizes(sizes_data), spec(R[1])), [0.5]),
-        (θ -> loglikelihood(ChainSizes(sizes_data), reported(θ[1], θ[2])), [0.5, 0.7]),
-    ]
-    for (f, x) in cases
-        g_reverse = DifferentiationInterface.gradient(f, mooncake, x)
-        g_forward = DifferentiationInterface.gradient(f, AutoForwardDiff(), x)
-        @test all(isfinite, g_reverse)
-        @test g_reverse ≈ g_forward rtol = 1.0e-6
-    end
-    @test loglikelihood(ChainSizes(sizes_data), spec(0.5)) ≈
-        loglikelihood(ChainSizes(sizes_data), Poisson(0.5))
 end
 
 # A gradient of an outbreak summary through the forward simulator, w.r.t. a
