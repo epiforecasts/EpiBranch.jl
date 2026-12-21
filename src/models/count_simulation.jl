@@ -488,7 +488,7 @@ end
 _count_R_at(rule::CountRule, t) = _renewal_R_at(rule.R, t)
 _count_R_at(::OffspringCountRule, t) = 1.0
 
-function _count_step!(s::CountSimulationState)
+function _count_step!(s::CountSimulationState, given = nothing)
     rules = s.rule
     channels = rules.channels
     n_windows, n_types = size(channels)
@@ -514,9 +514,9 @@ function _count_step!(s::CountSimulationState)
         end
     end
     if s.susceptibles === nothing
-        _free_inflow!(s, first(channels), sources, inflow, by_class)
+        _free_inflow!(s, first(channels), sources, inflow, by_class, given)
     else
-        _deplete_sources!(s, first(channels), sources, inflow, by_class)
+        _deplete_sources!(s, first(channels), sources, inflow, by_class, given)
     end
     s.compact || push!(s.inflow, inflow)
     push!(s.counts, sum(by_class))
@@ -542,7 +542,7 @@ function _lag_infections!(s, rule::OffspringCountRule, day, idx, lag, r)
     return Float64(x)
 end
 
-function _free_inflow!(s, ::CountRule, sources, inflow, by_class)
+function _free_inflow!(s, ::CountRule, sources, inflow, by_class, ::Nothing)
     g = s.max_generation
     allocation = s.rule.allocation
     for (lag, w, j, k, mean_infections) in sources, i in axes(allocation[w], 1)
@@ -554,7 +554,7 @@ function _free_inflow!(s, ::CountRule, sources, inflow, by_class)
     return s
 end
 
-function _free_inflow!(s, ::OffspringCountRule, sources, inflow, by_class)
+function _free_inflow!(s, ::OffspringCountRule, sources, inflow, by_class, ::Nothing)
     g = s.max_generation
     allocation = s.rule.allocation
     for (lag, w, j, k, x) in sources
@@ -653,7 +653,7 @@ end
 
 # Thin the day's contacts against the susceptibles of each type, then share the
 # infections among the cohorts in proportion to the contacts each made.
-function _deplete_sources!(s, ::CountRule, sources, inflow, by_class)
+function _deplete_sources!(s, ::CountRule, sources, inflow, by_class, ::Nothing)
     g = s.max_generation
     allocation = s.rule.allocation
     nt = size(s.rule.channels, 2)
@@ -663,19 +663,74 @@ function _deplete_sources!(s, ::CountRule, sources, inflow, by_class)
     end
     kept = _deplete!(s.rng, rates, s.susceptibles, s.sizes)
     for i in 1:nt
-        kept[i] == 0 && continue
-        weights = [mean_infections * allocation[w][i, j] for (_, w, j, _, mean_infections) in sources]
-        shares = rand(s.rng, Multinomial(kept[i], weights ./ sum(weights)))
-        for (n, (lag, w, j, k, _)) in zip(shares, sources)
-            inflow[lag, w, j, k, i] = n
-            by_class[i, _next_class(g, k)] += n
-        end
+        _share_kept!(s, i, kept[i], sources, inflow, by_class)
+    end
+    return s
+end
+
+# Share the `n` infections of type `i` among the sources in proportion to the
+# contacts each made.
+function _share_kept!(s, i, n, sources, inflow, by_class)
+    n == 0 && return s
+    allocation = s.rule.allocation
+    weights = [mean_infections * allocation[w][i, j] for (_, w, j, _, mean_infections) in sources]
+    sum(weights) > 0 || throw(
+        ArgumentError("infections of type $i were given, but no infection of that type is due")
+    )
+    shares = rand(s.rng, Multinomial(n, weights ./ sum(weights)))
+    for (m, (lag, w, j, k, _)) in zip(shares, sources)
+        inflow[lag, w, j, k, i] = m
+        by_class[i, _next_class(s.max_generation, k)] += m
+    end
+    return s
+end
+
+# The infections of a day set by the caller rather than drawn. Each type's
+# count is shared among the sources as it would be given that count, and the
+# level of transmission it implies goes in `levels`: the factor on the mean
+# number of infections of the type for which the count is its expectation.
+struct _GivenInfections
+    counts::Vector{Int}
+    levels::Vector{Float64}
+end
+
+function _free_inflow!(s, ::CountRule, sources, inflow, by_class, given::_GivenInfections)
+    allocation = s.rule.allocation
+    for i in eachindex(given.counts)
+        total = sum(
+            (mean_infections * allocation[w][i, j] for (_, w, j, _, mean_infections) in sources);
+            init = 0.0
+        )
+        _share_kept!(s, i, given.counts[i], sources, inflow, by_class)
+        given.levels[i] = given.counts[i] / total
+    end
+    return s
+end
+
+function _deplete_sources!(s, ::CountRule, sources, inflow, by_class, given::_GivenInfections)
+    allocation = s.rule.allocation
+    for i in eachindex(given.counts)
+        n = given.counts[i]
+        susceptibles = s.susceptibles[i]
+        n <= susceptibles || throw(
+            ArgumentError(
+                "$n infections of type $i were given, but only $susceptibles susceptibles are left"
+            )
+        )
+        potential = sum(
+            (mean_infections * allocation[w][i, j] for (_, w, j, _, mean_infections) in sources);
+            init = 0.0
+        )
+        _share_kept!(s, i, n, sources, inflow, by_class)
+        s.susceptibles[i] -= n
+        given.levels[i] = susceptibles <= 0 ? NaN :
+            -s.sizes[i] * log1p(-n / susceptibles) / potential
     end
     return s
 end
 
 # For counted contacts the kept ones are shared among sources by hypergeometric draws.
-function _deplete_sources!(s, ::OffspringCountRule, sources, inflow, by_class)
+function _deplete_sources!(s, ::OffspringCountRule, sources, inflow, by_class, ::Nothing)
     g = s.max_generation
     allocation = s.rule.allocation
     nt = size(s.rule.channels, 2)
@@ -817,6 +872,79 @@ function simulate(
     )
     state.rng = rng
     return _count_advance!(state, max_time)
+end
+
+"""
+    continue_with_infections!(model, state::CountSimulationState, infections)
+
+Continue `state`, a [`CountSimulationState`](@ref), with a given number of
+people infected in each type on each day, in place of the Poisson draw of
+[`simulate`](@ref). `infections[i, d]` is the number of type `i` infected on day
+`state.day + d`; a vector gives one day. Given the count, who is infected does
+not depend on the level of transmission: the infections are shared among the
+cohorts in proportion to the infections each is due to cause, and a type's
+count does not affect the draw for another type. Days are taken in order, so
+infections on a day come from people infected on earlier days, including earlier
+days of the step.
+
+Returns the level of transmission each count implies, as an array of the shape of
+`infections`: the factor on the model's mean number of infections of a type
+on that day for which the count is its expectation, which is the count over the
+mean number due. In a finite population, the expectation is that of the
+susceptibles left, and a count equal to all of them gives `Inf`. A day with no
+infection due gives `NaN`. A count that cannot happen is an error: infections
+where none are due, or more than the susceptibles left.
+
+`state` is mutated in place, as in [`simulate`](@ref), and the people built from it
+so far are dropped. An error raised partway through leaves the days before it
+applied. The model must run on the count-level path with a [`CountRule`](@ref),
+so that transmission has a level to imply: a model with an
+[`OffspringCountRule`](@ref) is refused. Vaccination campaigns act on the
+susceptibles as they do in `simulate`.
+
+```julia
+model = BranchingProcess(Poisson(2.0), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
+state = simulate(model; n_initial = 5, max_time = 4)
+levels = continue_with_infections!(model, state, [40 55 60])
+```
+"""
+function continue_with_infections!(
+        model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState,
+        infections::AbstractMatrix{<:Integer}
+    )
+    count_rule(model) === nothing && throw(
+        ArgumentError(
+            "$(typeof(model)) does not run on the count-level path, so it cannot " *
+                "continue a CountSimulationState"
+        )
+    )
+    first(state.rule.channels) isa CountRule || throw(
+        ArgumentError(
+            "infections can be given only to a model whose offspring law has a " *
+                "rate to scale, not an `OffspringCountRule`"
+        )
+    )
+    n_types = size(state.rule.channels, 2)
+    size(infections, 1) == n_types || throw(
+        DimensionMismatch("`infections` needs one row for each of the $n_types types")
+    )
+    all(>=(0), infections) || throw(ArgumentError("infections cannot be negative"))
+    levels = zeros(size(infections))
+    for d in axes(infections, 2)
+        given = _GivenInfections(Int.(infections[:, d]), zeros(n_types))
+        _count_step!(state, given)
+        levels[:, d] = given.levels
+    end
+    !state.extinct && !state.capped && (state.extinct = _none_due(state))
+    state.built = nothing
+    return levels
+end
+
+function continue_with_infections!(
+        model::Union{TransmissionModel, ModelSpec}, state::CountSimulationState,
+        infections::AbstractVector{<:Integer}
+    )
+    return vec(continue_with_infections!(model, state, reshape(infections, :, 1)))
 end
 
 # ── The people ───────────────────────────────────────────────────────
