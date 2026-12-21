@@ -535,7 +535,6 @@ using ForwardDiff
             end
             return counts
         end
-        # Tolerances are 4 Monte Carlo standard errors at `nsim` runs.
         nsim = 5000
         mc_mean_tol(mom) = 4 * maximum(sqrt.(diag(mom.cov) ./ nsim))
         mc_cov_tol(mom) = 4 * maximum(sqrt.((diag(mom.cov) * diag(mom.cov)' .+ mom.cov .^ 2) ./ nsim))
