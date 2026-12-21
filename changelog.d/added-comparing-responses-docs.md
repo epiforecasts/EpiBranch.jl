@@ -1,1 +1,1 @@
-The interventions tutorial has a section on comparing two responses on shared random numbers with `CommonRandomNumbers`.
+The interventions tutorial has a new section on comparing two responses with `CommonRandomNumbers`, which shares random numbers between the runs.
