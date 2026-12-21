@@ -512,6 +512,19 @@ The line list's `index` column is `true` for cases with no infector in the
 network: here, the community introductions. The other cases were infected
 along the network, by someone in their own household or a neighbouring one.
 
+## Continuing with given infections
+
+To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time, so a person infected earlier in the step can infect later in it. It returns the level of transmission each count implies: the count over the hazard its group carried over the step.
+
+```julia
+state = simulate(model; n_initial = 3, max_time = 4.0)
+levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
+    max_time = 5.0, group = person -> person.id <= 50 ? :young : :old)
+simulate(model, state; max_time = 10.0)    # carries on from day 5
+```
+
+An intervention can be used if it ends a person's infectious period (isolation) or blocks contacts for good and declares it with `EpiBranch.standing_block`. Any other blocking intervention, or one that proposes actions, is refused with an error.
+
 ## Fitting on a network
 
 A `NetworkProcess` model can be fitted to data as well as simulated.

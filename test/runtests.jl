@@ -70,6 +70,7 @@ const TEST_GROUPS = (
         "test_incidence.jl",
         "test_plots.jl",
         "test_network_process.jl",
+        "test_continue_with_infections.jl",
         "test_graphs_ext.jl",
         "test_network_actions.jl",
         "test_household_process.jl",
