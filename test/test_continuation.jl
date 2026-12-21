@@ -108,6 +108,25 @@ EpiBranch.resumable_route(r::_RecordingMassAction) = EpiBranch.resumable_route(r
 EpiBranch.resume_route!(r::_RecordingMassAction, race, ri, old_max_time, traits) =
     EpiBranch.resume_route!(r.inner, race, ri, old_max_time, traits, r)
 
+# A self-proposing route over a ring of `n` people: each infector contacts its
+# two neighbours at exponential times.
+struct _RingProposer
+    n::Int
+    rate::Float64
+end
+EpiBranch.proposes_own_contacts(::_RingProposer) = true
+EpiBranch.route_pair_kernel(r::_RingProposer, infector_id, target_id, state) =
+    Exponential(inv(r.rate))
+function EpiBranch.propose_along(
+        r::_RingProposer, infector_id, state, open_t, close_t, capped, traits
+    )
+    return [
+        (mod1(infector_id + d, r.n), open_t + rand(state.rng, Exponential(inv(r.rate))))
+            for d in (-1, 1)
+    ]
+end
+EpiBranch.pending_beyond(::_RingProposer, state, reinfects::Bool) = false
+
 # A homogeneous population whose infectious window never closes (`until =
 # ()`), raced over a `_RecordingMassAction`; `route` is filled in with the
 # instance `simulate_once` built, so a test can inspect what it recorded.
@@ -587,6 +606,30 @@ end
         simulate(net, deep; max_time = 40.0)
         @test copied.cumulative_cases > state.cumulative_cases
         @test same(copied, deep)
+    end
+
+    @testset "a copy of a routed network run keeps a self-proposing route's tracing state" begin
+        route = _RingProposer(200, 0.3)
+        ring = ModelSpec(
+            RoutedNetwork([RouteWindow(:ring; kernel = nothing, reach = route)]; n = 200);
+            progression = [
+                Transition(:infectious; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :infectious, delay = Gamma(2, 6), terminal = true),
+            ],
+            interventions = [
+                ContactTracing(TraceEveryone(), 1.0, Dirac(0.5), Quarantine(duration = 5.0)),
+            ]
+        )
+        state = simulate(ring; n_initial = 2, max_time = 10.0, rng = StableRNG(5))
+        copied = copy(state)
+        deep = deepcopy(state)
+        @test copied.continuation.contacts !== state.continuation.contacts
+        simulate(ring, copied; max_time = 40.0)
+        simulate(ring, deep; max_time = 40.0)
+        simulate(ring, state; max_time = 40.0)
+        @test copied.cumulative_cases > 2
+        @test same(copied, deep)
+        @test same(state, deep)
     end
 
     @testset "common random numbers retain independent substreams" begin
