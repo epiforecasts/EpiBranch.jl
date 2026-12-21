@@ -155,6 +155,38 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         )
     end
 
+    @testset "contact tracing and ring vaccination act during the step" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.8,
+                    delay_to_immunity = 10.0
+                ),
+            ]
+        )
+        for seed in 1:6
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            doses = count(ind -> haskey(ind.state, :vaccination_time), individuals(state))
+            levels = continue_with_infections!(
+                model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
+            )
+            @test state.cumulative_cases == length(before) + 3
+            @test levels[1] > 0
+            @test count(ind -> haskey(ind.state, :vaccination_time), individuals(state)) >
+                doses
+        end
+    end
+
     @testset "refusals leave the state unchanged" begin
         model = ModelSpec(
             NetworkProcess(band(60, 3), Exponential(5.0)); progression = recover(8.0)
