@@ -286,4 +286,54 @@ end
             @test all(>(0), values(levels))
         end
     end
+
+    @testset "infectious from onset" begin
+        steps = [
+            Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+            Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+        ]
+        model = ModelSpec(
+            NetworkProcess(
+                [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200],
+                Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = steps
+        )
+        for seed in 1:30
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            n = state.cumulative_cases
+            continue_with_infections!(
+                model, state, Dict(1 => 2); max_time = 5.0, group = ind -> 1
+            )
+            @test state.cumulative_cases == n + 2
+        end
+    end
+end
+
+@testset "continue_with_infections! infectious from onset on a mixing model" begin
+    steps = [
+        Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+        Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+    ]
+    model = ModelSpec(
+        MixingProcess(;
+            population = Population([60, 60]), mixing_by = (:age_band,),
+            mixing = FrequencyDependent([2.0 0.5; 0.5 2.0]),
+            from = :onset, until = (:recovered,)
+        );
+        progression = steps
+    )
+    for seed in 1:30
+        state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(seed))
+        before = copy(linelist(state).id)
+        continue_with_infections!(
+            model, state, Dict(1 => 2, 2 => 1); max_time = 3.0, group = ind -> ind.state[:age_band]
+        )
+        new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+        @test length(new) == 3
+        for ind in new
+            parent = individuals(state)[ind.parent_id]
+            @test ind.infection_time > EpiBranch.onset_time(parent)
+        end
+    end
 end

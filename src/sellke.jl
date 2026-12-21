@@ -1607,12 +1607,13 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         infector_id = opening.infector
         (infector_id == 0 || infector_id in seen) && continue
         push!(seen, infector_id)
+        open_t = max(old_max_time, opened[infector_id])
         opening_id = _store_opening!(
-            members, buffers.openings, infector_id, ri, old_max_time, opening.close_t
+            members, buffers.openings, infector_id, ri, open_t, opening.close_t
         )
         if proposes_own_contacts(route_targets)
             _propose_along!(
-                route_targets, race, infector_id, opening_id, old_max_time,
+                route_targets, race, infector_id, opening_id, open_t,
                 opening.close_t, traits, false, ri
             )
         else
