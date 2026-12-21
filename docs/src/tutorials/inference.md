@@ -424,7 +424,7 @@ Compare the credible interval with the true R printed above.
     Each likelihood evaluation runs `n_sim` simulations, and fitting takes
     much longer than with an exact formula.
 
-    Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. Compare with a larger `n_sim`, or with an exact formula on a case that has one, before trusting a fit.
+    Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. In a simulation-based calibration of this model, `n_sim = 100` with 1,000 iterations gave intervals that were too narrow: only 78% of the 90% intervals contained the true R. Treat the fit here as a demonstration of the method, not as calibrated. Compare with a larger `n_sim`, or with an exact formula on a case that has one, before trusting a fit.
 
     For an analysis, use a larger `n_sim` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
 
