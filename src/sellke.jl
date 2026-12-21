@@ -1704,14 +1704,9 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     transmission::Any
 end
 
-# Interventions, the transmission and the `contacts` function are model data
-# and stay the same during a run, so a copied continuation keeps the same
-# objects. A continued run finds the interventions added since the pause by
-# identity, and a deep-copied intervention holding a vector (a
-# `DiscreteNonParametric` delay, say) is not identical to the model's. The
-# routes of a model that name contacts through a function are shared too, as
-# the function is a closure over the network, which a copy would otherwise
-# duplicate; a route holding state of its own is copied.
+# Interventions, the transmission and `contacts` are shared by a copy: a
+# continued run finds interventions by identity. Routes that are functions are
+# shared too; other routes are copied.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     fields = map(fieldnames(typeof(c))) do name
         value = getfield(c, name)
@@ -1719,7 +1714,10 @@ function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
             value
         elseif name === :rts
             map(value) do (window, route)
-                (Base.deepcopy_internal(window, seen), _copy_route(route, seen))
+                (
+                    Base.deepcopy_internal(window, seen),
+                    route isa Function ? route : Base.deepcopy_internal(route, seen),
+                )
             end
         else
             Base.deepcopy_internal(value, seen)
@@ -1727,8 +1725,6 @@ function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     end
     return typeof(c)(fields...)
 end
-_copy_route(route::Function, seen) = route
-_copy_route(route, seen) = Base.deepcopy_internal(route, seen)
 
 # One of this task's spare objects of type `B`, or a new one. Each race takes
 # its own, so two races never share one.
