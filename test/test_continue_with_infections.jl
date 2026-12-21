@@ -286,4 +286,26 @@ end
             @test all(>(0), values(levels))
         end
     end
+
+    @testset "infectious from onset" begin
+        steps = [
+            Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+            Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+        ]
+        model = ModelSpec(
+            NetworkProcess(
+                [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200],
+                Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = steps
+        )
+        for seed in 1:30
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            n = state.cumulative_cases
+            continue_with_infections!(
+                model, state, Dict(1 => 2); max_time = 5.0, group = ind -> 1
+            )
+            @test state.cumulative_cases == n + 2
+        end
+    end
 end
