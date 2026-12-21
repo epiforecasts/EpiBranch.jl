@@ -201,8 +201,6 @@ end
 
 # A named tuple of `routes`, `watches`, `projections` and `transmission` where
 # the transmission of the model differs from that of the paused run, else `nothing`.
-# A run continued with given infections (`continue_with_infections!`) is marked,
-# and has its own routes redrawn.
 function continuation_transmission(process, state, continuation)
     marker = continuation.transmission
     marker isa _StepMarker || return nothing

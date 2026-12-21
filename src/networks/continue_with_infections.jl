@@ -124,9 +124,7 @@ function _invert_group_hazard(ps, t, t1, v)
     return hi
 end
 
-# The same under mass action: an infector's pairs with a mixing group and a
-# caller's group share a kernel, so they are listed together, split further only
-# where a standing block starts at different times.
+# The same under mass action, with pairs sharing a kernel, group and block time listed together.
 function _pending_pairs(
         process, route::MassAction, state::SimulationState, w, from, ivs, sources,
         group, infectors, t
@@ -202,8 +200,8 @@ contacts over the step (`NaN` if nothing was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
-[`MixingProcess`](@ref)), and have no introductions. Interventions must not propose actions, and any contact
-they block must be blocked for good, through an infectious removal time or
+[`MixingProcess`](@ref)), and have no introductions. Interventions must not
+propose actions, and any contact they block must be blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
 `state` unchanged. Afterwards `state` is paused at `max_time`.
@@ -350,18 +348,14 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     end
     _step_race!(state, model, (inf, st) -> (), t1)
     empty!(state.continuation.buffers.queue)
-    # The paused run keeps the routes it had, so that carrying on redraws every
-    # pending contact from them (the marker differs from any transmission).
-    state.continuation = _with_routes(state.continuation::_RaceContinuation, original)
+    c = state.continuation::_RaceContinuation
+    state.continuation = _RaceContinuation(
+        map(fieldnames(_RaceContinuation)) do name
+            name in (:rts, :watches, :projections) ? getfield(original, name) :
+                name === :transmission ? _StepMarker(original.transmission) : getfield(c, name)
+        end...
+    )
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
-end
-
-function _with_routes(c::_RaceContinuation, original::_RaceContinuation)
-    fields = map(fieldnames(_RaceContinuation)) do name
-        name in (:rts, :watches, :projections) ? getfield(original, name) :
-            name === :transmission ? _StepMarker(original.transmission) : getfield(c, name)
-    end
-    return _RaceContinuation(fields...)
 end
 
 function _pick(rng, weights)
