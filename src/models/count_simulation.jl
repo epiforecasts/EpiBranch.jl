@@ -885,7 +885,7 @@ susceptibles left (`Inf` for all of them). A day with nothing due gives `NaN`.
 Throws an error for more infections than susceptibles left, infections where
 none are due, negative counts, a wrong number of types, or a model with an
 [`OffspringCountRule`](@ref). `state` is mutated in place and the people built
-from it are dropped.
+from it are dropped. After an error `state` is unchanged.
 
 ```julia
 model = BranchingProcess(Poisson(2.0), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2]))
@@ -915,13 +915,17 @@ function continue_with_infections!(
     )
     all(>=(0), infections) || throw(ArgumentError("infections cannot be negative"))
     levels = zeros(size(infections))
+    work = copy(state)
     for d in axes(infections, 2)
         given = _GivenInfections(Int.(infections[:, d]), zeros(n_types))
-        _count_step!(state, given)
+        _count_step!(work, given)
         levels[:, d] = given.levels
     end
-    !state.extinct && !state.capped && (state.extinct = _none_due(state))
-    state.built = nothing
+    !work.extinct && !work.capped && (work.extinct = _none_due(work))
+    work.built = nothing
+    for name in fieldnames(CountSimulationState)
+        setfield!(state, name, getfield(work, name))
+    end
     return levels
 end
 

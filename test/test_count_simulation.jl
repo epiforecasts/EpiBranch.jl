@@ -1315,6 +1315,12 @@ end
         )
         @test_throws ArgumentError continue_with_infections!(two, copy(probe), [probe.susceptibles[1] + 1, 0])
         @test continue_with_infections!(two, copy(probe), [probe.susceptibles[1], 0])[1] == Inf
+        kept = copy(probe)
+        @test_throws ArgumentError continue_with_infections!(
+            two, probe, [1 0 0; 1 probe.susceptibles[2] + 1 0]
+        )
+        @test probe.susceptibles == kept.susceptibles
+        @test probe.day == kept.day && probe.counts == kept.counts
     end
 
     @testset "a finite population gives the level that inverts the expected count" begin
