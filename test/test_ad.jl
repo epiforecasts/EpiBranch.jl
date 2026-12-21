@@ -133,6 +133,9 @@ end
     @test ForwardDiff.derivative(f_gen, 1.0) ≈ ForwardDiff.derivative(f_vec, 1.0)
 end
 
+# Reverse-mode compilation is slow and the Mooncake and Enzyme checks do not
+# depend on the Julia version, so they run once, on the newest version in CI.
+# The ForwardDiff checks run on every version.
 if VERSION >= v"1.11"
     # Reverse-mode (Mooncake) coverage of the same analytical likelihoods. Each
     # gradient is taken with respect to the distribution parameters and must match
