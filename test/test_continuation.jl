@@ -602,6 +602,7 @@ end
         deep = deepcopy(state)
         @test copied.continuation.contacts === state.continuation.contacts
         @test copied.continuation.rts[1][2] === state.continuation.rts[1][2]
+        @test copied.continuation.rts[1][1].reach === state.continuation.rts[1][1].reach
         simulate(net, copied; max_time = 40.0)
         simulate(net, deep; max_time = 40.0)
         @test copied.cumulative_cases > state.cumulative_cases

@@ -1706,6 +1706,7 @@ end
 
 # Interventions and the transmission are shared by a copy: a continued run
 # finds interventions by identity. Routes that are functions are shared too,
+# with their windows (which hold the network and kernel),
 # and so is `contacts` when every route is one; otherwise routes and `contacts`
 # are copied together, so that they keep seeing the same route state.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
@@ -1716,10 +1717,8 @@ function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
             value
         elseif name === :rts
             map(value) do (window, route)
-                (
-                    Base.deepcopy_internal(window, seen),
-                    route isa Function ? route : Base.deepcopy_internal(route, seen),
-                )
+                route isa Function ? (window, route) :
+                    (Base.deepcopy_internal(window, seen), Base.deepcopy_internal(route, seen))
             end
         else
             Base.deepcopy_internal(value, seen)
