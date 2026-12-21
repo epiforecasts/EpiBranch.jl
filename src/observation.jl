@@ -288,8 +288,7 @@ reach the time it reports from (all of them from infection, the symptomatic
 ones from onset, read from the model's `clinical_presentation`). `simulate` never
 reports a case whose `from` time is missing, but no outcome cancels a report drawn
 after it. A progression with a terminal step, a step that overwrites the `from`
-time, or a `from` the closed form cannot read throws an `ArgumentError` instead
-of evaluating the wrong law.
+time, or a `from` the closed form cannot read throws an `ArgumentError`.
 """
 function _effective_reporting_probability(progression, attrs)
     ρ = _reporting_probability(progression)
