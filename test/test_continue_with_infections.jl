@@ -219,7 +219,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             end
             last_draw = maximum(
                 ind.infection_time for ind in individuals(state)
-                if is_infected(ind) && ind.id ∉ before
+                    if is_infected(ind) && ind.id ∉ before
             )
             immune_before_end += count(
                 ind -> 4.0 < immunity_time(ind) < last_draw, individuals(state)

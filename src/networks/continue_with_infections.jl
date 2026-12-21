@@ -328,6 +328,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         pick = ps[_pick(state.rng, weights)]
         target = _pick_target(state.rng, pick.target)
         event_time = pick.open + (tau - pick.open)
+        # No float lies between the last event and the end of the step.
+        event_time > t || throw(_StuckStep())
         _step_race!(
             state, model, _forced_route(pick.infector, target, tau - pick.open),
             event_time
