@@ -1,1 +1,1 @@
-`continue_with_infections!` on a network no longer slows down as the outbreak grows. The cost of a step now depends on the people infectious during it and their contacts, not on everyone infected so far or the number of earlier steps.
+`continue_with_infections!` on a network no longer slows down as the outbreak grows. The cost of a step now depends on the people infectious during it and their contacts, however many people were infected or steps taken earlier.
