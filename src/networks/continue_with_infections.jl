@@ -136,7 +136,11 @@ in each group `g` over the step. `group` maps an [`Individual`](@ref) at risk to
 its group; a group left out has none infected.
 
 Infections are drawn in order of time from the hazards of the pending contacts,
-which are recomputed after each one. Returns a dictionary with, for each group,
+which are recomputed after each one. Each time is placed as if the hazards
+stayed as they are at the previous infection, so the draw approximates the
+natural process conditioned on the counts when the hazards rise a lot within the
+step (a person infected early adds contacts that make a later infection more
+likely), and it is closest for short steps. Returns a dictionary with, for each group,
 the count over the hazard its contacts carried over the step (`NaN` if nothing
 was at risk).
 
