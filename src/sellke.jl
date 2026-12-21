@@ -1704,11 +1704,11 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     transmission::Any
 end
 
-# Interventions and the transmission are shared by a copy: a continued run
-# finds interventions by identity. Routes that are functions are shared too,
-# with their windows (which hold the network and kernel),
-# and so is `contacts` when every route is one; otherwise routes and `contacts`
-# are copied together, so that they keep seeing the same route state.
+# A copy shares the interventions and the transmission, because a continued run
+# finds interventions by identity. Routes that are functions are shared with
+# their windows, which hold the network and kernel. `contacts` is shared when
+# every route is a function. Otherwise routes and `contacts` are copied
+# together so that they see the same route state.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     stateless = all(r -> r[2] isa Function, c.rts)
     fields = map(fieldnames(typeof(c))) do name
