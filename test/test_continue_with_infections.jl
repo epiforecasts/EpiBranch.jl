@@ -482,3 +482,23 @@ end
     @test length(listed) < infected
     @test allunique(listed)
 end
+
+@testset "continue_with_infections! places many infections under tracing and ring vaccination" begin
+    n = 50_000
+    adjacency = [[mod1(i + d, n) for d in (-3, -2, -1, 1, 2, 3, 50)] for i in 1:n]
+    progression = [Transition(:onset; from = :infection, delay = Gamma(2, 2)),
+        Transition(:recovered; from = :onset, delay = 8.0, terminal = true)]
+    tracing = ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0))
+    ring = RingVaccination(
+        leaky_efficacy = 1.0, all_or_nothing_efficacy = 1.0, coverage = 0.8,
+        delay_to_immunity = 10.0
+    )
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(20.0); from = :onset, until = (:recovered,));
+        progression, interventions = [tracing, ring]
+    )
+    state = simulate(model; n_initial = 300, max_time = 4.0, rng = StableRNG(1))
+    n0 = count(is_infected, individuals(state))
+    continue_with_infections!(model, state, Dict(1 => 40); max_time = 5.0, group = person -> 1)
+    @test count(is_infected, individuals(state)) == n0 + 40
+end

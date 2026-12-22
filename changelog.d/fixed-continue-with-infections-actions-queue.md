@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network no longer fails with "an event ... was queued before the last event taken from the queue" when interventions propose actions, such as contact tracing with ring vaccination, and a step holds many infections.
