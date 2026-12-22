@@ -80,39 +80,47 @@ function _drop_closed!(infectors, state, w, ivs, t)
     return filter!(i -> Float64(_route_close(people[i], w, ivs)) > t, infectors)
 end
 
+# The pairs of infector `i` at time `t`: uninfected targets and a window not yet closed.
+function _infector_pairs!(
+        pairs, process::NetworkProcess, state::SimulationState, i, w, from, ivs, sources,
+        group, t
+    )
+    ind = individuals(state)[i]
+    open_t = Float64(window_open(ind, w))
+    isfinite(open_t) || return pairs
+    close_t = Float64(_route_close(ind, w, ivs))
+    close_t > t || return pairs
+    for (k, nb) in enumerate(_contacts(process.adjacency, i))
+        nb == i && continue
+        target = _realised!(state, nb)
+        is_infected(target) && continue
+        mult = Float64(ind.infectiousness * target.susceptibility)
+        mult > 0 || continue
+        kernel = _edge_kernel(process, i, k, nb, state, from)
+        kernel isa ContinuousUnivariateDistribution || throw(
+            ArgumentError(
+                "the contact interval must be continuous to continue with given " *
+                    "infections, got $(typeof(kernel))"
+            )
+        )
+        stop = min(close_t, _standing_block_from(sources, ind, target, state))
+        stop > t || continue
+        push!(pairs, _PendingPair(i, nb, kernel, open_t, stop, mult, group(target)))
+    end
+    return pairs
+end
+
 # Every pair at time `t` with an uninfected target and an infector window not yet closed.
 function _pending_pairs(
         process::NetworkProcess, route::Function, state::SimulationState, w, from, ivs, sources,
         group, infectors, t
     )
     _drop_closed!(infectors, state, w, ivs, t)
-    people = individuals(state)
     pairs = _PendingPair[]
     for i in infectors
-        ind = people[i]
-        open_t = Float64(window_open(ind, w))
-        isfinite(open_t) || continue
-        close_t = Float64(_route_close(ind, w, ivs))
-        close_t > t || continue
-        for (k, nb) in enumerate(_contacts(process.adjacency, i))
-            nb == i && continue
-            target = _realised!(state, nb)
-            is_infected(target) && continue
-            mult = Float64(ind.infectiousness * target.susceptibility)
-            mult > 0 || continue
-            kernel = _edge_kernel(process, i, k, nb, state, from)
-            kernel isa ContinuousUnivariateDistribution || throw(
-                ArgumentError(
-                    "the contact interval must be continuous to continue with given " *
-                        "infections, got $(typeof(kernel))"
-                )
-            )
-            stop = min(close_t, _standing_block_from(sources, ind, target, state))
-            stop > t || continue
-            push!(pairs, _PendingPair(i, nb, kernel, open_t, stop, mult, group(target)))
-        end
+        _infector_pairs!(pairs, process, state, i, w, from, ivs, sources, group, t)
     end
-    return pairs
+    return identity.(pairs)
 end
 
 # Hazard of a group's pairs over `(t, s]`.
@@ -124,16 +132,48 @@ function _group_hazard(ps, t, s)
     return total
 end
 
-# The time in `(t, t1]` at which the group's hazard reaches fraction `v` of its total.
+# The time in `(t, t1]` at which the group's hazard reaches fraction `v` of its total,
+# to within `1e-9 * (t1 - t)`.
 function _invert_group_hazard(ps, t, t1, v)
     base = sum(p -> _pair_cumhazard(p, t), ps)
     target = v * _group_hazard(ps, t, t1)
     lo, hi = t, t1
-    while nextfloat(lo) < hi
+    tol = 1.0e-9 * (t1 - t)
+    while hi - lo > tol && nextfloat(lo) < hi
         mid = (lo + hi) / 2
         (sum(p -> _pair_cumhazard(p, mid), ps) - base) < target ? (lo = mid) : (hi = mid)
     end
     return hi
+end
+
+# The pending pairs of one group, the hazard of them already added to the step's total up to
+# `accounted`, and the time drawn for the group's next infection (`NaN` when it needs a new draw).
+mutable struct _GroupPairs
+    pairs::AbstractVector
+    accounted::Float64
+    draw::Float64
+end
+
+function _group_store(pairs, t)
+    by_group = Dict{Any, Vector{eltype(pairs)}}()
+    for p in pairs
+        push!(get!(by_group, p.group, eltype(pairs)[]), p)
+    end
+    return Dict{Any, _GroupPairs}(g => _GroupPairs(identity.(ps), t, NaN) for (g, ps) in by_group)
+end
+
+function _add_hazard_to!(hazard, g, gp::_GroupPairs, t)
+    if t > gp.accounted
+        haskey(hazard, g) && (hazard[g] += _group_hazard(gp.pairs, gp.accounted, t))
+        gp.accounted = t
+    end
+    return gp
+end
+
+function _push_pair(ps::AbstractVector, p)
+    isempty(ps) && return [p]
+    typeof(p) <: eltype(ps) && return push!(ps, p)
+    return identity.(_PendingPair[ps..., p])
 end
 
 # The same under mass action, with pairs sharing a kernel, group and block time listed together.
@@ -175,7 +215,7 @@ function _pending_pairs(
             end
         end
     end
-    return pairs
+    return identity.(pairs)
 end
 
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
@@ -290,6 +330,29 @@ function continue_with_infections!(
     return levels
 end
 
+# Remove the pairs to the person just infected and add the pairs of the new infector. Only the
+# groups touched lose their drawn time.
+function _update_pairs!(
+        store, hazard, process, state, target, w, from, ivs, sources, group, t
+    )
+    g_target = group(individuals(state)[target])
+    gp = get(store, g_target, nothing)
+    if gp !== nothing
+        _add_hazard_to!(hazard, g_target, gp, t)
+        filter!(p -> p.target != target && p.close > t, gp.pairs)
+        gp.draw = NaN
+    end
+    fresh = _PendingPair[]
+    _infector_pairs!(fresh, process, state, target, w, from, ivs, sources, group, t)
+    for p in fresh
+        gp = get!(() -> _GroupPairs(typeof(p)[], t, NaN), store, p.group)
+        _add_hazard_to!(hazard, p.group, gp, t)
+        gp.pairs = _push_pair(gp.pairs, p)
+        gp.draw = NaN
+    end
+    return store
+end
+
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
@@ -306,24 +369,31 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
     acting = any(proposes_actions, ivs)
+    # Without actions, the pairs change only through the infection just placed, so the list is
+    # updated in place. Otherwise it is listed again after each infection.
+    incremental = route isa Function && !acting
     t = t0
+    store = _group_store(
+        _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
+    )
     while any(>(0), values(remaining))
-        pairs = _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t)
-        by_group = Dict{Any, Vector{eltype(pairs)}}()
-        for p in pairs
-            push!(get!(by_group, p.group, eltype(pairs)[]), p)
-        end
         tau, winner = Inf, nothing
         for (g, r) in remaining
             r > 0 || continue
-            ps = get(by_group, g, nothing)
-            ps === nothing && continue
-            _group_hazard(ps, t, t1) > 0 || continue
-            isfinite(_group_hazard(ps, t, t1)) || throw(
-                ArgumentError("a contact is certain to occur within the step")
-            )
-            s = _invert_group_hazard(ps, t, t1, 1 - rand(state.rng)^(1 / r))
-            s < tau && ((tau, winner) = (s, g))
+            gp = get(store, g, nothing)
+            gp === nothing && continue
+            if isnan(gp.draw) || gp.draw <= t
+                total = _group_hazard(gp.pairs, t, t1)
+                if total > 0
+                    isfinite(total) || throw(
+                        ArgumentError("a contact is certain to occur within the step")
+                    )
+                    gp.draw = _invert_group_hazard(gp.pairs, t, t1, 1 - rand(state.rng)^(1 / r))
+                else
+                    gp.draw = Inf
+                end
+            end
+            gp.draw < tau && ((tau, winner) = (gp.draw, g))
         end
         if winner === nothing
             t == t0 && throw(
@@ -335,10 +405,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             throw(_StuckStep())
         end
         tau = min(max(tau, nextfloat(t)), prevfloat(t1))
-        for (g, ps) in by_group
-            haskey(hazard, g) && (hazard[g] += _group_hazard(ps, t, tau))
-        end
-        ps = by_group[winner]
+        ps = store[winner].pairs
         weights = [_pair_hazard(p, tau) for p in ps]
         pick = ps[_pick(state.rng, weights)]
         target = _pick_target(state.rng, pick.target)
@@ -359,15 +426,28 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                         "blocked by a risk whose hazard cannot be listed"
                 )
             )
-            continue
+        else
+            push!(infectors, target)
+            remaining[winner] -= 1
+            store[winner].draw = NaN
         end
-        push!(infectors, target)
-        remaining[winner] -= 1
+        if incremental
+            _update_pairs!(
+                store, hazard, process, state, target, w, from, ivs, sources, group, t
+            )
+        else
+            for (g, gp) in store
+                _add_hazard_to!(hazard, g, gp, t)
+            end
+            store = _group_store(
+                _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
+            )
+        end
     end
-    pairs = _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t)
-    for g in keys(hazard)
-        hazard[g] += _group_hazard(filter(p -> isequal(p.group, g), pairs), t, t1)
+    for (g, gp) in store
+        _add_hazard_to!(hazard, g, gp, t1)
     end
+    _drop_closed!(infectors, state, w, ivs, t)
     _step_race!(state, model, (inf, st) -> (), t1)
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
