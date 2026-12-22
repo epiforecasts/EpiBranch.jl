@@ -36,17 +36,26 @@ mutable struct _Recorder{R <: AbstractRNG, T} <: AbstractRNG
     score::Float64
     pathwise::Bool
     delays::Dict{Int, _LazyDelay}
+    tangent::Dict{Int, Float64}
+    window_end::Dict{Int, Float64}
+    template::Any
+    seen::Bool
+    restart::Bool
 end
 
 _Recorder(rng::AbstractRNG, forced = Dict{Int, Int}(); split = false, pathwise = false) =
-    _Recorder(rng, 0, forced, Int[], Any[], false, split, 0.0, pathwise, Dict{Int, _LazyDelay}())
+    _Recorder(
+    rng, 0, forced, Int[], Any[], false, split, 0.0, pathwise, Dict{Int, _LazyDelay}(),
+    Dict{Int, Float64}(), Dict{Int, Float64}(), nothing, false, false
+)
 
 Random.rng_native_52(r::_Recorder) = Random.rng_native_52(r.rng)
 Random.rand(r::_Recorder, sp::Random.SamplerType{UInt64}) = rand(r.rng, sp)
 Base.copy(r::_Recorder) =
     _Recorder(
     copy(r.rng), r.count, copy(r.forced), copy(r.indices), copy(r.draws), r.timed, r.split, r.score,
-    r.pathwise, Dict(k => copy(v) for (k, v) in r.delays)
+    r.pathwise, Dict(k => copy(v) for (k, v) in r.delays), copy(r.tangent), copy(r.window_end), r.template,
+    r.seen, r.restart
 )
 
 # A keyed stream taken from `CommonRandomNumbers`. The recorder it came from
@@ -107,10 +116,12 @@ EpiBranch._param_time_type(::StochasticTriple) = Float64
 
 EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
 
-# Whether the contact falls inside `[open_t, close_t]` is a Bernoulli decision;
-# its time given the decision is a plain number from the same uniform.
+# Whether the contact falls inside `[open_t, min(close_t, best)]` is a Bernoulli
+# decision; its time given the decision comes from the same uniform. The
+# derivative of each person's infection time is kept in `rec.tangent`.
 function EpiBranch._contact_time(
-        rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t, infector_id
+        rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t, infector_id,
+        target_id, best
     )
     delay = get(rec.delays, infector_id, nothing)
     if delay !== nothing
@@ -124,9 +135,10 @@ function EpiBranch._contact_time(
             rec, delay, open_t + EpiBranch._traits_scaled_draw(pair_rng, kernel, m), close_t
         )
     end
-    # A replay runs on plain numbers. It must follow the decisions of the run
-    # it replays, so it splits the draw whenever that run did.
-    if partype(kernel) <: StochasticTriple
+    # A replay splits the draw whenever the run it replays did. A run whose
+    # first triple follows a plain pair is started again with the split on.
+    triple = partype(kernel) <: StochasticTriple
+    if triple
         isfinite(max_time) && throw(
             ArgumentError(
                 "decision_gradient cannot differentiate a kernel parameter with a " *
@@ -134,21 +146,42 @@ function EpiBranch._contact_time(
                     "with the horizon."
             )
         )
+        rec.split || !rec.seen || (rec.restart = true)
         rec.timed = true
         rec.split = true
+        rec.template = first(p for p in params(kernel) if p isa StochasticTriple)
     end
-    rec.split || return open_t + EpiBranch._traits_scaled_draw(pair_rng, kernel, m)
+    if !rec.split
+        rec.seen = true
+        return open_t + EpiBranch._traits_scaled_draw(pair_rng, kernel, m)
+    end
+    rec.window_end[infector_id] = max(get(rec.window_end, infector_id, -Inf), close_t)
     m <= 0 && return oftype(open_t, Inf)
-    window = close_t - open_t
-    ℓ = isfinite(window) ? m * logccdf(kernel, window) : -Inf
+    end_t = min(close_t, best)
+    window = end_t - open_t
+    d_open = get(rec.tangent, infector_id, 0.0)
+    d_end = end_t < close_t ? get(rec.tangent, target_id, 0.0) : d_open
+    bound = d_end != d_open ?
+        typeof(rec.template)(
+            float(window), float(d_end - d_open),
+            StochasticAD.similar_empty(rec.template.Δs, typeof(float(window)))
+        ) : window
+    ℓ = isfinite(window) ? m * logccdf(kernel, bound) : -Inf
     inside = isfinite(window) ? EpiBranch._draw_decision(pair_rng, -expm1(ℓ)) : true
     v = rand(pair_rng)
     inside || return oftype(open_t, Inf)
     lp = log1p(v * expm1(ℓ)) / m
-    t = lp isa StochasticTriple ? StochasticAD.value(invlogccdf(kernel, lp)) :
+    t = triple || lp isa StochasticTriple ? invlogccdf(kernel, lp) :
         EpiBranch._time_at_log_survival(kernel, lp)
-    return open_t + t
+    cand = open_t + _value(t)
+    cand < end_t || return oftype(open_t, Inf)
+    d_cand = d_open + _tangent(t)
+    (d_cand != 0 || haskey(rec.tangent, target_id)) && (rec.tangent[target_id] = d_cand)
+    return cand
 end
+
+_tangent(t::StochasticTriple) = t.δ
+_tangent(::Real) = 0.0
 
 function _before_isolation!(rec, delay, t, close_t)
     (t > close_t || t <= delay.lower) && return t
@@ -189,26 +222,14 @@ function _record_isolations!(state, rec::_Recorder)
     return state
 end
 
-function EpiBranch._proposal_time(rec::_Recorder, best, t)
-    rec.timed && isfinite(best) && throw(
-        ArgumentError(
-            "decision_gradient cannot differentiate a kernel parameter when two " *
-                "proposals compete to infect the same person (a network with a cycle). The " *
-                "gradient would miss the derivative of the earlier proposal, which is the " *
-                "threshold of the comparison."
-        )
-    )
-    return EpiBranch._time_value(t)
-end
-
-function EpiBranch._constant_threshold(rec::_Recorder, t, constant)
-    rec.timed && t != constant && throw(
+function EpiBranch._constant_threshold(rec::_Recorder, t, constant, parent)
+    rec.timed && t != constant && t < get(rec.window_end, parent.id, Inf) && throw(
         ArgumentError(
             "decision_gradient cannot differentiate a kernel parameter under a risk " *
-                "that starts or ends at a time, such as isolation or quarantine: the " *
-                "risk is compared with a contact time. The gradient would miss the " *
-                "derivative of the time at which the risk starts or ends, which is the " *
-                "threshold of the comparison."
+                "that starts or ends at a time inside the infectious window, such as " *
+                "an isolation or quarantine that lapses: the risk is compared with a " *
+                "contact time. The gradient would miss the derivative of the time at " *
+                "which the risk starts or ends, which is the threshold of the comparison."
         )
     )
     return nothing
@@ -372,6 +393,10 @@ function EpiBranch._decision_run(
         rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise)
         _check_process(spec.process)
         state = _check_state(simulate(spec; rng = rec, kwargs...))
+        if rec.restart
+            rec = _Recorder(EpiBranch.CommonRandomNumbers(seed); pathwise, split = true)
+            state = _check_state(simulate(spec; rng = rec, kwargs...))
+        end
         base = float(outcome(_record_isolations!(state, rec)))
         rec.timed && _check_untimed(plain_model)
         split = rec.split

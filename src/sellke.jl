@@ -2138,7 +2138,8 @@ function _propose_along!(
         m = traits ?
             infector.infectiousness * _realised!(state, target_id).susceptibility : 1.0
         cand = _contact_time(
-            rng, race.max_time, pair_rng, kernel, m, open_t, close_t, infector_id
+            rng, race.max_time, pair_rng, kernel, m, open_t, close_t, infector_id,
+            target_id, race.best[k]
         )
         cand < close_t || continue
         _propose!(race, k, opening_id, cand)
@@ -2166,7 +2167,7 @@ _propose!(race, k, opening_id, t) = _propose_member!(race.members, race, k, open
 function _propose_member!(members, race, k, opening_id, t)
     return _propose!(
         race.queue, race.proposals, race.head, race.best, race.represents,
-        k, opening_id, _proposal_time(race.rng, race.best[k], t), race.may_block
+        k, opening_id, _time_value(t), race.may_block
     )
 end
 

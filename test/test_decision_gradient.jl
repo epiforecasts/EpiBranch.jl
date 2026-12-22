@@ -170,19 +170,11 @@ end
     end
 
     @testset "a kernel parameter is refused where the comparisons it needs have no draw" begin
-        # Two proposals compete to infect the same person.
-        triangle(θ) = ModelSpec(
-            NetworkProcess([[2, 3], [1, 3], [1, 2]], Exponential(1 / θ[1]));
-            progression = _recovery(5.0)
-        )
-        @test_throws ArgumentError decision_gradient(
-            triangle, [3.0], _infected; n_runs = 20, seed, n_initial = 1
-        )
-        # A risk that starts at a time is compared with the contact time.
+        # A risk that starts at a time inside the window is compared with the contact time.
         isolating(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(delay = 1.0, duration = Inf)]
+            interventions = [Isolation(delay = 1.0, duration = 3.0)]
         )
         @test_throws ArgumentError decision_gradient(
             isolating, [3.0], _infected; n_runs = 20, seed, n_initial = 1
@@ -232,6 +224,57 @@ end
         @test_throws ArgumentError decision_gradient(
             horizon, [3.0], _infected; n_runs = 20, seed, n_initial = 1, max_time = 10.0
         )
+    end
+
+    @testset "two proposals for one person, against the exact race probability" begin
+        # People 1 and 2 are both infected at time zero and each may infect
+        # person 3, with contact rates θ and 1 and an infectious period d.
+        # Person 1 infects person 3 when its contact comes first and inside
+        # the period, with probability θ/(θ + 1) (1 - exp(-(θ + 1) d)). Two of
+        # the three people are seeded, so the pair is seeded with probability 1/3.
+        by_first(state) = (
+            p = individuals(state)[3];
+            isfinite(p.infection_time) && p.parent_id == 1 ? 1.0 : 0.0
+        )
+        function exact(θ, d)
+            e = exp(-(θ + 1) * d)
+            return (
+                (1 - e) / (θ + 1)^2 + θ / (θ + 1) * d * e
+            ) / 3
+        end
+        exact_inf(θ) = 1 / (3 * (θ + 1)^2)
+        for (d, θ) in ((Inf, 1.0), (Inf, 3.0), (1.5, 1.0), (1.5, 2.0))
+            build(ϑ) = ModelSpec(
+                NetworkProcess(
+                    [[3], [3], [1, 2]], (i, j) -> Exponential(i == 1 ? 1 / ϑ[1] : 1.0)
+                );
+                progression = _recovery(d)
+            )
+            r = decision_gradient(build, [θ], by_first; n_runs = 4000, seed, n_initial = 2)
+            @test abs(r.gradient[1] - (isinf(d) ? exact_inf(θ) : exact(θ, d))) < 4 * r.stderr[1]
+        end
+    end
+
+    @testset "a kernel parameter on a network with cycles, against a finite difference" begin
+        ring = [sort(unique([mod1(i + d, 40) for d in (-2, -1, 1, 2, 7)])) for i in 1:40]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1 / θ[1])); progression = _recovery(6.0)
+        )
+        θ = [0.12]
+        fd = _fd_mean(build, θ, _infected, 1, 0.02; n_runs = 10000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 3000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+        # With a cap on cases, which the score-function estimator does not take.
+        contained(state) = containment_probability([state]; max_cases = 12).proportion
+        θ = [0.12]
+        fd = _fd_mean(
+            build, θ, contained, 1, 0.01; n_runs = 20000, seed = 500,
+            n_initial = 1, max_cases = 160
+        )
+        r = decision_gradient(
+            build, θ, contained; n_runs = 3000, seed, n_initial = 1, max_cases = 160
+        )
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
     end
 
     @testset "a parameter that is a fixed time is refused" begin
@@ -342,22 +385,32 @@ end
         end
     end
 
-    @testset "a kernel parameter with a constant isolation delay gets the timed-risk refusal" begin
-        # With no derivative in the delay the run takes the score path, which
-        # refuses a kernel parameter under a risk that starts at a time, as it
-        # does for a finite duration.
+    @testset "a kernel parameter under an isolation that ends the window, against a finite difference" begin
+        # The isolation closes the infectious window, so no contact is compared
+        # with it. A release inside the window is a threshold the estimate would
+        # miss and is refused.
         ring = [sort(unique([mod1(i + d, 40) for d in (-2, -1, 1, 2, 7)])) for i in 1:40]
-        model(θ, duration) = ModelSpec(
+        contained(state) = containment_probability([state]; max_cases = 12).proportion
+        model(θ, delay, duration) = ModelSpec(
             NetworkProcess(ring, Exponential(1 / θ[1])); progression = _recovery(6.0),
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(; delay = Exponential(2.0), duration)]
+            interventions = [Isolation(; delay, duration = duration)]
         )
-        for duration in (Inf, 1000.0)
-            @test_throws r"risk that starts or ends at a time" decision_gradient(
-                θ -> model(θ, duration), [1.0], _infected;
-                n_runs = 10, seed, n_initial = 1, max_cases = 160
+        for delay in (Exponential(2.0), 1.5)
+            build(θ) = model(θ, delay, Inf)
+            fd = _fd_mean(
+                build, [0.4], contained, 1, 0.05; n_runs = 20000, seed = 500,
+                n_initial = 1, max_cases = 160
             )
+            r = decision_gradient(
+                build, [0.4], contained; n_runs = 2000, seed, n_initial = 1, max_cases = 160
+            )
+            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
         end
+        @test_throws r"risk that starts or ends at a time" decision_gradient(
+            θ -> model(θ, Exponential(2.0), 1000.0), [1.0], _infected;
+            n_runs = 10, seed, n_initial = 1, max_cases = 160
+        )
     end
 
     @testset "two isolations are not differentiated pathwise" begin
