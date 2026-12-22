@@ -86,14 +86,16 @@ function _infector_pairs!(
         group, t
     )
     ind = individuals(state)[i]
+    peek = _people_to_read(state.individuals)
     open_t = Float64(window_open(ind, w))
     isfinite(open_t) || return pairs
     close_t = Float64(_route_close(ind, w, ivs))
     close_t > t || return pairs
     for (k, nb) in enumerate(_contacts(process.adjacency, i))
         nb == i && continue
+        # Reading first spares an infected neighbour a private copy.
+        is_infected(peek[nb]) && continue
         target = _realised!(state, nb)
-        is_infected(target) && continue
         mult = Float64(ind.infectiousness * target.susceptibility)
         mult > 0 || continue
         kernel = _edge_kernel(process, i, k, nb, state, from)
@@ -183,6 +185,7 @@ function _pending_pairs(
     )
     _drop_closed!(infectors, state, w, ivs, t)
     people = individuals(state)
+    peek = _people_to_read(state.individuals)
     pairs = _PendingPair[]
     for i in infectors
         ind = people[i]
@@ -199,8 +202,8 @@ function _pending_pairs(
                 (kernel = _CalendarScaledKernel(kernel, route.calendar, open_t))
             cells = Dict{Tuple{Any, Float64}, _TargetSet}()
             for id in members
+                is_infected(peek[id]) && continue
                 target = _realised!(state, id)
-                is_infected(target) && continue
                 sus = Float64(target.susceptibility)
                 sus > 0 || continue
                 stop = min(close_t, _standing_block_from(sources, ind, target, state))
