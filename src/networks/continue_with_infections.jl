@@ -332,7 +332,8 @@ end
 
 # Remove the pairs to the person just infected and add the pairs of the new infector.
 function _update_pairs!(
-        store, hazard, process, state, target, w, from, ivs, sources, group, t
+        store, hazard, process, state::SimulationState, target, w, from, ivs, sources,
+        group, t
     )
     g_target = group(individuals(state)[target])
     gp = get(store, g_target, nothing)
