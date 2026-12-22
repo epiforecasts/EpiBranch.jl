@@ -190,7 +190,7 @@ function _simulate_mass_action(
     N = total_size(pop)::Int
     chosen = sim_opts.initial_cases
     if chosen === nothing
-        n_initial >= 1 || throw(ArgumentError("n_initial must be ≥ 1"))
+        n_initial >= 0 || throw(ArgumentError("n_initial must be ≥ 0"))
         n_initial <= N ||
             throw(ArgumentError("n_initial cannot exceed population_size"))
     end
@@ -226,7 +226,6 @@ function _simulate_mass_action(
         risks = transmission_risks(model), recorder
     )
 
-    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end

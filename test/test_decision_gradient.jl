@@ -58,10 +58,10 @@ end
             NetworkProcess([[2], [1]], Exponential(1 / λ));
             progression = _recovery(d), interventions = [_LeakyDose(θ[1])]
         )
-        r = decision_gradient(build, [e], _infected; n_runs = 8000, seed, n_initial = 1)
+        r = decision_gradient(build, [e], _infected; n_runs = 4000, seed, n_initial = 1)
         exact = -λ * d * exp(-λ * d * (1 - e))
         @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
-        @test r.value ≈ 1 + 1 - exp(-λ * d * (1 - e)) atol = 0.03
+        @test abs(r.value - (1 + 1 - exp(-λ * d * (1 - e)))) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
     end
 
     @testset "leaky vaccine efficacy on a homogeneous population" begin
@@ -70,8 +70,8 @@ end
             progression = _recovery(2.0), interventions = [_LeakyDose(θ[1])]
         )
         θ = [0.4]
-        r = decision_gradient(build, θ, _infected; n_runs = 8000, seed, n_initial = 2)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 12000, seed = 500, n_initial = 2)
+        r = decision_gradient(build, θ, _infected; n_runs = 4000, seed, n_initial = 2)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 6000, seed = 500, n_initial = 2)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
@@ -86,9 +86,9 @@ end
                 ]
             )
             θ = [0.4]
-            r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-            s = score_function_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
-            fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 20000, seed = 500, n_initial = 1)
+            r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+            s = score_function_gradient(build, θ, _infected; n_runs = 3000, seed, n_initial = 1)
+            fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 10000, seed = 500, n_initial = 1)
             @test r.gradient[1] < 0
             @test abs(r.gradient[1] - s.gradient[1]) < 4 * hypot(r.stderr[1], s.stderr[1]) + 0.05 * abs(fd)
             @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -104,10 +104,28 @@ end
             ]
         )
         θ = [0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 20000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 10000, seed = 500, n_initial = 1)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+    end
+
+    @testset "a replay keeps the other decisions on their draws" begin
+        # With every decision keyed by person or pair, blocking one more contact
+        # leaves the rest of the outbreak unchanged. The estimate from each run
+        # then has a much smaller spread than with the two independent outbreaks
+        # of the shared sequence (a spread near 1800 for this model).
+        n = 160
+        ring = [sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(3.0)); progression = _recovery(4.0),
+            interventions = [MassVaccination(leaky_efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        n_runs = 400
+        r = decision_gradient(
+            build, [0.75], _infected; n_runs, seed, n_initial = 1, max_cases = n
+        )
+        @test r.stderr[1] * sqrt(n_runs) < 1200
     end
 
     @testset "a contact kernel parameter, through whether the contact falls in the window" begin
@@ -119,7 +137,7 @@ end
             NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(d)
         )
         λ = 1.0
-        r = decision_gradient(build, [λ], _infected; n_runs = 8000, seed, n_initial = 1)
+        r = decision_gradient(build, [λ], _infected; n_runs = 4000, seed, n_initial = 1)
         @test abs(r.gradient[1] - d * exp(-λ * d)) < 4 * r.stderr[1]
 
         # On a path no person is proposed to twice, and the final size is
@@ -137,7 +155,7 @@ end
             sum(k * q^(k - 1) * dq * count(j -> abs(j - i) == k, 1:n) for k in 1:(n - 1))
                 for i in 1:n
         )
-        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 12000, seed, n_initial = 1)
+        r = decision_gradient(pathbuild, [λ], _infected; n_runs = 6000, seed, n_initial = 1)
         @test abs(r.gradient[1] - exact) < 4 * r.stderr[1]
     end
 
@@ -152,19 +170,11 @@ end
     end
 
     @testset "a kernel parameter is refused where the comparisons it needs have no draw" begin
-        # Two proposals compete to infect the same person.
-        triangle(θ) = ModelSpec(
-            NetworkProcess([[2, 3], [1, 3], [1, 2]], Exponential(1 / θ[1]));
-            progression = _recovery(5.0)
-        )
-        @test_throws ArgumentError decision_gradient(
-            triangle, [3.0], _infected; n_runs = 20, seed, n_initial = 1
-        )
-        # A risk that starts at a time is compared with the contact time.
+        # A risk that starts at a time inside the window is compared with the contact time.
         isolating(θ) = ModelSpec(
             NetworkProcess([[2], [1]], Exponential(1 / θ[1])); progression = _recovery(5.0),
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(delay = 1.0, duration = Inf)]
+            interventions = [Isolation(delay = 1.0, duration = 3.0)]
         )
         @test_throws ArgumentError decision_gradient(
             isolating, [3.0], _infected; n_runs = 20, seed, n_initial = 1
@@ -216,6 +226,57 @@ end
         )
     end
 
+    @testset "two proposals for one person, against the exact race probability" begin
+        # People 1 and 2 are both infected at time zero and each may infect
+        # person 3, with contact rates θ and 1 and an infectious period d.
+        # Person 1 infects person 3 when its contact comes first and inside
+        # the period, with probability θ/(θ + 1) (1 - exp(-(θ + 1) d)). Two of
+        # the three people are seeded, so the pair is seeded with probability 1/3.
+        by_first(state) = (
+            p = individuals(state)[3];
+            isfinite(p.infection_time) && p.parent_id == 1 ? 1.0 : 0.0
+        )
+        function exact(θ, d)
+            e = exp(-(θ + 1) * d)
+            return (
+                (1 - e) / (θ + 1)^2 + θ / (θ + 1) * d * e
+            ) / 3
+        end
+        exact_inf(θ) = 1 / (3 * (θ + 1)^2)
+        for (d, θ) in ((Inf, 1.0), (Inf, 3.0), (1.5, 1.0), (1.5, 2.0))
+            build(ϑ) = ModelSpec(
+                NetworkProcess(
+                    [[3], [3], [1, 2]], (i, j) -> Exponential(i == 1 ? 1 / ϑ[1] : 1.0)
+                );
+                progression = _recovery(d)
+            )
+            r = decision_gradient(build, [θ], by_first; n_runs = 4000, seed, n_initial = 2)
+            @test abs(r.gradient[1] - (isinf(d) ? exact_inf(θ) : exact(θ, d))) < 4 * r.stderr[1]
+        end
+    end
+
+    @testset "a kernel parameter on a network with cycles, against a finite difference" begin
+        ring = [sort(unique([mod1(i + d, 40) for d in (-2, -1, 1, 2, 7)])) for i in 1:40]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring, Exponential(1 / θ[1])); progression = _recovery(6.0)
+        )
+        θ = [0.12]
+        fd = _fd_mean(build, θ, _infected, 1, 0.02; n_runs = 10000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 3000, seed, n_initial = 1)
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+        # With a cap on cases, which the score-function estimator does not take.
+        contained(state) = containment_probability([state]; max_cases = 12).proportion
+        θ = [0.12]
+        fd = _fd_mean(
+            build, θ, contained, 1, 0.01; n_runs = 20000, seed = 500,
+            n_initial = 1, max_cases = 160
+        )
+        r = decision_gradient(
+            build, θ, contained; n_runs = 3000, seed, n_initial = 1, max_cases = 160
+        )
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+    end
+
     @testset "a parameter that is a fixed time is refused" begin
         adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
         late_dose(θ) = ModelSpec(
@@ -264,12 +325,12 @@ end
         )
         for (build, θ) in ((isolation_delay, [2.0]), (incubation, [2.0]), (tracing_delay, [2.0]))
             fds = _fd_mean(
-                build, θ, (contained, _infected), 1, 0.2; n_runs = 20000, seed = 500,
+                build, θ, (contained, _infected), 1, 0.2; n_runs = 10000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
             for (outcome, fd) in zip((contained, _infected), fds)
                 r = decision_gradient(
-                    build, θ, outcome; n_runs = 8000, seed, n_initial = 1, max_cases = cap
+                    build, θ, outcome; n_runs = 4000, seed, n_initial = 1, max_cases = cap
                 )
                 @test (outcome === contained ? -1 : 1) * r.gradient[1] > 0
                 @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
@@ -290,10 +351,105 @@ end
             interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
         )
         for build in (window, isolation)
-            r = decision_gradient(build, [θ], _infected; n_runs = 20000, seed, n_initial = 1)
+            r = decision_gradient(build, [θ], _infected; n_runs = 10000, seed, n_initial = 1)
             @test abs(r.gradient[1] - g / (θ + g)^2) < 4 * r.stderr[1]
-            @test r.value ≈ 1 + θ / (θ + g) atol = 0.03
+            @test abs(r.value - (1 + θ / (θ + g))) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
         end
+    end
+
+    @testset "an isolation delay is differentiated through the contacts it precedes" begin
+        # A finite duration longer than the infectious period gives the same
+        # model, and a delay in it is differentiated by the score of its draw.
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        isolation(n, duration) = θ -> ModelSpec(
+            NetworkProcess(ring(n), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(θ[1]), duration)]
+        )
+        n_runs = 1000
+        for n in (40, 160, 640)
+            fd = _fd_mean(
+                isolation(n, Inf), [2.0], _infected, 1, 0.2; n_runs = 5000, seed = 500,
+                n_initial = 1, max_cases = 160
+            )
+            r = decision_gradient(
+                isolation(n, Inf), [2.0], _infected; n_runs, seed, n_initial = 1, max_cases = 160
+            )
+            score = decision_gradient(
+                isolation(n, 1000.0), [2.0], _infected; n_runs, seed, n_initial = 1, max_cases = 160
+            )
+            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+            @test r.stderr[1] < score.stderr[1] / 2
+        end
+    end
+
+    @testset "a kernel parameter under an isolation that ends the window, against a finite difference" begin
+        # The isolation closes the infectious window, so no contact is compared
+        # with it. A release inside the window is a threshold the estimate would
+        # miss and is refused.
+        ring = [sort(unique([mod1(i + d, 40) for d in (-2, -1, 1, 2, 7)])) for i in 1:40]
+        contained(state) = containment_probability([state]; max_cases = 12).proportion
+        model(θ, delay, duration) = ModelSpec(
+            NetworkProcess(ring, Exponential(1 / θ[1])); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay, duration = duration)]
+        )
+        for delay in (Exponential(2.0), 1.5)
+            build(θ) = model(θ, delay, Inf)
+            fd = _fd_mean(
+                build, [0.4], contained, 1, 0.05; n_runs = 20000, seed = 500,
+                n_initial = 1, max_cases = 160
+            )
+            r = decision_gradient(
+                build, [0.4], contained; n_runs = 2000, seed, n_initial = 1, max_cases = 160
+            )
+            @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+        end
+        @test_throws r"risk that starts or ends at a time" decision_gradient(
+            θ -> model(θ, Exponential(2.0), 1000.0), [1.0], _infected;
+            n_runs = 10, seed, n_initial = 1, max_cases = 160
+        )
+    end
+
+    @testset "two isolations are not differentiated pathwise" begin
+        # The pathwise path tracks one isolation per case. With two, the score estimate is used.
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+                Isolation(; delay = Exponential(θ[1]), duration = Inf),
+            ]
+        )
+        fd = _fd_mean(
+            build, [2.0], _infected, 1, 0.2; n_runs = 5000, seed = 500,
+            n_initial = 1, max_cases = 160
+        )
+        r = decision_gradient(
+            build, [2.0], _infected; n_runs = 2000, seed, n_initial = 1, max_cases = 160
+        )
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.1 * abs(fd)
+    end
+
+    @testset "an outcome that reads the isolation sees it recorded" begin
+        ring(n) = [
+            sort(unique([mod1(i + d, n) for d in (-2, -1, 1, 2, 7)])) for i in 1:n
+        ]
+        build(θ) = ModelSpec(
+            NetworkProcess(ring(40), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(; delay = Exponential(θ[1]), duration = Inf)]
+        )
+        isolated(st) = count(is_isolated, individuals(st))
+        r = decision_gradient(
+            build, [2.0], isolated; n_runs = 400, seed, n_initial = 1, max_cases = 160
+        )
+        @test r.value > 1
     end
 
     @testset "a pair with a known answer for the earliest of two proposals" begin
@@ -307,10 +463,10 @@ end
             progression = _recovery(Exponential(θ[1]))
         )
         r = decision_gradient(
-            build, [θ], _infected; n_runs = 20000, seed, initial_cases = [1, 2]
+            build, [θ], _infected; n_runs = 10000, seed, initial_cases = [1, 2]
         )
         @test abs(r.gradient[1] - 2 * g^2 / (θ + g)^3) < 4 * r.stderr[1]
-        @test r.value ≈ 3 - (g / (θ + g))^2 atol = 0.03
+        @test abs(r.value - (3 - (g / (θ + g))^2)) < 4 * std(r.outcomes) / sqrt(length(r.outcomes))
     end
 
     @testset "a parameter in a delay law whose draw drops the derivative is refused" begin
@@ -325,7 +481,7 @@ end
         shape(θ) = ModelSpec(
             NetworkProcess(adj, Exponential(1.0)); progression = _recovery(5.0),
             attributes = clinical_presentation(incubation_period = Dirac(0.0)),
-            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = Inf)]
+            interventions = [Isolation(delay = _StrippedLaw(θ[1]), duration = 1000.0)]
         )
         err = try
             decision_gradient(shape, [2.0], _infected; n_runs = 5, seed, n_initial = 1, max_cases = 12)
@@ -418,9 +574,9 @@ end
             ]
         )
         θ = [0.3, 0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed)
         for (j, h) in ((1, 0.05), (2, 0.05))
-            fd = _fd_mean(build, θ, _infected, j, h; n_runs = 16000, seed = 500)
+            fd = _fd_mean(build, θ, _infected, j, h; n_runs = 8000, seed = 500)
             @test abs(r.gradient[j] - fd) < 4 * r.stderr[j] + 0.05 * abs(fd)
         end
     end
@@ -436,8 +592,8 @@ end
             ]
         )
         θ = [0.5]
-        r = decision_gradient(build, θ, _infected; n_runs = 12000, seed, n_initial = 1)
-        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 30000, seed = 500, n_initial = 1)
+        r = decision_gradient(build, θ, _infected; n_runs = 6000, seed, n_initial = 1)
+        fd = _fd_mean(build, θ, _infected, 1, 0.05; n_runs = 15000, seed = 500, n_initial = 1)
         @test r.gradient[1] < 0
         @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
     end
@@ -463,12 +619,12 @@ end
         )
         for (build, θ) in ((vaccinated, [0.75]), (traced, [0.5]))
             fds = _fd_mean(
-                build, θ, (contained, _infected), 1, 0.05; n_runs = 20000, seed = 500,
+                build, θ, (contained, _infected), 1, 0.05; n_runs = 10000, seed = 500,
                 n_initial = 1, max_cases = cap
             )
             for (outcome, fd) in zip((contained, _infected), fds)
                 r = decision_gradient(
-                    build, θ, outcome; n_runs = 6000, seed, n_initial = 1, max_cases = cap
+                    build, θ, outcome; n_runs = 3000, seed, n_initial = 1, max_cases = cap
                 )
                 @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
                 @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)

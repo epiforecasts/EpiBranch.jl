@@ -14,16 +14,27 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # With the cache restored a job takes 10 to 18 minutes. Building every
+    # dependency for all CPU targets below takes about 20 minutes more, when
+    # the cache is empty after a new Julia release, a dependency update or an
+    # eviction, and the limit leaves room for that.
+    timeout-minutes: 45
+    env:
+      # Runners differ in CPU, and packages compiled for one CPU are rebuilt on
+      # another, which took 10 to 13 minutes of every job even with the cache
+      # restored. These are the targets of the official Julia binaries, as for
+      # the docs job, so the cached packages load on any runner.
+      JULIA_CPU_TARGET: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1);x86-64-v4,-rdrnd,base(1)'
     strategy:
       fail-fast: false
       matrix:
         version:
           - '1'
           - 'lts'
-        # The root suite runs as six jobs of similar length, so that none
-        # reaches the job timeout. `test/runtests.jl` lists which files make up
-        # each group; `Pkg.test()` without the variable runs them all.
+        # The root suite runs as one job per group, of similar length, so that
+        # none reaches the job timeout. `test/runtests.jl` lists which files
+        # make up each group; `Pkg.test()` without the variable runs them all.
+        # The reactant group runs in a job of its own, below.
         group:
           - engine
           - ad
@@ -78,6 +89,31 @@ jobs:
         with:
           version: ${{ matrix.version }}
       - run: julia --project=test/trim test/trim/runtests.jl
+
+  # Reactant pins an older Enzyme than the test environment resolves, so its
+  # tests have an environment of their own in `test/reactant`. Running that
+  # directly, rather than through `Pkg.test()`, skips building the packages of
+  # the main test environment, which these tests do not use, and gives the
+  # Reactant build a cache of its own.
+  reactant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # As for the test jobs above.
+      JULIA_CPU_TARGET: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1);x86-64-v4,-rdrnd,base(1)'
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '1'
+          - 'lts'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+      - run: julia --color=yes --check-bounds=yes --project=test/reactant test/reactant/runtests.jl
 
   # Codecov posts its status and comment only when this job tells it to
   # (`manual_trigger` in `codecov.yml`), once every upload is in. It runs after

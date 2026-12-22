@@ -186,6 +186,7 @@ include("serial_interval.jl")
 include("networks/network_process.jl")
 include("networks/routed_network.jl")
 include("networks/network_simulate.jl")
+include("networks/continue_with_infections.jl")
 include("networks/likelihood.jl")
 include("networks/routed_infections.jl")
 include("households/household_process.jl")
@@ -209,7 +210,7 @@ export Mixing, FrequencyDependent, DensityDependent
 export read_contacts, ContactFileFormat, CSVFormat, NetCDFFormat
 export epicurve, chain_size_plot, containment_plot, end_of_outbreak_plot
 export transmission_timing, implied_R
-export state_from_cases
+export state_from_cases, continue_with_infections!
 export Individual, InfectionEpisode, close_episode!, SimulationState
 export AbstractSimulationState, CountSimulationState, individuals
 export SimOpts

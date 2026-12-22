@@ -285,20 +285,18 @@ end
 Per-case probability that a case is reported, or `nothing` when `progression`
 has no `Reporting` step: the probability of the step times the share of cases that
 reach the time it reports from (all of them from infection, the symptomatic
-ones from onset, read from the model's `clinical_presentation`). `simulate` never reports a case whose `from` time
-is missing, and resets a report drawn after the case dies. A
-progression with a terminal step, a step that overwrites the `from` time, or a
-`from` the closed form cannot read therefore throws an `ArgumentError` instead
-of evaluating the wrong law.
+ones from onset, read from the model's `clinical_presentation`). `simulate` never
+reports a case whose `from` time is missing and keeps a report drawn after an
+outcome. A progression with a terminal step, a step that overwrites the `from`
+time, or a `from` the closed form cannot read throws an `ArgumentError`.
 """
 function _effective_reporting_probability(progression, attrs)
     ρ = _reporting_probability(progression)
     ρ === nothing && return nothing
     any(is_terminal, progression) && throw(
         ArgumentError(
-            "a `Reporting` step is censored by the case's outcome (`Recovery`, " *
-                "`Death` or another terminal step), which the closed form does " *
-                "not model; simulate instead."
+            "a progression with a terminal step (`Recovery`, `Death` or another) " *
+                "is not read by the closed form; simulate instead."
         )
     )
     r = only(filter(_is_reporting, progression))

@@ -26,8 +26,9 @@ include("testutils/titre_vaccine.jl")
 # (core engine and transitions), ad (automatic differentiation), population
 # (density dependence, structure, populations, mixing, count-level
 # simulation, data handling), interventions, analytical (closed forms, chain statistics,
-# multitype models) or inference (likelihoods). Keep the running times of the
-# groups close.
+# multitype models), inference (likelihoods) or reactant (the Reactant
+# backend, which CI runs in a job of its own, outside `Pkg.test()`). Keep the
+# running times of the groups close.
 const TEST_GROUPS = (
     engine = [
         "test_types.jl",
@@ -69,6 +70,7 @@ const TEST_GROUPS = (
         "test_incidence.jl",
         "test_plots.jl",
         "test_network_process.jl",
+        "test_continue_with_infections.jl",
         "test_graphs_ext.jl",
         "test_network_actions.jl",
         "test_household_process.jl",
@@ -126,7 +128,6 @@ const TEST_GROUPS = (
         "test_likelihood_dists.jl",
         "test_tabulated_loglik.jl",
         "test_pairwise_likelihood.jl",
-        "test_reactant.jl",
         "test_progression_likelihood.jl",
         "test_serial_interval.jl",
         "test_vaccine_likelihood.jl",
@@ -145,6 +146,9 @@ const TEST_GROUPS = (
         "test_household_pair_kernels.jl",
         "test_profile_kernel.jl",
         "test_score_function.jl",
+    ],
+    reactant = [
+        "test_reactant.jl",
     ],
 )
 

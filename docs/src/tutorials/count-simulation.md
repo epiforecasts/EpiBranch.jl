@@ -98,6 +98,15 @@ simulate(model, state; max_time = 40)
 state
 ```
 
+## Continuing with given infections
+
+[`continue_with_infections!`](@ref) takes the number infected in each type on each day in place of the Poisson draw, and returns the level of transmission each count implies: the count over the mean number due. Days go in order. A step of one day has no infections caused within it. The model must not use an [`EpiBranch.OffspringCountRule`](@ref).
+
+```julia
+# Type rows, day columns: 30, 25 and 20 people on the next three days.
+levels = continue_with_infections!(model, state, [30 25 20])
+```
+
 ## A time-varying reproduction number
 
 A [`RenewalOffspring`](@ref) with a vector generation time also qualifies, with `R(t)` read at the day of each infection:

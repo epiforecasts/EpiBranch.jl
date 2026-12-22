@@ -35,7 +35,7 @@ underscore are internal.
 | Key | Type | Default | Set by | When set |
 |---|---|---|---|---|
 | `:infected` | `Bool` | `true` | Simulation | When infection is decided |
-| `:infection_route` | `Symbol` | — | Simulation (models with routes; `:external` for a case introduced by an `IntroductionHazard` or `IntroducedCases`) | When infection is decided |
+| `:infection_route` | `Symbol` | — | Simulation (models with routes; `:external` for a case from an `IntroductionHazard`, `:arrival` for a case from `IntroducedCases`) | When infection is decided |
 | `:censor_until` | `Tuple` | `()` | Simulation (`BranchingProcess` with `Infectiousness` windows that name `until` states) | When a contact is created on a window with `until` states, which it names |
 | `:index` | `Bool` | `false` | Simulation (continuous-time models) | When the case's infector is fixed; `true` for a case infected from outside the population |
 | `:seeded` | `Bool` | absent | Simulation (household and network models) | When infection is decided; `true` only for a chosen `initial_case`, which is infected at day 0 whatever the risks and is not an introduction from outside |
@@ -71,6 +71,7 @@ underscore are internal.
 | `:traced` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:quarantined` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:_traced_isolation_time` | `Float64` | `Inf` | `ContactTracing`, or any intervention → `Isolation` | Internal hand-over, written by `flag_for_isolation!` and read by `traced_isolation_time`; may precede onset. `Isolation` holds it back to onset |
+| `:_traced_isolation_windows` | `Vector{Tuple{Float64, Float64}}` | none | `ContactTracing`, or any intervention → `Isolation` | Internal, the `(time, until)` of each flag, written by `flag_for_isolation!`; `traced_isolation_until` gives the latest `until` |
 | `:trace_time` | `Float64` | — | `ContactTracing`, `SourceTracing` | `trace_contacts!`. The earlier of the trace times of the two tracers |
 | `:_contact_trace_time` | `Float64` | — | `ContactTracing` | `intervention_time`; internal. The time at which `ContactTracing` traced the person |
 | `:_source_trace_time` | `Float64` | — | `SourceTracing` | `intervention_time`; internal. The time at which `SourceTracing` traced the person |
@@ -79,7 +80,10 @@ underscore are internal.
 | `:_ring_remaining` | `Int` | `0` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
 | `:_ring_propagated` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
 | `:_ring_hop` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk; read through `is_ring_hop`. Marks an already-settled case the walk passes through. It is traced from as a ring member only and is not reseeded |
+| `:_walk_origin` | `Int` | — | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk, together with `:_ring_hop`; internal. Holds the id of the case whose walk is running, so that a contact traced through a hopped member takes that case as its `:trace_origin`. A `trace_contacts!` method outside the package can read it with `get(state, :_walk_origin, id)` |
+| `:_walk_hops` | `Int` | `0` | The ring walk (`depth > 1`) | `keep_active` for `ContactTracing`; internal. Set on each member offered to `keep_active` and removed immediately afterwards. It holds the number of hops from the case, and the walk continues from a member only while this is below `depth`. A `keep_active` method outside the package that bounds its own ring can read it with `get(state, :_walk_hops, 0)` |
 | `:traced_by` | `Int` | — | `ContactTracing` | `trace_contacts!` |
+| `:trace_origin` | `Int` | — | `ContactTracing` | `trace_contacts!`; the case whose detection started the walk that reached the person |
 | `:tracers` | `Vector{Int}` | — | `ContactTracing` | `trace_contacts!`, `compute_trace_level!`; every case whose trace reached the person |
 | `:source_traced_by` | `Int` | — | `SourceTracing` | `trace_contacts!`; the reverse of `:traced_by` (names a *later*-infected node) |
 | `:trace_level` | `Int` | — | `compute_trace_level!` | After the simulation |
@@ -227,6 +231,8 @@ did. `:traced_by` is the one of them that reached it first, by the earliest
 trace time (the first recorded on a tie). Code that wants a single tracer
 reads that. On a tree each contact has one infector, so both name the person
 who infected it.
+`:trace_origin` names the case whose detection started the walk that reached
+the contact, for the same trace as `:traced_by`.
 `compute_trace_level!` runs a breadth-first search over `:tracers` from every
 case that started tracing without being traced itself, after the simulation,
 to set `:trace_level`: the smallest number of tracing steps from any of them,
@@ -1029,6 +1035,13 @@ whether a dose already admitted under `prior_trigger` may move to
 group and ring vaccination define it to allow a genuine improvement. An
 intervention of your own wanting the same behaviour defines this method for
 its type.
+
+A vaccination of your own proposes a revision with
+`EpiBranch.revisable_dose_action(v, ind, trigger, time)`, which records a
+first dose and moves an existing one. The move follows
+`EpiBranch.may_move_dose(v, recorded_time, new_time)`, which is `true` by
+default, so the dose goes to the new date whether earlier or later. Group and
+ring vaccination define it to move a dose only earlier.
 `EpiBranch.is_settled(state, ind)` says whether a person's fate is already
 fixed: `true` once a continuous-time model has finished its own round of
 proposals for `ind`, so nothing later can move it, and `false` for a person

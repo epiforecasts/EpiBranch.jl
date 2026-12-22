@@ -107,7 +107,8 @@ household members they also meet in the community. The intervention then traces 
 its own probability, so the two multiply.
 
 A case infected on one of these routes records the route's `name` in its
-`:infection_route`, and a community introduction records `:external`. Both
+`:infection_route`, a community introduction (`IntroductionHazard`) records
+`:external`, and an arrival from `IntroducedCases` records `:arrival`. All
 appear in [`linelist`](@ref), so cases can be broken down by setting.
 
 As for [`NetworkProcess`](@ref), each node is created only once a route
@@ -300,7 +301,6 @@ function simulate_once(
         )
     )
 
-    _mark_external!(state, model)
     apply_observation!(observation, state, rng)
     return state
 end
@@ -315,7 +315,7 @@ function _route_targets(w::RouteWindow, tracing::Bool)
     proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
-        (nb, _resolve_kernel(kernel, adjacency, inf, pos, st, w.from))
+        (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.from))
             for (pos, nb) in enumerate(adjacency[inf])
     )
 end

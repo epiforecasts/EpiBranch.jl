@@ -1,0 +1,1 @@
+`continue_with_infections!(model, state, infections; max_time, group)` continues a paused `NetworkProcess` run with a given number of people infected in each group, drawn from the hazards of the pending contacts in order of time, and returns the level of transmission each count implies.

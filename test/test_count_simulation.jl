@@ -289,6 +289,58 @@ using EpiBranch, Distributions, Random, StableRNGs, Statistics, DataFrames
         )
     end
 
+    @testset "a continuation follows the reproduction number of the model passed" begin
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        mk(R; k = 1.0) = BranchingProcess(Infectiousness(RenewalOffspring(R, g; k)))
+        start = simulate(
+            mk(1.5); n_initial = 20, max_time = 7.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        same = simulate(mk(1.5), copy(start); max_time = 40.0, rng = StableRNG(2))
+        zero_R = simulate(mk(0.0), copy(start); max_time = 40.0, rng = StableRNG(2))
+        @test zero_R.counts != same.counts
+        @test zero_R.cumulative_cases < same.cumulative_cases
+        @test all(iszero, zero_R.counts[(end - 10):end])
+        @test_throws ArgumentError simulate(mk(1.5; k = 0.5), copy(start); max_time = 40.0)
+        @test_throws ArgumentError simulate(
+            BranchingProcess(Infectiousness(RenewalOffspring(1.5, g[1:20] ./ sum(g[1:20]); k = 1.0))),
+            copy(start); max_time = 40.0
+        )
+    end
+
+    @testset "a continuation compares offspring rules and campaigns by content" begin
+        offspring(p) = BranchingProcess(Binomial(10, p), gt)
+        start = simulate(
+            offspring(0.2); n_initial = 10, max_time = 5.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test simulate(offspring(0.2), copy(start); max_time = 10.0).day == 10
+        @test_throws ArgumentError simulate(offspring(0.3), copy(start); max_time = 10.0)
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        renewal = BranchingProcess(Infectiousness(RenewalOffspring(1.5, g; k = 1.0)))
+        @test_throws ArgumentError simulate(renewal, copy(start); max_time = 10.0)
+
+        pop_model = BranchingProcess(Poisson(2.5), gt; population = Population(1000))
+        vaccinate(budget) = ModelSpec(
+            pop_model;
+            interventions = [
+                CapacityConstrained(
+                    GroupVaccination(leaky_efficacy = 1.0, group_key = :type);
+                    budget_per_period = Steps([-0.5, 0.5], [0.0, budget, 0.0]), period = 1.0
+                ),
+            ]
+        )
+        vstart = simulate(
+            vaccinate(100.0); n_initial = 5, max_time = 3.0, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test simulate(vaccinate(100.0), copy(vstart); max_time = 6.0).day == 6
+        @test_throws ArgumentError simulate(vaccinate(200.0), copy(vstart); max_time = 6.0)
+        @test_throws ArgumentError simulate(pop_model, copy(vstart); max_time = 6.0)
+    end
+
     @testset "a continuation stops at the run's max_cases" begin
         model = BranchingProcess(Poisson(3.0), gt)
         capped_run(max_time) = simulate(
@@ -1155,5 +1207,199 @@ end
             se = sqrt(p_counts * (1 - p_counts) / runs + p_individuals * (1 - p_individuals) / runs)
             @test abs(p_counts - p_individuals) < 4 * se
         end
+    end
+end
+
+@testset "an individual-level run from daily counts" begin
+    recovery = Gamma(4, 1)
+    model = ModelSpec(
+        HomogeneousProcess(; transmission_rate = 0.3, population_size = 20_000);
+        progression = [Transition(:recovered; from = :infection, delay = recovery, terminal = true)]
+    )
+    counts = [20, 30, 40]
+    now = 2.0
+
+    @testset "each count becomes that many hosts infected at the start of their day" begin
+        state = state_from_cases(model, counts; rng = StableRNG(1))
+        infected = filter(ind -> get(ind.state, :infected, false), individuals(state))
+        @test length(infected) == sum(counts)
+        @test sort([ind.infection_time for ind in infected]) ==
+            sort(reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)]))
+        @test allunique(ind.id for ind in infected)
+        @test all(ind -> ind.state[:index], infected)
+    end
+
+    @testset "a count-level state hands over its counts" begin
+        g = pdf.(Gamma(4, 1), 1:30)
+        g ./= sum(g)
+        count_state = simulate(
+            BranchingProcess(Infectiousness(RenewalOffspring(1.3, g; k = 1.0)));
+            n_initial = 10, max_time = 20.0, max_cases = nothing, max_generations = nothing,
+            rng = StableRNG(1)
+        )
+        small = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 0.3, population_size = 1000);
+            progression = [Transition(:recovered; from = :infection, delay = recovery, terminal = true)]
+        )
+        state = state_from_cases(small, count_state; rng = StableRNG(3))
+        @test state.cumulative_cases == count_state.cumulative_cases
+        simulate(small, state; max_time = 30.0)
+        @test state.cumulative_cases > count_state.cumulative_cases
+        @test_throws ArgumentError state_from_cases(
+            HomogeneousProcess(; transmission_rate = 0.3, population_size = 50), count_state
+        )
+    end
+
+    @testset "the infections after `now` match the infectiousness the hosts have left" begin
+        # Hosts infect from their own infection time. The expected number of
+        # infections they make in (now, now + h] is β times the infectious time
+        # they spend there, with the population large enough to ignore depletion.
+        h = 1.0
+        times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
+        infectious_time = sum(
+            sum(ccdf(recovery, s - t) for s in (now + h / 2000):(h / 1000):(now + h)) * h / 1000
+                for t in times
+        )
+        expected = 0.3 * infectious_time
+        children = map(1:300) do i
+            state = state_from_cases(model, counts; now, rng = StableRNG(i))
+            seeds = Set(ind.id for ind in individuals(state) if get(ind.state, :infected, false))
+            simulate(model, state; max_time = now + h)
+            count(
+                ind -> get(ind.state, :infected, false) && ind.parent_id in seeds &&
+                    ind.infection_time > now, individuals(state)
+            )
+        end
+        @test abs(mean(children) - expected) < 4 * std(children) / sqrt(length(children))
+    end
+
+    @testset "a branching process drops the contacts made before `now`" begin
+        R, kernel = 0.8, Gamma(2.5, 2.0)
+        bp = BranchingProcess(Poisson(R), kernel)
+        counts_bp = [30, 20]
+        now_bp = 3.0
+        expected = R * (30 * ccdf(kernel, now_bp) + 20 * ccdf(kernel, now_bp - 1))
+        later = map(1:300) do i
+            state = state_from_cases(bp, counts_bp; now = now_bp, rng = StableRNG(i))
+            @test state.cumulative_cases == 50
+            simulate(bp, state; max_time = 200.0)
+            count(ind -> get(ind.state, :infected, false) && 1 <= ind.parent_id <= 50, individuals(state))
+        end
+        @test abs(mean(later) - expected) < 4 * std(later) / sqrt(length(later))
+    end
+
+    @testset "bad counts are refused" begin
+        @test_throws ArgumentError state_from_cases(model, [0, 0])
+        @test_throws ArgumentError state_from_cases(model, [3, -1])
+        @test_throws ArgumentError state_from_cases(model, [3, 2]; now = 0.0)
+        @test_throws ArgumentError state_from_cases(model, [30_000])
+    end
+end
+
+@testset "Continuing a count-level run with given infections" begin
+    gt = DiscreteNonParametric(1:3, [0.3, 0.5, 0.2])
+    R = 2.0
+    model = BranchingProcess(Poisson(R), gt)
+    start(model; kwargs...) = simulate(
+        model; n_initial = 6, max_time = 3, max_cases = nothing, max_generations = nothing,
+        rng = StableRNG(4), kwargs...
+    )
+
+    @testset "the counts are the given ones and the level is the count over the mean" begin
+        state = start(model)
+        counts = copy(state.counts)
+        mean_due(t) = sum(R * gt.p[l] * counts[t - l] for l in 1:3 if t - l >= 1)
+        levels = continue_with_infections!(model, state, [30 20])
+        @test state.counts == [counts; 30; 20]
+        @test state.day == 5
+        @test levels[1] ≈ 30 / mean_due(length(counts) + 1)
+        # The step counts people infected on the first day as causes of the second.
+        counts2 = [counts; 30]
+        due2 = sum(R * gt.p[l] * counts2[length(counts2) + 1 - l] for l in 1:3)
+        @test levels[2] ≈ 20 / due2
+        @test continue_with_infections!(model, state, [10]) isa Vector
+        @test state.counts[end] == 10
+    end
+
+    @testset "the people built from the state have the given counts" begin
+        state = start(model)
+        continue_with_infections!(model, state, [25 15])
+        people = individuals(state)
+        @test length(people) == state.cumulative_cases
+        @test count(i -> i.infection_time == 4.0, people) == 25
+        @test count(i -> i.infection_time == 5.0, people) == 15
+    end
+
+    @testset "the level averages one when the counts are drawn from the model" begin
+        levels = map(1:400) do i
+            state = simulate(
+                model; n_initial = 20, max_time = 3, max_cases = nothing,
+                max_generations = nothing, rng = StableRNG(i)
+            )
+            before = state.counts[end]
+            simulate(model, state; max_time = 4)
+            twin = simulate(
+                model; n_initial = 20, max_time = 3, max_cases = nothing,
+                max_generations = nothing, rng = StableRNG(i)
+            )
+            only(continue_with_infections!(model, twin, [state.counts[end]]))
+        end
+        @test abs(mean(levels) - 1) < 4 * std(levels) / sqrt(length(levels))
+    end
+
+    @testset "types do not affect one another and a finite population is depleted" begin
+        M = [1.2 0.4; 0.4 1.2]
+        two = BranchingProcess(M, R -> Poisson(R), gt; population = Population([200, 120]))
+        state = simulate(
+            two; index_types = [1, 1, 2], max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(2)
+        )
+        before = copy(state.susceptibles)
+        levels = continue_with_infections!(two, state, [12 5; 0 9])
+        @test state.generation_counts[end - 1] == reshape([12, 0], 2, 1)
+        @test state.generation_counts[end] == reshape([5, 9], 2, 1)
+        @test state.susceptibles == before .- [17, 9]
+        @test levels[2, 1] == 0.0
+        @test all(isfinite, levels) && all(>=(0), levels)
+        probe = simulate(
+            two; index_types = [1, 1, 2], max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(2)
+        )
+        @test_throws ArgumentError continue_with_infections!(two, copy(probe), [probe.susceptibles[1] + 1, 0])
+        @test continue_with_infections!(two, copy(probe), [probe.susceptibles[1], 0])[1] == Inf
+        kept = copy(probe)
+        @test_throws ArgumentError continue_with_infections!(
+            two, probe, [1 0 0; 1 probe.susceptibles[2] + 1 0]
+        )
+        @test probe.susceptibles == kept.susceptibles
+        @test probe.day == kept.day && probe.counts == kept.counts
+    end
+
+    @testset "a finite population gives the level that inverts the expected count" begin
+        finite = BranchingProcess(Poisson(R), gt; population = Population(300))
+        state = start(finite)
+        sus, counts = state.susceptibles[1], copy(state.counts)
+        potential = sum(R * gt.p[l] * counts[end + 1 - l] for l in 1:3)
+        level = only(continue_with_infections!(finite, state, [25]))
+        @test level ≈ -300 * log1p(-25 / sus) / potential
+        @test state.susceptibles[1] == sus - 25
+    end
+
+    @testset "impossible or unsupported inputs are refused" begin
+        quiet = BranchingProcess(Poisson(0.0), gt)
+        dead = simulate(
+            quiet; n_initial = 2, max_time = 8, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test_throws ArgumentError continue_with_infections!(quiet, dead, [3])
+        @test_throws DimensionMismatch continue_with_infections!(model, start(model), [1 2; 3 4])
+        @test_throws ArgumentError continue_with_infections!(model, start(model), [-1])
+        counted = BranchingProcess(Binomial(4, 0.5), gt)
+        state = simulate(
+            counted; n_initial = 4, max_time = 3, max_cases = nothing,
+            max_generations = nothing, rng = StableRNG(1)
+        )
+        @test state isa CountSimulationState
+        @test_throws ArgumentError continue_with_infections!(counted, state, [2])
     end
 end

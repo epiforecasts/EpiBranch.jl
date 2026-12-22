@@ -24,7 +24,7 @@ public initialise_individual!, initialise_episode!, resolve_individual!,
 # ones: ration its follow-up actions through whatever wraps it, learn that it
 # is called for a ring member, and hand a traced contact over to `Isolation`.
 public admit_actions!, admit_trace_actions!, is_ring_hop, flag_for_isolation!,
-    traced_isolation_time
+    traced_isolation_time, traced_isolation_until
 # How the line list reports a state key.
 public reported_value
 # The built-in risk sources the guides link to, and the kernel trait for a
@@ -161,7 +161,7 @@ public draw_protection, blocked_probability, blocked_onward_probability, immunit
 # outside the action protocol. `record_effect_draws!` is the hook for an
 # effect only some vaccinations have, drawing and storing it through
 # `store_draw!` and reading it back through `dose_value`.
-public vaccine_effect, dose_action, record_dose!
+public vaccine_effect, dose_action, revisable_dose_action, may_move_dose, record_dose!
 # `record_capacity_use!` tells a capacity wrapper of a use made outside an
 # action it admitted.
 public record_capacity_use!

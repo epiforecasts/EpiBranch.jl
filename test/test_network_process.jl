@@ -62,6 +62,24 @@ function EpiBranch.apply_trace!(a::_CountingAction, contact, state, trace_time, 
     return nothing
 end
 
+struct LazyAdjacency <: AbstractVector{Vector{Int32}}
+    stored::Vector{Vector{Int}}
+    reads::Vector{Int}
+end
+Base.size(a::LazyAdjacency) = size(a.stored)
+function Base.getindex(a::LazyAdjacency, i::Int)
+    push!(a.reads, i)
+    return Int32.(a.stored[i])
+end
+
+# Neighbours as `Int32` in one array with an offset per person, indexing to a view.
+struct FlatAdjacency <: AbstractVector{SubArray{Int32, 1, Vector{Int32}, Tuple{UnitRange{Int}}, true}}
+    neighbours::Vector{Int32}
+    offsets::Vector{Int}
+end
+Base.size(a::FlatAdjacency) = (length(a.offsets) - 1,)
+Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):a.offsets[i + 1])
+
 @testset "NetworkProcess" begin
     @testset "construction" begin
         ring = ring_adjacency(5)
@@ -74,11 +92,24 @@ end
         # a Vector{Vector{Int}} is kept as given rather than copied
         @test m.adjacency === ring
 
-        # other element types are still converted to Vector{Vector{Int}}
         ring32 = [Int32.(nbrs) for nbrs in ring]
         m32 = NetworkProcess(ring32, Exponential(2.0))
-        @test m32.adjacency isa Vector{Vector{Int}}
-        @test m32.adjacency == ring
+        @test m32.adjacency === ring32
+
+        flat = FlatAdjacency(Int32.(reduce(vcat, ring)), Int[0; cumsum(length.(ring))])
+        mflat = NetworkProcess(flat, Exponential(2.0))
+        @test mflat.adjacency === flat
+        @test EpiBranch.host_count(mflat) == 5
+        rec = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+        sim(p) = simulate(
+            ModelSpec(p; progression = rec); initial_cases = [1], rng = StableRNG(7)
+        )
+        times(s) = [i.infection_time for i in s.individuals]
+        @test times(sim(mflat)) == times(sim(m))
+        d_flat = network_infections(sim(mflat), mflat)
+        d_list = network_infections(sim(m), m)
+        @test d_flat.contacts === flat
+        @test loglikelihood(d_flat, mflat) == loglikelihood(d_list, m)
         @test isempty(introductions(m))
         @test EpiBranch.population_size(m) isa EpiBranch.NoPopulation
 
@@ -135,6 +166,44 @@ end
         bad = [[Exponential(2.0)] for _ in ring]   # wrong per-node lengths
         @test_throws ArgumentError NetworkProcess(ring, bad)
 
+        @test_throws ArgumentError NetworkProcess(ring, "Geometric")
+        @test_throws ArgumentError NetworkProcess(ring, 3.0)
+        let star = vcat([collect(2:5)], [[1] for _ in 2:5]),
+                rec = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)],
+                n_infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+
+            direct = simulate(
+                ModelSpec(NetworkProcess(star, Geometric(0.3)); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            wrapped = simulate(
+                ModelSpec(NetworkProcess(star, (i, j) -> Geometric(0.3)); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            @test n_infected(direct) == n_infected(wrapped)
+
+            # a calendar folds around a discrete kernel as around a continuous one
+            sched = Steps([3.0], [1.0, 0.5])
+            @test NetworkProcess(star, Geometric(0.3); calendar = sched) isa NetworkProcess
+            @test NetworkProcess(star, Exponential(2.0); calendar = sched) isa NetworkProcess
+            @test all(
+                i -> !isfinite(i.infection_time) || isinteger(i.infection_time),
+                direct.individuals
+            )
+
+            # a discrete kernel can be simulated, also folded around a calendar, but the likelihood refuses a bare one
+            folded = simulate(
+                ModelSpec(NetworkProcess(star, Geometric(0.3); calendar = sched); progression = rec);
+                initial_cases = [1], rng = StableRNG(1)
+            )
+            @test n_infected(folded) >= 1
+            @test all(i -> !isfinite(i.infection_time) || i.infection_time >= 0, folded.individuals)
+            @test_throws ArgumentError loglikelihood(
+                network_infections(direct, NetworkProcess(star, Geometric(0.3))),
+                NetworkProcess(star, Geometric(0.3))
+            )
+        end
+
         # community_end must be non-negative (Inf allowed); negative and NaN are rejected
         @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = Inf)) isa NetworkProcess
         @test NetworkProcess(ring, Exponential(2.0); introductions = IntroductionHazard(rate = 0.0, until = 0.0)) isa NetworkProcess
@@ -152,6 +221,53 @@ end
         state = simulate(m; rng = StableRNG(1))
         k = n_infected(state)
         @test 1 < k <= n                        # spread beyond the index, bounded by the graph
+    end
+
+    @testset "contacts of a lazy network are read only for people it reaches" begin
+        n = 60
+        ring = ring_adjacency(n)
+        reads = Int[]
+        lazy = LazyAdjacency(ring, reads)
+        mk(adj) = ModelSpec(
+            NetworkProcess(adj, Exponential(2.0)); progression = _sir(5.0)
+        )
+        proc = NetworkProcess(lazy, Exponential(2.0))
+        @test proc.adjacency === lazy
+        @test isempty(reads)                    # construction reads nothing
+        @test sprint(show, proc) isa String
+        @test isempty(reads)                    # nor does printing
+
+        s_lazy = simulate(mk(lazy); rng = StableRNG(3))
+        s_stored = simulate(mk(ring); rng = StableRNG(3))
+        @test isequal(
+            [i.infection_time for i in individuals(s_lazy)],
+            [i.infection_time for i in individuals(s_stored)]
+        )
+        @test n_infected(s_lazy) > 1
+        @test !isempty(reads)
+
+        # a short outbreak touches few people's contacts
+        empty!(reads)
+        simulate(mk(lazy); n_initial = 1, max_time = 0.0, rng = StableRNG(3))
+        @test length(unique(reads)) <= 2
+    end
+
+    @testset "a callable kernel does not read a lazy network again" begin
+        n = 60
+        ring = ring_adjacency(n)
+        reads = Int[]
+        lazy = LazyAdjacency(ring, reads)
+        kern(i, j) = Exponential(2.0)
+        mk(adj) = ModelSpec(NetworkProcess(adj, kern); progression = _sir(5.0))
+        s_lazy = simulate(mk(lazy); rng = StableRNG(3))
+        s_stored = simulate(mk(ring); rng = StableRNG(3))
+        @test isequal(
+            [i.infection_time for i in individuals(s_lazy)],
+            [i.infection_time for i in individuals(s_stored)]
+        )
+        # one read of each infectious person's contacts, none per neighbour
+        n_inf = count(i -> isfinite(i.infection_time), individuals(s_lazy))
+        @test length(reads) <= 2 * n_inf
     end
 
     @testset "n_initial larger than the population is refused" begin
@@ -1731,6 +1847,32 @@ end
         @test !is_traced(individuals(st1)[3])
     end
 
+    @testset "A depth-2 ring stops at its own depth through a member with budget left by an earlier ring" begin
+        adj = [[2], [1, 3], [2, 4, 5], [3], [3, 6], [5]]
+        model = ModelSpec(
+            NetworkProcess(adj, Exponential(1.0e9));
+            attributes = clinical_presentation(incubation_period = Dirac(2.0)),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 10.0, terminal = true),
+            ],
+            interventions = [
+                Isolation(delay = Dirac(1.0), duration = Inf),
+                ContactTracing(OnIsolation(), 1.0, Dirac(0.0), FlagOnly(); depth = 2),
+            ]
+        )
+        st = simulate(model; initial_cases = [1], rng = StableRNG(1))
+        inds = individuals(st)
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+        # Person 3 has budget left by an earlier ring but is two hops from
+        # person 1, so a second walk from person 1 must stop there.
+        foreach(i -> delete!(i.state, :_ring_propagated), inds)
+        inds[3].state[:_ring_remaining] = 1
+        EpiBranch._walk_ring!(
+            st, inds[1], model.interventions, (id, s) -> adj[id], Dict(i => i for i in 1:6)
+        )
+        @test [is_traced(i) for i in inds] == [false, true, true, false, false, false]
+    end
+
     @testset "ContactTracing reaches a neighbour infected before the traced case" begin
         # Person 1 has no symptoms and infects person 2 before tracing from
         # person 2 ever begins. By the time person 1 is discovered as person
@@ -2115,4 +2257,87 @@ end
     @test all(f -> abs(f - 1 / 15) < 0.006, freq)
     @test sort(EpiBranch._distinct_draw(StableRNG(1), 5, 5)) == 1:5
     @test isempty(EpiBranch._distinct_draw(StableRNG(1), 5, 0))
+end
+
+@testset "a contact due when the infectious window closes does not infect" begin
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    infected(s) = count(i -> isfinite(i.infection_time), s.individuals)
+    run(prog; interventions = []) = infected(
+        simulate(
+            ModelSpec(
+                NetworkProcess(star, (i, j) -> Dirac(2.0)); progression = prog,
+                interventions, attributes = clinical_presentation(incubation_period = 0.0)
+            );
+            initial_cases = [1], rng = StableRNG(1)
+        )
+    )
+    recovered(d) = Transition(:recovered; from = :infection, delay = d, terminal = true)
+    @test run([recovered(2.0)]) == 1
+    @test run([Transition(:isolated; from = :infection, delay = 2.0), recovered(5.0)]) == 1
+    @test run([recovered(5.0)]; interventions = [Isolation(delay = 2.0, duration = Inf)]) == 1
+    @test run([recovered(2.5)]) == 5
+end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at a removal instant" begin
+    # With whole-day contact intervals and removals, infections can fall on the
+    # instant their infector is removed if the window is closed on the right.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    contact = (i, j) -> DiscreteUniform(1, 3)
+    function simulated(removal, seed)
+        model = ModelSpec(
+            NetworkProcess(star, contact);
+            progression = [Transition(:recovered; from = :infection, delay = removal, terminal = true)],
+            attributes = clinical_presentation(incubation_period = 0.0)
+        )
+        return model, network_infections(
+                simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+            )
+    end
+    # the same outbreak with leaf 2 infected at time 2.0
+    function with_leaf_at_two(data, removal)
+        infection = copy(data.infection_time)
+        infectious = copy(data.infectious_time)
+        closing = copy(data.removal_time)
+        infection[2] = infectious[2] = 2.0
+        closing[2] = 2.0 + removal
+        return NetworkInfections(data.contacts, infection, infectious, closing, data.is_index)
+    end
+
+    for seed in 1:20
+        model, data = simulated(2.0, seed)
+        @test all(isfinite, filter(!isnan, data.infection_time)) &&
+            !any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test loglikelihood(with_leaf_at_two(data, 2.0), model) == -Inf
+    end
+
+    infected_at_two = false
+    for seed in 1:20
+        model, data = simulated(2.5, seed)
+        infected_at_two |= any(==(2.0), data.infection_time)
+        @test isfinite(loglikelihood(data, model))
+        @test isfinite(loglikelihood(with_leaf_at_two(data, 2.5), model))
+    end
+    @test infected_at_two
+end
+
+@testset "the likelihood of a simulated outbreak follows the simulator at the opening instant" begin
+    # A whole-day contact interval that includes 0 lets a contact fall exactly
+    # when its infector's window opens. The simulator accepts such a contact,
+    # so the likelihood must count it too.
+    star = vcat([collect(2:5)], [[1] for _ in 2:5])
+    model = ModelSpec(
+        NetworkProcess(star, (i, j) -> DiscreteUniform(0, 3));
+        progression = [Transition(:recovered; from = :infection, delay = 2.5, terminal = true)],
+        attributes = clinical_presentation(incubation_period = 0.0)
+    )
+    infected_at_opening = false
+    for seed in 1:20
+        data = network_infections(
+            simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
+        )
+        infected_at_opening |= any(==(0.0), data.infection_time[2:end])
+        @test isfinite(loglikelihood(data, model))
+    end
+    @test infected_at_opening
 end

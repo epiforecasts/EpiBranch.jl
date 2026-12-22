@@ -16,7 +16,7 @@ these. Times are in the units of the model's delays; the documentation uses
 days throughout.
 
 # Keywords
-- `n_initial`: number of index cases (default 1).
+- `n_initial`: number of index cases (default 1). `0` starts with no index case.
 - `max_cases`, `max_generations`, `max_time` (days): stop the run once any of
   these is reached. Set one to `nothing` to remove that limit. The run always
   stops when transmission dies out. Every model settles cases in order of
@@ -42,9 +42,9 @@ days throughout.
   simulation is repeated until the total number of cases falls inside it (at
   most `max_attempts` tries), for example to leave out outbreaks that died
   out after a few cases. An error is raised if no run qualifies.
-- `initial_cases`: for `NetworkProcess`, `RoutedNetwork`, `HouseholdProcess`
-  and `MixingProcess` only, the IDs of the people infected at time
-  zero (an empty vector is allowed). It replaces the random choice of index
+- `initial_cases`: for `HomogeneousProcess`, `NetworkProcess`, `RoutedNetwork`,
+  `HouseholdProcess` and `MixingProcess` only, the IDs of the people infected
+  at time zero (an empty vector is allowed). It replaces the random choice of index
   cases. Give either `initial_cases` or `n_initial`, not both; IDs outside
   the population raise an error. With an [`IntroductionHazard`](@ref), everyone else can
   still be infected from outside from time zero. Other models raise an error
@@ -195,7 +195,18 @@ function simulate(
     )
     return _continue_sellke!(
         state, rng, max_time, interventions(model), transmission_risks(model),
-        recorder(model)
+        recorder(model), model
+    )
+end
+
+# A named tuple of `routes`, `watches`, `projections` and `transmission` where
+# the transmission of the model differs from that of the paused run, else `nothing`.
+function continuation_transmission(process, state, continuation)
+    marker = continuation.transmission
+    marker isa _StepMarker || return nothing
+    return (;
+        routes = continuation.rts, watches = continuation.watches,
+        projections = continuation.projections, transmission = marker.transmission,
     )
 end
 
@@ -203,7 +214,10 @@ end
 # `ModelSpec`): resume `state`'s leftover race to `max_time`, with the
 # modelling layers a continuation needs (not `attributes`, `progression` or
 # `observation`, which do not reach the race again) supplied explicitly.
-function _continue_sellke!(state::SimulationState, rng, max_time, ivs, risks, recorder_)
+function _continue_sellke!(
+        state::SimulationState, rng, max_time, ivs, risks, recorder_, process;
+        reconcile::Bool = true, rebuild::Bool = true
+    )
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && return state
     max_time > continuation.max_time || throw(
@@ -212,18 +226,24 @@ function _continue_sellke!(state::SimulationState, rng, max_time, ivs, risks, re
                 "($(continuation.max_time)) to continue it"
         )
     )
+    changed = continuation_transmission(process, state, continuation)
     extinct = _sellke_race!(
         state, continuation.members, rng;
-        routes = continuation.rts,
+        routes = changed === nothing ? continuation.rts : changed.routes,
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
         contacts = continuation.contacts, risks,
-        introduction = continuation.introduction, watches = continuation.watches,
-        projections = continuation.projections, max_time,
+        introduction = continuation.introduction,
+        watches = changed === nothing ? continuation.watches : changed.watches,
+        projections = changed === nothing ? continuation.projections : changed.projections,
+        transmission = changed === nothing ? continuation.transmission : changed.transmission,
+        retransmit = changed !== nothing, rebuild, max_time,
         max_generation = continuation.max_generation,
         stopping_rules = continuation.stopping_rules, recorder = recorder_,
         resume = continuation
     )
-    return _reconcile_sellke_bookkeeping!(state, extinct)
+    reconcile && return _reconcile_sellke_bookkeeping!(state, extinct)
+    state.extinct = extinct
+    return state
 end
 
 """
@@ -1041,7 +1061,7 @@ function initialise_state(
                 state, 1, interventions; n_types = n_types(model), infection_time = t
             )
         )
-        ind.state[:infection_route] = :external
+        ind.state[:infection_route] = :arrival
     end
     return state
 end
@@ -1477,12 +1497,12 @@ end
 # with one of a few types has each loop compiled for its own type.
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
-    for risk in risks
+    for (i, risk) in enumerate(risks)
         event_t = _sample_time(risk.event_time, rng, parent, contact, state)
-        _constant_threshold(rng, event_t, 0.0)
+        _constant_threshold(rng, event_t, 0.0, parent)
         event_t > transmission_time && continue
         release_t = _sample_time(risk.release_time, rng, parent, contact, state)
-        _constant_threshold(rng, release_t, Inf)
+        _constant_threshold(rng, release_t, Inf, parent)
         transmission_time < release_t || continue
         prob = sample_value(risk.block_probability, rng, parent, contact, state)
         prob <= 0.0 && continue
@@ -1492,7 +1512,8 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        _draw_decision(rng, prob) && return true
+        _draw_decision(stream(rng, (parent.id, contact.id), (:block, i)), prob) &&
+            return true
     end
     return false
 end

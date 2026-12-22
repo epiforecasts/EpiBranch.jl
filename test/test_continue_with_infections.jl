@@ -1,0 +1,484 @@
+using Distributions
+using Random
+using StableRNGs
+using Statistics
+
+# A person with partial protection: a block no hazard can be listed for.
+struct PartialBlock <: EpiBranch.AbstractIntervention end
+EpiBranch.has_competing_risk(::PartialBlock) = true
+EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
+    Risk(block_probability = 0.5)
+
+@testset "continue_with_infections! on a network" begin
+    recover(d) = [Transition(:recovered; from = :infection, delay = d, terminal = true)]
+    group_of(ind) = ind.id <= 30 ? :a : :b
+    band(n, w) = [[j for j in 1:n if j != i && abs(i - j) <= w] for i in 1:n]
+
+    @testset "counts, times and infectors" begin
+        model = ModelSpec(
+            NetworkProcess(band(60, 3), Exponential(5.0)); progression = recover(8.0)
+        )
+        for seed in 1:5
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            levels = continue_with_infections!(
+                model, state, Dict(:a => 3, :b => 2); max_time = 6.0, group = group_of
+            )
+            @test state.cumulative_cases == length(before) + 5
+            reference = copy(state)
+            EpiBranch._reconcile_sellke_bookkeeping!(reference, state.extinct)
+            @test (
+                state.cumulative_cases, state.max_infection_time, state.current_generation,
+                state.group_cases,
+            ) == (
+                reference.cumulative_cases, reference.max_infection_time,
+                reference.current_generation, reference.group_cases,
+            )
+            new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+            @test count(ind -> group_of(ind) == :a, new) == 3
+            @test count(ind -> group_of(ind) == :b, new) == 2
+            @test all(ind -> 4.0 < ind.infection_time <= 6.0, new)
+            for ind in new
+                parent = individuals(state)[ind.parent_id]
+                @test parent.infection_time < ind.infection_time
+                @test ind.id in model.process.adjacency[parent.id]
+            end
+            @test all(>(0), values(levels))
+            @test state.continuation.max_time == 6.0
+            @test simulate(model, state; max_time = 9.0).cumulative_cases >=
+                length(before) + 5
+        end
+    end
+
+    @testset "a person infected in the step infects later in it" begin
+        # On a path 1 - 2 - 3 with only person 1 infected, person 3 can be
+        # reached only through person 2.
+        model = ModelSpec(
+            NetworkProcess([[2], [1, 3], [2]], Exponential(1.0));
+            progression = recover(100.0)
+        )
+        state = simulate(model; initial_cases = [1], max_time = 0.001, rng = StableRNG(1))
+        continue_with_infections!(
+            model, state, Dict(:all => 2); max_time = 5.0, group = ind -> :all
+        )
+        people = individuals(state)
+        @test people[2].parent_id == 1
+        @test people[3].parent_id == 2
+        @test people[2].infection_time < people[3].infection_time <= 5.0
+    end
+
+    @testset "the level is the count over the summed hazard" begin
+        # One person at risk over a step inside the infector's window: the
+        # hazard is the rate times the step.
+        model = ModelSpec(
+            NetworkProcess([[2], [1]], Exponential(5.0)); progression = recover(100.0)
+        )
+        state = simulate(model; initial_cases = [1], max_time = 0.001, rng = StableRNG(2))
+        levels = continue_with_infections!(
+            model, state, Dict(:x => 1); max_time = 3.0, group = ind -> :x
+        )
+        # The person leaves the hazard when infected.
+        infected_at = individuals(state)[2].infection_time
+        @test 0.001 < infected_at <= 3.0
+        @test levels[:x] ≈ 1 / ((infected_at - 0.001) / 5)
+    end
+
+    @testset "who is infected and when follow the hazards" begin
+        # A hub with three leaves at rates 1, 2 and 3 per day: given one
+        # infection in the step, leaf k is chosen in proportion to its rate.
+        adjacency = [[2, 3, 4], [1], [1], [1]]
+        kernel_for = [
+            [Exponential(1.0), Exponential(0.5), Exponential(1 / 3)],
+            [Exponential(1.0)], [Exponential(0.5)], [Exponential(1 / 3)],
+        ]
+        model = ModelSpec(
+            NetworkProcess(adjacency, kernel_for); progression = recover(100.0)
+        )
+        rng = StableRNG(11)
+        chosen = zeros(Int, 3)
+        times = Float64[]
+        for _ in 1:3000
+            state = simulate(model; initial_cases = [1], max_time = 1.0e-6, rng = rng)
+            continue_with_infections!(
+                model, state, Dict(:x => 1); max_time = 1.0, group = ind -> :x
+            )
+            new = only(
+                ind for ind in individuals(state)
+                    if is_infected(ind) && ind.id != 1 && ind.infection_time > 1.0e-6
+            )
+            chosen[new.id - 1] += 1
+            push!(times, new.infection_time)
+        end
+        @test chosen ./ sum(chosen) ≈ [1, 2, 3] ./ 6 atol = 0.03
+        # Given one infection in a step with constant hazards, its time is uniform.
+        @test mean(times) ≈ 0.5 atol = 0.02
+    end
+
+    @testset "the level averages one over counts drawn from the model" begin
+        model = ModelSpec(
+            NetworkProcess(band(60, 3), Exponential(10.0)); progression = recover(8.0)
+        )
+        rng = StableRNG(6)
+        levels = Float64[]
+        for _ in 1:300
+            # Contacts drawn before the pause stand when a run is continued, so
+            # each replicate starts from a new pause.
+            base = simulate(model; n_initial = 4, max_time = 3.0, rng = rng)
+            natural = simulate(model, copy(base); max_time = 4.0, rng = rng)
+            counts = Dict(
+                g => count(
+                    ind -> is_infected(ind) && group_of(ind) == g &&
+                        ind.infection_time > 3.0, individuals(natural)
+                ) for g in (:a, :b)
+            )
+            lv = continue_with_infections!(
+                model, copy(base), counts; max_time = 4.0, group = group_of
+            )
+            append!(levels, values(lv))
+        end
+        # A group with nothing at risk has no level; whether it has is set by the pause.
+        @test mean(filter(!isnan, levels)) ≈ 1 atol = 0.1
+    end
+
+    @testset "isolation closes the window, other blocks are refused" begin
+        adjacency = band(40, 2)
+        isolating = ModelSpec(
+            NetworkProcess(adjacency, Exponential(3.0));
+            progression = recover(20.0),
+            interventions = [Isolation(delay = Exponential(1.0), duration = Inf)]
+        )
+        state = simulate(isolating; n_initial = 2, max_time = 3.0, rng = StableRNG(4))
+        levels = continue_with_infections!(
+            isolating, state, Dict(:a => 1, :b => 0); max_time = 5.0, group = group_of
+        )
+        @test levels[:b] == 0.0
+        @test levels[:a] > 0
+
+        partial = ModelSpec(
+            NetworkProcess(adjacency, Exponential(3.0));
+            progression = recover(20.0), interventions = [PartialBlock()]
+        )
+        state = simulate(partial; n_initial = 2, max_time = 3.0, rng = StableRNG(4))
+        @test_throws ArgumentError continue_with_infections!(
+            partial, state, Dict(:a => 1); max_time = 5.0, group = group_of
+        )
+    end
+
+    @testset "contact tracing and ring vaccination act during the step" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.8,
+                    delay_to_immunity = 10.0
+                ),
+            ]
+        )
+        for seed in 1:6
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            doses = count(ind -> haskey(ind.state, :vaccination_time), individuals(state))
+            levels = continue_with_infections!(
+                model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
+            )
+            @test state.cumulative_cases == length(before) + 3
+            @test levels[1] > 0
+            @test count(ind -> haskey(ind.state, :vaccination_time), individuals(state)) >
+                doses
+        end
+    end
+
+    @testset "an action applied mid-step protects its person from later draws" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 1.0, all_or_nothing_efficacy = 1.0, coverage = 0.5,
+                    delay_to_immunity = 0.1
+                ),
+            ]
+        )
+        immune_before_end = 0
+        for seed in 1:6
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            continue_with_infections!(
+                model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
+            )
+            for ind in individuals(state)
+                is_infected(ind) && ind.id ∉ before || continue
+                # Nobody is infected once their dose has taken effect.
+                @test ind.infection_time < immunity_time(ind)
+            end
+            last_draw = maximum(
+                ind.infection_time for ind in individuals(state)
+                    if is_infected(ind) && ind.id ∉ before
+            )
+            immune_before_end += count(
+                ind -> 4.0 < immunity_time(ind) < last_draw, individuals(state)
+            )
+        end
+        # Doses took effect before the last draw, so the check above could have failed.
+        @test immune_before_end > 0
+    end
+
+    @testset "other blocks are refused alongside actions" begin
+        mixed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                PartialBlock(),
+                ContactTracing(OnSymptomOnset(), 0.7, Dirac(3.0), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        state = simulate(mixed; n_initial = 3, max_time = 5.0, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            mixed, state, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+    end
+
+    @testset "refusals leave the state unchanged" begin
+        model = ModelSpec(
+            NetworkProcess(band(60, 3), Exponential(5.0)); progression = recover(8.0)
+        )
+        state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(1))
+        cases = state.cumulative_cases
+        run(counts; kwargs...) = continue_with_infections!(
+            model, state, counts; max_time = 6.0, group = group_of, kwargs...
+        )
+        @test_throws ArgumentError run(Dict(:a => -1))
+        @test_throws ArgumentError run(Dict(:a => 25))
+        @test_throws ArgumentError run(Dict(:c => 1))
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, Dict(:a => 1); max_time = 4.0, group = group_of
+        )
+        @test state.cumulative_cases == cases
+        @test state.continuation.max_time == 4.0
+        done = simulate(model; n_initial = 1, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            model, done, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+        branching = BranchingProcess(Poisson(2.0), Exponential(1.0))
+        @test_throws ArgumentError continue_with_infections!(
+            branching, simulate(branching; max_time = 2.0, rng = StableRNG(1)),
+            Dict(:a => 1); max_time = 3.0, group = group_of
+        )
+    end
+
+    @testset "a contact blocked before the window opens is left out" begin
+        n = 200
+        adjacency = [[mod1(i + d, n) for d in (-2, -1, 1, 2)] for i in 1:n]
+        calendar = Steps([5.0], [1.0, 0.5])
+        kernel = PairKernel(
+            (_, s, t) -> (profile = Exponential(10.0), calendar = calendar);
+            state = fill((;), n)
+        )
+        model = ModelSpec(
+            NetworkProcess(adjacency, kernel; from = :onset, until = (:recovered,));
+            progression = [
+                Transition(:onset; from = :infection, delay = Uniform(0.5, 12.0)),
+                Transition(:recovered; from = :onset, delay = 8.0, terminal = true),
+            ],
+            interventions = [
+                MassVaccination(leaky_efficacy = 1.0, coverage = 0.5, eligibility_time = 2.0),
+            ]
+        )
+        state = simulate(model; n_initial = 20, max_time = 1.0, rng = StableRNG(1))
+        @test continue_with_infections!(
+            model, state, Dict(1 => 1); max_time = 2.5, group = person -> 1
+        ) isa Any
+    end
+end
+
+@testset "continue_with_infections! under mass action" begin
+    recover(d) = [Transition(:recovered; from = :infection, delay = d, terminal = true)]
+    group_of(ind) = ind.id <= 80 ? :a : :b
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+        progression = recover(6.0)
+    )
+
+    @testset "counts, times and infectors" begin
+        carried = Int[]
+        for seed in 1:5
+            state = simulate(model; n_initial = 3, max_time = 5.0, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            levels = continue_with_infections!(
+                model, state, Dict(:a => 4, :b => 3); max_time = 6.0, group = group_of
+            )
+            new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+            @test count(ind -> group_of(ind) == :a, new) == 4
+            @test count(ind -> group_of(ind) == :b, new) == 3
+            @test all(ind -> 5.0 < ind.infection_time <= 6.0, new)
+            @test all(
+                ind -> individuals(state)[ind.parent_id].infection_time < ind.infection_time,
+                new
+            )
+            @test all(>(0), values(levels))
+            @test state.continuation.max_time == 6.0
+            # Carrying on redraws the pending contacts from the original route.
+            push!(carried, simulate(model, state; max_time = 12.0).cumulative_cases)
+            @test carried[end] >= length(before) + 7
+        end
+        @test maximum(carried) > 40
+    end
+
+    @testset "other blocks are refused" begin
+        partial = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0), interventions = [PartialBlock()]
+        )
+        state = simulate(partial; n_initial = 3, max_time = 5.0, rng = StableRNG(1))
+        @test_throws ArgumentError continue_with_infections!(
+            partial, state, Dict(:a => 1); max_time = 6.0, group = group_of
+        )
+    end
+
+    @testset "the level is the count over the summed hazard" begin
+        # Two people, one infective: the rate of the pair is β/N = 1, so the hazard
+        # equals the time at risk.
+        small = ModelSpec(
+            HomogeneousProcess(transmission_rate = 2.0, population_size = 2);
+            progression = recover(100.0)
+        )
+        state = simulate(small; initial_cases = [1], max_time = 0.001, rng = StableRNG(2))
+        levels = continue_with_infections!(
+            small, state, Dict(:x => 1); max_time = 3.0, group = ind -> :x
+        )
+        infected_at = individuals(state)[2].infection_time
+        @test levels[:x] ≈ 1 / (infected_at - 0.001)
+    end
+
+    @testset "the level averages one over counts drawn from the model" begin
+        rng = StableRNG(8)
+        levels = Float64[]
+        for _ in 1:300
+            base = simulate(model; n_initial = 4, max_time = 5.0, rng = rng)
+            natural = simulate(model, copy(base); max_time = 6.0, rng = rng)
+            counts = Dict(
+                g => count(
+                    ind -> is_infected(ind) && group_of(ind) == g &&
+                        ind.infection_time > 5.0, individuals(natural)
+                ) for g in (:a, :b)
+            )
+            lv = continue_with_infections!(
+                model, copy(base), counts; max_time = 6.0, group = group_of
+            )
+            append!(levels, values(lv))
+        end
+        @test mean(filter(!isnan, levels)) ≈ 1 atol = 0.1
+    end
+
+    @testset "mixing groups, a calendar and isolation" begin
+        by_band(ind) = ind.state[:age_band]
+        mixing = ModelSpec(
+            MixingProcess(;
+                population = Population([50, 50]), mixing_by = (:age_band,),
+                mixing = FrequencyDependent([2.0 0.5; 0.5 2.0]),
+                calendar = Steps([2.0], [1.0, 2.0])
+            );
+            progression = recover(6.0),
+            interventions = [Isolation(delay = Exponential(1.0), duration = Inf)]
+        )
+        for seed in 1:3
+            state = simulate(mixing; n_initial = 3, max_time = 1.5, rng = StableRNG(seed))
+            before = copy(linelist(state).id)
+            levels = continue_with_infections!(
+                mixing, state, Dict(1 => 2, 2 => 1); max_time = 3.0, group = by_band
+            )
+            new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+            @test count(ind -> by_band(ind) == 1, new) == 2
+            @test count(ind -> by_band(ind) == 2, new) == 1
+            @test all(>(0), values(levels))
+        end
+    end
+
+    @testset "infectious from onset" begin
+        steps = [
+            Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+            Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+        ]
+        model = ModelSpec(
+            NetworkProcess(
+                [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200],
+                Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = steps
+        )
+        for seed in 1:30
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            n = state.cumulative_cases
+            continue_with_infections!(
+                model, state, Dict(1 => 2); max_time = 5.0, group = ind -> 1
+            )
+            @test state.cumulative_cases == n + 2
+        end
+    end
+end
+
+@testset "continue_with_infections! infectious from onset on a mixing model" begin
+    steps = [
+        Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+        Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+    ]
+    model = ModelSpec(
+        MixingProcess(;
+            population = Population([60, 60]), mixing_by = (:age_band,),
+            mixing = FrequencyDependent([2.0 0.5; 0.5 2.0]),
+            from = :onset, until = (:recovered,)
+        );
+        progression = steps
+    )
+    for seed in 1:30
+        state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(seed))
+        before = copy(linelist(state).id)
+        continue_with_infections!(
+            model, state, Dict(1 => 2, 2 => 1); max_time = 3.0, group = ind -> ind.state[:age_band]
+        )
+        new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
+        @test length(new) == 3
+        for ind in new
+            parent = individuals(state)[ind.parent_id]
+            @test ind.infection_time > EpiBranch.onset_time(parent)
+        end
+    end
+end
+
+@testset "the stored state of a paused network run stays small over many steps" begin
+    adjacency = [[mod1(i - 1, 400), mod1(i + 1, 400), mod1(i + 7, 400)] for i in 1:400]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(3.0); until = (:recovered,));
+        progression = [Transition(:recovered; from = :infection, delay = 4.0, terminal = true)]
+    )
+    state = simulate(model; n_initial = 5, max_time = 1.0, rng = StableRNG(3))
+    n0 = count(is_infected, individuals(state))
+    for day in 2:40
+        continue_with_infections!(
+            model, state, Dict(1 => 1); max_time = Float64(day), group = ind -> 1
+        )
+    end
+    infected = count(is_infected, individuals(state))
+    @test infected == n0 + 39
+    @test length(state.continuation.buffers.openings) <= infected + 3
+    # The state holds the open infectors for the next step to read.
+    listed = state.continuation.transmission.infectors
+    @test all(i -> is_infected(individuals(state)[i]), listed)
+    @test length(listed) < infected
+    @test allunique(listed)
+end

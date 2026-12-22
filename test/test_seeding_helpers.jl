@@ -8,7 +8,7 @@ using Random
 # Stand-in for a simulation state: every member is already realised with unit
 # susceptibility.
 struct SeedState end
-EpiBranch._realised!(::SeedState, id::Int) = (; susceptibility = 1.0)
+EpiBranch._realised!(::SeedState, id::Int) = EpiBranch.Individual(id = id, infection_time = 0.0)
 
 @testset "Seeding helpers" begin
     members = collect(1:6)
