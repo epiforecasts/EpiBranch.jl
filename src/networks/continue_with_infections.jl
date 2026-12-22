@@ -223,8 +223,7 @@ function _forced_route(infector::Int, target::Int, time_from_open::Float64)
 end
 
 # Resume the paused race to `max_time`, with `route` as its only contacts.
-# The race keeps `cumulative_cases` and `max_infection_time` up to date as it settles a case, so
-# `reconcile = false` leaves the full pass over every realised person to the last call.
+# `reconcile = false` skips the full pass over every realised person.
 function _step_race!(state::SimulationState, model, route, max_time; reconcile = true)
     process = _process(model)
     generation = state.current_generation
