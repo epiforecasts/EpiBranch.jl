@@ -1496,10 +1496,10 @@ function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
     for (i, risk) in enumerate(risks)
         event_t = _sample_time(risk.event_time, rng, parent, contact, state)
-        _constant_threshold(rng, event_t, 0.0)
+        _constant_threshold(rng, event_t, 0.0, parent)
         event_t > transmission_time && continue
         release_t = _sample_time(risk.release_time, rng, parent, contact, state)
-        _constant_threshold(rng, release_t, Inf)
+        _constant_threshold(rng, release_t, Inf, parent)
         transmission_time < release_t || continue
         prob = sample_value(risk.block_probability, rng, parent, contact, state)
         prob <= 0.0 && continue

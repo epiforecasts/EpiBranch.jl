@@ -9,14 +9,13 @@ _draw_below(rng, p) = rand(rng) < p
 _time_value(x) = x
 
 # A pair's contact time from `open_t`, or later than `close_t` outside the window.
-_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t, infector_id) =
+# `best` is the earliest contact the target has been offered so far.
+_contact_time(rng, max_time, pair_rng, kernel, m, open_t, close_t, infector_id, target_id, best) =
     open_t + _traits_scaled_draw(pair_rng, kernel, m)
 
 _isolation_delay(iso, rng, individual, reference) = _sample_time(iso.delay, rng, individual)
 
-_proposal_time(rng, best, t) = _time_value(t)
-
-_constant_threshold(rng, t, constant) = nothing
+_constant_threshold(rng, t, constant, parent) = nothing
 
 _time_of_type(::Type{T}) where {T} = T
 
@@ -68,11 +67,14 @@ an isolation with no release or leak. The isolation is recorded after the run, d
 given the contacts, so an outcome that reads its time gets no derivative through it. A parameter of the contact kernel of a pair (on a
 `NetworkProcess`) is estimated through whether the contact falls inside the
 infectious window. This is a decision with the probability the kernel gives.
-The kernel needs a differentiable `logccdf` and `invlogccdf`. The estimate
-omits the derivative through the contact times. For a kernel parameter, an
-`ArgumentError` refuses the cases where this would bias the estimate: two
-proposals competing to infect the same person (a network with a cycle), a risk
-that starts or ends at a time (isolation, quarantine), contact tracing, ring
+The kernel needs a differentiable `logccdf` and `invlogccdf`. The window ends
+at the earliest contact the person has already been offered, and the derivative
+of the time of that contact enters the probability. The estimate omits the
+derivative through the contact times themselves, so an outcome that reads a time
+gets none through it. For a kernel parameter, an `ArgumentError` refuses the
+cases where this would bias the estimate: a risk that starts or ends at a time
+inside the infectious window (an isolation or quarantine that lapses; one that
+ends the window is allowed), contact tracing, ring
 vaccination, a capacity limit, a `Scheduled` window, a vaccine that is not in force from time zero (a later
 `eligibility_time`, a `delay_to_immunity`, waning or an end to protection), a
 time horizon, and a contact drawn again after it was blocked. A time that is
