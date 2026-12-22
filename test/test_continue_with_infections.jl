@@ -25,6 +25,15 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
                 model, state, Dict(:a => 3, :b => 2); max_time = 6.0, group = group_of
             )
             @test state.cumulative_cases == length(before) + 5
+            reference = copy(state)
+            EpiBranch._reconcile_sellke_bookkeeping!(reference, state.extinct)
+            @test (
+                state.cumulative_cases, state.max_infection_time, state.current_generation,
+                state.group_cases,
+            ) == (
+                reference.cumulative_cases, reference.max_infection_time,
+                reference.current_generation, reference.group_cases,
+            )
             new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
             @test count(ind -> group_of(ind) == :a, new) == 3
             @test count(ind -> group_of(ind) == :b, new) == 2
