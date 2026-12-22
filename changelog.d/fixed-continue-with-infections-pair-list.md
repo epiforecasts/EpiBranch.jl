@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network is faster with many infectious people. It keeps the list of pending contacts between infections, keeps the drawn time of a group while its contacts are unchanged, and inverts the group hazard to a relative tolerance of `1e-9`. Draws for a given seed therefore differ from before.
