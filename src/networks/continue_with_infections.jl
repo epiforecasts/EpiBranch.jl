@@ -132,7 +132,7 @@ function _group_hazard(ps, t, s)
     return total
 end
 
-# The time in `(t, t1]` at which the group's hazard reaches fraction `v` of its total,
+# The time in `(t, t1]` at which the hazard of the group reaches fraction `v` of its total,
 # to within `1e-9 * (t1 - t)`.
 function _invert_group_hazard(ps, t, t1, v)
     base = sum(p -> _pair_cumhazard(p, t), ps)
@@ -146,8 +146,8 @@ function _invert_group_hazard(ps, t, t1, v)
     return hi
 end
 
-# A group's pending pairs, the time up to which their hazard is in the step total, and the drawn
-# time of its next infection (`NaN` when it needs a new draw).
+# The pending pairs of a group, the time up to which their hazard is in the step total, and the
+# drawn time of its next infection (`NaN` when it needs a new draw).
 mutable struct _GroupPairs
     pairs::AbstractVector
     accounted::Float64
