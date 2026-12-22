@@ -163,9 +163,9 @@ function EpiBranch._contact_time(
     d_end = end_t < close_t ? get(rec.tangent, target_id, 0.0) : d_open
     bound = d_end != d_open ?
         typeof(rec.template)(
-        float(window), float(d_end - d_open),
-        StochasticAD.similar_empty(rec.template.Δs, typeof(float(window)))
-    ) : window
+            float(window), float(d_end - d_open),
+            StochasticAD.similar_empty(rec.template.Δs, typeof(float(window)))
+        ) : window
     ℓ = isfinite(window) ? m * logccdf(kernel, bound) : -Inf
     inside = isfinite(window) ? EpiBranch._draw_decision(pair_rng, -expm1(ℓ)) : true
     v = rand(pair_rng)
