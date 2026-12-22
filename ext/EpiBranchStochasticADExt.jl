@@ -116,13 +116,9 @@ EpiBranch._param_time_type(::StochasticTriple) = Float64
 
 EpiBranch._time_of_type(::Type{<:StochasticTriple}) = Float64
 
-# Whether the contact falls inside `[open_t, end_t]` is a Bernoulli decision,
-# where `end_t` is the close of the window or the earliest contact the target
-# has already been offered, whichever is first: a later contact never infects.
-# Its time given the decision comes from the same uniform. The time carries a
-# derivative in `rec.tangent`, by person, because it moves the end of a later
-# window; the natural history of a case is taken not to depend on the parameter,
-# so the open of a window moves with the infection time of its infector.
+# Whether the contact falls inside `[open_t, min(close_t, best)]` is a Bernoulli
+# decision; its time given the decision comes from the same uniform. The
+# derivative of each person's infection time is kept in `rec.tangent`.
 function EpiBranch._contact_time(
         rec::_Recorder, max_time, pair_rng, kernel, m, open_t, close_t, infector_id,
         target_id, best
@@ -139,10 +135,8 @@ function EpiBranch._contact_time(
             rec, delay, open_t + EpiBranch._traits_scaled_draw(pair_rng, kernel, m), close_t
         )
     end
-    # A replay runs on plain numbers. It must follow the decisions of the run
-    # it replays, so it splits the draw whenever that run did. A run that
-    # meets its first triple after a plain pair has not split that pair, and
-    # is started again with the split on.
+    # A replay splits the draw whenever the run it replays did. A run whose
+    # first triple follows a plain pair is started again with the split on.
     triple = partype(kernel) <: StochasticTriple
     if triple
         isfinite(max_time) && throw(
@@ -168,7 +162,10 @@ function EpiBranch._contact_time(
     d_open = get(rec.tangent, infector_id, 0.0)
     d_end = end_t < close_t ? get(rec.tangent, target_id, 0.0) : d_open
     bound = d_end != d_open ?
-        _with_tangent(rec.template, window, d_end - d_open) : window
+        typeof(rec.template)(
+        float(window), float(d_end - d_open),
+        StochasticAD.similar_empty(rec.template.Δs, typeof(float(window)))
+    ) : window
     ℓ = isfinite(window) ? m * logccdf(kernel, bound) : -Inf
     inside = isfinite(window) ? EpiBranch._draw_decision(pair_rng, -expm1(ℓ)) : true
     v = rand(pair_rng)
@@ -185,12 +182,6 @@ end
 
 _tangent(t::StochasticTriple) = t.δ
 _tangent(::Real) = 0.0
-
-# A triple with the value `x` and the derivative `dx`, in the same
-# differentiation as the triple `like`.
-function _with_tangent(like::StochasticTriple, x, dx)
-    return typeof(like)(float(x), float(dx), StochasticAD.similar_empty(like.Δs, typeof(float(x))))
-end
 
 function _before_isolation!(rec, delay, t, close_t)
     (t > close_t || t <= delay.lower) && return t
@@ -231,9 +222,6 @@ function _record_isolations!(state, rec::_Recorder)
     return state
 end
 
-# A threshold at or after the end of every window of the infector is passed by
-# no contact, whatever the parameter, so the comparison is settled by the
-# decision on the window.
 function EpiBranch._constant_threshold(rec::_Recorder, t, constant, parent)
     rec.timed && t != constant && t < get(rec.window_end, parent.id, Inf) && throw(
         ArgumentError(
