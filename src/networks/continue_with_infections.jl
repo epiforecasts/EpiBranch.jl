@@ -424,8 +424,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             state, model, _forced_route(pick.infector, target, tau - pick.open),
             event_time; reconcile = false, rebuild
         )
-        # Actions queued by the interventions leave the queue's lower bound past the next
-        # contact, so only a step with none can skip the rebuild.
+        # Queued actions can pass the next contact, so rebuild again when any exist.
         rebuild = acting
         t = event_time
         if !is_infected(individuals(state)[target])
