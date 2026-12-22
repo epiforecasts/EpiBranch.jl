@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network rebuilds the race's proposals once a step rather than after each infection, so an infection costs less after a large past outbreak. Draws for a given seed are unchanged.
