@@ -1690,8 +1690,6 @@ function _RaceBuffers{T}() where {T}
     )
 end
 
-# `openings` keeps the capacity it grew to during the run, so it is copied by length rather
-# than capacity.
 function Base.deepcopy_internal(b::_RaceBuffers, seen::IdDict)
     fields = map(fieldnames(typeof(b))) do name
         value = getfield(b, name)

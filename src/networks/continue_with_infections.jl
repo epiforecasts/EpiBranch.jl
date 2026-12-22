@@ -93,7 +93,6 @@ function _infector_pairs!(
     close_t > t || return pairs
     for (k, nb) in enumerate(_contacts(process.adjacency, i))
         nb == i && continue
-        # Reading first spares an infected neighbour a private copy.
         is_infected(peek[nb]) && continue
         target = _realised!(state, nb)
         mult = Float64(ind.infectiousness * target.susceptibility)
