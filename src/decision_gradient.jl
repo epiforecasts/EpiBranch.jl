@@ -71,7 +71,7 @@ The kernel needs a differentiable `logccdf` and `invlogccdf`. The window ends
 at the earliest contact the person has already been offered, and the derivative
 of the time of that contact enters the probability. The estimate omits the
 derivative through the contact times themselves, so an outcome that reads a time
-gets none through it. For a kernel parameter, an `ArgumentError` refuses the
+has no derivative through it. For a kernel parameter, an `ArgumentError` refuses the
 cases where this would bias the estimate: a risk that starts or ends at a time
 inside the infectious window (an isolation or quarantine that lapses; one that
 ends the window is allowed), contact tracing, ring
