@@ -859,7 +859,8 @@ function _sellke_race_typed!(
         introduction = nothing, watches = nothing, projections = nothing,
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing, arrivals = (), transmission = nothing, retransmit = false
+        seeded = nothing, arrivals = (), transmission = nothing, retransmit = false,
+        rebuild = true
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -1031,7 +1032,7 @@ function _sellke_race_typed!(
     # not.
     openings, proposals, head, represents, queue =
         _race_queue_buffers(resume, buffers, may_block, m)
-    if redraws
+    if redraws && rebuild
         _reset_proposals!(
             queue, proposals, head, best, represents, processed, openings, resume.may_block
         )

@@ -223,13 +223,16 @@ function _forced_route(infector::Int, target::Int, time_from_open::Float64)
 end
 
 # Resume the paused race to `max_time`, with `route` as its only contacts.
-# `reconcile = false` skips the full pass over every realised person.
-function _step_race!(state::SimulationState, model, route, max_time; reconcile = true)
+# `reconcile = false` skips the full pass over every realised person and `rebuild = false`
+# the rebuild of the proposals.
+function _step_race!(
+        state::SimulationState, model, route, max_time; reconcile = true, rebuild = true
+    )
     process = _process(model)
     generation = state.current_generation
     _continue_sellke!(
         state, state.rng, max_time, interventions(model), transmission_risks(process),
-        recorder(model), _ForcedStep(process, route); reconcile
+        recorder(model), _ForcedStep(process, route); reconcile, rebuild
     )
     reconcile || (state.current_generation = max(generation, state.current_generation))
     return state
@@ -375,6 +378,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     acting = any(proposes_actions, ivs)
     incremental = route isa Function && !acting
     t = t0
+    rebuild = true
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
@@ -416,8 +420,9 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         event_time > t || throw(_StuckStep())
         _step_race!(
             state, model, _forced_route(pick.infector, target, tau - pick.open),
-            event_time; reconcile = false
+            event_time; reconcile = false, rebuild
         )
+        rebuild = false
         t = event_time
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
@@ -450,7 +455,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         _add_hazard_to!(hazard, g, gp, t1)
     end
     _drop_closed!(infectors, state, w, ivs, t)
-    _step_race!(state, model, (inf, st) -> (), t1)
+    _step_race!(state, model, (inf, st) -> (), t1; rebuild)
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
     _compact_openings!(c.buffers.openings, t1)

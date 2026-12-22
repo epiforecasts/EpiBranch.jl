@@ -216,7 +216,7 @@ end
 # `observation`, which do not reach the race again) supplied explicitly.
 function _continue_sellke!(
         state::SimulationState, rng, max_time, ivs, risks, recorder_, process;
-        reconcile::Bool = true
+        reconcile::Bool = true, rebuild::Bool = true
     )
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && return state
@@ -236,7 +236,7 @@ function _continue_sellke!(
         watches = changed === nothing ? continuation.watches : changed.watches,
         projections = changed === nothing ? continuation.projections : changed.projections,
         transmission = changed === nothing ? continuation.transmission : changed.transmission,
-        retransmit = changed !== nothing, max_time,
+        retransmit = changed !== nothing, rebuild, max_time,
         max_generation = continuation.max_generation,
         stopping_rules = continuation.stopping_rules, recorder = recorder_,
         resume = continuation
