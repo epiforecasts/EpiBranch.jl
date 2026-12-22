@@ -146,8 +146,8 @@ function _invert_group_hazard(ps, t, t1, v)
     return hi
 end
 
-# The pending pairs of one group, the hazard of them already added to the step's total up to
-# `accounted`, and the time drawn for the group's next infection (`NaN` when it needs a new draw).
+# A group's pending pairs, the time up to which their hazard is in the step total, and the drawn
+# time of its next infection (`NaN` when it needs a new draw).
 mutable struct _GroupPairs
     pairs::AbstractVector
     accounted::Float64
@@ -330,8 +330,7 @@ function continue_with_infections!(
     return levels
 end
 
-# Remove the pairs to the person just infected and add the pairs of the new infector. Only the
-# groups touched lose their drawn time.
+# Remove the pairs to the person just infected and add the pairs of the new infector.
 function _update_pairs!(
         store, hazard, process, state, target, w, from, ivs, sources, group, t
     )
@@ -369,8 +368,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
     acting = any(proposes_actions, ivs)
-    # Without actions, the pairs change only through the infection just placed, so the list is
-    # updated in place. Otherwise it is listed again after each infection.
     incremental = route isa Function && !acting
     t = t0
     store = _group_store(
