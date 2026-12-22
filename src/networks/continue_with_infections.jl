@@ -223,8 +223,8 @@ function _forced_route(infector::Int, target::Int, time_from_open::Float64)
 end
 
 # Resume the paused race to `max_time`, with `route` as its only contacts.
-# `reconcile = false` skips the full pass over every realised person and `rebuild = false` the
-# rebuild of the proposals, which a call after the first of a step finds already rebuilt.
+# `reconcile = false` skips the full pass over every realised person and `rebuild = false`
+# the rebuild of the proposals.
 function _step_race!(
         state::SimulationState, model, route, max_time; reconcile = true, rebuild = true
     )
