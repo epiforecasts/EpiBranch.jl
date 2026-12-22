@@ -280,6 +280,30 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             Dict(:a => 1); max_time = 3.0, group = group_of
         )
     end
+
+    @testset "a contact blocked before the window opens is left out" begin
+        n = 200
+        adjacency = [[mod1(i + d, n) for d in (-2, -1, 1, 2)] for i in 1:n]
+        calendar = Steps([5.0], [1.0, 0.5])
+        kernel = PairKernel(
+            (_, s, t) -> (profile = Exponential(10.0), calendar = calendar);
+            state = fill((;), n)
+        )
+        model = ModelSpec(
+            NetworkProcess(adjacency, kernel; from = :onset, until = (:recovered,));
+            progression = [
+                Transition(:onset; from = :infection, delay = Uniform(0.5, 12.0)),
+                Transition(:recovered; from = :onset, delay = 8.0, terminal = true),
+            ],
+            interventions = [
+                MassVaccination(leaky_efficacy = 1.0, coverage = 0.5, eligibility_time = 2.0),
+            ]
+        )
+        state = simulate(model; n_initial = 20, max_time = 1.0, rng = StableRNG(1))
+        @test continue_with_infections!(
+            model, state, Dict(1 => 1); max_time = 2.5, group = person -> 1
+        ) isa Any
+    end
 end
 
 @testset "continue_with_infections! under mass action" begin

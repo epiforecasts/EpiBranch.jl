@@ -1,0 +1,1 @@
+`continue_with_infections!` no longer throws `τ must be non-negative` when a contact is permanently blocked before the infectious window of the infector opens, for example a vaccinated contact while the infector is still incubating. Such a contact has no hazard and is left out.
