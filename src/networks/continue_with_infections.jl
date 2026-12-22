@@ -104,7 +104,7 @@ function _infector_pairs!(
             )
         )
         stop = min(close_t, _standing_block_from(sources, ind, target, state))
-        stop > t || continue
+        stop > max(t, open_t) || continue
         push!(pairs, _PendingPair(i, nb, kernel, open_t, stop, mult, group(target)))
     end
     return pairs
@@ -204,7 +204,7 @@ function _pending_pairs(
                 sus = Float64(target.susceptibility)
                 sus > 0 || continue
                 stop = min(close_t, _standing_block_from(sources, ind, target, state))
-                stop > t || continue
+                stop > max(t, open_t) || continue
                 cell = get!(() -> _TargetSet(Int[], Float64[]), cells, (group(target), stop))
                 push!(cell.ids, id)
                 push!(cell.weights, sus)
