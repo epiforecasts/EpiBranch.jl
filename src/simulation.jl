@@ -215,7 +215,8 @@ end
 # modelling layers a continuation needs (not `attributes`, `progression` or
 # `observation`, which do not reach the race again) supplied explicitly.
 function _continue_sellke!(
-        state::SimulationState, rng, max_time, ivs, risks, recorder_, process
+        state::SimulationState, rng, max_time, ivs, risks, recorder_, process;
+        reconcile::Bool = true
     )
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && return state
@@ -240,7 +241,9 @@ function _continue_sellke!(
         stopping_rules = continuation.stopping_rules, recorder = recorder_,
         resume = continuation
     )
-    return _reconcile_sellke_bookkeeping!(state, extinct)
+    reconcile && return _reconcile_sellke_bookkeeping!(state, extinct)
+    state.extinct = extinct
+    return state
 end
 
 """

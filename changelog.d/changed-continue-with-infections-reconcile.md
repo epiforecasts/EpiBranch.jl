@@ -1,0 +1,1 @@
+`continue_with_infections!` no longer reads every realised person after each infection to update the case count, last infection time and generation: the race keeps them as it settles each case and they are reconciled once at the end of the step, so the cost of an infection grows less with the size of the past outbreak.
