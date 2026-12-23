@@ -1,0 +1,1 @@
+`loglikelihood(::HouseholdFinalStatuses, ...)` gives the exact probabilities for a random infectious period, solving Ball's triangular system rather than multiplying the probability that a set is infected by the probability that it infects nobody outside, and it shares each escape integral across sets, infectors and households.
