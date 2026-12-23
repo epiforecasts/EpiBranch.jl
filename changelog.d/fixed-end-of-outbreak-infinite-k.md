@@ -1,1 +1,1 @@
-The end-of-outbreak probability for `k = Inf` is now the Poisson value instead of `NaN`, and `end_of_outbreak_probability(R, k, generation_time, τ)` raises an `ArgumentError` unless `R >= 0` and `k > 0`.
+`end_of_outbreak_probability` now returns the Poisson value for `k = Inf`, where it previously returned `NaN`. `end_of_outbreak_probability(R, k, generation_time, τ)` also throws an `ArgumentError` unless `R >= 0` and `k > 0`.
