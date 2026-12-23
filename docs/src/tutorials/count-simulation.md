@@ -67,7 +67,7 @@ state.counts[1:10]
 first(linelist(state), 5)
 ```
 
-`contacts` of a count-level state lists infections only. With a finite population the individual simulation also records the contacts that depletion blocked as uninfected rows; the count path does not draw them, so the two tables differ for the same model.
+`contacts` of a count-level state lists infections only, without the contacts a finite population blocked.
 
 ## Discretising the other delays
 

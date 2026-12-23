@@ -264,9 +264,7 @@ day, rather than the people. It is an [`AbstractSimulationState`](@ref), so
 [`individuals`](@ref), [`linelist`](@ref), [`contacts`](@ref),
 [`chain_statistics`](@ref), [`weekly_incidence`](@ref) and the other tables
 read from it as from a [`SimulationState`](@ref). The exception is
-`contacts`, which lists infections only: the contacts that a finite population
-blocked are not drawn, so the table has fewer rows than the individual path
-gives for the same model.
+`contacts`, which lists infections only.
 
 The people are built the first time they are asked for, from a random number
 stream the state holds, and are then kept. A seed gives the same line list
