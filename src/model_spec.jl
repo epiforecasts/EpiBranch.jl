@@ -377,9 +377,9 @@ function _warn_unmet_trigger_requirements(interventions, progression)
     for iv in interventions
         for trigger in _triggers_of(iv)
             for needed in required_transitions(trigger)
-                any(t -> t isa needed, progression) && continue
+                _holds_transition(progression, needed) && continue
                 @warn "$(nameof(typeof(trigger))) needs a " *
-                    "$(nameof(needed)) transition in `progression` to read " *
+                    "$(_transition_label(needed)) transition in `progression` to read " *
                     "the state it counts, and this model has none, so the " *
                     "schedule it starts will never open and the " *
                     "intervention it wraps will never act." trigger =
@@ -390,42 +390,32 @@ function _warn_unmet_trigger_requirements(interventions, progression)
     return nothing
 end
 
-# An `Isolation` that follows a test needs the `Testing` step of that name in
-# the progression; without it no case ever records a result.
 _wrapped_interventions(iv::AbstractIntervention) = (iv,)
 _wrapped_interventions(w::InterventionWrapper) = (w, _wrapped_interventions(wrapped_intervention(w))...)
 
-function _validate_test_triggers(interventions, progression)
-    for iv in interventions, w in _wrapped_interventions(iv)
-        w isa Isolation && w.trigger isa AfterPositiveTest || continue
-        name = w.trigger.name
-        any(t -> t isa Testing && t.name === name, progression) && continue
-        throw(
-            ArgumentError(
-                "Isolation(trigger = AfterPositiveTest(name = :$name)) needs a " *
-                    "Testing(name = :$name) step in `progression`, and this model has none."
-            )
-        )
-    end
-    return nothing
-end
+# An entry of `required_transitions` is a transition type, or a `Type => name`
+# pair for the step of that type with that `name`.
+_holds_transition(progression, T::Type) = any(t -> t isa T, progression)
+_holds_transition(progression, (T, name)::Pair) =
+    any(t -> t isa T && t.name === name, progression)
+_transition_label(T::Type) = string(nameof(T))
+_transition_label((T, name)::Pair) = "$(nameof(T))(name = :$name)"
 
-# An `Isolation` with a `Testing` step as its `test_sensitivity` reads the
-# result that step writes into the progression. The progression must contain
-# a `Testing` step.
-function _validate_testing_sensitivity(interventions, progression)
+# An intervention that reads what a transition writes needs that transition in
+# the progression, or its answer is never recorded (an `Isolation` that follows
+# a test, for one).
+function _validate_required_transitions(interventions, progression)
     for iv in interventions, w in _wrapped_interventions(iv)
-        w isa Isolation || continue
-        w.test_sensitivity isa Testing || continue
-        any(t -> t isa Testing, progression) && continue
-        throw(
-            ArgumentError(
-                "`Isolation(test_sensitivity = Testing(...))` reads the " *
-                    "test result a `Testing` step writes, but `progression` " *
-                    "has no `Testing` step, so no case would ever be " *
-                    "isolated. Add the same `Testing` step to `progression`."
+        for needed in required_transitions(w)
+            _holds_transition(progression, needed) && continue
+            throw(
+                ArgumentError(
+                    "$(nameof(typeof(w))) needs a $(_transition_label(needed)) step in " *
+                        "`progression`, and this model has none, so it would " *
+                        "have no effect. Add the step to `progression`."
+                )
             )
-        )
+        end
     end
     return nothing
 end
@@ -433,7 +423,7 @@ end
 # Checks without a derivative. The AD extensions mark them inactive or give them a zero adjoint.
 const _MODEL_CHECKS = (
     validate_process_windows, _warn_incomplete_terminal_coverage,
-    _validate_dose_schedule, _validate_test_triggers, _validate_testing_sensitivity,
+    _validate_dose_schedule, _validate_required_transitions,
     _warn_unmet_trigger_requirements, _warn_inert_interventions, _warn_contactless,
     _store_traits!,
 )
@@ -498,8 +488,7 @@ function ModelSpec(
     ivs = _intervention_vector(interventions)
     _validate_dose_schedule(ivs)
     foreach(_store_traits!, ivs)
-    _validate_test_triggers(ivs, prog)
-    _validate_testing_sensitivity(ivs, prog)
+    _validate_required_transitions(ivs, prog)
     _warn_unmet_trigger_requirements(ivs, prog)
     _warn_inert_interventions(ivs)
     return ModelSpec(process, prog, ivs, attributes, observation, recorder, case_definition)

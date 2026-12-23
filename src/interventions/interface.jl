@@ -156,6 +156,11 @@ whether its backward [`trace_contacts!`](@ref EpiBranch.trace_contacts!) can
 remove the infector it is offered. If it can, the simulation then traces
 forward from an infector that was not already isolated. The default is `true`; a type
 that never removes the infector declares `removes_source(::T) = false`.
+
+[`SourceTracing`](@ref) asks the [`TraceAction`](@ref EpiBranch.TraceAction) it
+holds. An action that records the infector but never removes it, as
+[`FlagOnly`](@ref) and [`RecordOnly`](@ref) do, declares
+`removes_source(::MyAction) = false`; the default for an action is `true`.
 """
 removes_source(::AbstractIntervention) = true
 
@@ -459,16 +464,16 @@ Define a method for an intervention that removes onsets (a vaccine with a
 in closed form.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
-throws an `ArgumentError` for a vaccine with a non-zero `symptomatic` entry of `disease_efficacy`,
+throws an `ArgumentError` for one that [`removes_onsets`](@ref EpiBranch.removes_onsets),
 including one inside a wrapper such as [`Scheduled`](@ref). A wrapper stays
 refused unless it defines its own method. [`MassVaccination`](@ref) defines one
 for a campaign already complete before the simulation starts.
 """
 function analytic_asymptomatic_share(iv::AbstractIntervention)
     for w in _wrapped_interventions(iv)
-        w isa AbstractVaccination && !_no_symptom_efficacy(w) && throw(
+        removes_onsets(w) && throw(
             ArgumentError(
-                "$(typeof(w)) has a non-zero `symptomatic` disease efficacy but no " *
+                "$(typeof(w)) removes symptom onsets but has no " *
                     "`analytic_asymptomatic_share` method, so Isolation's analytic " *
                     "effect cannot account for it; simulate instead."
             )
@@ -476,6 +481,17 @@ function analytic_asymptomatic_share(iv::AbstractIntervention)
     end
     return 0.0
 end
+
+"""
+    removes_onsets(intervention) -> Bool
+
+Whether `intervention` can leave a case with no symptom onset, as a vaccine does
+through a non-zero `symptomatic` entry of its `disease_efficacy`. Default: `false`.
+The closed form of [`Isolation`](@ref) refuses an intervention that answers
+`true` unless it defines [`analytic_asymptomatic_share`](@ref
+EpiBranch.analytic_asymptomatic_share).
+"""
+removes_onsets(::AbstractIntervention) = false
 
 """
     has_effect(intervention) -> Bool
@@ -557,12 +573,24 @@ function _stored_traits(T::Type)
     return t !== nothing && t.world == Base.get_world_counter() ? t : _store_traits!(T)
 end
 
-# Every type whose own methods can supply an answer to a `ModelSpec`: the
-# intervention, the one a wrapper holds, and the action of a `ContactTracing`.
+"""
+    trait_components(intervention) -> Tuple
+
+The parts of `intervention` whose own methods answer the inferred traits
+([`traces_contacts`](@ref EpiBranch.traces_contacts) and the others) for it, such as
+the action a tracer holds. [`ModelSpec`](@ref) reads the traits of these as well
+as of the intervention. Default: `()`. A wrapper returns the intervention it
+wraps and [`ContactTracing`](@ref) its action; an intervention that holds a
+part of its own that defines hooks, a [`TraceAction`](@ref EpiBranch.TraceAction)
+of its own say, returns it.
+"""
+trait_components(::AbstractIntervention) = ()
+
+# The traits of the intervention and of each of its components.
+_store_traits!(component) = _store_traits!(typeof(component))
 function _store_traits!(iv::AbstractIntervention)
     _store_traits!(typeof(iv))
-    iv isa InterventionWrapper && _store_traits!(wrapped_intervention(iv))
-    iv isa ContactTracing && _store_traits!(typeof(iv.action))
+    foreach(_store_traits!, trait_components(iv))
     return nothing
 end
 
