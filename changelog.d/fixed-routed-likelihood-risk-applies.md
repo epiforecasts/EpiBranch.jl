@@ -1,1 +1,1 @@
-The routed-network likelihood refuses any intervention whose `risk_applies` differs between the model's routes, as well as any wrapped in `OnRoutes`.
+The routed-network likelihood refuses an intervention if its `risk_applies` differs between the routes of the model, and any intervention wrapped in `OnRoutes`.

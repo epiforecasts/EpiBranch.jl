@@ -79,10 +79,10 @@ susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
 `external_hazard`. For a `ModelSpec`, every intervention must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
 interventions of the model. `layout`, as for the household likelihood, is a layout
 built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
-model; `condition_on` is then ignored. An intervention of a `ModelSpec` whose
-[`risk_applies`](@ref EpiBranch.risk_applies) differs between the model's routes,
-is refused, and so is any intervention wrapped in [`OnRoutes`](@ref), even one
-naming every route.
+model; `condition_on` is then ignored. An intervention of a `ModelSpec` is refused
+if its [`risk_applies`](@ref EpiBranch.risk_applies) differs between the routes of
+the model. Any intervention wrapped in [`OnRoutes`](@ref) is refused as well, even
+one naming every route.
 """
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections, model::RoutedNetwork;
