@@ -393,7 +393,7 @@ function _has_stopping_keywords(;
         max_cases = missing, max_generations = missing, max_time = nothing,
         stopping_rules = nothing, kwargs...
     )
-    return !(ismissing(max_cases) || isnothing(max_cases)) ||
+    return !(ismissing(max_cases) || isnothing(max_cases) || max_cases isa NoCases) ||
         !(ismissing(max_generations) || isnothing(max_generations)) ||
         max_time !== nothing || stopping_rules !== nothing
 end
