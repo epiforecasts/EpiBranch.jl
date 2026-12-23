@@ -7,6 +7,7 @@ module EpiBranchForwardDiffExt
 using EpiBranch: EpiBranch
 using Distributions: AffineDistribution, Beta, BetaPrime, Chi, Chisq, Erlang, FDist, Gamma,
     InverseGamma, MixtureModel, components, params, partype, probs
+using Distributions: Distributions
 using ForwardDiff: ForwardDiff
 using QuadGK: quadgk
 
@@ -99,6 +100,44 @@ function _incomplete_cdf(profile, τ)
     integral = τ * first(quadgk(u -> EpiBranch.pdf(profile, τ * u), 0.0, 1.0; norm = _dual_norm))
     exact = EpiBranch.cdf(_plain_profile(profile), EpiBranch._plain(τ))
     return integral + (exact - EpiBranch._plain(integral))
+end
+
+# Distributions' own cdf and survival function of these families take no dual
+# parameters or times, so a kernel or delay from them is evaluated here
+# wherever a dual enters. The values are the plain ones, which stay accurate
+# in the tail; only the derivatives come from `_incomplete_cdf`.
+function _incomplete_ccdf(profile, τ)
+    c = _incomplete_cdf(profile, τ)
+    return EpiBranch.ccdf(_plain_profile(profile), EpiBranch._plain(τ)) - (c - EpiBranch._plain(c))
+end
+
+function _incomplete_logccdf(profile, τ)
+    S = _incomplete_ccdf(profile, τ)
+    plain = EpiBranch.logccdf(_plain_profile(profile), EpiBranch._plain(τ))
+    plain == -Inf && return convert(typeof(S), -Inf)
+    return plain + (log(S) - EpiBranch._plain(log(S)))
+end
+
+function _incomplete_logcdf(profile, τ)
+    c = _incomplete_cdf(profile, τ)
+    plain = EpiBranch.logcdf(_plain_profile(profile), EpiBranch._plain(τ))
+    plain == -Inf && return convert(typeof(c), -Inf)
+    return plain + (log(c) - EpiBranch._plain(log(c)))
+end
+
+# One method per family: Distributions defines these on each family, so a
+# method on their union would be ambiguous with them.
+for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
+        (f, g) in (
+            (:cdf, :_incomplete_cdf), (:ccdf, :_incomplete_ccdf),
+            (:logcdf, :_incomplete_logcdf), (:logccdf, :_incomplete_logccdf),
+        )
+
+    @eval begin
+        Distributions.$f(d::$T, τ::ForwardDiff.Dual) = $g(d, τ)
+        Distributions.$f(d::$T{<:ForwardDiff.Dual}, τ::Real) = $g(d, τ)
+        Distributions.$f(d::$T{<:ForwardDiff.Dual}, τ::ForwardDiff.Dual) = $g(d, τ)
+    end
 end
 
 # The quantile from the plain one, then Newton steps on the cdf in dual

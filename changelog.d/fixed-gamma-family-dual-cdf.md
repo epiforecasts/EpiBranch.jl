@@ -1,0 +1,1 @@
+The `cdf`, `ccdf`, `logcdf` and `logccdf` of `Gamma`, `Erlang`, `InverseGamma`, `Chi`, `Chisq`, `Beta`, `BetaPrime` and `FDist` take dual numbers when ForwardDiff is loaded, so a delay or contact interval from these families can be differentiated in a likelihood and in `score_function_gradient`.
