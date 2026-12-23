@@ -599,7 +599,6 @@ one method for its own process.
 """
 function infections end
 
-# A bare process reads as a model with no interventions.
 function infections(state::SimulationState, process::TransmissionModel; kwargs...)
     return infections(state, ModelSpec(process); kwargs...)
 end
