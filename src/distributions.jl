@@ -516,8 +516,8 @@ end
 # `Gamma` are in `ext/EpiBranchForwardDiffExt.jl`).
 _profile_cdf(profile, τ::Real) = cdf(profile, τ)
 
-# `Gamma`'s cdf in plain floats, as a function of scalars so that the reverse-mode
-# extensions can supply the derivative in the shape, which `gamma_inc` does not.
+# The cdf of `Gamma` in plain floats, as a function of scalars so that the reverse-mode
+# extensions can supply the derivative with respect to the shape, which `gamma_inc` lacks.
 function _gamma_cdf(k::AbstractFloat, θ::AbstractFloat, x::AbstractFloat)
     x <= 0 && return zero(k * θ * x)
     return first(gamma_inc(promote(k, x / θ)...))

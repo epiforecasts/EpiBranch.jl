@@ -63,7 +63,7 @@ end
 
 # Mean of `f` over `[a, b]` by Gauss-Legendre on panels that shrink towards `a`,
 # where a cdf can be least smooth (a Gamma with shape below one, or a truncated
-# law, starts there). A fixed rule, not `quadgk`, whose rule cache has a
+# law, starts there). The rule is fixed because the rule cache of `quadgk` has a
 # try/catch that Mooncake cannot differentiate.
 const _GL_NODES, _GL_WEIGHTS = QuadGK.gauss(Float64, 8)
 const _PANEL_EDGES = [0.0; [2.0^-k for k in 12:-1:0]]

@@ -40,8 +40,8 @@ for f in (EpiBranch._simulated_chain_length_loglik,)
     end
 end
 
-# Enzyme differentiates `gamma_inc` through its argument alone and returns zero
-# for the shape, so a `Gamma` delay with a shape to fit gets its derivatives here.
+# Enzyme differentiates `gamma_inc` only in its second argument and returns zero
+# for the shape. The derivatives for a `Gamma` delay with a fitted shape are defined here.
 EnzymeRules.@easy_rule(
     EpiBranch._gamma_cdf(k::Real, θ::Real, x::Real),
     @setup(
