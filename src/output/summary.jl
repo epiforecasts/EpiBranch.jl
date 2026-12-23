@@ -16,8 +16,9 @@ going when the simulation stopped (at `max_cases`, `max_time` or
 `max_generations`) counts as not contained.
 
 With `max_cases`, an outbreak that reached that many cases also counts as not
-contained, even if it then died out. `nothing`, the default, and `NoCases()` set no cap. Pass the cap used in `simulate`, so that
-outbreaks large enough to reach it count as uncontrolled.
+contained, even if it then died out. The default `nothing`, like `NoCases()`, sets
+no cap. Pass the cap used in `simulate`, so that outbreaks large enough to reach
+it count as uncontrolled.
 
 The event is extinction before the cap. ringbp's `extinct_prob` instead counts
 an outbreak as extinct if it has no new cases in a window of weeks (weeks 12 to
