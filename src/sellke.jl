@@ -859,8 +859,8 @@ function _sellke_race_typed!(
         introduction = nothing, watches = nothing, projections = nothing,
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing, arrivals = (), transmission = nothing, retransmit = false,
-        rebuild = true
+        seeded = nothing, arrivals = (), introduced = nothing, transmission = nothing,
+        retransmit = false, rebuild = true
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -1101,7 +1101,10 @@ function _sellke_race_typed!(
         # slot its position in `openings` implies.
         live && _watch_opening!(watch, 0, false)
     end
-    if resume === nothing && !isempty(arrivals)
+    # Arrivals still due after `max_time` are queued when a continuation draws
+    # them, which needs their opening to exist.
+    due = introduced !== nothing && _arrivals_due(introduced, max_time)
+    if resume === nothing && (!isempty(arrivals) || (due && _queues_arrivals(members)))
         push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
         live && _watch_opening!(watch, 0, false)
     end
@@ -1162,6 +1165,12 @@ function _sellke_race_typed!(
                 resume_route!(route_targets, race, ri, resume.max_time, traits)
             end
         end
+        if introduced !== nothing
+            _resume_arrivals!(
+                members, race, rts,
+                _arrival_times(introduced, resume.max_time, max_time, rng), live
+            )
+        end
     end
 
     while !isempty(queue)
@@ -1177,7 +1186,8 @@ function _sellke_race_typed!(
             _enqueue!(queue, event)
             return _finish_race!(
                 rts, race, false, max_time, capped_generation, true,
-                contacts, introduction, watches, projections, max_generation, stopping_rules
+                contacts, introduction, watches, projections, max_generation, stopping_rules,
+                introduced
             )
         end
         # A deferred action's own event: no member settles from it, so it
@@ -1386,7 +1396,8 @@ function _sellke_race_typed!(
         _any_stop(stopping_rules, state) &&
             return _finish_race!(
             rts, race, false, bt, capped_generation, false,
-            contacts, introduction, watches, projections, max_generation, stopping_rules
+            contacts, introduction, watches, projections, max_generation, stopping_rules,
+            introduced
         )
         # A route that creates its contacts as it goes creates this case's now,
         # so that tracing and the interventions' actions can reach them.
@@ -1488,10 +1499,11 @@ function _sellke_race_typed!(
     end
     return _finish_race!(
         rts, race,
-        !capped_generation &&
+        !capped_generation && !due &&
             !any(((_, route_targets),) -> _pending_beyond(route_targets, race), rts),
         race.max_time, capped_generation, !capped_generation,
-        contacts, introduction, watches, projections, max_generation, stopping_rules
+        contacts, introduction, watches, projections, max_generation, stopping_rules,
+        introduced
     )
 end
 
@@ -1513,7 +1525,8 @@ end
 # of those calls.
 function _finish_race!(
         rts, race, extinct, stop_t, capped_generation, cut_by_max_time,
-        contacts, introduction, watches, projections, max_generation, stopping_rules
+        contacts, introduction, watches, projections, max_generation, stopping_rules,
+        introduced
     )
     for (_, route_targets) in rts
         _finish!(route_targets, race, stop_t, extinct, cut_by_max_time)
@@ -1544,12 +1557,28 @@ function _finish_race!(
             rts, race.members, contacts, introduction, watches,
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time, race.interventions, race.transmission
+            race.may_block, cut_by_max_time, race.interventions, race.transmission,
+            introduced
         )
     end
     return extinct
 end
 _finish!(route_targets, race, stop_t, extinct, cut_by_max_time) = nothing
+
+# A resumed race queues the arrivals the pause left out, as events for a model
+# that picks the host on the day, or as new people for a branching process.
+_queues_arrivals(members) = true
+function _resume_arrivals!(members, race, rts, times, live)
+    T = eltype(race.best)
+    if !isempty(times) && !any(o -> o.route == _ARRIVAL_ROUTE, race.openings)
+        push!(race.openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
+        live && _watch_opening!(race.watch, 0, false)
+    end
+    for t in times
+        _enqueue!(race.queue, _Event(T(t), 0, -1))
+    end
+    return nothing
+end
 
 # A fresh race starts these empty (sized to `m`, or to nothing where
 # `may_block` lets the race skip them); a resumed one keeps them exactly as
@@ -1736,6 +1765,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     cut_by_max_time::Bool
     interventions::Tuple
     transmission::Any
+    introduced::Any
 end
 
 # A copy shares the interventions and the transmission, because a continued run
@@ -2307,7 +2337,9 @@ rather than passed. Once the race ends, the aggregate bookkeeping of `state`
 per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
 or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
-`introduction`, `arrivals`, `seeded`, `watches`, `projections`, `recorder`.
+`introduction`, `arrivals`, `introduced`, `seeded`, `watches`, `projections`,
+`recorder`. `introduced` is the model's [`IntroducedCases`](@ref), which lets a
+paused race count arrivals still due as pending and draw more when continued.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},

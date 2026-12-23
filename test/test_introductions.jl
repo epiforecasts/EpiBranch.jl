@@ -475,3 +475,74 @@ end
         @test_throws ArgumentError HouseholdFinalStatuses(status; host_times = (; group = [1, 2]))
     end
 end
+
+@testset "Continuing a paused run keeps the arrivals still due" begin
+    sir = [Transition(:recovered; from = :infection, rate = 0.2, terminal = true)]
+    arrival_days(s) = sort(
+        [
+            i.infection_time for i in individuals(s)
+                if get(i.state, :infection_route, nothing) === :arrival
+        ]
+    )
+    arrival_times = [1.0, 5.0, 20.0, 25.0]
+    intro = IntroducedCases(times = arrival_times)
+    models = Dict(
+        :branching => BranchingProcess(Poisson(0.0), Exponential(1.0); introductions = intro),
+        :homogeneous => ModelSpec(
+            HomogeneousProcess(;
+                transmission_rate = 0.0, population_size = 50, introductions = intro
+            ); progression = sir
+        ),
+        :household => ModelSpec(
+            HouseholdProcess(fill(4, 20), Exponential(0.5); introductions = intro);
+            progression = sir
+        ),
+    )
+    @testset "$name" for (name, model) in models
+        kwargs = name === :branching ? (; n_initial = 1) : (; initial_cases = [1])
+        straight = simulate(model; kwargs..., max_time = 30.0, rng = StableRNG(1))
+        paused = simulate(model; kwargs..., max_time = 10.0, rng = StableRNG(1))
+        @test !paused.extinct
+        @test arrival_days(paused) == [1.0, 5.0]
+        simulate(model, paused; max_time = 30.0)
+        @test arrival_days(paused) == arrival_days(straight) == arrival_times
+        @test paused.cumulative_cases == straight.cumulative_cases
+        # Several pauses, one of them before any arrival.
+        steps = simulate(model; kwargs..., max_time = 0.5, rng = StableRNG(1))
+        for t in (3.0, 10.0, 22.0, 30.0)
+            simulate(model, steps; max_time = t)
+        end
+        @test arrival_days(steps) == arrival_times
+    end
+
+    @testset "A state with nothing due is extinct" begin
+        model = BranchingProcess(
+            Poisson(0.0), Exponential(1.0); introductions = IntroducedCases(times = [1.0, 5.0])
+        )
+        @test simulate(model; max_time = 10.0, rng = StableRNG(1)).extinct
+        until = BranchingProcess(
+            Poisson(0.0), Exponential(1.0);
+            introductions = IntroducedCases(rate = 0.5, until = 10.0)
+        )
+        @test simulate(until; max_time = 10.0, rng = StableRNG(1)).extinct
+    end
+
+    @testset "A rate continues at the same rate after the pause" begin
+        model = BranchingProcess(
+            Poisson(0.0), Exponential(1.0); introductions = IntroducedCases(rate = 0.5)
+        )
+        n = 2000
+        straight = mean(
+            simulate(model; max_time = 30.0, rng = StableRNG(i)).cumulative_cases
+                for i in 1:n
+        )
+        continued = mean(
+            begin
+                s = simulate(model; max_time = 10.0, rng = StableRNG(i))
+                simulate(model, s; max_time = 30.0).cumulative_cases
+            end for i in 1:n
+        )
+        @test straight ≈ 16.0 atol = 0.5
+        @test continued ≈ straight atol = 0.5
+    end
+end

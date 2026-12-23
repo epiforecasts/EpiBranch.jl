@@ -233,6 +233,7 @@ function _continue_sellke!(
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
         contacts = continuation.contacts, risks,
         introduction = continuation.introduction,
+        introduced = continuation.introduced,
         watches = changed === nothing ? continuation.watches : changed.watches,
         projections = changed === nothing ? continuation.projections : changed.projections,
         transmission = changed === nothing ? continuation.transmission : changed.transmission,

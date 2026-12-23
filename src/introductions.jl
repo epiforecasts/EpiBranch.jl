@@ -22,6 +22,8 @@ A `rate` draws the arrivals as a Poisson process over the run, which needs a
 finite end: `max_time` or `until`. `until` is the last day an arrival can
 happen; later `times` are dropped.
 
+A run paused at `max_time` with arrivals still due is not extinct. Continuing it with `simulate(model, state; max_time)` draws the arrivals up to the new `max_time`.
+
 Arrivals come in addition to the index cases at time 0 and are recorded with
 `:infection_route = :arrival`, whereas cases from an
 [`IntroductionHazard`](@ref) are recorded as `:external`. In a [`BranchingProcess`](@ref) the
@@ -202,23 +204,24 @@ function _race_introduction(model)
     return (prepare_community_hazard(hazard), _community_end(model))
 end
 
-# The days on which introduced cases arrive, within `until` and the run's own
-# time limit.
-function _arrival_times(cases::IntroducedCases, opts::SimOpts, rng)
-    horizon = min(cases.until, Float64(minimum(time_bound, opts.stopping_rules; init = Inf)))
-    cases.times === nothing || return filter(<=(horizon), cases.times)
-    rate = cases.rate
-    isfinite(horizon) || throw(
+# The days after `from` on which introduced cases arrive, within `until` and
+# `max_time`.
+function _arrival_times(cases::IntroducedCases, from::Real, max_time::Real, rng)
+    horizon = min(cases.until, Float64(max_time))
+    cases.times === nothing && !isfinite(horizon) && throw(
         ArgumentError(
             "IntroducedCases at a rate need a finite time limit: pass `max_time` or `until`"
         )
     )
+    cases.times === nothing || return filter(t -> from < t <= horizon, cases.times)
+    rate = cases.rate
+    start = max(Float64(from), 0.0)
     rate_at(t) = rate isa Real ? Float64(rate) : Float64(calendar_multiplier(rate, t))
     bound = rate isa Real ? Float64(rate) : calendar_bound(rate)
-    bound === nothing && (bound = 1.1 * maximum(rate_at, range(0.0, horizon; length = 1001)))
+    bound === nothing && (bound = 1.1 * maximum(rate_at, range(start, horizon; length = 1001)))
     times = Float64[]
     bound > 0 || return times
-    t = randexp(rng) / bound
+    t = start + randexp(rng) / bound
     while t < horizon
         r = rate_at(t)
         r <= bound || throw(
@@ -234,10 +237,19 @@ function _arrival_times(cases::IntroducedCases, opts::SimOpts, rng)
     return times
 end
 
+# Whether `cases` can still bring an arrival after `max_time`.
+function _arrivals_due(cases::IntroducedCases, max_time::Real)
+    cases.until > max_time || return false
+    cases.times === nothing && return !(cases.rate isa Real) || cases.rate > 0
+    return any(>(max_time), cases.times)
+end
+
 function _import_times(model, opts::SimOpts, rng)
     cases = _find_introduction(IntroducedCases, model)
     cases === nothing && return ()
-    return _arrival_times(cases, opts, rng)
+    return _arrival_times(
+        cases, -Inf, Float64(minimum(time_bound, opts.stopping_rules; init = Inf)), rng
+    )
 end
 
 """

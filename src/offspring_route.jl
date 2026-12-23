@@ -196,6 +196,28 @@ function _offspring_window(w::Infectiousness)
     )
 end
 
+# The arrivals of a branching process are people created when the race resumes,
+# each at a place of its own that no case drew.
+_queues_arrivals(::_Tree) = false
+function _resume_arrivals!(tree::_Tree{T}, race, rts, times, live) where {T}
+    (; state) = race
+    n_types = last(first(rts)).n_types
+    for t in times
+        ind = only(
+            add_individuals!(
+                state, 1, race.interventions; n_types, infection_time = t
+            )
+        )
+        ind.state[:infection_route] = :arrival
+        _apply_population_actions!(state, race.interventions, (ind.id,))
+        k = _place!(tree, race, (; id = 0), zero(T), 0, 0, 0)
+        tree.ids[k] = ind.id
+        push!(tree.places, k)
+        _propose_member!(tree, race, k, 0, T(t))
+    end
+    return nothing
+end
+
 # A contact made by a branching process exists nowhere else, so no other case
 # can reach it: the route names no targets, and no pair kernel to redraw from.
 (::_Offspring)(infector_id, state) = ()
@@ -641,7 +663,8 @@ function _simulate_offspring(
             best
         end, routes,
         interventions, contacts = _offspring_contacts(windows, interventions),
-        risks = transmission_risks(model), recorder
+        risks = transmission_risks(model), recorder,
+        introduced = _find_introduction(IntroducedCases, model)
     )
     # A race cut off rather than reaching extinction keeps `tree` as its
     # continuation's `members` (see `_RaceContinuation`); returning it to the
