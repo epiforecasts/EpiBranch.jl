@@ -280,13 +280,41 @@ state = simulate(model; n_initial = 3, max_time = 4.0)
 levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     max_time = 5.0, group = ind -> ind.id <= 50 ? :young : :old)
 ```
+
+    continue_with_infections!(model, state::SimulationState, infections::AbstractVector;
+                              max_time, group = Returns(:all))
+
+Continue with the infections themselves: each element of `infections` is a named
+tuple `(id, time, infector)` for a person infected in the step. They are applied in order
+of time, with the interventions due in between as above, and the return value is the
+same dictionary of levels. An infection that is impossible in that state throws an
+`ArgumentError` and leaves `state` unchanged: the time is outside the step, the person
+is already infected, the infector is not infected, is not infectious at that time or
+has no contact with the person, or the person is protected.
+
+```julia
+given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
+levels = continue_with_infections!(model, state, given; max_time = 5.0)
+```
 """
 function continue_with_infections!(
         model::Union{TransmissionModel, ModelSpec}, state::SimulationState,
         infections::AbstractDict{<:Any, <:Integer}; max_time::Real, group
     )
-    process = _process(model)
     all(>=(0), values(infections)) || throw(ArgumentError("infections cannot be negative"))
+    return _continue_with!(model, state, infections, max_time, group)
+end
+
+function continue_with_infections!(
+        model::Union{TransmissionModel, ModelSpec}, state::SimulationState,
+        infections::AbstractVector{<:NamedTuple{(:id, :time, :infector)}};
+        max_time::Real, group = Returns(:all)
+    )
+    return _continue_with!(model, state, infections, max_time, group)
+end
+
+function _continue_with!(model, state::SimulationState, infections, max_time, group)
+    process = _process(model)
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
         ArgumentError("state has no pending contacts to continue: it was not paused by `max_time`")
@@ -362,6 +390,45 @@ function _update_pairs!(
     return store
 end
 
+_can_contact(process::NetworkProcess, route, from, to) =
+    to in _contacts(process.adjacency, from)
+_can_contact(process, route::MassAction, from, to) =
+    haskey(route.group_of, from) && haskey(route.group_of, to) &&
+    route.rate[route.group_of[from], route.group_of[to]] > 0
+
+# Validate one given infection against the state at time `t` and return its
+# infector, target, time and the opening of the infector's window.
+function _check_given(inf, process, route, state, w, ivs, t, t1)
+    people = _people_to_read(state.individuals)
+    (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
+        throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
+    time = Float64(inf.time)
+    (t < time <= t1) || throw(
+        ArgumentError(
+            "the infection of person $(inf.id) at time $time is outside the step " *
+                "($t, $t1]"
+        )
+    )
+    is_infected(people[inf.id]) && throw(
+        ArgumentError("person $(inf.id) is already infected at time $time")
+    )
+    is_infected(people[inf.infector]) || throw(
+        ArgumentError("infector $(inf.infector) of person $(inf.id) is not infected")
+    )
+    _can_contact(process, route, inf.infector, inf.id) || throw(
+        ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
+    )
+    ind = people[inf.infector]
+    open_t = Float64(window_open(ind, w))
+    (open_t <= time < Float64(_route_close(ind, w, ivs))) || throw(
+        ArgumentError(
+            "infector $(inf.infector) is not infectious at time $time, when it infects " *
+                "person $(inf.id)"
+        )
+    )
+    return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
+end
+
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
@@ -372,8 +439,21 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
-    remaining = Dict{Any, Int}(g => n for (g, n) in infections)
-    hazard = Dict{Any, Float64}(g => 0.0 for g in keys(infections))
+    given = infections isa AbstractVector
+    order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    counts = if given
+        Dict{Any, Int}()
+    else
+        Dict{Any, Int}(g => n for (g, n) in infections)
+    end
+    if given
+        for i in infections
+            g = group(_realised!(state, i.id))
+            counts[g] = get(counts, g, 0) + 1
+        end
+    end
+    remaining = given ? Dict{Any, Int}() : copy(counts)
+    hazard = Dict{Any, Float64}(g => 0.0 for g in keys(counts))
     # Keeps the queue from emptying, which would end the race as extinct.
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
@@ -384,44 +464,55 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
-    while any(>(0), values(remaining))
-        tau, winner = Inf, nothing
-        for (g, r) in remaining
-            r > 0 || continue
-            gp = get(store, g, nothing)
-            gp === nothing && continue
-            if isnan(gp.draw) || gp.draw <= t
-                total = _group_hazard(gp.pairs, t, t1)
-                if total > 0
-                    isfinite(total) || throw(
-                        ArgumentError("a contact is certain to occur within the step")
-                    )
-                    gp.draw = _invert_group_hazard(gp.pairs, t, t1, 1 - rand(state.rng)^(1 / r))
-                else
-                    gp.draw = Inf
+    next = 1
+    while given ? next <= length(order) : any(>(0), values(remaining))
+        if given
+            inf = infections[order[next]]
+            next += 1
+            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
+            winner = group(_realised!(state, target))
+            gp = get(store, winner, nothing)
+            gp === nothing || (gp.draw = NaN)
+        else
+            tau, winner = Inf, nothing
+            for (g, r) in remaining
+                r > 0 || continue
+                gp = get(store, g, nothing)
+                gp === nothing && continue
+                if isnan(gp.draw) || gp.draw <= t
+                    total = _group_hazard(gp.pairs, t, t1)
+                    if total > 0
+                        isfinite(total) || throw(
+                            ArgumentError("a contact is certain to occur within the step")
+                        )
+                        gp.draw = _invert_group_hazard(gp.pairs, t, t1, 1 - rand(state.rng)^(1 / r))
+                    else
+                        gp.draw = Inf
+                    end
                 end
+                gp.draw < tau && ((tau, winner) = (gp.draw, g))
             end
-            gp.draw < tau && ((tau, winner) = (gp.draw, g))
-        end
-        if winner === nothing
-            t == t0 && throw(
-                ArgumentError(
-                    "no contact is pending that could cause an infection in " *
-                        join(repr.(collect(keys(filter(>(0) ∘ last, remaining)))), ", ")
+            if winner === nothing
+                t == t0 && throw(
+                    ArgumentError(
+                        "no contact is pending that could cause an infection in " *
+                            join(repr.(collect(keys(filter(>(0) ∘ last, remaining)))), ", ")
+                    )
                 )
-            )
-            throw(_StuckStep())
+                throw(_StuckStep())
+            end
+            tau = min(max(tau, nextfloat(t)), prevfloat(t1))
+            ps = store[winner].pairs
+            weights = [_pair_hazard(p, tau) for p in ps]
+            pick = ps[_pick(state.rng, weights)]
+            target = _pick_target(state.rng, pick.target)
+            infector, open_t = pick.infector, pick.open
         end
-        tau = min(max(tau, nextfloat(t)), prevfloat(t1))
-        ps = store[winner].pairs
-        weights = [_pair_hazard(p, tau) for p in ps]
-        pick = ps[_pick(state.rng, weights)]
-        target = _pick_target(state.rng, pick.target)
-        event_time = pick.open + (tau - pick.open)
+        event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
         _step_race!(
-            state, model, _forced_route(pick.infector, target, tau - pick.open),
+            state, model, _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild
         )
         rebuild = false
@@ -429,16 +520,21 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
             # hazards were listed. A block that cannot be listed is refused at listing.
+            given && throw(
+                ArgumentError(
+                    "person $target cannot be infected by $infector at time $(infections[order[next - 1]].time)"
+                )
+            )
             acting || throw(
                 ArgumentError(
-                    "the contact drawn from person $(pick.infector) to $target was " *
+                    "the contact drawn from person $infector to $target was " *
                         "blocked by a risk whose hazard cannot be listed"
                 )
             )
         else
             push!(infectors, target)
-            remaining[winner] -= 1
-            store[winner].draw = NaN
+            given || (remaining[winner] -= 1)
+            haskey(store, winner) && (store[winner].draw = NaN)
         end
         if incremental
             _update_pairs!(
@@ -468,7 +564,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
-    return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
+    return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in counts)
 end
 
 # Keep one opening, the earliest, per open infector and route.

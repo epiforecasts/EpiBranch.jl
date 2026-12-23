@@ -482,3 +482,112 @@ end
     @test length(listed) < infected
     @test allunique(listed)
 end
+
+@testset "continue_with_infections! on a network with given infections" begin
+    n = 200
+    adjacency = [
+        [mod1(i - 1, n), mod1(i + 1, n), mod1(i + 7, n), mod1(i - 7, n)] for i in 1:n
+    ]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    infected_at(s) = sort([(i.id, i.infection_time, i.parent_id) for i in individuals(s) if is_infected(i)])
+
+    for seed in 1:3
+        state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(seed))
+        reference = copy(state)
+        simulate(model, reference; max_time = 5.0)
+        given = [
+            (id = i.id, time = i.infection_time, infector = i.parent_id)
+                for i in individuals(reference) if 4.0 < i.infection_time <= 5.0
+        ]
+        copied = copy(state)
+        levels = continue_with_infections!(model, copied, given; max_time = 5.0)
+        @test infected_at(copied) == infected_at(reference)
+        @test copied.continuation.max_time == 5.0
+        @test only(keys(levels)) == :all
+        @test only(values(levels)) > 0
+
+        grouped = continue_with_infections!(
+            model, copy(state), given; max_time = 5.0, group = i -> i.id <= 100 ? :low : :high
+        )
+        @test Set(keys(grouped)) == Set(i.id <= 100 ? :low : :high for i in given)
+        # Given infections in reverse order give the same state.
+        shuffled = copy(state)
+        continue_with_infections!(model, shuffled, reverse(given); max_time = 5.0)
+        @test infected_at(shuffled) == infected_at(reference)
+        @test simulate(model, copied; max_time = 7.0).cumulative_cases >=
+            reference.cumulative_cases
+    end
+
+    @testset "impossible infections throw and leave the state unchanged" begin
+        state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(1))
+        reference = copy(state)
+        simulate(model, reference; max_time = 5.0)
+        given = [
+            (id = i.id, time = i.infection_time, infector = i.parent_id)
+                for i in individuals(reference) if 4.0 < i.infection_time <= 5.0
+        ]
+        before = infected_at(state)
+        first_ = given[1]
+        stranger = findfirst(i -> !is_infected(i) && i.id != first_.id, individuals(reference))
+        # The infector is not infected.
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, [(id = first_.id, time = first_.time, infector = stranger)]; max_time = 5.0
+        )
+        # The infector has recovered by the time of the infection.
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, [(id = first_.id, time = 20.0, infector = first_.infector)]; max_time = 5.0
+        )
+        # The time is outside the step, or the person is already infected.
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, [(id = first_.id, time = 3.0, infector = first_.infector)]; max_time = 5.0
+        )
+        @test_throws ArgumentError continue_with_infections!(
+            model, state,
+            [(id = first_.infector, time = 4.5, infector = first_.infector)]; max_time = 5.0
+        )
+        # The infector and the person are not neighbours.
+        far = (first_.infector + 50 - 1) % n + 1
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, [(id = far, time = first_.time, infector = first_.infector)]; max_time = 5.0
+        )
+        @test infected_at(state) == before
+        @test state.continuation.max_time == 4.0
+    end
+
+    @testset "a protected person cannot be infected" begin
+        vaccinated = ModelSpec(
+            NetworkProcess(adjacency, Exponential(5.0); from = :onset, until = (:recovered,));
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 1.0,
+                    delay_to_immunity = 0.0
+                ),
+            ]
+        )
+        state = simulate(vaccinated; n_initial = 3, max_time = 8.0, rng = StableRNG(1))
+        pair = nothing
+        for ind in filter(i -> is_infected(i) && i.id >= 1, individuals(state)),
+                nb in adjacency[ind.id]
+
+            person = individuals(state)[nb]
+            if is_infected(ind) && !is_infected(person) && haskey(person.state, :vaccination_time)
+                pair = (ind.id, nb)
+                break
+            end
+        end
+        @test pair !== nothing
+        before = infected_at(state)
+        @test_throws ArgumentError continue_with_infections!(
+            vaccinated, state, [(id = pair[2], time = 8.5, infector = pair[1])]; max_time = 9.0
+        )
+        @test infected_at(state) == before
+    end
+end

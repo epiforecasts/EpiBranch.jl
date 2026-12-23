@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network or mass-action state also takes the infections of the step as a vector of `(id, time, infector)` named tuples, applying them in order of time with the interventions due in between and throwing if one is impossible in that state.
