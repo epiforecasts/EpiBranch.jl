@@ -147,12 +147,12 @@ function _incomplete_logcdf(profile, τ)
     return plain + (log(c) - EpiBranch._plain(log(c)))
 end
 
-# One method per family. Distributions defines these on each family, and a
-# method on their union would be ambiguous with them. The dual types carry
-# their parameters, which makes each method more specific than one on
+# One method per family. Distributions defines these on each family, so a
+# method on their union would be ambiguous with them. Each method here names
+# the dual parameter types, which makes it more specific than a method on
 # `Gamma{<:Dual}` or `Dual` alone. EpiAwareADTools defines `logcdf` and
-# `logccdf` on those for `Gamma` and `Beta`, and a method of the same
-# signature would overwrite theirs or be overwritten, depending on load order.
+# `logccdf` on those for `Gamma` and `Beta`. A method with the same signature
+# would overwrite theirs or be overwritten, depending on load order.
 for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
         (f, g) in (
             (:cdf, :_incomplete_cdf), (:ccdf, :_incomplete_ccdf),
