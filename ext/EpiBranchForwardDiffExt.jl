@@ -148,7 +148,11 @@ function _incomplete_logcdf(profile, τ)
 end
 
 # One method per family. Distributions defines these on each family, and a
-# method on their union would be ambiguous with them.
+# method on their union would be ambiguous with them. The dual types carry
+# their parameters, which makes each method more specific than one on
+# `Gamma{<:Dual}` or `Dual` alone. EpiAwareADTools defines `logcdf` and
+# `logccdf` on those for `Gamma` and `Beta`, and a method of the same
+# signature would overwrite theirs or be overwritten, depending on load order.
 for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
         (f, g) in (
             (:cdf, :_incomplete_cdf), (:ccdf, :_incomplete_ccdf),
@@ -156,9 +160,17 @@ for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
         )
 
     @eval begin
-        Distributions.$f(d::$T, τ::ForwardDiff.Dual) = $g(d, τ)
-        Distributions.$f(d::$T{<:ForwardDiff.Dual}, τ::Real) = $g(d, τ)
-        Distributions.$f(d::$T{<:ForwardDiff.Dual}, τ::ForwardDiff.Dual) = $g(d, τ)
+        function Distributions.$f(d::$T, τ::ForwardDiff.Dual{G, V, N}) where {G, V, N}
+            return $g(d, τ)
+        end
+        function Distributions.$f(d::$T{ForwardDiff.Dual{G, V, N}}, τ::Real) where {G, V, N}
+            return $g(d, τ)
+        end
+        function Distributions.$f(
+                d::$T{ForwardDiff.Dual{G, V, N}}, τ::ForwardDiff.Dual{H, W, M}
+            ) where {G, V, N, H, W, M}
+            return $g(d, τ)
+        end
     end
 end
 
