@@ -25,7 +25,7 @@ Two different parameters are called "tracing" in this page. The probability of t
 
 ### Probability decisions
 
-`decision_gradient` covers decision 3 where a probability blocks the contact (a leaky or all-or-nothing vaccine, leaky isolation) and every other draw against a probability: vaccine coverage, test sensitivity, transition and asymptomatic probabilities, tracing coverage. The engine draws each such decision through two hooks, `_draw_decision` and `_draw_below`, whose defaults are `rand(rng, Bernoulli(p)) == 1` and `rand(rng) < p`. The extension overloads them for a recording generator. With a stochastic triple as the probability it draws `rand(Bernoulli(p))` and keeps the draw. Contact tracing draws through `_draw_traced`, which defaults to `_draw_below`.
+`decision_gradient` covers decision 3 where a probability blocks the contact (a leaky or all-or-nothing vaccine, leaky isolation) and every other draw against a probability: vaccine coverage, test sensitivity, transition and asymptomatic probabilities, tracing coverage. The engine draws each such decision through two hooks, `_draw_decision` and `_draw_below`, with defaults `rand(rng, Bernoulli(p)) == 1` and `rand(rng) < p`. The extension overloads them for a recording generator. With a stochastic triple as the probability it draws `rand(Bernoulli(p))` and keeps the draw. Contact tracing draws through `_draw_traced`, which defaults to `_draw_below`.
 
 The rest of the run is a pure function of the seed, the parameters and the value of each decision. The alternative of a decision is therefore a rerun from the seed with that decision forced. Only the decision that differs from the original run is forced; the others are drawn again from the stream. The extension wraps this rerun in `propagate`, with the kept draws as its argument. The estimate is `derivative_contribution` of the result, as `derivative_estimate` takes it (the extension calls `stochastic_triple` to keep the outcome of the run as well).
 
@@ -35,7 +35,7 @@ The checks are a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for th
 
 ### Keyed streams
 
-`decision_gradient` runs on `CommonRandomNumbers`. The yes/no decisions of the race (a contact blocked by a risk, tracing, a vaccine's take and its symptom protection) draw from `stream(rng, id, purpose)` keyed by their person or pair, and so does the contact draw of a pair. The original run and each alternative use the same uniforms.
+`decision_gradient` runs on `CommonRandomNumbers`. The yes/no decisions of the race (a contact blocked by a risk, tracing, the take of a vaccine and its symptom protection) draw from `stream(rng, id, purpose)` keyed by their person or pair, and so does the contact draw of a pair. The original run and each alternative use the same uniforms.
 
 ### Parameters in the law of a time
 
@@ -127,7 +127,7 @@ The race makes four discrete decisions:
 3. Whether a composed risk blocks the contact. `_proposal_blocked` evaluates the model's `transmission_risks` and the interventions' `competing_risk` at the proposed time. A probability risk is a comparison of a uniform draw with a probability, and a timed risk (isolation, quarantine) compares the contact time with the time the risk starts.
 4. Which people are seeded. `seed!` picks `n_initial` nodes or households. This does not depend on a model parameter.
 
-Decision 3 for probability risks, decision 3 for the isolation delay as a timed risk, and decisions 1 and 2 for a kernel parameter on a `NetworkProcess` with the refusals above, are implemented. A kernel parameter together with tracing, ring vaccination or a capacity limit, a rate parameter on other processes, and the other timed risks are refused. Only the tracing replay and the items under "Planned" are planned.
+Decision 3 for probability risks, decision 3 for the isolation delay as a timed risk, and decisions 1 and 2 for a kernel parameter on a `NetworkProcess` with the refusals above, are implemented. A kernel parameter together with tracing, ring vaccination or a capacity limit, a rate parameter on other processes, and the other timed risks are refused. The tracing replay and the items under "Planned" are the only parts still planned.
 
 ## Planned
 
@@ -163,7 +163,7 @@ The event queue holds `(time, member, ref)` and compares times. Its entries woul
 
 On a `RoutedNetwork` a pair can meet by several routes, each with its own kernel, window and cuts. The decisions are the same, but they are made per route and per pair:
 
-- Each route proposes its own contact time for the pair, so decision 1 compares proposals across routes as well as across members, and each route's proposal would record its route in the event queue triple, so the event is `(time, member, ref, route)`.
+- Each route proposes its own contact time for the pair. Decision 1 therefore compares proposals across routes as well as across members, and the proposal from each route would record the route in the event queue triple, giving the event `(time, member, ref, route)`.
 - Decision 2 uses the window of the route, which opens at its own `from` state and closes at the earliest of its `until` states, so a window edge that depends on the time of another state is a comparison of two differentiable times.
 - Decision 3 applies a risk only on the routes it reaches. `risk_applies` lets isolation and quarantine cut every route unless `OnRoutes` narrows them.
 - Tracing names a contact with the highest `traceable` probability among the routes that reach them. The tracing draw is therefore one per pair and not one per route.
