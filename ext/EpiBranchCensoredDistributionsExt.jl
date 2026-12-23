@@ -4,8 +4,8 @@ module EpiBranchCensoredDistributionsExt
 # into the distribution of a serial interval, for CensoredDistributions.jl's
 # `double_interval_censored` to score linked-pair data against.
 # Loading both CensoredDistributions.jl and ConvolvedDistributions.jl,
-# weak dependencies, activates the method. That keeps them optional for
-# users who only simulate.
+# (weak dependencies) activates the method. Users who only simulate can
+# leave them out.
 
 using EpiBranch
 using ConvolvedDistributions: convolved, difference

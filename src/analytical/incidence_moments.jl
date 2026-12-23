@@ -53,7 +53,7 @@
 # Cumulative distribution of the step lag between two events when the first
 # falls uniformly within its step and the second is that event plus a delay
 # with distribution `delay`: the lag is at most `l` steps with probability equal
-# to the mean of the delay's cdf over the sub-step `(l, l + 1) / substeps`. Cases
+# to the mean of the cdf of the delay over the sub-step `(l, l + 1) / substeps`. Cases
 # are infected throughout a step. Binning the delay directly onto
 # `(l - 1, l]` would overstate the realised lag by half a step.
 # Lags are counted in sub-steps of width `1 / substeps`.
