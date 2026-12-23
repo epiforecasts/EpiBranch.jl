@@ -46,7 +46,7 @@ const _CHAIN_LENGTH_LOGLIK_KWARGS = (
 )
 
 # Every keyword `rand` or `logpdf` accepts for each wrapper, so a misspelt
-# keyword (e.g. `n_runs_` for `n_runs`) is caught at construction instead of
+# keyword (e.g. `n_sims` for `n_runs`) is caught at construction instead of
 # being silently dropped by each side's own filtering.
 const _CHAIN_SIZE_KWARGS = union(_SIMULATE_ONCE_KWARGS, _CHAIN_SIZE_LOGLIK_KWARGS)
 const _CHAIN_LENGTH_KWARGS = union(_SIMULATE_BATCH_KWARGS, _CHAIN_LENGTH_LOGLIK_KWARGS)

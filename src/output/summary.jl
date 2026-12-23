@@ -238,7 +238,6 @@ function _contained_each(model, n::Int, cap; kwargs...)
     return [run(_replicate_rng(o.rng, i)) for i in 1:n]
 end
 
-# `nothing` and `NoCases()` both mean no cap.
 _as_cap(::Union{Nothing, NoCases}) = NoCases()
 _as_cap(cap::Int) = cap
 
