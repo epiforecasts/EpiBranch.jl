@@ -1,7 +1,6 @@
 # Homogeneous models
 
-How large does an epidemic get in a closed population, once it starts running
-out of people to infect? `HomogeneousProcess` is a stochastic SIR or SEIR
+`HomogeneousProcess` is a stochastic SIR or SEIR
 model in a finite, well-mixed population: everyone is equally likely to meet
 everyone else, and each infectious person exerts the same force of infection
 on every susceptible. As susceptibles are used up, transmission slows and the
@@ -143,10 +142,9 @@ after symptom onset, works with this model too.
 
 ## Partial protection
 
-Many controls reduce transmission without removing anyone from it: a vaccine
-that halves the chance of infection, or isolation that people only partly
-keep to. If a fraction p of infectious contacts is blocked, the force of
-infection is multiplied by (1 - p).
+If a fraction p of infectious contacts is blocked, as by a vaccine that halves
+the chance of infection or isolation that people only partly keep to, the
+force of infection is multiplied by (1 - p).
 
 Relative susceptibility and infectiousness, set with
 [`transmission_traits`](@ref), work the same way. A relative susceptibility of
@@ -217,8 +215,8 @@ rate. For transmission that differs between age groups or other groups, see
 [Network models](networks.md) and [Household models](households.md). When
 mixing is uneven, for example age bands, spatial patches or demographic
 strata that contact each other at different rates, [`MixingProcess`](@ref)
-runs the same simulation over a contact structure instead, with no
-simulation code of your own; [Age- or group-structured mixing in a closed
+runs the same simulation over a contact structure instead;
+[Age- or group-structured mixing in a closed
 population](@ref) works through an age-structured example.
 
 !!! note "How the simulation works"

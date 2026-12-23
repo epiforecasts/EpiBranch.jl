@@ -1,10 +1,9 @@
 # Isolation and contact tracing
 
-How much do isolating cases and tracing their contacts reduce the chance that
-an outbreak takes off? This page builds up from no interventions to isolation,
-contact tracing and interventions that start part-way through an outbreak, and
-compares the probability that each scenario is contained. Vaccination is on
-the next page, [Vaccination](vaccination.md).
+This page builds up from no interventions to isolation, contact tracing and
+interventions that start part-way through an outbreak, and compares the
+probability that each scenario is contained. Vaccination is on the next page,
+[Vaccination](vaccination.md).
 
 Each case infects its secondary cases at times drawn from the generation time
 distribution, counted from the case's own infection: infectiousness starts at
@@ -89,9 +88,9 @@ cases have done their transmitting before they are isolated.
 
 ### Leaky isolation
 
-Isolation is rarely perfect: household members, for example, are still
-exposed. `post_isolation_transmission = 0.3` makes an isolated case 30% as
-infectious as before. Imperfect isolation like this is called leaky:
+`post_isolation_transmission = 0.3` makes an isolated case 30% as infectious
+as before, for example because household members are still exposed. Imperfect
+isolation like this is called leaky:
 
 ```@example interventions
 iso_leaky = Isolation(delay = Exponential(2.0), post_isolation_transmission = 0.3, duration = 7.0)
@@ -104,8 +103,7 @@ println("Leaky isolation: $(round(containment_probability(results).proportion, d
 That falls between the 0.04 with no isolation and the 0.12 the same isolation
 gives when it holds completely. All three numbers are noisy at 200 outbreaks;
 runs of 5,000 put leaky isolation at about 60% of the benefit complete
-isolation buys. Keeping a third of a case's infectiousness costs a good part
-of what isolation achieves without undoing it.
+isolation buys.
 
 ### Isolation duration
 
@@ -203,9 +201,8 @@ ContactTracing(
 ### Default tracing trigger
 
 By default, a contact is traced once their infector has developed symptoms
-and been isolated, and the delay counts from the isolation. Real
-programmes start tracing on different events. The `eligibility` keyword sets
-the trigger:
+and been isolated, and the delay counts from the isolation. The `eligibility`
+keyword sets a different trigger:
 
 | Trigger | Traces once the infector… | Delay counts from |
 |---|---|---|
@@ -345,9 +342,8 @@ generation, the ones whose contacts could be traced.
 
 ## Interventions that start or stop during the outbreak
 
-In real outbreaks interventions are rarely in place from the start. Testing
-may begin on day 14, or contact tracing once cases pass a threshold.
-[`Scheduled`](@ref) sets when an intervention begins or ends. The examples
+[`Scheduled`](@ref) sets when an intervention begins or ends, such as testing
+from day 14 or contact tracing once cases pass a threshold. The examples
 in this section go back to the 7-day isolation from the start of the page,
 and compare with its result.
 

@@ -1,6 +1,5 @@
 # Line lists and contacts
 
-What would the surveillance data from a simulated outbreak look like?
 [`linelist`](@ref) turns a simulation into a line list: a table (a
 DataFrame, the Julia counterpart of an R data.frame) with one row per case,
 in the format of the simulist R package. [`contacts`](@ref) gives the

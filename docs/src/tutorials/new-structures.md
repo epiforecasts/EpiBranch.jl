@@ -111,8 +111,8 @@ RouteWindow(name; from = nothing, until = (), kernel, reach = name,
   from its progression. A route whose `from` state is never reached
   contributes nothing: a case who recovers never opens a funeral route.
 - `until` names the states that end the route, which closes at the earliest of
-  their times. **A state listed by one route and not another ends only the
-  first.** This is how a control measure cuts one route and leaves another.
+  their times. A state listed by one route and not another ends only the
+  first, so a control measure can cut one route and leave another.
 - `kernel` is the route's contact-interval distribution, measured from when the
   route opens.
 - `reach` says whom the route reaches; the model turns it into the route's
@@ -184,8 +184,7 @@ the people it lives with until the end of its infectious period.
 `R` remains the reproduction number a case would have if never removed, and
 the realised number depends on which routes were cut and when. The dispersion
 `k` remains the dispersion of the number of secondary cases, kept separate
-from the length of the infectious period, so that R and k keep their usual
-meaning.
+from the length of the infectious period.
 
 ### Reading routes in your own model
 
@@ -235,11 +234,12 @@ reads changes without being declared.
 
 ### A route that finds its own contacts
 
-Listing a route's contacts costs nothing when there are few of them: a
-household, a handful of named neighbours. It costs more when there are many,
-such as a spatial kernel over a large population or contact with everyone in
-an area, where listing them first turns an *O(contacts)* process into an
-*O(candidates)* one. Mass action (`EpiBranch.MassAction`, behind
+A route can sample its own contacts instead of listing every candidate first.
+Listing them makes the cost grow with the number of candidates
+(*O(candidates)*) instead of the number of contacts (*O(contacts)*): little
+for a household or a handful of named neighbours, much more for a spatial
+kernel over a large population or contact with everyone in an area.
+Mass action (`EpiBranch.MassAction`, behind
 [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the package's own
 example: rather than list every member as a candidate contact and discard
 most of them, it samples directly the pairs that do have one, by skipping

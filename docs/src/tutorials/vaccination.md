@@ -1,9 +1,8 @@
 # Vaccination
 
-Can vaccinating the contacts of cases, or the whole population, contain an
-outbreak that isolation and contact tracing alone do not? This page covers
-ring vaccination of traced contacts, post-exposure prophylaxis, mass and group
-vaccination campaigns, multi-dose schedules and limited vaccine supply.
+This page covers ring vaccination of traced contacts, post-exposure
+prophylaxis, mass and group vaccination campaigns, multi-dose schedules and
+limited vaccine supply.
 
 It uses the outbreak model from
 [Isolation and contact tracing](interventions.md): a Poisson offspring
@@ -212,7 +211,7 @@ end
 
 ### Delay to immunity
 
-A vaccine that takes time to protect can be too late. Here protection starts 7 days after the dose, and we compare it with no vaccination and with same-day protection over more outbreaks. [`containment_difference`](@ref) with `paired = true` runs each pair of models from the same random numbers and keeps only whether each run was contained. It reports the containment with each model and the difference with its Monte Carlo standard error (MCSE):
+Here protection starts 7 days after the dose, and we compare it with no vaccination and with same-day protection over more outbreaks. [`containment_difference`](@ref) with `paired = true` runs each pair of models from the same random numbers and keeps only whether each run was contained. It reports the containment with each model and the difference with its Monte Carlo standard error (MCSE):
 
 ```@example vaccination
 rv_delayed = RingVaccination(leaky_efficacy = 0.8, delay_to_immunity = 7.0)
@@ -323,7 +322,7 @@ A dose can set both: it then stops some infections and makes the rest less
 infectious. Both act only on transmission after protection starts. Neither does
 much for a contact who has already infected most of their own contacts.
 Quarantine from the trace already stops that later transmission, and the
-examples here trace without quarantine. The clearest measure of the effect is
+examples here trace without quarantine. The measure here is
 the mean number of secondary cases per traced case, an effective reproduction
 number among traced cases. A run stopped at `max_cases` leaves the last cases'
 contacts undecided, so the function below counts cases from runs bounded at
@@ -797,10 +796,9 @@ for each.
 
 ## Limited vaccine supply
 
-The scenarios above vaccinate everyone they reach. Real capacity is finite:
-a fixed number of teams, a daily dose limit, a stockpile.
 [`CapacityConstrained`](@ref) limits how many people a ring, group or mass
-vaccination reaches: at most `budget_per_period` people every `period` days.
+vaccination reaches, as a fixed number of teams, a daily dose limit or a
+stockpile would: at most `budget_per_period` people every `period` days.
 People beyond the limit are not vaccinated, and by default those traced first
 are served first:
 

@@ -1,6 +1,6 @@
 # Asymptomatic cases and how symptoms link to infectiousness
 
-How symptoms, infectiousness and the within-host course of an infection are related differs between pathogens, and between studies of the same pathogen. EpiBranch builds none of these links in. This page states each one as a short model, using the seams that are already there: an attribute builder (a function `(rng, ind) -> ...`), a generation time or offspring distribution that is a function of the individual, a [`Transition`](@ref) whose delay is a function of the individual, and a [`HazardKernel`](@ref) for a within-host trajectory.
+How symptoms, infectiousness and the within-host course of an infection are related differs between pathogens, and between studies of the same pathogen. EpiBranch builds none of these links in. This page states each one as a short model, built from an attribute builder (a function `(rng, ind) -> ...`), a generation time or offspring distribution that is a function of the individual, a [`Transition`](@ref) whose delay is a function of the individual, and a [`HazardKernel`](@ref) for a within-host trajectory.
 
 [`clinical_presentation`](@ref) with `prob_asymptomatic` makes a proportion of cases asymptomatic and links nothing else to it. An asymptomatic case then transmits exactly as a symptomatic one does. Everything below adds one explicit statement to that model. All times are in days, and the numbers illustrate the method without describing a pathogen.
 
@@ -98,7 +98,7 @@ compare(shorter)
 
 ## Onset linked to infectiousness, with no trajectory
 
-[`incubation_linked_generation_time`](@ref) centres each case's generation time on its own incubation period, so that a set share of transmission comes before onset. An asymptomatic case has no onset, but [`clinical_presentation`](@ref) still draws it an incubation period, the time onset would have happened (`incubation_period(ind)`), and by default its generation time is centred on that. A generation time can be any function of the individual, so giving asymptomatic cases a different one takes a one-line wrapper. Here they transmit on the plain exponential timescale instead:
+[`incubation_linked_generation_time`](@ref) centres each case's generation time on its own incubation period, so that a set share of transmission comes before onset. An asymptomatic case has no onset, but [`clinical_presentation`](@ref) still draws it an incubation period, the time onset would have happened (`incubation_period(ind)`), and by default its generation time is centred on that. A generation time can be any function of the individual, and a wrapper gives asymptomatic cases a different one. Here they transmit on the plain exponential timescale instead:
 
 ```@example asymptomatic
 linked = incubation_linked_generation_time(presymptomatic_fraction = 0.3)

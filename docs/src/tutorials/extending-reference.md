@@ -609,7 +609,8 @@ many contacts within the window, as a truncated generation interval does: one
 part that has not declared it stops the simulation reading any release for
 that pair, and a model that ran without this intervention then stops with an
 error with it. Under an unbounded contact interval leaving it out changes
-nothing, so the failure appears only on the models where it matters most.
+nothing, so the error appears only on models whose contact interval allows
+unboundedly many contacts within the window.
 
 A removal that sometimes never lets its person back should also define
 [`infectious_removal_time`](@ref EpiBranch.infectious_removal_time), returning
@@ -767,8 +768,8 @@ happen. Read that way, a transition with probability one would give `-Inf`, so
 it is instead treated as censored at the abort: the probability that it would
 have happened no earlier than the abort,
 `log1p(-p * cdf(delay, aborted - anchor))`, or `logccdf` when `p` is 1. This
-matters most for a transition timed from before onset, since an infection
-ended early has no onset to time from.
+applies in particular to a transition timed from before onset, since an
+infection ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
@@ -894,8 +895,8 @@ proposal must not record anything; only an admitted action may.
 second callable for that, run once, at admission, on whichever clock
 admission falls on, for bookkeeping a later proposal needs straight away
 rather than waiting until a deferred `effect!` finally runs. Ring and group
-vaccination use it: `claim!` records the dose, exactly as it always has; a
-later trigger then finds an existing one to revise.
+vaccination use it: `claim!` records the dose, and a later trigger then finds
+an existing one to revise.
 
 `Scheduled` checks the proposed action time before delivery. A condition
 function sees that time as `state.max_infection_time`, with the current case
@@ -1028,9 +1029,8 @@ the same way: a contact's trace can be found earlier from a second infector
 whose own isolation came first, so its dose moves to the earliest trace
 found rather than staying at the first.
 
-This moving earlier is itself a method rather than a rule written into the
-intervention. `EpiBranch.may_revise(iv, prior_trigger, new_trigger)` says
-whether a dose already admitted under `prior_trigger` may move to
+`EpiBranch.may_revise(iv, prior_trigger, new_trigger)` decides
+whether a dose already admitted under `prior_trigger` may move earlier to
 `new_trigger`. The default is `false` (an admitted dose keeps its date), and
 group and ring vaccination define it to allow a genuine improvement. An
 intervention of your own wanting the same behaviour defines this method for
