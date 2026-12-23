@@ -158,7 +158,7 @@ forward from an infector that was not already isolated. The default is `true`; a
 that never removes the infector declares `removes_source(::T) = false`.
 
 [`SourceTracing`](@ref) asks its [`TraceAction`](@ref EpiBranch.TraceAction),
-which defaults to `true`.
+and a `TraceAction` answers `true` by default.
 """
 removes_source(::AbstractIntervention) = true
 
