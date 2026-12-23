@@ -308,7 +308,6 @@ end
 # case's own test has not been taken when the case is created, so the result is
 # read from it once the progression has resolved.
 _draw_test_positive(::Testing, rng, individual) = false
-_test_sensitivity_transitions(::Testing) = (Testing,)
 
 function _read_test_positive!(t::Testing, iso, individual, state)
     k = _test_keys(t)

@@ -326,9 +326,8 @@ end
 prevents_contact(iso::Isolation) = iso.prevents_contact
 
 required_transitions(iso::Isolation) = Tuple(
-    unique((required_transitions(iso.trigger)..., _test_sensitivity_transitions(iso.test_sensitivity)...))
+    unique((required_transitions(iso.trigger)..., (iso.test_sensitivity isa Testing ? (Testing,) : ())...))
 )
-_test_sensitivity_transitions(::Any) = ()
 
 required_fields(iso::Isolation) = union(
     required_fields(iso.trigger), required_fields(iso.eligibility)

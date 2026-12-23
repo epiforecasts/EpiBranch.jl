@@ -157,10 +157,8 @@ remove the infector it is offered. If it can, the simulation then traces
 forward from an infector that was not already isolated. The default is `true`; a type
 that never removes the infector declares `removes_source(::T) = false`.
 
-[`SourceTracing`](@ref) asks the [`TraceAction`](@ref EpiBranch.TraceAction) it
-holds. An action that records the infector but never removes it, as
-[`FlagOnly`](@ref) and [`RecordOnly`](@ref) do, declares
-`removes_source(::MyAction) = false`; the default for an action is `true`.
+[`SourceTracing`](@ref) asks its [`TraceAction`](@ref EpiBranch.TraceAction),
+which defaults to `true`.
 """
 removes_source(::AbstractIntervention) = true
 
@@ -576,17 +574,12 @@ end
 """
     trait_components(intervention) -> Tuple
 
-The parts of `intervention` whose own methods answer the inferred traits
-([`traces_contacts`](@ref EpiBranch.traces_contacts) and the others) for it, such as
-the action a tracer holds. [`ModelSpec`](@ref) reads the traits of these as well
-as of the intervention. Default: `()`. A wrapper returns the intervention it
-wraps and [`ContactTracing`](@ref) its action; an intervention that holds a
-part of its own that defines hooks, a [`TraceAction`](@ref EpiBranch.TraceAction)
-of its own say, returns it.
+The parts of `intervention` whose methods answer the inferred traits for it,
+such as the action a tracer holds. [`ModelSpec`](@ref) reads their traits as
+well. Default: `()`. A wrapper returns the intervention it wraps.
 """
 trait_components(::AbstractIntervention) = ()
 
-# The traits of the intervention and of each of its components.
 _store_traits!(component) = _store_traits!(typeof(component))
 function _store_traits!(iv::AbstractIntervention)
     _store_traits!(typeof(iv))

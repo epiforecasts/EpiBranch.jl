@@ -232,15 +232,10 @@ leaves the gate shut for the whole run. [`ModelSpec`](@ref) asks this of every
 `start_after` trigger and warns when the model does not hold what the trigger
 names. [`ReportedCases`](@ref) names [`Reporting`](@ref).
 
-An [`IsolationTrigger`](@ref) answers the same way, and so does an intervention
-that reads what a transition writes: [`Isolation`](@ref) combines the answer of
-its trigger with `Testing` when its `test_sensitivity` is a `Testing`
-step. For an intervention a model without the transition is an `ArgumentError`
-when the `ModelSpec` is built, because no case would ever be isolated. An
-[`AfterPositiveTest`](@ref) names the `Testing` step of its `name`. A trigger
-or intervention written outside the package gets the same check by defining a
-method. A trigger that combines others, as [`FirstOf`](@ref) does, returns the
-union of theirs.
+An [`IsolationTrigger`](@ref) and an intervention answer the same way.
+[`Isolation`](@ref) returns its trigger's answer plus `Testing` when its
+`test_sensitivity` is a `Testing` step. For an intervention, a model without
+the transition is an `ArgumentError` when the `ModelSpec` is built.
 
 A key an attributes function supplies, such as `:onset_time` from
 [`clinical_presentation`](@ref), cannot be named this way: declare it with

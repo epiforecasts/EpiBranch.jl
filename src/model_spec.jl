@@ -401,9 +401,6 @@ _holds_transition(progression, (T, name)::Pair) =
 _transition_label(T::Type) = string(nameof(T))
 _transition_label((T, name)::Pair) = "$(nameof(T))(name = :$name)"
 
-# An intervention that reads what a transition writes needs that transition in
-# the progression, or its answer is never recorded (an `Isolation` that follows
-# a test, for one).
 function _validate_required_transitions(interventions, progression)
     for iv in interventions, w in _wrapped_interventions(iv)
         for needed in required_transitions(w)
