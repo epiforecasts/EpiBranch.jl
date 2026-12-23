@@ -180,8 +180,8 @@ using StableRNGs
         n = 2000
         incs = [
             incubation_period(
-                    state_from_cases(spec, cases; now = 6.0, rng = StableRNG(s)).individuals[1]
-                ) for s in 1:n
+                state_from_cases(spec, cases; now = 6.0, rng = StableRNG(s)).individuals[1]
+            ) for s in 1:n
         ]
         for q in (0.25, 0.5, 0.75)
             @test isapprox(
