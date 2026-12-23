@@ -442,7 +442,7 @@ _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_
 
 function _n_runs(n_runs, n_sim, caller)
     n_sim === nothing && return n_runs
-    Base.depwarn("`n_sim` is deprecated, use `n_runs`.", caller)
+    Base.depwarn("`n_sim` is deprecated, use `n_runs`.", caller; force = true)
     return n_sim
 end
 
