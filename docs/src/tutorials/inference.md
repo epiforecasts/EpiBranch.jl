@@ -396,11 +396,11 @@ This way the cap does not bias the estimate.
     R ~ LogNormal(0.5, 0.5)
     model = ModelSpec(BranchingProcess(Poisson(R), Exponential(5.0));
         interventions = [iso], attributes = clinical)
-    # n_sim: simulated chains per likelihood estimate. A fixed seed reuses the
+    # n_runs: simulated chains per likelihood estimate. A fixed seed reuses the
     # same random numbers for every value of R tried, so differences in the
     # likelihood come from R and not from simulation noise.
     data ~ chain_size_distribution(model;
-        max_cases = 50, n_sim = 100, rng = StableRNG(1))
+        max_cases = 50, n_runs = 100, rng = StableRNG(1))
 end
 
 # a random walk with standard deviation 0.1 on log R; the first 250 draws are
@@ -419,14 +419,14 @@ Compare the credible interval with the true R printed above.
     A likelihood estimated by simulation is noisy. NUTS follows the slope of the
     likelihood and cannot be used (Mooncake raises an error). Metropolis-Hastings (`MH`) needs
     only likelihood values. `MH()` with no argument draws each proposal from the prior and accepts few of them; `MH(fill(0.01, 1, 1))` proposes a small step from the current value instead and mixes several times faster. Metropolis-Hastings is slower than NUTS and needs more draws, so check
-    convergence as above. The fit here is short. Its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
-    (`StableRNG(1)` above) and refit: if the estimates move, increase `n_sim`.
-    Each likelihood evaluation runs `n_sim` simulations, and fitting takes
+    convergence as above. The fit here is short. Its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_runs`, change the seed inside the model
+    (`StableRNG(1)` above) and refit: if the estimates move, increase `n_runs`.
+    Each likelihood evaluation runs `n_runs` simulations, and fitting takes
     much longer than with an exact formula.
 
-    Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. In a simulation-based calibration of this model, `n_sim = 100` with 1,000 iterations gave intervals that were too narrow: only 78% of the 90% intervals contained the true R. The fit here demonstrates the method and is not calibrated. Before trusting a fit, compare it with one from a larger `n_sim`, or with an exact formula where one exists.
+    Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_runs`. In a simulation-based calibration of this model, `n_runs = 100` with 1,000 iterations gave intervals that were too narrow: only 78% of the 90% intervals contained the true R. The fit here demonstrates the method and is not calibrated. Before trusting a fit, compare it with one from a larger `n_runs`, or with an exact formula where one exists.
 
-    For an analysis, use a larger `n_sim` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
+    For an analysis, use a larger `n_runs` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
 
 ## Filtering an outbreak over time
 

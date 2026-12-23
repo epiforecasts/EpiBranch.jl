@@ -471,7 +471,7 @@ sweep = scenario_sweep(
         :attributes => [clinical],
         :generation_time => [Exponential(5.0)],
     );
-    n_sim = 200, max_cases = 500, rng = StableRNG(42),
+    n_runs = 200, max_cases = 500, rng = StableRNG(42),
 )
 sweep.R = mean.(sweep.offspring)
 sweep.mean_delay = [only(i).delay.θ for i in sweep.interventions]

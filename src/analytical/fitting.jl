@@ -259,10 +259,10 @@ end
 function _sim_loglikelihood(
         observed, process, column::Symbol, min_val::Int;
         interventions, attributes, progression, observation, recorder,
-        sim_opts, n_sim, rng
+        sim_opts, n_runs, rng
     )
     states = _simulate_n(
-        process, n_sim, sim_opts; interventions, attributes,
+        process, n_runs, sim_opts; interventions, attributes,
         progression, observation, recorder, rng
     )
     sim_values = Int[]
@@ -350,7 +350,7 @@ attributes and observation come from the process for a bare model, or from
 the spec for a [`ModelSpec`](@ref).
 
 On the simulation path, clusters are drawn grouped by seed count: for each
-distinct value in `data.seeds`, `n_sim` simulations are run with that many
+distinct value in `data.seeds`, `n_runs` simulations are run with that many
 index cases, and each simulation's chains are summed to a single cluster
 size (as [`chain_size_distribution`](@ref)'s `rand` does), so a multi-seed
 cluster is compared against simulated clusters with the same number of
@@ -362,7 +362,7 @@ Sizes in the sparse upper tail of the simulated draws are pooled and evaluated
 with a geometric tail fitted to them, so an observed size that no simulation
 reached still carries information about the parameters. The estimate is still
 approximate: a geometric tail is lighter than the true chain-size tail near
-criticality, and large `n_sim` is needed to estimate R tightly. Where the
+criticality, and large `n_runs` is needed to estimate R tightly. Where the
 model has a closed form, prefer it.
 """
 function loglikelihood(data::ChainSizes, m::Union{TransmissionModel, ModelSpec}; kwargs...)
@@ -412,11 +412,12 @@ end
 # only `prob_concluded` matters to the exact law.
 function _chain_size_closed_loglik(
         data::ChainSizes, dist;
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
-        n_sim::Int = 10_000,
+        n_runs::Int = 10_000,
+        n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
         prob_concluded::Union{Nothing, AbstractVector{<:Real}} = nothing
     )
@@ -441,28 +442,30 @@ end
 # supplies those of the spec. It simulates; the exact path is taken before it.
 function _chain_size_model_loglik(
         data::ChainSizes, process, ivs, attrs, prog, obs, rec;
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
-        n_sim::Int = 10_000,
+        n_runs::Int = 10_000,
+        n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
         prob_concluded::Union{Nothing, AbstractVector{<:Real}} = nothing
     )
+    n_runs = _n_runs(n_runs, n_sim, :loglikelihood)
     _check_prob_concluded(prob_concluded, data)
     return _simulated_chain_size_loglik(
         data, process, ivs, attrs, prog, obs, rec,
-        max_cases, max_generations, max_time, stopping_rules, n_sim, rng, prob_concluded
+        max_cases, max_generations, max_time, stopping_rules, n_runs, rng, prob_concluded
     )
 end
 
 # Separate function so the Enzyme extension can give it a rule.
 @noinline function _simulated_chain_size_loglik(
         data, process, ivs, attrs, prog, obs, rec,
-        max_cases, max_generations, max_time, stopping_rules, n_sim, rng, prob_concluded
+        max_cases, max_generations, max_time, stopping_rules, n_runs, rng, prob_concluded
     )
     # No closed form: simulate clusters grouped by seed count, one batch of
-    # `n_sim` runs per distinct value in `data.seeds`, so a k-seed cluster is
+    # `n_runs` runs per distinct value in `data.seeds`, so a k-seed cluster is
     # compared against simulated clusters that also start from k index cases
     # rather than against single-seed ones.
     max_cases, max_generations = _resolve_caps(process, max_cases, max_generations)
@@ -473,7 +476,7 @@ end
             process, k, nothing, nothing, max_cases, max_generations, max_time, stopping_rules
         )
         states = _simulate_n(
-            process, n_sim, sim_opts;
+            process, n_runs, sim_opts;
             interventions = ivs, attributes = attrs,
             progression = prog, observation = obs, recorder = rec, rng
         )
@@ -509,7 +512,7 @@ end
 Log-likelihood of observed chain lengths under a model, including its
 interventions. Exact when there are no interventions, the offspring
 distribution is Poisson or negative binomial, and R is below 1; otherwise
-estimated from `n_sim` simulated outbreaks (keywords as for chain sizes).
+estimated from `n_runs` simulated outbreaks (keywords as for chain sizes).
 `n_initial` is the number of independent seeds the chains started from, and
 applies on both paths. Not available with an observation model or a
 `Reporting` probability below 1 because a chain with undetected cases has no
@@ -595,7 +598,8 @@ function _chain_length_closed_loglik(
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
-        n_sim::Int = 10_000,
+        n_runs::Int = 10_000,
+        n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng()
     )
     _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
@@ -629,19 +633,21 @@ function _chain_length_model_loglik(
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
-        n_sim::Int = 10_000,
+        n_runs::Int = 10_000,
+        n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng()
     )
+    n_runs = _n_runs(n_runs, n_sim, :loglikelihood)
     _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
     return _simulated_chain_length_loglik(
         data, process, ivs, attrs, prog, obs, rec,
-        n_initial, max_generations, max_time, stopping_rules, n_sim, rng
+        n_initial, max_generations, max_time, stopping_rules, n_runs, rng
     )
 end
 
 function _simulated_chain_length_loglik(
         data, process, ivs, attrs, prog, obs, rec,
-        n_initial, max_generations, max_time, stopping_rules, n_sim, rng
+        n_initial, max_generations, max_time, stopping_rules, n_runs, rng
     )
     _, max_generations = _resolve_caps(process, missing, max_generations)
     sim_opts = _build_sim_opts(
@@ -651,7 +657,7 @@ function _simulated_chain_length_loglik(
     return _sim_loglikelihood(
         data.data, process, :length, 0;
         interventions = ivs, attributes = attrs, progression = prog,
-        observation = obs, recorder = rec, sim_opts, n_sim, rng
+        observation = obs, recorder = rec, sim_opts, n_runs, rng
     )
 end
 

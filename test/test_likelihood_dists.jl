@@ -17,9 +17,20 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
             bp = BranchingProcess(BrokenExactOffspring(err))
             for model in (bp, ModelSpec(bp))
                 @test_throws typeof(err) chain_size_distribution(model)
-                @test_throws typeof(err) loglikelihood(ChainSizes([1, 2]), model; n_sim = 0)
+                @test_throws typeof(err) loglikelihood(ChainSizes([1, 2]), model; n_runs = 0)
             end
         end
+    end
+    @testset "n_sim still sets the number of runs, with a deprecation" begin
+        bp = BranchingProcess(NegBin(0.8, 0.5), Gamma(2, 1))
+        spec = ModelSpec(
+            bp; progression = [Reporting(delay = 1.0, probability = 0.5)],
+            attributes = clinical_presentation(incubation_period = LogNormal(1.6, 0.5))
+        )
+        new = loglikelihood(ChainSizes([1, 2, 3]), spec; n_runs = 200, rng = StableRNG(1))
+        @test_deprecated loglikelihood(ChainSizes([1, 2, 3]), spec; n_sim = 200, rng = StableRNG(1))
+        old = loglikelihood(ChainSizes([1, 2, 3]), spec; n_sim = 200, rng = StableRNG(1))
+        @test old == new
     end
     @testset "Fitted reporting probability keeps the exact law" begin
         sizes = [1, 1, 2, 3, 1, 5, 2]
@@ -34,7 +45,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         @test abs(fd) > 0.1
         for f in (
                 p -> sum(logpdf(chain_size_distribution(build(p)), n) for n in sizes),
-                p -> loglikelihood(ChainSizes(sizes), build(p); n_sim = 0),
+                p -> loglikelihood(ChainSizes(sizes), build(p); n_runs = 0),
             )
             @test f(0.5) ≈ exact(0.5)
             @test ForwardDiff.derivative(f, 0.5) ≈ fd rtol = 1.0e-5
@@ -83,12 +94,12 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         iso = Isolation(delay = Exponential(1.0), duration = Inf)
         d_iv = chain_size_distribution(
             ModelSpec(bp; interventions = [iso], attributes = clinical);
-            seeds = seeds, prob_concluded = pc, n_sim = 500, rng = StableRNG(1)
+            seeds = seeds, prob_concluded = pc, n_runs = 500, rng = StableRNG(1)
         )
         @test isfinite(logpdf(d_iv, data))
     end
 
-    @testset "chain_size_distribution — multi-type model falls back without n_sim" begin
+    @testset "chain_size_distribution — multi-type model falls back without n_runs" begin
         bp_mt = BranchingProcess(
             [0.4 0.2; 0.1 0.3], R -> Poisson(R), Exponential(5.0)
         )
@@ -96,7 +107,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         @test chain_size_distribution(bp_mt) isa Distribution
         ll_direct = loglikelihood(ChainSizes(data), bp_mt; rng = StableRNG(1))
         ll_via_distribution = logpdf(
-            chain_size_distribution(bp_mt; n_sim = 10_000, rng = StableRNG(1)), data
+            chain_size_distribution(bp_mt; n_runs = 10_000, rng = StableRNG(1)), data
         )
         @test ll_direct ≈ ll_via_distribution
 
@@ -116,9 +127,9 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         @test sum(logpdf(d, n) for n in data) ≈ loglikelihood(ChainSizes(data), Binomial(5, 0.3))
 
         # Explicit kwargs still force the simulation-based wrapper.
-        @test chain_size_distribution(bp; n_sim = 500, rng = StableRNG(1)) isa
+        @test chain_size_distribution(bp; n_runs = 500, rng = StableRNG(1)) isa
             Distribution
-        @test isfinite(loglikelihood(ChainSizes(data), bp; n_sim = 500, rng = StableRNG(1)))
+        @test isfinite(loglikelihood(ChainSizes(data), bp; n_runs = 500, rng = StableRNG(1)))
     end
 
     @testset "chain_size_distribution — bare-pgf GeneratingFunctionOffspring falls back" begin
@@ -181,7 +192,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
             )
             @test isfinite(
                 loglikelihood(
-                    ChainLengths(data), terminal; n_sim = 50, rng = StableRNG(1)
+                    ChainLengths(data), terminal; n_runs = 50, rng = StableRNG(1)
                 )
             )
         end
@@ -201,7 +212,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
                         progression = model.progression
                     )
                     @test_throws message loglikelihood(
-                        ChainLengths(data), fallback; n_sim = 5, rng = StableRNG(42)
+                        ChainLengths(data), fallback; n_runs = 5, rng = StableRNG(42)
                     )
                 else
                     @test loglikelihood(ChainLengths(data), model) ≈ logpdf(d, data)
@@ -221,8 +232,8 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
             BranchingProcess(Poisson(0.5));
             progression = [Reporting(delay = Dirac(0.0), probability = 0.7, from = :infection)]
         )
-        d = chain_size_distribution(obs; n_sim = 0)
-        # n_sim=0 forces the wrapper path; logpdf should still match the
+        d = chain_size_distribution(obs; n_runs = 0)
+        # n_runs=0 forces the wrapper path; logpdf should still match the
         # analytical loglikelihood with no kwargs since there are no
         # interventions.
         @test logpdf(d, data) ≈ loglikelihood(ChainSizes(data), obs)
@@ -231,7 +242,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
     @testset "chain_size_distribution — whole-chain detection" begin
         data = [1, 2, 1, 3, 1]
         obs = ModelSpec(BranchingProcess(Poisson(0.5)); observation = ChainDetection(0.4))
-        d = chain_size_distribution(obs; n_sim = 0)
+        d = chain_size_distribution(obs; n_runs = 0)
         @test logpdf(d, data) ≈ loglikelihood(ChainSizes(data), obs)
     end
 
@@ -280,10 +291,10 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
         )
         @test chain_size_distribution(model) isa EpiBranch._ChainSizeLaw
         data = [1, 2, 3]
-        ll = loglikelihood(ChainSizes(data), model; n_sim = 500, rng = StableRNG(1))
+        ll = loglikelihood(ChainSizes(data), model; n_runs = 500, rng = StableRNG(1))
         @test isfinite(ll)
         @test logpdf(
-            chain_size_distribution(model; n_sim = 500, rng = StableRNG(1)), data
+            chain_size_distribution(model; n_runs = 500, rng = StableRNG(1)), data
         ) ≈ ll
     end
 
@@ -453,12 +464,12 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
     end
 
     @testset "rand drops a kwarg simulate does not accept" begin
-        # `n_sim` is a documented likelihood keyword, accepted by the
+        # `n_runs` is a documented likelihood keyword, accepted by the
         # constructor for `logpdf`, but `simulate` itself has no such
         # keyword; `rand` must not forward it.
         bp = BranchingProcess(Poisson(0.8))
-        @test length(rand(StableRNG(1), chain_size_distribution(bp; n_sim = 5), 2)) == 2
-        @test length(rand(StableRNG(1), chain_length_distribution(bp; n_sim = 5), 2)) == 2
+        @test length(rand(StableRNG(1), chain_size_distribution(bp; n_runs = 5), 2)) == 2
+        @test length(rand(StableRNG(1), chain_length_distribution(bp; n_runs = 5), 2)) == 2
     end
 
     @testset "logpdf drops a kwarg only rand's simulation accepts" begin
@@ -477,7 +488,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
     end
 
     @testset "a kwarg neither rand nor logpdf accepts is refused at construction" begin
-        # A typo such as `n_sims` for `n_sim` is not in either callee's
+        # A typo such as `n_run` for `n_runs` is not in either callee's
         # accepted-keyword list, so neither side's filtering would catch it;
         # construction must refuse it up front instead.
         bp = BranchingProcess(Poisson(0.5))
@@ -610,14 +621,14 @@ end
     @testset "A stopping keyword makes an intervention model simulate" begin
         exact = loglikelihood(ChainSizes(sizes), spec)
         capped(seed) = loglikelihood(
-            ChainSizes(sizes), spec; max_cases = 5, n_sim = 200, rng = StableRNG(seed)
+            ChainSizes(sizes), spec; max_cases = 5, n_runs = 200, rng = StableRNG(seed)
         )
         @test capped(1) != capped(2)
         @test capped(1) != exact
         # The unreached exact tail P(X >= 5) is read as censoring, not as P(X = 5).
-        @test loglikelihood(ChainSizes([5, 5]), spec; max_cases = 5, n_sim = 2_000, rng = StableRNG(1)) >
+        @test loglikelihood(ChainSizes([5, 5]), spec; max_cases = 5, n_runs = 2_000, rng = StableRNG(1)) >
             2 * logpdf(chain_size_distribution(spec), 5)
-        @test loglikelihood(ChainLengths([0, 1]), spec; max_generations = 5, n_sim = 200, rng = StableRNG(1)) !=
+        @test loglikelihood(ChainLengths([0, 1]), spec; max_generations = 5, n_runs = 200, rng = StableRNG(1)) !=
             loglikelihood(ChainLengths([0, 1]), spec)
     end
 
@@ -632,7 +643,7 @@ end
         )
         @test chain_size_distribution(traced) isa Distribution
         @test !(chain_size_distribution(traced) isa EpiBranch.HittingTimeChainSize)
-        @test isfinite(loglikelihood(ChainSizes(sizes), traced; n_sim = 200, rng = StableRNG(1)))
+        @test isfinite(loglikelihood(ChainSizes(sizes), traced; n_runs = 200, rng = StableRNG(1)))
     end
 
     @testset "MassVaccination thins any offspring law" begin

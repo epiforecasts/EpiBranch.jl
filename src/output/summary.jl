@@ -1,5 +1,5 @@
 """
-    containment_probability(states::Vector{<:AbstractSimulationState}; max_cases=NoCases())
+    containment_probability(states::Vector{<:AbstractSimulationState}; max_cases=nothing)
 
 Containment probability: the proportion of simulated outbreaks that died out,
 from a vector of simulations such as `simulate(model, n)`. Returns a named
@@ -16,7 +16,7 @@ going when the simulation stopped (at `max_cases`, `max_time` or
 `max_generations`) counts as not contained.
 
 With `max_cases`, an outbreak that reached that many cases also counts as not
-contained, even if it then died out. Pass the cap used in `simulate`, so that
+contained, even if it then died out. `nothing`, the default, and `NoCases()` set no cap. Pass the cap used in `simulate`, so that
 outbreaks large enough to reach it count as uncontrolled.
 
 The event is extinction before the cap. ringbp's `extinct_prob` instead counts
@@ -49,9 +49,10 @@ containment_probability(states; max_cases = 5000).proportion
 """
 function containment_probability(
         states::Vector{<:AbstractSimulationState};
-        max_cases::Union{Int, NoCases} = NoCases()
+        max_cases::Union{Int, Nothing, NoCases} = nothing
     )
-    n_contained = count(s -> _is_contained(s, max_cases), states)
+    cap = _as_cap(max_cases)
+    n_contained = count(s -> _is_contained(s, cap), states)
     return _binomial_estimate(n_contained, length(states))
 end
 
@@ -81,13 +82,13 @@ containment_probability(model, 10_000; max_cases = 5000)
 function containment_probability(
         model::Union{TransmissionModel, ModelSpec}, n::Int; kwargs...
     )
-    cap = something(get(kwargs, :max_cases, nothing), NoCases())
+    cap = _as_cap(get(kwargs, :max_cases, nothing))
     contained = _contained_each(model, n, cap; kwargs...)
     return _binomial_estimate(count(contained), n)
 end
 
 """
-    containment_difference(a, b; max_cases=NoCases(), paired=false)
+    containment_difference(a, b; max_cases=nothing, paired=false)
 
 The difference in containment probability between two sets of simulations,
 `a` minus `b`, each a vector of [`SimulationState`](@ref)s or
@@ -119,10 +120,11 @@ containment_difference(treated, base; max_cases = 500, paired = true)
 """
 function containment_difference(
         a::Vector{<:AbstractSimulationState}, b::Vector{<:AbstractSimulationState};
-        max_cases::Union{Int, NoCases} = NoCases(), paired::Bool = false
+        max_cases::Union{Int, Nothing, NoCases} = nothing, paired::Bool = false
     )
-    ca = [_is_contained(s, max_cases) for s in a]
-    cb = [_is_contained(s, max_cases) for s in b]
+    cap = _as_cap(max_cases)
+    ca = [_is_contained(s, cap) for s in a]
+    cb = [_is_contained(s, cap) for s in b]
     return _contained_difference(ca, cb, paired)
 end
 
@@ -154,7 +156,7 @@ function containment_difference(
     if paired && haskey(kwargs, :rng)
         throw(ArgumentError("`rng` cannot be set with `paired = true`; use `seed`."))
     end
-    cap = something(get(kwargs, :max_cases, nothing), NoCases())
+    cap = _as_cap(get(kwargs, :max_cases, nothing))
     function contained(model)
         opts = paired ? (; kwargs..., rng = CommonRandomNumbers(seed)) : (; kwargs...)
         return _contained_each(model, n, cap; opts...)
@@ -236,12 +238,16 @@ function _contained_each(model, n::Int, cap; kwargs...)
     return [run(_replicate_rng(o.rng, i)) for i in 1:n]
 end
 
+# `nothing` and `NoCases()` both mean no cap.
+_as_cap(::Union{Nothing, NoCases}) = NoCases()
+_as_cap(cap::Int) = cap
+
 """Whether a simulation has exceeded the max_cases cap (false if no cap)."""
 _check_max_cases(::AbstractSimulationState, ::NoCases) = false
 _check_max_cases(state::AbstractSimulationState, cap::Int) = state.cumulative_cases >= cap
 
 """
-    is_extinct(state::SimulationState; by_week=nothing, max_cases=NoCases())
+    is_extinct(state::SimulationState; by_week=nothing, max_cases=nothing)
 
 Whether one simulated outbreak died out.
 
@@ -270,9 +276,9 @@ mean(is_extinct.(states; by_week = 12:20))   # share with no onsets in weeks 12-
 function is_extinct(
         state::SimulationState;
         by_week::Union{Int, UnitRange{Int}, Nothing} = nothing,
-        max_cases::Union{Int, NoCases} = NoCases()
+        max_cases::Union{Int, Nothing, NoCases} = nothing
     )
-    _check_max_cases(state, max_cases) && return false
+    _check_max_cases(state, _as_cap(max_cases)) && return false
 
     by_week === nothing && return state.extinct
 
@@ -619,11 +625,11 @@ _case_time(by::TransitionCount, ind) = _state_time(ind, by.at)
 _case_time(by, ind) = float(by(ind))
 
 """
-    scenario_sweep(params::Dict{Symbol, Vector}; n_sim=500, rng=Random.default_rng(), sim_kwargs...)
+    scenario_sweep(params::Dict{Symbol, Vector}; n_runs=500, rng=Random.default_rng(), sim_kwargs...)
 
 Containment probability for every combination of scenarios. Each row of the
 returned DataFrame holds one combination of the listed values and its
-[`containment_probability`](@ref) over `n_sim` simulated outbreaks of a
+[`containment_probability`](@ref) over `n_runs` simulated outbreaks of a
 [`BranchingProcess`](@ref).
 
 `params` maps each setting to the values to try. It must include
@@ -652,7 +658,7 @@ results = scenario_sweep(
         # has nothing left to prevent.
         :generation_time => [LogNormal(1.6, 0.5)],
     );
-    n_sim = 200, max_cases = 500
+    n_runs = 200, max_cases = 500
 )
 ```
 
@@ -660,10 +666,12 @@ Four combinations, so four rows.
 """
 function scenario_sweep(
         params::Dict{Symbol, <:AbstractVector};
-        n_sim::Int = 500,
+        n_runs::Int = 500,
+        n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng(),
         sim_kwargs...
     )
+    n_runs = _n_runs(n_runs, n_sim, :scenario_sweep)
     haskey(params, :offspring) || throw(ArgumentError("params must include :offspring"))
     recognised = (
         :offspring, :generation_time, :interventions, :attributes,
@@ -704,7 +712,7 @@ function scenario_sweep(
         end
         push!(
             rows[:containment_probability],
-            containment_probability(model, n_sim; rng = rng, sim_kwargs...).proportion
+            containment_probability(model, n_runs; rng = rng, sim_kwargs...).proportion
         )
     end
 
@@ -712,7 +720,7 @@ function scenario_sweep(
 end
 
 """
-    scenario_sweep(build, rows; summary, n_sim=500, rng=Random.default_rng(), sim_kwargs...)
+    scenario_sweep(build, rows; summary, n_runs=500, rng=Random.default_rng(), sim_kwargs...)
 
 Run a scenario once per row of parameters and summarise each. `build` takes a
 row and returns the model to simulate, a [`ModelSpec`](@ref) or any
@@ -721,7 +729,7 @@ interventions and any parameter inside a delay distribution can all vary. `rows`
 is any iterable of `NamedTuple`s or `DataFrameRow`s, such as the rows of a
 DataFrame of posterior or literature draws.
 
-Each row's `n_sim` outbreaks are simulated with `sim_kwargs` (the keywords of
+Each row's `n_runs` outbreaks are simulated with `sim_kwargs` (the keywords of
 [`simulate`](@ref)`(model, n)`) and passed to `summary`, a function of the
 `Vector` of [`SimulationState`](@ref)s. It returns a `NamedTuple`, whose
 entries become columns next to the row's own, or a single value, stored in a
@@ -743,18 +751,20 @@ results = scenario_sweep(
     ),
     eachrow(draws);
     summary = states -> (; max_cases_seen = maximum(s.cumulative_cases for s in states)),
-    n_sim = 200, max_cases = 500, rng = () -> CommonRandomNumbers(1)
+    n_runs = 200, max_cases = 500, rng = () -> CommonRandomNumbers(1)
 )
 ```
 """
 function scenario_sweep(
         build, rows;
         summary = nothing,
-        n_sim::Int = 500,
+        n_runs::Int = 500,
+        n_sim::Union{Int, Nothing} = nothing,
         rng = Random.default_rng(),
         sim_kwargs...
     )
-    cap = something(get(sim_kwargs, :max_cases, nothing), NoCases())
+    n_runs = _n_runs(n_runs, n_sim, :scenario_sweep)
+    cap = _as_cap(get(sim_kwargs, :max_cases, nothing))
     summarise = something(
         summary,
         states -> (; containment_probability = containment_probability(states; max_cases = cap).proportion)
@@ -764,7 +774,7 @@ function scenario_sweep(
         params = NamedTuple(row)
         model = build(row)
         run_rng = rng isa AbstractRNG ? rng : rng()
-        states = simulate(model, n_sim; rng = run_rng, sim_kwargs...)
+        states = simulate(model, n_runs; rng = run_rng, sim_kwargs...)
         result = summarise(states)
         result = result isa NamedTuple ? result : (; summary = result)
         push!(out, merge(params, result))

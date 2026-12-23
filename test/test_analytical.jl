@@ -1500,7 +1500,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             data = ChainLengths([6, 8, 10])
             @test_throws ArgumentError loglikelihood(data, model; max_cases = 25)
             ll(gens) = loglikelihood(
-                data, model; n_sim = 20_000, max_generations = gens, rng = StableRNG(1)
+                data, model; n_runs = 20_000, max_generations = gens, rng = StableRNG(1)
             )
             # A tighter generation limit censors more runs but stays close to
             # the uncensored value, without dropping probability mass.
@@ -1517,7 +1517,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                 attributes = clinical_presentation(incubation_period = Gamma(2.0, 2.5))
             )
             ll = loglikelihood(
-                ChainLengths([3, 5]), model; n_sim = 5, rng = StableRNG(1)
+                ChainLengths([3, 5]), model; n_runs = 5, rng = StableRNG(1)
             )
             @test ll isa Real
             @test !isnan(ll)
@@ -1610,7 +1610,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
     @testset "Simulation-based chain size likelihood" begin
         @testset "Basic evaluation" begin
             model = BranchingProcess(Poisson(0.5), Exponential(5.0))
-            ll = loglikelihood(ChainSizes([1, 1, 2, 1, 3]), model; n_sim = 5000, rng = StableRNG(42))
+            ll = loglikelihood(ChainSizes([1, 1, 2, 1, 3]), model; n_runs = 5000, rng = StableRNG(42))
             @test isfinite(ll)
             @test ll < 0.0
         end
@@ -1627,9 +1627,9 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                 progression = prog
             )
             data = ChainSizes([10_050])
-            ll_default = loglikelihood(data, model; n_sim = 1, rng = StableRNG(1))
+            ll_default = loglikelihood(data, model; n_runs = 1, rng = StableRNG(1))
             ll_uncapped = loglikelihood(
-                data, model; n_sim = 1, stopping_rules = [Extinction()], rng = StableRNG(1)
+                data, model; n_runs = 1, stopping_rules = [Extinction()], rng = StableRNG(1)
             )
             @test ll_default == ll_uncapped
         end
@@ -1638,7 +1638,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             data = ChainSizes([1, 1, 1, 2, 1])
             ll_analytical = loglikelihood(data, Poisson(0.5))
             model = BranchingProcess(Poisson(0.5), Exponential(5.0))
-            ll_simulated = loglikelihood(data, model; n_sim = 10_000, rng = StableRNG(42))
+            ll_simulated = loglikelihood(data, model; n_runs = 10_000, rng = StableRNG(42))
             @test abs(ll_analytical - ll_simulated) < 1.0
         end
 
@@ -1650,7 +1650,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             cm = ClusterMixed(Poisson, Gamma(k, R / k))
             model = BranchingProcess(cm, Exponential(5.0))
             data = ChainSizes([1, 1, 2, 3])
-            ll_fast = loglikelihood(data, model; n_sim = 100, rng = StableRNG(1))
+            ll_fast = loglikelihood(data, model; n_runs = 100, rng = StableRNG(1))
             ll_direct = loglikelihood(data, cm)
             @test ll_fast ≈ ll_direct atol = 1.0e-8
         end
@@ -1667,7 +1667,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                     )
                 );
                 max_cases = 500,
-                n_sim = 500,
+                n_runs = 500,
                 rng = StableRNG(42)
             )
             @test isfinite(ll)
@@ -1690,7 +1690,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                     )
                 );
                 max_cases = 500,
-                n_sim = 500,
+                n_runs = 500,
                 rng = StableRNG(42)
             )
             @test isfinite(ll)
@@ -1734,7 +1734,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                     )
                 );
                 max_cases = 500,
-                n_sim = 2000,
+                n_runs = 2000,
                 rng = StableRNG(42)
             )
             @test isfinite(ll)
@@ -1754,7 +1754,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                     attributes = clinical_presentation(incubation_period = Dirac(0.2))
                 );
                 max_cases = 50,
-                n_sim = 100,
+                n_runs = 100,
                 rng = StableRNG(42)
             )
             @test isfinite(ll)
@@ -1775,7 +1775,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                     )
                 );
                 max_cases = 500,
-                n_sim = 2000,
+                n_runs = 2000,
                 rng = StableRNG(42)
             )
             @test isfinite(ll)
@@ -1796,11 +1796,11 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             )
             data = ChainSizes([1, 1, 2, 1, 3])
             ll_reported = loglikelihood(
-                data, mk([rep]); max_cases = 300, n_sim = 3000, rng = StableRNG(42)
+                data, mk([rep]); max_cases = 300, n_runs = 3000, rng = StableRNG(42)
             )
             ll_full = loglikelihood(
                 data, mk(AbstractClinicalTransition[]);
-                max_cases = 300, n_sim = 3000, rng = StableRNG(42)
+                max_cases = 300, n_runs = 3000, rng = StableRNG(42)
             )
             @test isfinite(ll_reported)
             @test ll_reported != ll_full
@@ -1832,8 +1832,8 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             sizes = [3, 4, 5]
             one_seed = ChainSizes(sizes)
             three_seeds = ChainSizes(sizes; seeds = [3, 3, 3])
-            ll_one = loglikelihood(one_seed, spec; n_sim = 20_000, rng = StableRNG(1))
-            ll_three = loglikelihood(three_seeds, spec; n_sim = 20_000, rng = StableRNG(1))
+            ll_one = loglikelihood(one_seed, spec; n_runs = 20_000, rng = StableRNG(1))
+            ll_three = loglikelihood(three_seeds, spec; n_runs = 20_000, rng = StableRNG(1))
             @test isfinite(ll_one)
             @test isfinite(ll_three)
             @test ll_three > ll_one
@@ -1842,7 +1842,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             # number of index cases per simulated cluster comes from
             # `data.seeds` alone.
             @test_throws MethodError loglikelihood(
-                three_seeds, spec; n_initial = 3, n_sim = 100
+                three_seeds, spec; n_initial = 3, n_runs = 100
             )
         end
 
@@ -1854,10 +1854,10 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                 attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3))
             )
             data = ChainSizes([3, 4, 5])
-            ll_concluded = loglikelihood(data, spec; n_sim = 20_000, rng = StableRNG(1))
+            ll_concluded = loglikelihood(data, spec; n_runs = 20_000, rng = StableRNG(1))
             ll_mixed = loglikelihood(
                 data, spec; prob_concluded = [1.0, 0.5, 0.5],
-                n_sim = 20_000, rng = StableRNG(1)
+                n_runs = 20_000, rng = StableRNG(1)
             )
             @test isfinite(ll_mixed)
             # Mixing in P(X ≥ x), a superset of P(X = x), can only raise the
@@ -1866,7 +1866,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test ll_mixed >= ll_concluded
 
             @test_throws ArgumentError loglikelihood(
-                data, spec; prob_concluded = [0.5, 0.5], n_sim = 100
+                data, spec; prob_concluded = [0.5, 0.5], n_runs = 100
             )
         end
     end
@@ -1874,7 +1874,7 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
     @testset "Simulation-based chain length likelihood" begin
         @testset "Basic evaluation" begin
             model = BranchingProcess(Poisson(0.5), Exponential(5.0))
-            ll = loglikelihood(ChainLengths([0, 1, 0, 2, 1]), model; n_sim = 5000, rng = StableRNG(42))
+            ll = loglikelihood(ChainLengths([0, 1, 0, 2, 1]), model; n_runs = 5000, rng = StableRNG(42))
             @test isfinite(ll)
             @test ll < 0.0
         end
@@ -1886,9 +1886,9 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                 progression = prog
             )
             data = ChainLengths([10])
-            ll_default = loglikelihood(data, model; n_sim = 1, rng = StableRNG(1))
+            ll_default = loglikelihood(data, model; n_runs = 1, rng = StableRNG(1))
             ll_uncapped = loglikelihood(
-                data, model; n_sim = 1, stopping_rules = [Extinction()], rng = StableRNG(1)
+                data, model; n_runs = 1, stopping_rules = [Extinction()], rng = StableRNG(1)
             )
             @test ll_default == ll_uncapped
         end
@@ -1907,10 +1907,10 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             )
             data = ChainLengths([5])
             ll_one = loglikelihood(
-                data, spec; n_initial = 1, n_sim = 20_000, rng = StableRNG(1)
+                data, spec; n_initial = 1, n_runs = 20_000, rng = StableRNG(1)
             )
             ll_many = loglikelihood(
-                data, spec; n_initial = 5, n_sim = 20_000, rng = StableRNG(1)
+                data, spec; n_initial = 5, n_runs = 20_000, rng = StableRNG(1)
             )
             @test isfinite(ll_one)
             @test isfinite(ll_many)
