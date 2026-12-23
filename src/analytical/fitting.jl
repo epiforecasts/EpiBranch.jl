@@ -421,6 +421,7 @@ function _chain_size_closed_loglik(
         rng::AbstractRNG = Random.default_rng(),
         prob_concluded::Union{Nothing, AbstractVector{<:Real}} = nothing
     )
+    _n_runs(n_runs, n_sim, :loglikelihood)
     _check_prob_concluded(prob_concluded, data)
     return _chain_size_loglik(dist, data; prob_concluded)
 end
@@ -602,6 +603,7 @@ function _chain_length_closed_loglik(
         n_sim::Union{Int, Nothing} = nothing,
         rng::AbstractRNG = Random.default_rng()
     )
+    _n_runs(n_runs, n_sim, :loglikelihood)
     _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
     return loglikelihood(data, offspring; n_initial)
 end
