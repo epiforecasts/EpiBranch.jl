@@ -131,7 +131,7 @@ Decision 3 for probability risks, decision 3 for the isolation delay as a timed 
 
 ## Planned
 
-Nothing in this section is built. Each item is refused today with an `ArgumentError`, or falls back to the score-function estimate.
+Nothing in this section is built; the implemented parts of tracing (coverage and the delay) are noted only for context. Each item is refused today with an `ArgumentError`, or falls back to the score-function estimate.
 
 ### Contact tracing with a kernel parameter
 
