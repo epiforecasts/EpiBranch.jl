@@ -70,8 +70,6 @@ public resume_route!, resumable_route
 # for it.
 public MassAction, mass_action_schedule, calendar_bound
 
-# A contact-interval kernel with no-contact draws that stop early defines
-# `remaining_hazard`.
 public remaining_hazard
 
 # Transmission-model interface. A new process subtypes `TransmissionModel`
