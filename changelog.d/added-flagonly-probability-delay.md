@@ -1,0 +1,1 @@
+`FlagOnly` takes `probability`, the chance that a listed contact is followed, and `delay`, the days from onset to isolation, each a number, a distribution or a function of the contact. The defaults, 1 and 0, keep the earlier behaviour. `flag_for_isolation!` takes a matching `delay` keyword.

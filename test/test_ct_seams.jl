@@ -955,3 +955,57 @@ end
     @test EpiBranch.traced_isolation_time(ind) == 10.0
     @test EpiBranch.traced_isolation_until(ind) == 71.0
 end
+
+@testset "FlagOnly probability and delay" begin
+    function followed_gaps(action)
+        n = 400
+        spec = ModelSpec(
+            NetworkProcess([[mod1(i - 1, n), mod1(i + 1, n)] for i in 1:n], Exponential(10.0); from = :onset, until = (:recovered,));
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :onset, delay = Gamma(2, 30), terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(2.0), action),
+                Isolation(delay = 0.0, duration = Inf, test_sensitivity = 0.0),
+            ]
+        )
+        state = simulate(spec; n_initial = 5, rng = StableRNG(1))
+        inds = [i for i in state.individuals if isfinite(i.infection_time)]
+        gaps = [
+            i.state[:isolation_time] - max(EpiBranch._recorded_event_time(i, :onset), i.state[:trace_time])
+                for i in inds if is_isolated(i) && is_traced(i)
+        ]
+        return gaps, count(is_traced, inds)
+    end
+
+    @test FlagOnly().probability == 1.0
+    @test FlagOnly().delay == 0.0
+
+    base, _ = followed_gaps(FlagOnly())
+    @test !isempty(base)
+    @test all(==(0.0), base)
+
+    delayed, _ = followed_gaps(FlagOnly(delay = 3.0))
+    @test !isempty(delayed)
+    @test all(≈(3.0), delayed)
+
+    fn_delayed, _ = followed_gaps(FlagOnly(delay = (rng, ind) -> 2.0))
+    @test all(≈(2.0), fn_delayed)
+
+    thinned, traced = followed_gaps(FlagOnly(probability = 0.5))
+    @test 0 < length(thinned) < length(base)
+    @test traced > length(thinned)
+    none, _ = followed_gaps(FlagOnly(probability = 0.0))
+    @test isempty(none)
+
+    @test_throws ArgumentError followed_gaps(FlagOnly(delay = -1.0))
+end
+
+@testset "A flag's delay is added after the onset" begin
+    ind = Individual(id = 1)
+    EpiBranch.flag_for_isolation!(ind, 10.0; until = 31.0, delay = 4.0)
+    @test EpiBranch._traced_isolation_at(ind, 20.0) == 24.0
+    @test EpiBranch._traced_isolation_at(ind, 5.0) == 14.0
+    @test EpiBranch._traced_isolation_at(ind, 40.0) == Inf
+end
