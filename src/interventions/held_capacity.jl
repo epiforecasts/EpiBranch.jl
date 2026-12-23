@@ -233,7 +233,12 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
         _fits_stay(capacity, occ, t, t + duration) && break
         t = _next_break(capacity, t)
     end
-    for t in sort!(unique(times))
+    # Release times are already sorted; only capacity breaks can disturb the order.
+    capacity isa Real || sort!(unique!(times))
+    previous = NaN
+    for t in times
+        t == previous && continue
+        previous = t
         _fits_stay(capacity, occ, t, t + duration) || continue
         return InterventionAction(action.individual, t, action.effect!, action.claim!)
     end
