@@ -147,7 +147,7 @@ the full log-likelihood of the augmented data. There is no closed-form
 likelihood of the onsets alone, because the unobserved infection times cannot
 be integrated out exactly.
 
-[`household_infections`](@ref) and [`network_infections`](@ref) read a simulated outbreak into an `InfectionLayer`. Each infected
+[`infections`](@ref) read a simulated outbreak into an `InfectionLayer`. Each infected
 person's infectious period starts at the process's `from` state and ends at
 the earliest of its `until` states and the time the model's interventions take
 them out of transmission, such as isolation or quarantine after tracing; these
@@ -158,8 +158,7 @@ person's own susceptibility, which the model's interventions declare through
 `loglikelihood(data, model)` for households and networks checks the model's
 interventions with [`infection_likelihood_compatible`](@ref); where it
 refuses, call `pairwise_surv_loglik` with a kernel that includes the extra
-effects. Passing `followup_end` to `household_infections` or
-`network_infections` evaluates the outbreak as if observation had stopped then.
+effects. Passing `followup_end` to `infections` evaluates the outbreak as if observation had stopped then.
 
 To define a new kind of contact structure, a subtype also defines
 [`contact_structure`](@ref EpiBranch.contact_structure);
@@ -249,7 +248,7 @@ end
 For an intervention that removes a case from transmission for a while and then
 releases them (isolation that ends, quarantine that expires): the
 `individual.state` keys under which it records those periods.
-`household_infections` and `network_infections` add them to the infection
+`infections` adds them to the infection
 record's `host_times`, and the likelihood removes each recorded period from
 the exposure of everyone the case could have infected. The default is `()`,
 for an intervention that never releases anyone.
@@ -564,6 +563,54 @@ function _host_time_columns(state::SimulationState, keys)
         [get(ind.state, key, missing) for ind in individuals(state)]
     end
     return NamedTuple{names}(columns)
+end
+
+"""
+    infections(state, model::ModelSpec; followup_end = Inf, host_times = (), kwargs...)
+    infections(state, process; kwargs...)
+
+Read an outbreak simulated from `model` into the [`InfectionLayer`](@ref) its
+likelihood evaluates: who was infected when, the start and end of each
+infectious period, and the index cases. There is one method per process:
+
+| Process | Record |
+|---|---|
+| [`NetworkProcess`](@ref) | [`NetworkInfections`](@ref) |
+| [`HouseholdProcess`](@ref) | [`HouseholdInfections`](@ref) |
+| [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) | [`MassActionInfections`](@ref) |
+| [`RoutedNetwork`](@ref) | [`RoutedInfections`](@ref) |
+
+The infectious periods are the ones the simulation used, as described for
+[`InfectionLayer`](@ref). The event times the model's interventions need (see
+[`susceptibility_host_times`](@ref)), such as a vaccinee's `:immunity_time`, are
+recorded as well, and `loglikelihood` applies interventions that change
+susceptibility from them. Any other effect on transmission must be built into
+the kernel passed to the likelihood. A bare process is accepted too, with no
+interventions.
+
+`host_times` names further per-person event times to record, such as
+`(:onset_time,)`, read from each person's state (`missing` where a person has
+none), for a [`PairKernel`](@ref) to use. `followup_end` evaluates the
+outbreak as if observation had stopped then. The network, household and routed
+network methods also take `community_end`, the time community introductions
+stop (default from the process). The routed network method does not take
+`host_times`. A structure written outside the package extends `infections` with
+one method for its own process.
+"""
+function infections end
+
+# A bare process reads as a model with no interventions.
+function infections(state::SimulationState, process::TransmissionModel; kwargs...)
+    return infections(state, ModelSpec(process); kwargs...)
+end
+
+function infections(::SimulationState, model::ModelSpec; kwargs...)
+    throw(
+        ArgumentError(
+            "no infection record is defined for a $(nameof(typeof(model.process))) model; " *
+                "add a method of `infections` for it"
+        )
+    )
 end
 
 """
@@ -1043,8 +1090,7 @@ end
 
 The event times (keys of `individual.state`) that `component`'s
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) reads,
-such as a vaccinee's immunity time. `household_infections` and
-`network_infections` record them in the infection record's `host_times`
+such as a vaccinee's immunity time. `infections` records them in the infection record's `host_times`
 whenever the model includes `component`. The default is `()`. An
 `AbstractVaccination` reads its dose's immunity time, and an
 `InterventionWrapper` the times of the intervention it wraps.
@@ -1886,7 +1932,7 @@ truth = ModelSpec(
     HouseholdProcess(fill(4, 200), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
 )
-data = household_infections(simulate(truth; rng = StableRNG(3)), truth)
+data = infections(simulate(truth; rng = StableRNG(3)), truth)
 mass_action = MassActionHazard(; transmission_rate = 0.05, population = Population(800))
 pairwise_surv_loglik(Exponential(4.0), data; external_hazard = mass_action)
 ```
@@ -2390,8 +2436,7 @@ end
 Log-likelihood of an outbreak in households or on a contact network, given who
 was infected when and who could have infected whom: use it to estimate the
 contact interval (and so the transmission rate) from such data. The data are
-an [`InfectionLayer`](@ref), for example from `household_infections` or
-`network_infections`. The likelihood sums over who infected whom, so the
+an [`InfectionLayer`](@ref), for example from `infections`. The likelihood sums over who infected whom, so the
 transmission tree need not be known.
 
 Each person accumulates hazard from every possible infector while that
@@ -2441,8 +2486,7 @@ default) leaves every hazard as the kernel gives it. Through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from possible infectors
 and from outside alike. A `VaccineEffect` reads each person's immunity time
-from the record's `host_times`, which `household_infections` and
-`network_infections` record for a model
+from the record's `host_times`, which `infections` records for a model
 with vaccination; its
 `leaky_efficacy` and `all_or_nothing_duration` must be a number or a `Distribution`,
 which the likelihood integrates over (see
@@ -2478,7 +2522,7 @@ Estimate the mean contact interval from a simulated household outbreak:
 using EpiBranch, Distributions, StableRNGs
 truth = ModelSpec(HouseholdProcess(fill(4, 500), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
-data = household_infections(simulate(truth; rng = StableRNG(3)), truth)
+data = infections(simulate(truth; rng = StableRNG(3)), truth)
 ll(scale) = pairwise_surv_loglik(Exponential(scale), data)
 grid = 2.0:0.5:6.0
 grid[argmax(ll.(grid))]   # close to the true mean of 4 days

@@ -552,7 +552,7 @@ EpiBranch.susceptibility_host_times(::Prophylaxis) = (:prophylaxis_time,)
 EpiBranch.infection_likelihood_compatible(::Prophylaxis) = true
 ```
 
-`household_infections` and `network_infections` then record
+`infections` then records
 `:prophylaxis_time` for every person, and `loglikelihood(data, spec)` evaluates
 the effect. The same object, or any other effect, can be passed to
 `pairwise_surv_loglik(kernel, data; susceptibility = effect)` directly, which
@@ -599,7 +599,7 @@ EpiBranch.binding_release(::Shielding) = true
 EpiBranch.infection_likelihood_compatible(::Shielding) = true
 ```
 
-`household_infections` and `network_infections` then record the key and merge
+`infections` then records the key and merge
 it with every other removal's stretches, and `loglikelihood(data, spec)` leaves
 out exactly the days the simulation blocked.
 
@@ -642,8 +642,7 @@ duration.
     A removal that declares `infection_likelihood_compatible` must name its key
     with `removal_gap_host_times`, or withdraw it on purpose with
     [`removal_gap_host_times_withdrawn`](@ref
-    EpiBranch.removal_gap_host_times_withdrawn). `household_infections` and
-    `network_infections` throw for a key that any recorded stretch releases
+    EpiBranch.removal_gap_host_times_withdrawn). `infections` throws for a key that any recorded stretch releases
     and that neither names, since that stretch would otherwise drop out of the
     infection layer with no sign that the fit now covers more exposure than
     the simulation gave it.

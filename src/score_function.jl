@@ -7,10 +7,6 @@ function _loglik_gradient(f, θ)
     )
 end
 
-_infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infections(state, model)
-function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
-    return household_infections(state, model)
-end
 # Compares two values field by field. `==` and `isequal` on a struct without its
 # own method compare array fields by identity. Two builds holding equal arrays
 # (the weights of a mixture, say) would then look different. Types with their own
@@ -39,20 +35,16 @@ end
 # susceptibility components, so a parameter in one has a score.
 _unseen_interventions(model) = filter(!Base.Fix2(isa, AbstractVaccination), model.interventions)
 
-function _infection_record(state, model::ModelSpec)
-    throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
-end
-
 """
     score_function_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
-over simulations of a network or household model, by the score-function
+over simulations of a model with an infection record and a likelihood, by the score-function
 estimator: the mean of `outcome(state)` times the gradient of the
 log-likelihood of the simulated infection record.
 
-`build(θ)` returns a `ModelSpec` of a `NetworkProcess` or `HouseholdProcess`
-for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
+`build(θ)` returns a `ModelSpec` for which [`infections`](@ref) reads the record and
+`loglikelihood` evaluates it, and for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
 model. Throws an `ArgumentError` if a parameter enters an intervention other than
@@ -104,7 +96,7 @@ function score_function_gradient(
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
         state = simulate(model; rng = Random.Xoshiro(seed + i), kwargs...)
-        data = _infection_record(state, model)
+        data = infections(state, model)
         outcomes[i] = outcome(state)
         scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)
     end

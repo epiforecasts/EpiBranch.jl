@@ -1129,7 +1129,7 @@ household_model(effect) = ModelSpec(
 )
 outbreak = household_model(titre)
 state = simulate(outbreak; rng = StableRNG(1))
-data = household_infections(state, outbreak)
+data = infections(state, outbreak)
 no_protection = TitreEffect(LogNormal(-20.0, 0.5), 30.0, 1.0)
 (
     simulated = round(loglikelihood(data, outbreak), digits = 1),

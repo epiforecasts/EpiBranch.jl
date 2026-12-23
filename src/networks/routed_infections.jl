@@ -1,18 +1,6 @@
 # ── Reading a routed network outbreak back ───────────────────────────
 
-const RoutedNetworkInfections = RoutedInfections
-
-"""
-    routed_network_infections(state, model::ModelSpec{<:RoutedNetwork};
-                              community_end = _community_end(model.process), followup_end = Inf)
-        -> RoutedInfections
-    routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
-
-Collect the infection times of a routed-network outbreak simulated from
-`model`, with the infectious window of each route and any lapsing removal read
-back as the simulation closed them.
-"""
-function routed_network_infections(
+function infections(
         state::SimulationState,
         model::ModelSpec{<:RoutedNetwork}; community_end = _community_end(model.process),
         followup_end = Inf
@@ -61,15 +49,11 @@ function routed_network_infections(
     )
 end
 
-function routed_network_infections(state::SimulationState, process::RoutedNetwork; kwargs...)
-    return routed_network_infections(state, ModelSpec(process); kwargs...)
-end
-
 """
-    loglikelihood(data::RoutedNetworkInfections, model::RoutedNetwork;
+    loglikelihood(data::RoutedInfections, model::RoutedNetwork;
                   condition_on = RecruitedIndex(), susceptibility = nothing,
                   layout = nothing) -> Real
-    loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork};
+    loglikelihood(data::RoutedInfections, model::ModelSpec{<:RoutedNetwork};
                   condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of routed-network outbreak data under the route windows and
@@ -82,7 +66,7 @@ built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
 model; `condition_on` is then ignored.
 """
 function Distributions.loglikelihood(
-        data::RoutedNetworkInfections, model::RoutedNetwork;
+        data::RoutedInfections, model::RoutedNetwork;
         condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
@@ -97,7 +81,7 @@ function Distributions.loglikelihood(
 end
 
 function Distributions.loglikelihood(
-        data::RoutedNetworkInfections,
+        data::RoutedInfections,
         model::ModelSpec{<:RoutedNetwork};
         condition_on::ConditionOn = RecruitedIndex(),
         layout::Union{Nothing, ContactPairsLayout} = nothing

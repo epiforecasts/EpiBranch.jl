@@ -48,7 +48,7 @@ end
         HomogeneousProcess(; transmission_rate = β, population_size = N); progression = prog
     )
     state = simulate(homog; n_initial = 3, rng = StableRNG(4))
-    data = mass_action_infections(state, homog)
+    data = infections(state, homog)
 
     @testset "the layer reads the simulation" begin
         @test data isa MassActionInfections
@@ -58,7 +58,7 @@ end
         infected = .!isnan.(data.infection_time)
         @test count(infected) == count(is_infected, individuals(state))
         @test all(data.group .== Ref(()))
-        @test mass_action_infections(state, homog.process).group == data.group
+        @test infections(state, homog.process).group == data.group
     end
 
     @testset "a homogeneous model matches the direct density" begin
@@ -97,7 +97,7 @@ end
             progression = prog
         )
         st = simulate(mixing; n_initial = 3, rng = StableRNG(7))
-        d = mass_action_infections(st, mixing)
+        d = infections(st, mixing)
         @test Set(d.group) == Set([(1,), (2,)])
         pair_rate(a, b) = mixing.process.rate(a, b)
         @test loglikelihood(d, mixing) ≈ _mass_action_reference(d, pair_rate)
@@ -142,4 +142,15 @@ end
         )
         @test_throws ArgumentError loglikelihood(data, refused)
     end
+end
+
+@testset "the deprecated names still work" begin
+    homog = ModelSpec(HomogeneousProcess(; transmission_rate = 1.0, population_size = 20))
+    state = simulate(homog; n_initial = 2, rng = StableRNG(1))
+    @test_deprecated mass_action_infections(state, homog)
+    @test (@test_deprecated mass_action_infections(state, homog)).group == infections(state, homog).group
+    adjacency = [[2], [1, 3], [2]]
+    layer = infections(simulate(NetworkProcess(adjacency, Exponential(2.0)); rng = StableRNG(2)), NetworkProcess(adjacency, Exponential(2.0)))
+    @test_deprecated compile_household_pairs(layer)
+    @test RoutedNetworkInfections === RoutedInfections
 end

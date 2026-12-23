@@ -27,7 +27,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         process = HouseholdProcess(fill(6, 200), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(31))
-        data = household_infections(state, m)
+        data = infections(state, m)
 
         # immunity times are recorded from the simulated state because the
         # model composes a vaccination
@@ -35,7 +35,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         @test recorded == EpiBranch.immunity_time.(individuals(state))
         @test any(isfinite, recorded)
         # a model without one records no host times
-        @test isempty(household_infections(state, ModelSpec(process)).host_times)
+        @test isempty(infections(state, ModelSpec(process)).host_times)
 
         explicit = pairwise_surv_loglik(
             m.process.kernel, data;
@@ -58,7 +58,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         process = HouseholdProcess(fill(6, 200), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(32))
-        data = household_infections(state, m)
+        data = infections(state, m)
         explicit = pairwise_surv_loglik(
             m.process.kernel, data;
             external_hazard = EpiBranch._external_hazard(m.process),
@@ -73,7 +73,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
         process = HouseholdProcess(fill(6, 20), Exponential(0.3))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; rng = StableRNG(33))
-        data = household_infections(state, m)
+        data = infections(state, m)
         @test_throws ArgumentError loglikelihood(data, m)
     end
 
@@ -85,7 +85,7 @@ EpiBranch.infection_likelihood_compatible(::_HalvedFrom) = true
             process; progression, attributes = clinical,
             interventions = [_HalvedFrom(0.1)]
         )
-        data = household_infections(state, halved)
+        data = infections(state, halved)
         @test haskey(data.host_times, :onset_time)
         explicit = pairwise_surv_loglik(
             process.kernel, data;

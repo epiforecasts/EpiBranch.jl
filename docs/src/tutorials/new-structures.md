@@ -703,6 +703,19 @@ Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
 `HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
 contact structure.
 
+Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the verb the package's own models extend. With it, [`score_function_gradient`](@ref) works on your model too (a sketch):
+
+```julia
+function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
+                              followup_end = Inf, host_times = ())
+    columns = EpiBranch.infection_layer_columns(state, model)
+    return MyInfections(model.process.contacts, columns...; followup_end,
+                        host_times = EpiBranch.layer_host_times(state, model, host_times))
+end
+```
+
+A bare process is read as a model with no interventions by a method the package already defines.
+
 The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not
 who the possible infectors were or when they were infected. A kernel given as a
 function still receives a row index there. Use an `InfectionLayer` with a

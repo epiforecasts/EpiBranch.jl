@@ -39,17 +39,7 @@ Base.length(d::MassActionInfections) = length(d.group)
 contact_structure(d::MassActionInfections) = ones(Int, length(d))
 seeded_hosts(d::MassActionInfections) = d.seeded
 
-"""
-    mass_action_infections(state, model::ModelSpec{<:Union{HomogeneousProcess, MixingProcess}};
-                           followup_end = Inf, host_times = ()) -> MassActionInfections
-    mass_action_infections(state, process) -> MassActionInfections
-
-Read an outbreak simulated from `model` into a [`MassActionInfections`](@ref),
-recording the event times needed by the interventions of the model (see
-[`susceptibility_host_times`](@ref)) and any further `host_times`. A bare
-process is accepted too, with no interventions.
-"""
-function mass_action_infections(
+function infections(
         state::SimulationState,
         model::ModelSpec{<:Union{HomogeneousProcess, MixingProcess}};
         followup_end = Inf, host_times = ()
@@ -65,13 +55,6 @@ function mass_action_infections(
         host_times = layer_host_times(state, model, host_times),
         seeded = seeded_column(state)
     )
-end
-
-function mass_action_infections(
-        state::SimulationState, process::Union{HomogeneousProcess, MixingProcess};
-        kwargs...
-    )
-    return mass_action_infections(state, ModelSpec(process); kwargs...)
 end
 
 _mixing_keys(::HomogeneousProcess) = ()

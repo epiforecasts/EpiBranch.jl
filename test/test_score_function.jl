@@ -61,6 +61,18 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         end
     end
 
+    @testset "final size on a homogeneous population" begin
+        build(θ) = ModelSpec(
+            HomogeneousProcess(; transmission_rate = θ[1], population_size = 12);
+            progression = _sir(4.0)
+        )
+        θ = [0.6]
+        r = score_function_gradient(build, θ, _final_size; n_runs, seed, n_initial = 1)
+        fd = _fd_mean_outcome(build, θ, _final_size, 1, 0.05; n_runs, seed, n_initial = 1)
+        @test r.gradient[1] > 0
+        @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+    end
+
     @testset "an intervention the likelihood cannot represent is refused" begin
         adj = [[2], [1, 3], [2]]
         build(θ) = ModelSpec(
@@ -161,7 +173,7 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(build, [3.0], _final_size; n_runs = 1)
     end
 
-    @testset "a model that is not a network or household model is refused" begin
+    @testset "a model without an infection record is refused" begin
         build(θ) = ModelSpec(BranchingProcess(Poisson(θ[1]), Exponential(5.0)))
         @test_throws ArgumentError score_function_gradient(build, [2.0], _final_size; n_runs = 3)
     end
