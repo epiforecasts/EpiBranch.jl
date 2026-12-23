@@ -122,18 +122,27 @@
     end
 
     @testset "random window: shared escapes across households leave the sum unchanged" begin
-        process = HouseholdProcess(
-            fill(4, 3), Exponential(2.0); introductions = IntroductionHazard(rate = 0.1, until = 3.0)
+        intro = IntroductionHazard(rate = 0.1, until = 3.0)
+        window = Gamma(2.0, 1.5)
+        sizes = [2, 3, 4]
+        statuses = [true, false, true, true, false, true, false, true, false]
+        inf = [1.0, 0.5, 1.0, 2.0, 0.3, 1.0, 1.0, 0.7, 1.5]
+        sus = [1.0, 1.0, 0.4, 1.0, 1.5, 1.0, 0.8, 1.0, 1.0]
+        combined = loglikelihood(
+            HouseholdFinalStatuses(statuses), HouseholdProcess(sizes, Exponential(2.0); introductions = intro);
+            window, infectiousness = inf, susceptibility = sus
         )
-        data = HouseholdFinalStatuses(repeat([true, false, true, false], 3))
-        ll = loglikelihood(data, process; window = Gamma(2.0, 1.5))
-        single = HouseholdProcess(
-            [4], Exponential(2.0); introductions = IntroductionHazard(rate = 0.1, until = 3.0)
-        )
-        one = loglikelihood(
-            HouseholdFinalStatuses([true, false, true, false]), single; window = Gamma(2.0, 1.5)
-        )
-        @test ll ≈ 3one
+        # each household in its own call, so it gets a fresh escape cache
+        stops = cumsum(sizes)
+        parts = map(eachindex(sizes)) do h
+            r = (stops[h] - sizes[h] + 1):stops[h]
+            loglikelihood(
+                HouseholdFinalStatuses(statuses[r]),
+                HouseholdProcess([sizes[h]], Exponential(2.0); introductions = intro);
+                window, infectiousness = inf[r], susceptibility = sus[r]
+            )
+        end
+        @test combined ≈ sum(parts)
     end
 
     @testset "susceptibility and infectiousness shift the probability of spread" begin
