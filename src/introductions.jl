@@ -265,8 +265,6 @@ function seed_observed_cases!(best, opts::SimOpts)
     return nothing
 end
 
-# Keywords the models once took, with what replaced them, so that an old call
-# fails with the new name rather than as an unknown keyword.
 const _REMOVED_INTRODUCTION_KEYWORDS = (
     importations = "`introductions`: `IntroducedCases(times = ...)` for a vector of days, or `IntroducedCases(rate = ...)` for a rate",
     external_hazard = "`introductions = IntroductionHazard(rate = ..., until = ...)`",
@@ -274,12 +272,9 @@ const _REMOVED_INTRODUCTION_KEYWORDS = (
 )
 
 function _reject_removed_keywords(model, kwargs)
-    for name in keys(kwargs)
-        hint = get(_REMOVED_INTRODUCTION_KEYWORDS, name, nothing)
-        hint === nothing && throw(
-            ArgumentError("$model has no keyword argument `$name`")
-        )
-        throw(ArgumentError("`$name` is no longer a keyword of $model: use $hint."))
-    end
-    return nothing
+    isempty(kwargs) && return nothing
+    name = first(keys(kwargs))
+    hint = get(_REMOVED_INTRODUCTION_KEYWORDS, name, nothing)
+    hint === nothing && throw(ArgumentError("$model has no keyword argument `$name`"))
+    throw(ArgumentError("`$name` is no longer a keyword of $model: use $hint."))
 end
