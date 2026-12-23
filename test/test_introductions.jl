@@ -525,6 +525,11 @@ end
             introductions = IntroducedCases(rate = 0.5, until = 10.0)
         )
         @test simulate(until; max_time = 10.0, rng = StableRNG(1)).extinct
+        past = BranchingProcess(
+            Poisson(0.0), Exponential(1.0);
+            introductions = IntroducedCases(times = [25.0], until = 20.0)
+        )
+        @test simulate(past; max_time = 10.0, rng = StableRNG(1)).extinct
     end
 
     @testset "A rate continues at the same rate after the pause" begin

@@ -240,7 +240,7 @@ end
 function _arrivals_due(cases::IntroducedCases, max_time::Real)
     cases.until > max_time || return false
     cases.times === nothing && return !(cases.rate isa Real) || cases.rate > 0
-    return any(>(max_time), cases.times)
+    return any(t -> max_time < t <= cases.until, cases.times)
 end
 
 function _import_times(model, opts::SimOpts, rng)
