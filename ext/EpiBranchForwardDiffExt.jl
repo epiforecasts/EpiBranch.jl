@@ -101,11 +101,11 @@ function _incomplete_cdf(profile, τ)
     return integral + (exact - EpiBranch._plain(integral))
 end
 
-# The survival function over its plain value, as the integral of the density
-# above `τ` divided by that value. The derivatives come from the upper tail
-# directly rather than from one minus the cdf, which would carry the cdf's
-# quadrature error into a small survival function, and the scaling keeps the
-# integrand finite where the survival function underflows. Its value is one.
+# Ratio of the survival function to its plain value: the integral of the
+# density above `τ`, divided by that value. The derivatives come from the upper
+# tail directly. Taking them from one minus the cdf would pass the quadrature
+# error of the cdf on to a small survival function. The scaling keeps the
+# integrand finite where the survival function underflows. The value is one.
 function _tail_ratio(profile, τ, plain)
     top = maximum(profile)
     (τ <= 0 || τ >= top) && return one(EpiBranch.pdf(profile, τ) * τ)
@@ -147,7 +147,7 @@ function _incomplete_logcdf(profile, τ)
     return plain + (log(c) - EpiBranch._plain(log(c)))
 end
 
-# One method per family: Distributions defines these on each family, so a
+# One method per family. Distributions defines these on each family, and a
 # method on their union would be ambiguous with them.
 for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
         (f, g) in (
