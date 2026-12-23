@@ -741,8 +741,6 @@ function _walk_ring!(
     # Concrete element types keep the `trace_contacts!` calls below statically
     # dispatched; `Individual` alone is a `UnionAll`.
     frontier = typeof(infector)[infector]
-    # Built when the frontier gains a member, since a walk that stops at the
-    # first hop never reads it.
     hops = nothing
     while !isempty(frontier)
         src = popfirst!(frontier)
