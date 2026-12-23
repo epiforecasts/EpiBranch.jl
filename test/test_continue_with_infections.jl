@@ -553,6 +553,21 @@ end
         @test_throws ArgumentError continue_with_infections!(
             model, state, [(id = far, time = first_.time, infector = first_.infector)]; max_time = 5.0
         )
+        # An id or infector outside the population, or not an integer.
+        for bad in (0, -1, n + 1, 10^6)
+            @test_throws ArgumentError continue_with_infections!(
+                model, state, [(id = bad, time = first_.time, infector = first_.infector)];
+                max_time = 5.0
+            )
+            @test_throws ArgumentError continue_with_infections!(
+                model, state, [(id = first_.id, time = first_.time, infector = bad)];
+                max_time = 5.0
+            )
+        end
+        @test_throws ArgumentError continue_with_infections!(
+            model, state, [(id = 1.5, time = first_.time, infector = first_.infector)];
+            max_time = 5.0
+        )
         @test infected_at(state) == before
         @test state.continuation.max_time == 4.0
     end

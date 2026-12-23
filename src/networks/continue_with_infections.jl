@@ -438,6 +438,18 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    # Every id is checked before any is read, so a bad one cannot index out of bounds.
+    if given
+        for i in infections
+            (i.id isa Integer && i.infector isa Integer &&
+                1 <= i.id <= length(people) && 1 <= i.infector <= length(people)) ||
+                throw(
+                ArgumentError(
+                    "infection of person $(i.id) by $(i.infector) names an unknown person"
+                )
+            )
+        end
+    end
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
