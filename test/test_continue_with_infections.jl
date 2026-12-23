@@ -43,7 +43,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
                 @test parent.infection_time < ind.infection_time
                 @test ind.id in model.process.adjacency[parent.id]
             end
-            @test all(>(0), values(levels))
+            @test all(>(0), values(levels.level))
             @test state.continuation.max_time == 6.0
             @test simulate(model, state; max_time = 9.0).cumulative_cases >=
                 length(before) + 5
@@ -80,7 +80,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         # The person leaves the hazard when infected.
         infected_at = individuals(state)[2].infection_time
         @test 0.001 < infected_at <= 3.0
-        @test levels[:x] ≈ 1 / ((infected_at - 0.001) / 5)
+        @test levels.level[:x] ≈ 1 / ((infected_at - 0.001) / 5)
     end
 
     @testset "who is infected and when follow the hazards" begin
@@ -134,7 +134,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             lv = continue_with_infections!(
                 model, copy(base), counts; max_time = 4.0, group = group_of
             )
-            append!(levels, values(lv))
+            append!(levels, values(lv.level))
         end
         # A group with nothing at risk has no level; whether it has is set by the pause.
         @test mean(filter(!isnan, levels)) ≈ 1 atol = 0.1
@@ -151,8 +151,8 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         levels = continue_with_infections!(
             isolating, state, Dict(:a => 1, :b => 0); max_time = 5.0, group = group_of
         )
-        @test levels[:b] == 0.0
-        @test levels[:a] > 0
+        @test levels.level[:b] == 0.0
+        @test levels.level[:a] > 0
 
         partial = ModelSpec(
             NetworkProcess(adjacency, Exponential(3.0));
@@ -190,7 +190,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
                 model, state, Dict(1 => 3); max_time = 8.0, group = person -> 1
             )
             @test state.cumulative_cases == length(before) + 3
-            @test levels[1] > 0
+            @test levels.level[1] > 0
             @test count(ind -> haskey(ind.state, :vaccination_time), individuals(state)) >
                 doses
         end
@@ -330,7 +330,7 @@ end
                 ind -> individuals(state)[ind.parent_id].infection_time < ind.infection_time,
                 new
             )
-            @test all(>(0), values(levels))
+            @test all(>(0), values(levels.level))
             @test state.continuation.max_time == 6.0
             # Carrying on redraws the pending contacts from the original route.
             push!(carried, simulate(model, state; max_time = 12.0).cumulative_cases)
@@ -362,7 +362,7 @@ end
             small, state, Dict(:x => 1); max_time = 3.0, group = ind -> :x
         )
         infected_at = individuals(state)[2].infection_time
-        @test levels[:x] ≈ 1 / (infected_at - 0.001)
+        @test levels.level[:x] ≈ 1 / (infected_at - 0.001)
     end
 
     @testset "the level averages one over counts drawn from the model" begin
@@ -380,7 +380,7 @@ end
             lv = continue_with_infections!(
                 model, copy(base), counts; max_time = 6.0, group = group_of
             )
-            append!(levels, values(lv))
+            append!(levels, values(lv.level))
         end
         @test mean(filter(!isnan, levels)) ≈ 1 atol = 0.1
     end
@@ -405,7 +405,7 @@ end
             new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(state))
             @test count(ind -> by_band(ind) == 1, new) == 2
             @test count(ind -> by_band(ind) == 2, new) == 1
-            @test all(>(0), values(levels))
+            @test all(>(0), values(levels.level))
         end
     end
 
@@ -481,4 +481,26 @@ end
     @test all(i -> is_infected(individuals(state)[i]), listed)
     @test length(listed) < infected
     @test allunique(listed)
+end
+
+@testset "continue_with_infections! returns the hazard of a group with no infections" begin
+    n = 200
+    adjacency = [[mod1(i - 1, n), mod1(i + 1, n), mod1(i + 7, n), mod1(i - 7, n)] for i in 1:n]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(1))
+    zero_run = continue_with_infections!(
+        model, copy(state), Dict(:all => 0);
+        max_time = 5.0, group = ind -> :all
+    )
+    @test zero_run.level[:all] == 0.0
+    @test zero_run.hazard[:all] > 0
+    # The hazard before any infection does not depend on the count.
+    one = continue_with_infections!(
+        model, copy(state), Dict(:all => 1); max_time = 5.0, group = ind -> :all
+    )
+    @test one.hazard[:all] > 0
+    @test one.level[:all] ≈ 1 / one.hazard[:all]
 end

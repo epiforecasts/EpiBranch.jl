@@ -514,11 +514,11 @@ along the network, by someone in their own household or a neighbouring one.
 
 ## Continuing with given infections
 
-To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns the level of transmission each count implies: the count divided by the hazard of its group over the step.
+To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step and the level of transmission the count implies: the count divided by that hazard. The hazard is returned for a count of 0 too, where the level is 0.
 
 ```julia
 state = simulate(model; n_initial = 3, max_time = 4.0)
-levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
+(; level, hazard) = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     max_time = 5.0, group = person -> person.id <= 50 ? :young : :old)
 simulate(model, state; max_time = 10.0)    # carries on from day 5
 ```

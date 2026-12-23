@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network or mass-action state now returns a named tuple `(; level, hazard)` of dictionaries by group in place of the level alone. `hazard` is the summed hazard of each group's contacts over the step, including for a group with a count of 0, whose level is 0.

@@ -258,7 +258,6 @@ approximation to the natural process conditioned on the counts when the hazards
 rise a lot within the step (a person infected early adds contacts that make a
 later infection more likely), and it is closest for short steps. Returns a
 dictionary with, for each group, the count divided by the summed hazard of its
-contacts over the step (`NaN` if nothing was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
@@ -277,7 +276,7 @@ infections than people at risk and negative counts throw an error, leaving
 model = ModelSpec(NetworkProcess(adjacency, Exponential(5.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 state = simulate(model; n_initial = 3, max_time = 4.0)
-levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
+(; level, hazard) = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     max_time = 5.0, group = ind -> ind.id <= 50 ? :young : :old)
 ```
 """
@@ -468,7 +467,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
-    return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
+    level = Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
+    return (; level, hazard)
 end
 
 # Keep one opening, the earliest, per open infector and route.
