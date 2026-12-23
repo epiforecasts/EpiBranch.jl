@@ -220,6 +220,9 @@ function _pending_pairs(
     return identity.(pairs)
 end
 
+_pending_pairs(process, route::_RecordedContacts, args...) =
+    _pending_pairs(process, route.route, args...)
+
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
@@ -291,7 +294,7 @@ function continue_with_infections!(
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
         ArgumentError("state has no pending contacts to continue: it was not paused by `max_time`")
     )
-    (process isa NetworkProcess || continuation.rts[1][2] isa MassAction) || throw(
+    (process isa NetworkProcess || resumable_route(continuation.rts[1][2])) || throw(
         ArgumentError(
             "continue_with_infections! on a SimulationState is available for a " *
                 "NetworkProcess or a model of mass-action mixing, got $(typeof(process))"
