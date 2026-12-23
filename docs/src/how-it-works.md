@@ -43,7 +43,7 @@ A case draws a number of potential contacts from the offspring distribution: the
 
 An index case draws three potential contacts, at days 3, 6 and 9 after its infection, and is isolated on day 5. The day-3 contact is infected. The other two are blocked by isolation, so the case has one secondary case. The two blocked contacts stay in the results as contacts who were not infected, with the time at which they would have been infected.
 
-With no blockers in the model, every contact is infected, and the mean of the offspring distribution is R. The offspring distribution can then be analysed on its own, which is why extinction probabilities and chain-size distributions have exact results.
+With no blockers in the model, every contact is infected, and the mean of the offspring distribution is R.
 
 ## The parts of a model
 
@@ -97,6 +97,6 @@ A [`ModelSpec`](@ref) holds one transmission model and up to four other parts. O
 - **`interventions`:** what is done about it, such as isolation, contact tracing and vaccination.
 - **Observation:** how cases are seen, through per-case reporting, a case definition and chain-level recording.
 
-The same model feeds three outputs. [`simulate`](@ref) runs it. Exact results, such as the extinction probability and chain-size distribution, are calculated from it where the offspring distribution allows. `loglikelihood` fits it to data. Each part can be replaced without changing the others.
+The same model feeds three outputs. [`simulate`](@ref) runs it. Exact results, such as the extinction probability and chain-size distribution, are calculated from it where the offspring distribution allows. `loglikelihood` fits it to data.
 
 See [Design](design.md) for how the parts depend on each other, and [Getting started](tutorials/getting-started.md) for a first model.

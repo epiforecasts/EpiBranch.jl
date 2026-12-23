@@ -26,8 +26,6 @@ transmission model; the other two work the same way for every model. A model
 that qualifies can instead be run as daily counts. That run has no individual
 transmissions to pass through the steps (see [Simulating daily counts](@ref)).
 
-The worked example, with three potential contacts and isolation on day 5, is in [How it works](how-it-works.md).
-
 ### 1. Who could be infected (depends on the model)
 
 For a branching process this is a draw from the offspring distribution: a
