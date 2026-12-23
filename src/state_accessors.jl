@@ -109,8 +109,8 @@ end
 
 For extension authors: record that `individual` has been traced and should be
 isolated once they show symptoms. [`Isolation`](@ref) then isolates them at
-the later of `time` and their onset, plus `delay`. If they isolate themselves earlier, that
-time is used instead. A person with no onset is never isolated this way. This
+the later of `time` and their onset, plus `delay`. If they isolate themselves
+earlier, that time is used instead. A person with no onset is never isolated this way. This
 is the hand-over that [`FlagOnly`](@ref) uses, open to a tracer or other
 intervention written outside the package. A person flagged more than once keeps the
 earliest `time`. `time` may precede the onset, or be given before the onset is
@@ -142,8 +142,7 @@ end
 
 # The time a person with this onset is isolated through their flags: the
 # earliest flag whose `until` covers the onset, held back to the onset and
-# then delayed. `Inf`
-# if none does. A time set without `flag_for_isolation!` has no limit.
+# then delayed. `Inf` if none does. A time set without `flag_for_isolation!` has no limit.
 function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
     windows = get(ind.state, :_traced_isolation_windows, nothing)
     windows === nothing && return T(max(traced_isolation_time(ind), onset))

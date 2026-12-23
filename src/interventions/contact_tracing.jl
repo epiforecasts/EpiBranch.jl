@@ -553,7 +553,7 @@ trace; the trace stays on record ([`is_traced`](@ref), `:trace_time`).
 `probability` is the chance that a listed contact is followed at all, and
 `delay` the days from onset to isolation. Each is a number, a `Distribution`
 or a function `(rng, contact) -> value`, drawn once per trace. A contact who is
-not followed stays on record as traced and is never isolated through the trace.
+not followed stays on record as traced.
 """
 struct FlagOnly{F <: Real, P, D} <: TraceAction
     follow_up::F
@@ -564,9 +564,7 @@ function FlagOnly(; follow_up::Real = Inf, probability = 1.0, delay = 0.0)
     follow_up >= 0 || throw(ArgumentError("`follow_up` must not be negative, got $follow_up."))
     return FlagOnly(follow_up, probability, delay)
 end
-FlagOnly(follow_up::Real) = FlagOnly(follow_up, 1.0, 0.0)
 
-# A probability of one draws nothing, so the default leaves the random stream as it was.
 _followed(p::Real, rng, contact) = p >= 1 || _draw_below(rng, p)
 _followed(p, rng, contact) = _draw_below(rng, sample_value(p, rng, contact))
 
