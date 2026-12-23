@@ -284,13 +284,11 @@ levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     continue_with_infections!(model, state::SimulationState, infections::AbstractVector;
                               max_time, group = Returns(:all))
 
-Continue with the infections themselves: each element of `infections` is a named
-tuple `(id, time, infector)` for a person infected in the step. They are applied in order
-of time, with the interventions due in between as above, and the return value is the
-same dictionary of levels. An infection that is impossible in that state throws an
-`ArgumentError` and leaves `state` unchanged: the time is outside the step, the person
-is already infected, the infector is not infected, is not infectious at that time or
-has no contact with the person, or the person is protected.
+Continue with the infections themselves, given as named tuples `(id, time, infector)`.
+They are applied in order of time, with the interventions due in between, and the same
+dictionary of levels is returned. An impossible infection (time outside the step, person
+already infected or protected, infector not infected, not infectious or without contact)
+throws an `ArgumentError` and leaves `state` unchanged.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -396,8 +394,7 @@ _can_contact(process, route::MassAction, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
-# Validate one given infection against the state at time `t` and return its
-# infector, target, time and the opening of the infector's window.
+# Check one given infection; return its infector, target, time and window opening.
 function _check_given(inf, process, route, state, w, ivs, t, t1)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
@@ -441,16 +438,10 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    counts = if given
-        Dict{Any, Int}()
-    else
-        Dict{Any, Int}(g => n for (g, n) in infections)
-    end
-    if given
-        for i in infections
-            g = group(_realised!(state, i.id))
-            counts[g] = get(counts, g, 0) + 1
-        end
+    counts = Dict{Any, Int}()
+    for i in infections
+        g = given ? group(_realised!(state, i.id)) : first(i)
+        counts[g] = given ? get(counts, g, 0) + 1 : last(i)
     end
     remaining = given ? Dict{Any, Int}() : copy(counts)
     hazard = Dict{Any, Float64}(g => 0.0 for g in keys(counts))
