@@ -343,9 +343,7 @@ end
 _limits_tracing(w::Infectiousness) = w.traceable < 1 || w.contacts_from !== :infection
 
 # A case's contacts for tracing, each with the time from which it can be sought;
-# the draw for whether a contact is named is fixed per contact. One type for both
-# answers, so that the race compiles once and calls tracing without a dynamic
-# dispatch.
+# the draw for whether a contact is named is fixed per contact.
 struct _OffspringContacts{W, I}
     windows::W
     interventions::I

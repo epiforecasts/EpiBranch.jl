@@ -348,8 +348,6 @@ end
 end
 
 @testset "The contacts function of a branching process has one concrete type" begin
-    # A race handed a union of two closure types calls tracing by dynamic dispatch
-    # for every settled case.
     plain = (Infectiousness(NegBin(2.5, 0.16); kernel = LogNormal(1.6, 0.5)),)
     limited = (
         Infectiousness(NegBin(2.5, 0.16); kernel = LogNormal(1.6, 0.5), traceable = 0.5),

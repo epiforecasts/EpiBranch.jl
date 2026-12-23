@@ -508,8 +508,6 @@ function (g::_GatedProbability)(rng, ind)
 end
 
 function _gated(probability, ind, state, anchor)
-    # Asked first because `_disease_reduction` is not inferred to a concrete
-    # type, and nearly everyone has no protection to read.
     haskey(ind.state, _DISEASE_PROTECTION_KEY) || return probability
     iszero(_disease_reduction(ind, state, anchor)) && return probability
     probability === nothing && return _GatedProbability(1.0, state, anchor)
