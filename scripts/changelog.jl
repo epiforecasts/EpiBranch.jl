@@ -113,10 +113,15 @@ function release!(version, fragments)
 
     heading = "## [$version] - $(Dates.format(Dates.today(), "yyyy-mm-dd"))"
     section = string("\n\n", heading, "\n\n", render(fragments))
-    write(
-        CHANGELOG,
-        string(source[1:last(marker)], section, source[(last(marker) + 1):end])
-    )
+    # The heading renders as a link only if a reference definition exists. The
+    # newest goes first among the definitions at the end of the file.
+    tag = startswith(version, "v") ? version : "v$version"
+    link = "[$(lstrip(version, 'v'))]: https://github.com/epiforecasts/EpiBranch.jl/releases/tag/$tag\n"
+    body = string(source[1:last(marker)], section, source[(last(marker) + 1):end])
+    first_link = findfirst(r"^\[[^\]]+\]: "m, body)
+    body = first_link === nothing ? string(rstrip(body), "\n\n", link) :
+        string(body[1:prevind(body, first(first_link))], link, body[first(first_link):end])
+    write(CHANGELOG, body)
     for fragment in fragments
         rm(joinpath(FRAGMENT_DIR, fragment.name))
     end

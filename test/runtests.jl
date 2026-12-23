@@ -49,6 +49,7 @@ const TEST_GROUPS = (
         "test_engine_support.jl",
         "test_event_queue.jl",
         "test_route_windows.jl",
+        "test_release_metadata.jl",
     ],
     ad = [
         "test_ad.jl",
