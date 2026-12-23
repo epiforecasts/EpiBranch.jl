@@ -432,6 +432,27 @@ end
     end
 end
 
+@testset "continue_with_infections! returns the hazard of a group with no infections" begin
+    n = 200
+    adjacency = [[mod1(i - 1, n), mod1(i + 1, n), mod1(i + 7, n), mod1(i - 7, n)] for i in 1:n]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(1))
+    zero_run = continue_with_infections!(
+        model, copy(state), Dict(:all => 0);
+        max_time = 5.0, group = ind -> :all
+    )
+    @test zero_run.level[:all] == 0.0
+    @test zero_run.hazard[:all] > 0
+    one = continue_with_infections!(
+        model, copy(state), Dict(:all => 1); max_time = 5.0, group = ind -> :all
+    )
+    @test one.hazard[:all] > 0
+    @test one.level[:all] ≈ 1 / one.hazard[:all]
+end
+
 @testset "continue_with_infections! infectious from onset on a mixing model" begin
     steps = [
         Transition(:onset; from = :infection, delay = Gamma(2, 1)),
@@ -481,25 +502,4 @@ end
     @test all(i -> is_infected(individuals(state)[i]), listed)
     @test length(listed) < infected
     @test allunique(listed)
-end
-
-@testset "continue_with_infections! returns the hazard of a group with no infections" begin
-    n = 200
-    adjacency = [[mod1(i - 1, n), mod1(i + 1, n), mod1(i + 7, n), mod1(i - 7, n)] for i in 1:n]
-    model = ModelSpec(
-        NetworkProcess(adjacency, Exponential(5.0));
-        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
-    )
-    state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(1))
-    zero_run = continue_with_infections!(
-        model, copy(state), Dict(:all => 0);
-        max_time = 5.0, group = ind -> :all
-    )
-    @test zero_run.level[:all] == 0.0
-    @test zero_run.hazard[:all] > 0
-    one = continue_with_infections!(
-        model, copy(state), Dict(:all => 1); max_time = 5.0, group = ind -> :all
-    )
-    @test one.hazard[:all] > 0
-    @test one.level[:all] ≈ 1 / one.hazard[:all]
 end
