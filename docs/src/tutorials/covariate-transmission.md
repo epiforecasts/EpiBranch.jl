@@ -407,8 +407,7 @@ the rule stays the same.
 
 ## A policy triggered during an outbreak
 
-Here a policy is triggered by the outbreak itself, as one triggered once
-cumulative cases reach a threshold would be: it starts half a day after
+Here a policy is triggered by the outbreak itself: it starts half a day after
 the second case is infected, and cuts the rate of infectious contact from 0.4
 to 0.1 per day. Transmission before the policy keeps the old rate.
 
