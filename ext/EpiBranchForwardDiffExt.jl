@@ -5,9 +5,8 @@ module EpiBranchForwardDiffExt
 # here, so users who only simulate do not need it.
 
 using EpiBranch: EpiBranch
-using Distributions: AffineDistribution, Beta, BetaPrime, Chi, Chisq, Erlang, FDist, Gamma,
+using Distributions: Distributions, AffineDistribution, Beta, BetaPrime, Chi, Chisq, Erlang, FDist, Gamma,
     InverseGamma, MixtureModel, components, params, partype, probs
-using Distributions: Distributions
 using ForwardDiff: ForwardDiff
 using QuadGK: quadgk
 
@@ -102,10 +101,7 @@ function _incomplete_cdf(profile, τ)
     return integral + (exact - EpiBranch._plain(integral))
 end
 
-# Distributions' own cdf and survival function of these families take no dual
-# parameters or times, so a kernel or delay from them is evaluated here
-# wherever a dual enters. The values are the plain ones, which stay accurate
-# in the tail; only the derivatives come from `_incomplete_cdf`.
+# Values are the plain ones; only the derivatives come from `_incomplete_cdf`.
 function _incomplete_ccdf(profile, τ)
     c = _incomplete_cdf(profile, τ)
     return EpiBranch.ccdf(_plain_profile(profile), EpiBranch._plain(τ)) - (c - EpiBranch._plain(c))
