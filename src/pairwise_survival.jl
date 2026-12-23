@@ -1935,9 +1935,6 @@ function prepare_community_hazard(::MassActionHazard)
     )
 end
 
-# The schedule counts infectious people from infectious and removal times only,
-# so it cannot represent a removal that ends, a leaky one, or a scaled
-# infectiousness: refuse rather than return a wrong value.
 _refuse_mass_action(::Any, _) = nothing
 function _refuse_mass_action(::MassActionHazard, what)
     throw(

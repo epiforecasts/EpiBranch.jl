@@ -115,9 +115,8 @@ function Distributions.loglikelihood(
     return _homogeneous_loglik(data, model.transmission_rate, N, susceptibility)
 end
 
-# The population-wide count of infectious people reads each person's infectious
-# and removal times only. It misses a removal that lets go, a leaky one, and an
-# infector whose infectiousness is scaled, so those go to the pairwise route.
+# The fast path reads infectious and removal times only, so it misses ending
+# and leaky removals and scaled infectiousness.
 function _schedule_is_exact(data, susceptibility)
     gaps = _removal_gaps(data)
     if gaps !== nothing
