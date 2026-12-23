@@ -1,1 +1,1 @@
-A tracer written outside the package can read the root of a ring walk with `walk_origin` and the number of hops from it with `walk_hops`, beside `is_ring_hop`.
+`walk_origin` and `walk_hops` let a tracer written outside the package read the root of a ring walk and the number of hops from it, alongside `is_ring_hop`.

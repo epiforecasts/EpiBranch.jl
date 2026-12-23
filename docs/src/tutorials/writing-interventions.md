@@ -326,7 +326,7 @@ contact tracing passes through an already-infected neighbour, it calls the
 `trace_contacts!` of every intervention from that neighbour, and
 [`EpiBranch.is_ring_hop`](@ref)`(infector)` is `true` there: a tracer that
 starts a trace from each eligible case reads it to trace from the neighbour as
-a ring member only. [`EpiBranch.walk_origin`](@ref)`(infector)` is the case whose walk is running, and [`EpiBranch.walk_hops`](@ref)`(member)` the number of hops from it. To have [`Isolation`](@ref) isolate a traced contact when
+a ring member only. [`EpiBranch.walk_origin`](@ref)`(infector)` gives the case whose walk is running, and [`EpiBranch.walk_hops`](@ref)`(member)` gives the number of hops from that case to the member. To have [`Isolation`](@ref) isolate a traced contact when
 symptoms begin, as `FlagOnly` does, call
 [`EpiBranch.flag_for_isolation!`](@ref)`(contact, time)`.
 

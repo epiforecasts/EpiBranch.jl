@@ -191,7 +191,7 @@ is_ring_hop(ind::Individual) = get(ind.state, :_ring_hop, false)::Bool
 
 The id of the case whose ring walk is running, when `individual` is the
 `infector` passed to [`trace_contacts!`](@ref EpiBranch.trace_contacts!).
-`individual.id` outside the walk.
+Outside the walk it is `individual.id`.
 """
 walk_origin(ind::Individual) = get(ind.state, :_walk_origin, ind.id)::Int
 
@@ -199,8 +199,8 @@ walk_origin(ind::Individual) = get(ind.state, :_walk_origin, ind.id)::Int
     walk_hops(individual) -> Int
 
 The number of hops from the root of the ring walk to `individual` while the
-walk offers it to [`keep_active`](@ref EpiBranch.keep_active). `0` outside the
-walk.
+walk offers it to [`keep_active`](@ref EpiBranch.keep_active). Outside the
+walk it is `0`.
 """
 walk_hops(ind::Individual) = get(ind.state, :_walk_hops, 0)::Int
 
