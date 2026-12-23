@@ -2334,7 +2334,7 @@ per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
 or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
 `introduction`, `arrivals`, `introduced`, `seeded`, `watches`, `projections`,
-`recorder`. `introduced` is the model's [`IntroducedCases`](@ref); without it a
+`recorder`. `introduced` is the [`IntroducedCases`](@ref) of the model. Without it, a
 continued race draws no further arrivals.
 """
 function sellke_race!(

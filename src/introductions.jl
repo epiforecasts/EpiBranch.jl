@@ -22,7 +22,7 @@ A `rate` draws the arrivals as a Poisson process over the run, which needs a
 finite end: `max_time` or `until`. `until` is the last day an arrival can
 happen; later `times` are dropped.
 
-A run paused with arrivals still due is not extinct; continuing it draws the arrivals up to the new `max_time`.
+A run paused with arrivals still due is not extinct. Continuing it draws the arrivals up to the new `max_time`.
 
 Arrivals come in addition to the index cases at time 0 and are recorded with
 `:infection_route = :arrival`, whereas cases from an
