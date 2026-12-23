@@ -303,7 +303,8 @@ Fields:
 - `day`: the last day simulated.
 - `cumulative_cases`: the total number of cases.
 - `extinct`: whether transmission had died out. At a `max_time` cut, whether no
-  infection from the cases so far is still due.
+  infection from the cases so far can still be due, so an extinct state gains no
+  cases when continued.
 """
 mutable struct CountSimulationState{M, L} <: AbstractSimulationState
     model::M
@@ -463,15 +464,10 @@ function _infections_due(s::CountSimulationState, ::OffspringCountRule)
     return due
 end
 
-# At a time cut a run is extinct if no infection from the cases so far is still
-# due, as for individuals. A due infection counts whether or not a susceptible
-# is left to take it, as for individuals. The draw uses a copy of the stream that
-# builds the people. The stream of the state, and any continuation, is unchanged.
-function _none_due(s::CountSimulationState)
-    due = _infections_due(s, first(s.rule.channels))
-    return due isa Integer ? due == 0 :
-        !(due > 0 && rand(copy(s.individual_stream), Poisson(due)) > 0)
-end
+# At a time cut a run is extinct only if no infection from the cases so far can
+# still be due. The flag then holds for every continuation: it is a property of
+# the state, not of a draw that a continuation would make again independently.
+_none_due(s::CountSimulationState) = !(_infections_due(s, first(s.rule.channels)) > 0)
 
 # Drop the cohorts that are beyond the support of the generation time.
 function _trim!(s::CountSimulationState)
