@@ -343,28 +343,39 @@ end
 _limits_tracing(w::Infectiousness) = w.traceable < 1 || w.contacts_from !== :infection
 
 # A case's contacts for tracing, each with the time from which it can be sought;
-# the draw for whether a contact is named is fixed per contact.
+# the draw for whether a contact is named is fixed per contact. One type for both
+# answers, so that the race compiles once and calls tracing without a dynamic
+# dispatch.
+struct _OffspringContacts{W, I}
+    windows::W
+    interventions::I
+    limited::Bool
+end
+
 function _offspring_contacts(windows, interventions)
-    any(_limits_tracing, windows) || return (id, state) -> individuals(state)[id].secondary_case_ids
-    return function (id, state)
-        ind = individuals(state)[id]
-        T = typeof(ind.infection_time)
-        named = Tuple{Int, T}[]
-        for cid in ind.secondary_case_ids
-            contact = individuals(state)[cid]
-            route = get(contact.state, :_window, 0)
-            route == 0 && (push!(named, (cid, T(-Inf))); continue)
-            w = windows[route]
-            t = T(-Inf)
-            if w.contacts_from !== :infection
-                t = T(get(ind.state, _resolved_key(w.contacts_from), Inf))
-                isfinite(t) && window_close(ind, _offspring_window(w), interventions) > t || continue
-            end
-            get(contact.state, :_named, true) || continue
-            push!(named, (cid, t))
+    return _OffspringContacts(windows, interventions, any(_limits_tracing, windows))
+end
+
+function (c::_OffspringContacts)(id, state)
+    ind = individuals(state)[id]
+    c.limited || return ind.secondary_case_ids
+    T = typeof(ind.infection_time)
+    named = Tuple{Int, T}[]
+    for cid in ind.secondary_case_ids
+        contact = individuals(state)[cid]
+        route = get(contact.state, :_window, 0)
+        route == 0 && (push!(named, (cid, T(-Inf))); continue)
+        w = c.windows[route]
+        t = T(-Inf)
+        if w.contacts_from !== :infection
+            t = T(get(ind.state, _resolved_key(w.contacts_from), Inf))
+            isfinite(t) &&
+                window_close(ind, _offspring_window(w), c.interventions) > t || continue
         end
-        return named
+        get(contact.state, :_named, true) || continue
+        push!(named, (cid, t))
     end
+    return named
 end
 
 # Whether every window can draw `ind`'s contacts before it settles. A ring grows
