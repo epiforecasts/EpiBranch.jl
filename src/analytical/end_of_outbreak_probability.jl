@@ -71,6 +71,9 @@ end_of_outbreak_probability(0.8, 0.5, Gamma(2.0, 3.0), 14.0)
 ```
 """
 function end_of_outbreak_probability(R::Real, k::Real, generation_time::Distribution, τ::Real)
+    R >= 0 || throw(ArgumentError("R must be non-negative, got $R"))
+    k > 0 || throw(ArgumentError("k must be positive, got $k"))
+    isinf(k) && return end_of_outbreak_probability(Poisson(Float64(R)), generation_time, τ)
     isinf(τ) && return one(float(R))
     τ <= zero(τ) && return (k / (k + R))^k
     S = ccdf(generation_time, τ)
@@ -219,8 +222,11 @@ function end_of_outbreak_probability(
     )
     all(>=(0), secondary_cases) ||
         throw(ArgumentError("secondary_cases must be non-negative"))
+    # With Poisson offspring (k = Inf) the cases already caused say nothing
+    # about further ones, so the exponent is 1.
+    power(a) = isinf(k) ? 1.0 : (k + a) / k
     return prod(
-        end_of_outbreak_probability(R, k, generation_time, τ)^((k + a) / k)
+        end_of_outbreak_probability(R, k, generation_time, τ)^power(a)
             for (τ, a) in zip(τs, secondary_cases)
     )
 end
