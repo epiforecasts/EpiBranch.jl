@@ -1,1 +1,1 @@
-`loglikelihood` for a `HomogeneousProcess` without a `calendar` now evaluates an isolation that ends or leaks, or an `infectiousness_efficacy`, on the pairwise route instead of ignoring it, and `pairwise_surv_loglik` with a `MassActionHazard` refuses data that has them.
+`loglikelihood` for a `HomogeneousProcess` without a `calendar` now evaluates an isolation that ends or leaks, or an `infectiousness_efficacy`, on the pairwise route. It previously ignored them. `pairwise_surv_loglik` with a `MassActionHazard` now refuses data that has them.
