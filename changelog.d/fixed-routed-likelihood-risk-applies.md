@@ -1,1 +1,1 @@
-The routed-network likelihood refuses any intervention whose `risk_applies` differs between the model's routes, not only those wrapped in `OnRoutes`, because it records no removal stretch per route and would otherwise fit the intervention as acting on every route.
+The routed-network likelihood refuses any intervention whose `risk_applies` differs between the model's routes, not only those wrapped in `OnRoutes`.

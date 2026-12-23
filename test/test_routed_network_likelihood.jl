@@ -4,8 +4,6 @@
 # a vaccination's change in susceptibility evaluated across every route, and
 # the error paths for what it does not yet evaluate.
 
-# An intervention defined outside the package: it narrows `risk_applies` to
-# one route (or none, with `:any`) and names a removal key.
 struct _CommunityShield <: EpiBranch.AbstractIntervention
     route::Symbol
 end
@@ -259,7 +257,6 @@ end
         end
         m, data = build(_CommunityShield(:community))
         @test_throws ArgumentError loglikelihood(data, m)
-        # The same intervention answering alike on every route is fitted.
         m, data = build(_CommunityShield(:any))
         @test isfinite(loglikelihood(data, m))
     end

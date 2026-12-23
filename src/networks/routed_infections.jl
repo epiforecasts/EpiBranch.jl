@@ -111,9 +111,7 @@ function Distributions.loglikelihood(
         throw(
             ArgumentError(
                 "the routed-network likelihood cannot represent an intervention " *
-                    "whose `risk_applies` differs between routes ($(typeof(iv))): it " *
-                    "records no removal stretch per route, so the fit would treat " *
-                    "the intervention as if it acted on every route. Use " *
+                    "whose `risk_applies` differs between routes ($(typeof(iv))). Use " *
                     "pairwise_surv_loglik with an explicit effective kernel instead."
             )
         )
