@@ -759,9 +759,9 @@ end
         progression = sir(Exponential(1.0)),
         interventions = [
             MassVaccination(
-            leaky_efficacy = 0.8, leaky_waning = dt -> exp(-dt / 2),
-            eligibility_time = 0.0, coverage = 0.5
-        ),
+                leaky_efficacy = 0.8, leaky_waning = dt -> exp(-dt / 2),
+                eligibility_time = 0.0, coverage = 0.5
+            ),
         ]
     )
     m = mk()
