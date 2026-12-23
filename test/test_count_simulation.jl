@@ -1403,3 +1403,17 @@ end
         @test_throws ArgumentError continue_with_infections!(counted, state, [2])
     end
 end
+
+@testset "A count-level run allocates little" begin
+    gt = DiscreteNonParametric(1:3, [0.3, 0.5, 0.2])
+    model = BranchingProcess(NegBin(1.1, 0.5), gt)
+    run(seed) = simulate(
+        model; n_initial = 4, max_time = 60, max_cases = nothing,
+        max_generations = nothing, rng = Xoshiro(seed)
+    )
+    batch() = for s in 1:100
+        run(s)
+    end
+    batch()
+    @test @allocated(batch()) / 100 < 40_000
+end

@@ -417,9 +417,13 @@ _reaches_cap(by_class, g) =
     g !== nothing && size(by_class, 2) > g && any(>(0), view(by_class, :, g + 1))
 
 # Whether the last cohorts that can still infect anyone are all empty.
-function _count_exhausted(s::CountSimulationState)
+_count_exhausted(s::CountSimulationState) = _count_exhausted(s, s.rule)
+
+# `rules` is passed in because the field is abstractly typed: reading it once
+# here keeps the loop below type-stable.
+function _count_exhausted(s::CountSimulationState, rules::CountRules)
     g = s.max_generation
-    for d in max(0, s.day - _max_lag(s.rule) + 1):(s.day)
+    for d in max(0, s.day - _max_lag(rules) + 1):(s.day)
         counts = _cohort_counts(s, d)
         for k in axes(counts, 2)
             _infects(g, k) && any(>(0), view(counts, :, k)) && return false
@@ -488,8 +492,9 @@ end
 _count_R_at(rule::CountRule, t) = _renewal_R_at(rule.R, t)
 _count_R_at(::OffspringCountRule, t) = 1.0
 
-function _count_step!(s::CountSimulationState, given = nothing)
-    rules = s.rule
+_count_step!(s::CountSimulationState, given = nothing) = _count_step!(s, s.rule, given)
+
+function _count_step!(s::CountSimulationState, rules::CountRules, given)
     channels = rules.channels
     n_windows, n_types = size(channels)
     g = s.max_generation
@@ -521,11 +526,11 @@ function _count_step!(s::CountSimulationState, given = nothing)
     s.compact || push!(s.inflow, inflow)
     push!(s.counts, sum(by_class))
     push!(s.generation_counts, by_class)
-    _push_cohorts!(s, by_class)
+    _push_cohorts!(s, channels, by_class)
     s.cumulative_cases += sum(by_class)
     s.day = t
     s.capped |= _reaches_cap(by_class, g)
-    s.extinct = _count_extinct(s)
+    s.extinct = !s.capped && _count_exhausted(s, rules)
     return s.compact ? _trim!(s) : s
 end
 
@@ -745,8 +750,9 @@ function _deplete_sources!(s, ::OffspringCountRule, sources, inflow, by_class, :
 end
 
 # Draw the infectiousness of each cohort of a new day, one for each window.
-function _push_cohorts!(s::CountSimulationState, by_class)
-    channels = s.rule.channels
+_push_cohorts!(s::CountSimulationState, by_class) = _push_cohorts!(s, s.rule.channels, by_class)
+
+function _push_cohorts!(s::CountSimulationState, channels, by_class)
     n_windows, n_types = size(channels)
     total = zeros(n_windows, n_types, size(by_class, 2))
     members = [Float64[] for _ in total]

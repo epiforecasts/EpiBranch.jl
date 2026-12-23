@@ -90,7 +90,13 @@ SUITE["simulation: branching process"] = @benchmarkable simulate(
     n_initial = 5, max_cases = 2000, rng = StableRNG(1)
 )
 
-const BP_CLINICAL = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
+SUITE["simulation: branching process, counts"] = @benchmarkable simulate(
+    $(BranchingProcess(NegBin(1.1, 0.5), DiscreteNonParametric(1:3, [0.3, 0.5, 0.2])));
+    n_initial = 4, max_time = 60, max_cases = nothing, max_generations = nothing,
+    rng = StableRNG(1)
+)
+
+const BP_CLINICAL =clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
 const BP_ISOLATION = Isolation(
     delay = LogNormal(1.0, 0.5), duration = Inf
 )
