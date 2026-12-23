@@ -71,7 +71,7 @@ underscore are internal.
 | `:traced` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:quarantined` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:_traced_isolation_time` | `Float64` | `Inf` | `ContactTracing`, or any intervention → `Isolation` | Internal hand-over, written by `flag_for_isolation!` and read by `traced_isolation_time`; may precede onset. `Isolation` holds it back to onset |
-| `:_traced_isolation_windows` | `Vector{Tuple{Float64, Float64}}` | none | `ContactTracing`, or any intervention → `Isolation` | Internal, the `(time, until)` of each flag, written by `flag_for_isolation!`; `traced_isolation_until` gives the latest `until` |
+| `:_traced_isolation_windows` | `Vector{Tuple{Float64, Float64, Float64}}` | none | `ContactTracing`, or any intervention → `Isolation` | Internal, the `(time, until, delay)` of each flag, written by `flag_for_isolation!`; `traced_isolation_until` gives the latest `until` |
 | `:trace_time` | `Float64` | — | `ContactTracing`, `SourceTracing` | `trace_contacts!`. The earlier of the trace times of the two tracers |
 | `:_contact_trace_time` | `Float64` | — | `ContactTracing` | `intervention_time`; internal. The time at which `ContactTracing` traced the person |
 | `:_source_trace_time` | `Float64` | — | `SourceTracing` | `intervention_time`; internal. The time at which `SourceTracing` traced the person |
