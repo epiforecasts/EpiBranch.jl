@@ -9,7 +9,7 @@ EpiBranch covers what four R packages do: simulist (line lists and contacts), ep
 | A line list | `sim_linelist()` | [`simulate`](@ref) a [`ModelSpec`](@ref), then [`linelist`](@ref) |
 | A contact table | `sim_contacts()` | `simulate`, then [`contacts`](@ref) |
 | Both from one outbreak | `sim_outbreak()` | one `simulate`, then both `linelist` and `contacts` |
-| Contacts per case | `contact_distribution` | the offspring distribution, the first argument of `BranchingProcess` with `susceptibility = prob_infection`, see the recipe below; simulist's default `"adjusted"` network equals it only for Poisson |
+| Contacts per case | `contact_distribution` | the offspring distribution, the first argument of `BranchingProcess` with `susceptibility = prob_infection`, see the recipe below; the simulist default `"adjusted"` network equals it only for Poisson |
 | Contacts that are not always infected | `prob_infection` | `transmission_traits(susceptibility = p)`, see the recipe below |
 | The infectious period | `infectious_period` | no direct counterpart; the generation time is about half of it, for example `Uniform(0, infectious_period)` as the second argument of `BranchingProcess` |
 | The type of each case, such as suspected, probable or confirmed | `case_type_probs` | `case_definition` in `ModelSpec` |
@@ -27,9 +27,9 @@ EpiBranch covers what four R packages do: simulist (line lists and contacts), ep
 | To model | epichains | EpiBranch |
 |---|---|---|
 | Transmission chains, with who infected whom | `simulate_chains()` | `simulate` a [`BranchingProcess`](@ref), then `linelist` (`parent_id` is the infector) |
-| One row per chain: size and length | `simulate_chain_stats()`, `summary()` | `simulate`, then [`chain_statistics`](@ref). Its `length` is one lower than epichains' `chain_length`: add 1 to compare |
+| One row per chain: size and length | `simulate_chain_stats()`, `summary()` | `simulate`, then [`chain_statistics`](@ref). Its `length` is one lower than the epichains `chain_length`: add 1 to compare |
 | The likelihood of observed chains | `likelihood()` | `loglikelihood(ChainSizes(sizes), offspring)`, see [Chain statistics, likelihood, and fitting](tutorials/chains.md) |
-| The likelihood of observed chain lengths | `likelihood()` with chain lengths | `loglikelihood(ChainLengths(lengths), offspring)`, with lengths one lower than epichains' |
+| The likelihood of observed chain lengths | `likelihood()` with chain lengths | `loglikelihood(ChainLengths(lengths), offspring)`, with lengths one lower than those of epichains |
 | The number of chains | `n_chains` | `n_initial` in `simulate(model; n_initial = ...)`, or `simulate(model, n)` for `n` separate runs |
 | The offspring distribution | `offspring_dist` | the first argument of `BranchingProcess`, a Distributions.jl distribution such as `NegBin(R, k)` or `Poisson(R)` |
 | The chain statistic and the threshold at which to stop | `statistic`, `stat_threshold` | `chain_statistics` gives `size` and `length` for each chain; `max_cases` and `max_generations` in `simulate` set the threshold |
@@ -146,7 +146,7 @@ Here the community and asymptomatic offspring distributions are `NegBin(2.5, 0.1
 
 ### Immune individuals (epichains `percent_immune`)
 
-This is a different model from epichains', where a finite `pop` is depleted as cases occur (use `population_size` in `BranchingProcess`) and `pop = Inf` ignores `percent_immune`. These recipes fix the immune share instead. Either give every contact a probability `1 - p` of being susceptible:
+This differs from the epichains model, in which a finite `pop` is depleted as cases occur (use `population_size` in `BranchingProcess`) and `pop = Inf` ignores `percent_immune`. These recipes fix the immune share instead. Either give every contact a probability `1 - p` of being susceptible:
 
 ```@example fromr
 p = 0.3

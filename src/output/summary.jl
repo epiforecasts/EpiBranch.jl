@@ -19,8 +19,8 @@ With `max_cases`, an outbreak that reached that many cases also counts as not
 contained, even if it then died out. Pass the cap used in `simulate`, so that
 outbreaks large enough to reach it count as uncontrolled.
 
-The event is extinction before the cap, the same event as ringbp 1.0.0's
-"died out before the caps".
+The event is extinction before the cap, the same event as "died out before
+the caps" in ringbp 1.0.0.
 
 This is the simulation estimate. [`probability_contain`](@ref) gives the
 closed-form value for negative binomial offspring with simple control
