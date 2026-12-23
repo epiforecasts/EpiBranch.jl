@@ -515,6 +515,35 @@ end
 # quantile take no dual numbers, as `Gamma`'s do not (the methods for
 # `Gamma` are in `ext/EpiBranchForwardDiffExt.jl`).
 _profile_cdf(profile, τ::Real) = cdf(profile, τ)
+
+# `Gamma`'s cdf in plain floats, as a function of scalars so that the reverse-mode
+# extensions can supply the derivative in the shape, which `gamma_inc` does not.
+function _gamma_cdf(k::AbstractFloat, θ::AbstractFloat, x::AbstractFloat)
+    x <= 0 && return zero(k * θ * x)
+    return first(gamma_inc(promote(k, x / θ)...))
+end
+function _profile_cdf(profile::Gamma{<:AbstractFloat}, τ::AbstractFloat)
+    return _gamma_cdf(shape(profile), scale(profile), τ)
+end
+
+# The derivative of the regularised lower incomplete gamma function `P(a, z)` in
+# `a`, by differentiating its series `z^a e^-z Σ z^n / Γ(a + n + 1)` term by term
+# (Moore, 1982, Applied Statistics 31: 330-335).
+function _gamma_cdf_shape_partial(a::Real, z::Real; rtol::Real = 1.0e-14, maxiter::Int = 10_000)
+    z <= 0 && return zero(a * z)
+    term = exp(a * log(z) - z - loggamma(a + 1))
+    ψ = digamma(a + 1)
+    P = term
+    S = term * ψ
+    for n in 1:maxiter
+        term *= z / (a + n)
+        ψ += 1 / (a + n)
+        P += term
+        S += term * ψ
+        abs(term * ψ) <= rtol * abs(S) && abs(term) <= rtol * abs(P) && break
+    end
+    return log(z) * P - S
+end
 _profile_quantile(profile, p::Real) = quantile(profile, p)
 
 function SurvivalDistributions.cumhazard(k::ProfileKernel, τ::Real)

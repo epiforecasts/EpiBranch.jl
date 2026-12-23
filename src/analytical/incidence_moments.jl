@@ -58,9 +58,28 @@
 # `(l - 1, l]` would overstate the realised lag by half a step.
 # Lags are counted in sub-steps of width `1 / substeps`.
 function _step_lag_cdf(delay::Distribution, substeps::Integer = 1; kwargs...)
-    return l -> substeps * quadgk(
-        t -> _profile_cdf(delay, t), l / substeps, (l + 1) / substeps; rtol = 1.0e-10
-    )[1]
+    return l -> _mean_over(t -> _profile_cdf(delay, t), l / substeps, (l + 1) / substeps)
+end
+
+# Mean of `f` over `[a, b]` by Gauss-Legendre on panels that shrink towards `a`,
+# where a cdf can be least smooth (a Gamma with shape below one, or a truncated
+# law, starts there). A fixed rule, not `quadgk`, whose rule cache has a
+# try/catch that Mooncake cannot differentiate.
+const _GL_NODES, _GL_WEIGHTS = QuadGK.gauss(Float64, 8)
+const _PANEL_EDGES = [0.0; [2.0^-k for k in 12:-1:0]]
+
+function _mean_over(f, a::Real, b::Real)
+    h = b - a
+    total = zero(f(a))
+    for i in 1:(length(_PANEL_EDGES) - 1)
+        lo = a + h * _PANEL_EDGES[i]
+        half = h * (_PANEL_EDGES[i + 1] - _PANEL_EDGES[i]) / 2
+        mid = lo + half
+        for j in eachindex(_GL_NODES)
+            total += _GL_WEIGHTS[j] * half * f(mid + half * _GL_NODES[j])
+        end
+    end
+    return total / h
 end
 
 # A discrete law is a mixture of point masses, and the cdf of each jumps at the step
