@@ -180,7 +180,6 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
     @testset "an error other than a domain error in build is not swallowed" begin
         adj = [[2], [1, 3], [2]]
         function build(θ)
-            # Only the plain perturbed build fails, so a swallowed error would go unseen.
             θ[1] isa Float64 && θ[1] > 3.0 && error("bug in build")
             return ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
         end
