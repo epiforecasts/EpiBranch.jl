@@ -562,7 +562,7 @@ probability that an outbreak is over under interventions with no closed form.
   place of the drawn incubation period, so a model that times its contacts or
   interventions from onset uses the observed one. A case without one has its
   incubation period drawn conditioned on onset after `now`, or on being
-  asymptomatic where the model allows it. Without an `onset_time` column no
+  asymptomatic where the model allows it. Without an `onset_time` column, no
   case is conditioned this way.
 - `isolation_time`: when the case was isolated, `missing` if it has not been.
   The case infects no one from then on, so a case infected after the isolation

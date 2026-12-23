@@ -1,1 +1,1 @@
-`state_from_cases` on a branching process conditions a case with no onset on no onset by `now` only when the table has an `onset_time` column. Without the column the incubation periods are drawn from the model as usual.
+`state_from_cases` on a branching process conditions a case listed without an onset on having no onset by `now` only when the table has an `onset_time` column. Without the column, the model draws the incubation periods as usual.
