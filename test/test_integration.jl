@@ -569,6 +569,13 @@ using Dates
         a = simulate(m; rng = StableRNG(3), max_cases = NoCases())
         b = simulate(m; rng = StableRNG(3), max_cases = nothing)
         @test a.cumulative_cases == b.cumulative_cases
+        spec = ModelSpec(m)
+        @test length(simulate(spec, 5; rng = StableRNG(1), max_cases = NoCases())) == 5
+        @test SimOpts(max_cases = NoCases()).stopping_rules ==
+            SimOpts(max_cases = nothing).stopping_rules
+        data = ChainSizes([1, 2, 3])
+        @test loglikelihood(data, spec; max_cases = NoCases()) ==
+            loglikelihood(data, spec; max_cases = nothing)
     end
 
     @testset "scenario_sweep over rows" begin
