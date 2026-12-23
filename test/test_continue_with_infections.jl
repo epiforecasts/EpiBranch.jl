@@ -536,9 +536,22 @@ end
         @test_throws ArgumentError continue_with_infections!(
             model, state, [(id = first_.id, time = first_.time, infector = stranger)]; max_time = 5.0
         )
-        # The infector has recovered by the time of the infection.
-        @test_throws ArgumentError continue_with_infections!(
-            model, state, [(id = first_.id, time = 20.0, infector = first_.infector)]; max_time = 5.0
+        # The infector has recovered by the time of the infection, which is inside the step.
+        short = ModelSpec(
+            NetworkProcess(adjacency, Exponential(5.0));
+            progression = [Transition(:recovered; from = :infection, delay = 2.0, terminal = true)]
+        )
+        short_state = simulate(short; n_initial = 20, max_time = 4.0, rng = StableRNG(1))
+        old = first(
+            i for i in individuals(short_state)
+                if is_infected(i) && i.infection_time < 3.0 &&
+                    any(j -> !is_infected(individuals(short_state)[j]), adjacency[i.id])
+        )
+        target = first(
+            j for j in adjacency[old.id] if !is_infected(individuals(short_state)[j])
+        )
+        @test_throws "is not infectious at time" continue_with_infections!(
+            short, short_state, [(id = target, time = 4.5, infector = old.id)]; max_time = 5.0
         )
         # The time is outside the step, or the person is already infected.
         @test_throws ArgumentError continue_with_infections!(
