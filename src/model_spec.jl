@@ -696,13 +696,9 @@ end
     has_single_type_law(proc) && offspring_law_unchanged(proc) &&
         offspring_law_unchanged(attributes(model)) &&
         all(offspring_law_unchanged, progression(model)) || return false
-    try
-        _offspring_through_interventions(model, single_type_offspring(proc))
-        return true
-    catch err
-        err isa ArgumentError && return false
-        rethrow()
-    end
+    return _closed_form_probe(
+        () -> _offspring_through_interventions(model, single_type_offspring(proc))
+    )
 end
 
 # The offspring law after the closed-form effect of the model's interventions.

@@ -25,14 +25,7 @@ _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n
 _law_mean(d::Union{Poisson, NegativeBinomial}) = mean(d)
 
 function _law_mean(d::DiscreteUnivariateDistribution)
-    # `Statistics.mean` accepts any iterable, so asking whether a method applies
-    # says nothing; the distribution-specific method either exists or the
-    # iterable one is reached and fails.
-    try
-        return mean(d)
-    catch err
-        err isa MethodError || rethrow()
-    end
+    _has_own_method(mean, d) && return mean(d)
     lo, hi = _series_range(d)
     return sum(x * pdf(d, x) for x in lo:hi)
 end

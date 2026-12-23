@@ -83,18 +83,47 @@ function, so a new transmission model that defines it can use all of them:
 [`chain_size_distribution`](@ref).
 """
 function single_type_offspring(model::TransmissionModel)
-    hasproperty(model, :offspring) || throw(
-        ArgumentError(
-            "$(typeof(model)) has no `offspring` field — did you forget to specialise single_type_offspring for it?"
-        )
+    hasproperty(model, :offspring) || _refuse(
+        "$(typeof(model)) has no `offspring` field — did you forget to specialise single_type_offspring for it?"
     )
     off = model.offspring
-    off isa Function && throw(
-        ArgumentError(
-            "This function only works with single-type models (not multi-type function offspring)"
-        )
+    off isa Function && _refuse(
+        "This function only works with single-type models (not multi-type function offspring)"
     )
     return off
+end
+
+# A closed form that does not apply to a model is refused with an
+# `ArgumentError` that points at simulation. The checks that ask whether a
+# closed form applies run the same code inside `_closed_form_probe`, where a
+# refusal is a `_NoClosedForm` instead, so that they read nothing else as a
+# refusal: any other error, a bad parameter in a user's distribution say,
+# reaches the user.
+struct _NoClosedForm <: Exception end
+
+const _PROBE_KEY = :epibranch_closed_form_probe
+
+function _refuse(message::AbstractString)
+    get(task_local_storage(), _PROBE_KEY, false) && throw(_NoClosedForm())
+    throw(ArgumentError(message))
+end
+
+# Whether `f` has a method for `x` other than the generic one that iterates its
+# argument, which `Statistics.mean`, `minimum` and `maximum` fall back on for a
+# distribution that defines none.
+_has_own_method(f, x) = which(f, Tuple{typeof(x)}) !== which(f, Tuple{Any})
+
+# Whether `f()` runs without a closed-form refusal.
+function _closed_form_probe(f)
+    return task_local_storage(_PROBE_KEY, true) do
+        try
+            f()
+            true
+        catch err
+            err isa _NoClosedForm || rethrow()
+            false
+        end
+    end
 end
 
 """
@@ -102,17 +131,17 @@ end
 
 Whether `single_type_offspring(model)` returns an offspring specification
 with a closed-form `chain_size_distribution` method, rather than
-`single_type_offspring` throwing or the offspring having no such method.
+`single_type_offspring` refusing or the offspring having no such method.
 `chain_size_distribution` and `loglikelihood(::ChainSizes, model)` check
 this before taking the analytical fast path, rather than each catching the
 errors `single_type_offspring` and `chain_size_distribution` throw for a
 multi-type/multi-window model or an offspring with no closed form.
 
 The default calls `single_type_offspring` and conservatively reports `false`
-(fall back to simulation) for anything it throws an `ArgumentError` or
-`MethodError` over, and likewise checks whether `chain_size_distribution`
-has a method for the result, so a custom `TransmissionModel` need not
-specialise this to get correct, if not always fastest, behaviour.
+(fall back to simulation) where it refuses, and likewise checks whether
+`chain_size_distribution` has a method for the result, so a custom
+`TransmissionModel` need not specialise this to get correct, if not always
+fastest, behaviour. Any other error from `single_type_offspring` propagates.
 
 This `hasmethod` check is on the offspring's type, not the particular
 instance: a [`GeneratingFunctionOffspring`](@ref) has the method whether or
@@ -121,13 +150,9 @@ still throw for one built from a bare generating function. The analytical
 fast paths check for a missing pmf before constructing the law.
 """
 @noinline function has_single_type_law(model::TransmissionModel)
-    try
-        off = single_type_offspring(model)
-        return hasmethod(chain_size_distribution, Tuple{typeof(off)})
-    catch e
-        (e isa ArgumentError || e isa MethodError) && return false
-        rethrow()
-    end
+    off = nothing
+    _closed_form_probe(() -> off = single_type_offspring(model)) || return false
+    return hasmethod(chain_size_distribution, Tuple{typeof(off)})
 end
 
 """

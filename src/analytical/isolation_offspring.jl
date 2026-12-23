@@ -23,11 +23,9 @@
 _closed_form_value(x::Real) = float(x)
 _closed_form_value(d::Distribution) = float(mean(d))
 function _closed_form_value(x)
-    throw(
-        ArgumentError(
-            "An analytic offspring effect needs a number or a distribution here, " *
-                "not a function of the individual; simulate instead."
-        )
+    return _refuse(
+        "An analytic offspring effect needs a number or a distribution here, " *
+            "not a function of the individual; simulate instead."
     )
 end
 
@@ -43,11 +41,9 @@ end
 _eligible_fraction(::Union{SymptomaticOnly, AllCases}, prob_asymptomatic) =
     1.0 - _closed_form_value(prob_asymptomatic)
 function _eligible_fraction(elig::IsolationEligibility, prob_asymptomatic)
-    throw(
-        ArgumentError(
-            "Isolation's analytic effect only covers SymptomaticOnly and AllCases " *
-                "eligibility (got $(typeof(elig))); simulate instead."
-        )
+    return _refuse(
+        "Isolation's analytic effect only covers SymptomaticOnly and AllCases " *
+            "eligibility (got $(typeof(elig))); simulate instead."
     )
 end
 
@@ -58,11 +54,9 @@ end
 function _asymptomatic_among_cases(prob_asymptomatic, ivs)
     pa = _closed_form_value(prob_asymptomatic)
     shares = filter(!iszero, [analytic_asymptomatic_share(iv) for iv in ivs])
-    length(shares) <= 1 || throw(
-        ArgumentError(
-            "Isolation's analytic effect covers at most one intervention that makes " *
-                "cases asymptomatic (`analytic_asymptomatic_share`); simulate instead."
-        )
+    length(shares) <= 1 || _refuse(
+        "Isolation's analytic effect covers at most one intervention that makes " *
+            "cases asymptomatic (`analytic_asymptomatic_share`); simulate instead."
     )
     return pa + (1.0 - pa) * sum(shares; init = 0.0)
 end
@@ -72,11 +66,9 @@ end
 # give an exact answer: it must be a fixed value.
 _isolation_duration(D::Real) = float(D)
 function _isolation_duration(D)
-    throw(
-        ArgumentError(
-            "Isolation's analytic effect needs a fixed `duration` (a number, or " *
-                "`Inf`), not a distribution or a function; simulate instead."
-        )
+    return _refuse(
+        "Isolation's analytic effect needs a fixed `duration` (a number, or " *
+            "`Inf`), not a distribution or a function; simulate instead."
     )
 end
 
@@ -88,11 +80,9 @@ _onset_law(attr) = onset_law(attr)
 function _onset_law_of(attrs)
     laws = filter(!isnothing, map(onset_law, attrs))
     isempty(laws) && return nothing
-    length(laws) == 1 || throw(
-        ArgumentError(
-            "Isolation's analytic effect needs exactly one attribute that defines " *
-                "`onset_law`; this model has $(length(laws))"
-        )
+    length(laws) == 1 || _refuse(
+        "Isolation's analytic effect needs exactly one attribute that defines " *
+            "`onset_law`; this model has $(length(laws))"
     )
     return only(laws)
 end
@@ -103,12 +93,10 @@ end
 function _closed_form_incubation(cp, what)
     inc = cp.incubation_period
     inc isa Union{Real, Distribution} && return inc
-    throw(
-        ArgumentError(
-            "$what reads the incubation period directly and needs a number or " *
-                "a distribution, not a function of the individual (got $(typeof(inc))); " *
-                "simulate instead."
-        )
+    return _refuse(
+        "$what reads the incubation period directly and needs a number or " *
+            "a distribution, not a function of the individual (got $(typeof(inc))); " *
+            "simulate instead."
     )
 end
 
@@ -133,11 +121,9 @@ function _closed_form_expectation(d::DiscreteUnivariateDistribution, f)
     return sum(pdf(d, x) * f(x) for x in lo:hi)
 end
 function _closed_form_expectation(x, f)
-    throw(
-        ArgumentError(
-            "Isolation's analytic effect needs a number or a distribution here, " *
-                "not a function of the individual; simulate instead."
-        )
+    return _refuse(
+        "Isolation's analytic effect needs a number or a distribution here, " *
+            "not a function of the individual; simulate instead."
     )
 end
 
@@ -149,11 +135,9 @@ end
 function _isolation_gen_time_cdf(kernel, a)
     probe = Individual(; id = 1, infection_time = 0.0, state = Dict(:onset_time => a))
     gt = get_generation_time(kernel, probe)
-    gt isa NoGenerationTime && throw(
-        ArgumentError(
-            "Isolation's analytic effect needs a generation-time distribution; " *
-                "this model has none."
-        )
+    gt isa NoGenerationTime && _refuse(
+        "Isolation's analytic effect needs a generation-time distribution; " *
+            "this model has none."
     )
     return t -> _cdf_left(gt, t)
 end
@@ -178,11 +162,9 @@ end
 # A law with an unknown left limit could have an atom at `t`, where `cdf`
 # would be silently wrong. It raises an error instead.
 function _cdf_left(d, t)
-    throw(
-        ArgumentError(
-            "Isolation's analytic effect cannot take the left limit of the " *
-                "cdf for a generation time of type $(typeof(d))."
-        )
+    return _refuse(
+        "Isolation's analytic effect cannot take the left limit of the " *
+            "cdf for a generation time of type $(typeof(d))."
     )
 end
 
@@ -217,25 +199,19 @@ function analytic_offspring_effect(
         iso::Isolation, offspring::DiscreteUnivariateDistribution, spec
     )
     cp = _onset_law(attributes(spec))
-    cp === nothing && throw(
-        ArgumentError(
-            "Isolation's analytic effect needs the incubation period, from " *
-                "attributes = clinical_presentation(...); simulate instead."
-        )
+    cp === nothing && _refuse(
+        "Isolation's analytic effect needs the incubation period, from " *
+            "attributes = clinical_presentation(...); simulate instead."
     )
     kernel = _single_kernel(spec)
-    _single_calendar(spec) === nothing || throw(
-        ArgumentError(
-            "Isolation's analytic effect reads the window's generation time " *
-                "directly and is not aware of a calendar scaling it; simulate a " *
-                "model that needs one instead."
-        )
+    _single_calendar(spec) === nothing || _refuse(
+        "Isolation's analytic effect reads the window's generation time " *
+            "directly and is not aware of a calendar scaling it; simulate a " *
+            "model that needs one instead."
     )
-    iso.trigger isa AfterSymptomOnset || throw(
-        ArgumentError(
-            "Isolation's analytic effect assumes isolation after symptom onset; " *
-                "simulate a model with another trigger instead."
-        )
+    iso.trigger isa AfterSymptomOnset || _refuse(
+        "Isolation's analytic effect assumes isolation after symptom onset; " *
+            "simulate a model with another trigger instead."
     )
     incubation = _closed_form_incubation(cp, "Isolation's analytic effect")
     delay = iso.delay

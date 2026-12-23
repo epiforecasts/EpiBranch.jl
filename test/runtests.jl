@@ -113,6 +113,7 @@ const TEST_GROUPS = (
         "test_chains.jl",
         "test_generation_intervals.jl",
         "test_analytical.jl",
+        "test_closed_form_checks.jl",
         "test_n_initial_extinction.jl",
         "test_poisson_mixtures.jl",
         "test_incidence_moments.jl",

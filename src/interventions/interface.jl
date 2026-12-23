@@ -432,15 +432,13 @@ or a process that stores its own interventions, holding an intervention that
 has no method.
 """
 function analytic_offspring_effect(iv::AbstractIntervention, offspring)
-    throw(
-        ArgumentError(
-            "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
-                "(no `analytic_offspring_effect` method), so this analytical function " *
-                "cannot account for it. Compute the quantity from simulated outbreaks, " *
-                "simulate(spec, n), instead. For containment, " *
-                "containment_probability(spec, n) gives the simulated answer " *
-                "and probability_contain(R, k; ind_control, pop_control) an approximation."
-        )
+    return _refuse(
+        "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
+            "(no `analytic_offspring_effect` method), so this analytical function " *
+            "cannot account for it. Compute the quantity from simulated outbreaks, " *
+            "simulate(spec, n), instead. For containment, " *
+            "containment_probability(spec, n) gives the simulated answer " *
+            "and probability_contain(R, k; ind_control, pop_control) an approximation."
     )
 end
 

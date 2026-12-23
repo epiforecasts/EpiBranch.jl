@@ -98,11 +98,9 @@ _analytic_offspring(m::BranchingProcess, ::Any) = single_type_offspring(m)
 _analytic_offspring(::BranchingProcess, o::MultiTypeOffspring) = o
 
 function _single_type(::MultiTypeOffspring)
-    throw(
-        ArgumentError(
-            "This function only works with single-type models; for a multi-type model " *
-                "use reproduction_number or extinction_probability"
-        )
+    return _refuse(
+        "This function only works with single-type models; for a multi-type model " *
+            "use reproduction_number or extinction_probability"
     )
 end
 

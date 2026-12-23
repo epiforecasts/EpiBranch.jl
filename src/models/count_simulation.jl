@@ -149,12 +149,10 @@ function count_rule(spec::ModelSpec)
     _count_sizes(population(spec.process)) === nothing && return nothing
     # Eligibility depends only on how the interventions are read. A budget that
     # does not fit the population is a configuration error and raises.
-    campaigns = try
-        [_campaign(iv, (0.0, Inf), nothing) for iv in spec.interventions]
-    catch err
-        err isa ArgumentError && return nothing
-        rethrow()
-    end
+    campaigns = []
+    _closed_form_probe() do
+        campaigns = [_campaign(iv, (0.0, Inf), nothing) for iv in spec.interventions]
+    end || return nothing
     campaigns = [_by_type(c, population(spec.process)) for c in campaigns]
     rules = _as_rules(rule)
     return CountRules(rules.channels, rules.allocation, campaigns)
