@@ -390,7 +390,11 @@ end
 
 _can_contact(process::NetworkProcess, route, from, to) =
     to in _contacts(process.adjacency, from)
+_can_contact(process::NetworkProcess, route::MassAction, from, to) =
+    _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
+    _can_contact_mass_action(route, from, to)
+_can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
@@ -441,8 +445,10 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
-            (i.id isa Integer && i.infector isa Integer &&
-                1 <= i.id <= length(people) && 1 <= i.infector <= length(people)) ||
+            (
+                i.id isa Integer && i.infector isa Integer &&
+                    1 <= i.id <= length(people) && 1 <= i.infector <= length(people)
+            ) ||
                 throw(
                 ArgumentError(
                     "infection of person $(i.id) by $(i.infector) names an unknown person"

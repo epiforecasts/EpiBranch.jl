@@ -545,7 +545,7 @@ end
         old = first(
             i for i in individuals(short_state)
                 if is_infected(i) && i.infection_time < 3.0 &&
-                    any(j -> !is_infected(individuals(short_state)[j]), adjacency[i.id])
+                any(j -> !is_infected(individuals(short_state)[j]), adjacency[i.id])
         )
         target = first(
             j for j in adjacency[old.id] if !is_infected(individuals(short_state)[j])
