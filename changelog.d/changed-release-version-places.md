@@ -1,1 +1,1 @@
-The release process lists every place the version is written, a test compares the version in `CITATION.cff` and the `CHANGELOG.md` reference link with `Project.toml`, and `task changelog-release` adds the reference link for the new version. The README links the stable documentation.
+The release process now lists every place the version is written. A test compares the version in `CITATION.cff` and the `CHANGELOG.md` reference link with `Project.toml`, and `task changelog-release` adds the reference link for the new version. The README links the stable documentation.

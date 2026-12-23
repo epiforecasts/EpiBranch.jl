@@ -4,7 +4,7 @@ EpiBranch is released from `main` through the General registry. It is the only p
 
 ## Releasing EpiBranch
 
-1. Open a release pull request that sets the version in every place it is written, and folds the changelog fragments into `CHANGELOG.md` with `task changelog-release -- X.Y.Z`. This deletes the fragments; apply the `no changelog` label to the pull request. The places are:
+1. Open a release pull request that sets the version in every place it is written and folds the changelog fragments into `CHANGELOG.md` with `task changelog-release -- X.Y.Z`. The task deletes the fragments. Apply the `no changelog` label to the pull request. The places are:
    - `version` in `Project.toml`.
    - `version` and `date-released` in `CITATION.cff`. A test compares `version` with `Project.toml`.
    - The `[X.Y.Z]` reference link at the end of `CHANGELOG.md`, which the changelog task adds.
