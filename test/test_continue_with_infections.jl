@@ -497,7 +497,6 @@ end
     )
     @test zero_run.level[:all] == 0.0
     @test zero_run.hazard[:all] > 0
-    # The hazard before any infection does not depend on the count.
     one = continue_with_infections!(
         model, copy(state), Dict(:all => 1); max_time = 5.0, group = ind -> :all
     )

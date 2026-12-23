@@ -256,8 +256,10 @@ which are recomputed after each one. Each time is placed as if the hazards
 stayed at their values after the previous infection. The draw is therefore an
 approximation to the natural process conditioned on the counts when the hazards
 rise a lot within the step (a person infected early adds contacts that make a
-later infection more likely), and it is closest for short steps. Returns a
-dictionary with, for each group, the count divided by the summed hazard of its
+later infection more likely), and it is closest for short steps. Returns a named
+tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazard
+of the group's contacts over the step, and `level` the count divided by it (`NaN`
+if nothing was at risk).
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
