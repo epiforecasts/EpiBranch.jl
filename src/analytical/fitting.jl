@@ -594,7 +594,7 @@ const _LENGTH_SAFETY_MAX_CASES = 100_000
 function _chain_length_closed_loglik(
         data::ChainLengths, offspring, attrs, prog, obs;
         n_initial::Int = 1,
-        max_cases::Union{Int, Nothing} = nothing,
+        max_cases::Union{Int, Nothing, NoCases} = nothing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -607,7 +607,7 @@ function _chain_length_closed_loglik(
 end
 
 function _check_chain_length_model(attrs, prog, obs, max_cases, n_initial)
-    max_cases === nothing || throw(
+    max_cases isa Union{Nothing, NoCases} || throw(
         ArgumentError(
             "loglikelihood(ChainLengths, model) does not take `max_cases`: " *
                 "a cap on cases does not fix a chain's length. " *
@@ -629,7 +629,7 @@ end
 function _chain_length_model_loglik(
         data::ChainLengths, process, ivs, attrs, prog, obs, rec;
         n_initial::Int = 1,
-        max_cases::Union{Int, Nothing} = nothing,
+        max_cases::Union{Int, Nothing, NoCases} = nothing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
