@@ -424,7 +424,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             state, model, _forced_route(pick.infector, target, tau - pick.open),
             event_time; reconcile = false, rebuild
         )
-        rebuild = false
+        # Rebuild again when actions are queued, because they can pass the next contact.
+        rebuild = acting
         t = event_time
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
