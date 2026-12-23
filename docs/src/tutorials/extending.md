@@ -14,7 +14,7 @@ nothing beyond keyword arguments.
 
 The recipes below assume a little Julia: writing a function, and the
 `(rng, ind) -> ...` form of an anonymous function. [Julia for R
-users](../julia-for-r-users.md) covers what you need. The [Glossary](../glossary.md#Writing-extensions) defines the programming words used below (type, method, hook, risk, state).
+users](../julia-for-r-users.md) covers what you need. The [Glossary](../glossary.md#Writing-extensions) defines the programming terms used below (type, method, hook, risk, state).
 
 ## Choosing a tool
 
