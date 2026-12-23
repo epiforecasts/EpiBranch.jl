@@ -129,12 +129,8 @@ end
 
 # `E[i, B + 1]`: the escape of the set `B` from infector `i`, for every set not
 # containing `i`.
-#
-# The escape depends only on the kernels and multipliers of the pairs in `B`, so
-# `cache` shares it between sets, infectors and households with the same ones,
-# which with one kernel is just the size of `B`. A random window makes each
-# evaluation an integral.
-function _escape_table(kernels, mults, window, n::Int, cache::AbstractDict = Dict())
+# `cache` is keyed on the kernels and multipliers of the pairs in `B`.
+function _escape_table(kernels, mults, window, n::Int, cache::AbstractDict)
     E = ones(Float64, n, 1 << n)
     for i in 1:n, B in 1:((1 << n) - 1)
         (B >> (i - 1)) & 1 == 1 && continue
@@ -200,14 +196,7 @@ function _household_final_status_loglik(
         piProd[mask + 1] = piProd[(mask ⊻ lowbit) + 1] * pi_esc[trailing_zeros(mask) + 1]
     end
 
-    # `f[A + 1]`: the probability that exactly `A` ends up infected. Nobody
-    # outside `A` being infected from the community or by `A` has probability
-    # `piProd[Ac] * ∏_{i ∈ A} E[i, Ac]`, and it splits over the set `c ⊆ A` that
-    # is actually infected: the members of `A` not in `c` are uninfected, but
-    # their windows must still leave `Ac` alone, independently of everything
-    # about `c`. Unlike multiplying the probability that `c` is infected by the
-    # probability that it infects nobody outside, this is exact for a random
-    # window, where both depend on the same windows (Ball 1986).
+    # `f[A + 1]`: the probability that exactly `A` ends up infected (Ball 1986).
     f = Vector{Float64}(undef, full + 1)
     for A in 0:full
         Ac = full ⊻ A
@@ -286,9 +275,7 @@ either happens or not, independently of every other such contact (Ball 1986).
 Together these fix, for any subset of a household, the probability that it is
 exactly who ends up infected. The probability that nobody outside a subset is
 infected from the community or by the subset splits over the subset's own
-subsets, which gives a triangular system that is exact for a random `window`
-too, where a case's contacts share its window. Solving it for a household of
-`n` costs about 3ⁿ;
+subsets, a triangular system costing about 3ⁿ for a household of `n`;
 evaluating the likelihood of `data` sums the resulting probability over every subset consistent
 with what was observed, `2^k` of them for `k` members of unknown status.
 
