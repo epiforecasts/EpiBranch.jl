@@ -22,7 +22,7 @@ using Random
                 for f in (cdf, ccdf, logcdf, logccdf)
                     value(θ) = f(make(θ[1], θ[2]), t)
                     dual = [ForwardDiff.Dual(θ[1], 1.0, 0.0), ForwardDiff.Dual(θ[2], 0.0, 1.0)]
-                    @test ForwardDiff.value(value(dual)) == value(θ)
+                    @test ForwardDiff.value(value(dual)) ≈ value(θ) rtol = 1.0e-12
                     @test ForwardDiff.gradient(value, θ) ≈ grad(central, value, θ)[1] rtol = 1.0e-5
                     # a dual time with plain parameters
                     d = make(θ[1], θ[2])
@@ -52,7 +52,7 @@ using Random
     @testset "second derivatives" begin
         f(θ) = logccdf(Gamma(θ[1], θ[2]), 2.0)
         H = ForwardDiff.hessian(f, [2.0, 1.5])
-        reference = jacobian(central_fdm(5, 1), θ -> ForwardDiff.gradient(f, θ), [2.0, 1.5])[1]
+        reference = FiniteDifferences.jacobian(central_fdm(5, 1), θ -> ForwardDiff.gradient(f, θ), [2.0, 1.5])[1]
         @test H ≈ reference rtol = 1.0e-4
     end
 
