@@ -1032,7 +1032,6 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test end_of_outbreak_probability(Poisson(R), GT, 0.0) ≈ exp(-R)
             @test end_of_outbreak_probability(Poisson(R), GT, Inf) == 1.0
 
-            # k = Inf is the Poisson limit, including for large finite k and for clusters.
             for τ in (0.0, 5.0, 20.0, Inf)
                 @test end_of_outbreak_probability(R, Inf, GT, τ) ==
                     end_of_outbreak_probability(Poisson(R), GT, τ)
@@ -1045,7 +1044,6 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
                 end_of_outbreak_probability(Poisson(R), GT, 4.0)
             @test end_of_outbreak_probability(0.0, 0.5, GT, 5.0) == 1.0
 
-            # Invalid R or k is an error.
             @test_throws ArgumentError end_of_outbreak_probability(R, -1.0, GT, 5.0)
             @test_throws ArgumentError end_of_outbreak_probability(R, 0.0, GT, 5.0)
             @test_throws ArgumentError end_of_outbreak_probability(-1.0, k, GT, 5.0)

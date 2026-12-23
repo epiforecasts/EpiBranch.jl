@@ -222,11 +222,8 @@ function end_of_outbreak_probability(
     )
     all(>=(0), secondary_cases) ||
         throw(ArgumentError("secondary_cases must be non-negative"))
-    # With Poisson offspring (k = Inf) the cases already caused say nothing
-    # about further ones, so the exponent is 1.
-    power(a) = isinf(k) ? 1.0 : (k + a) / k
     return prod(
-        end_of_outbreak_probability(R, k, generation_time, τ)^power(a)
+        end_of_outbreak_probability(R, k, generation_time, τ)^(isinf(k) ? 1.0 : (k + a) / k)
             for (τ, a) in zip(τs, secondary_cases)
     )
 end
