@@ -606,8 +606,9 @@ function BranchingProcess(
         offspring::Distribution, gt;
         population = NoPopulation(), population_size = NoPopulation(),
         introductions = nothing,
-        calendar = nothing
+        calendar = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     return BranchingProcess(
         (Infectiousness(offspring; kernel = gt, calendar),); population, population_size,
         introductions
@@ -619,8 +620,9 @@ function BranchingProcess(
         offspring::Distribution;
         population = NoPopulation(), population_size = NoPopulation(),
         introductions = nothing,
-        calendar = nothing
+        calendar = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     return BranchingProcess(
         (Infectiousness(offspring; calendar),); population, population_size, introductions
     )
@@ -632,8 +634,9 @@ function BranchingProcess(
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
         introductions = nothing,
-        calendar = nothing
+        calendar = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     return BranchingProcess(
         (Infectiousness(offspring; kernel = gt, calendar),); n_types, population,
         population_size, type_labels, introductions
@@ -645,8 +648,9 @@ function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        introductions = nothing
+        introductions = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),

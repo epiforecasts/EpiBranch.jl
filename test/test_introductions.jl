@@ -475,3 +475,30 @@ end
         @test_throws ArgumentError HouseholdFinalStatuses(status; host_times = (; group = [1, 2]))
     end
 end
+
+@testset "Removed introduction keywords name their replacement" begin
+    kernel = Exponential(3.0)
+    adjacency = [[2], [1, 3], [2]]
+    window = RouteWindow(:community; kernel, reach = adjacency)
+    builders = Dict(
+        "BranchingProcess" => kw -> BranchingProcess(Poisson(0.8), Gamma(2.0, 2.0); kw...),
+        "BranchingProcess (no interval)" => kw -> BranchingProcess(Poisson(0.8); kw...),
+        "NetworkProcess" => kw -> NetworkProcess(adjacency, kernel; kw...),
+        "HouseholdProcess" => kw -> HouseholdProcess(fill(4, 5), kernel; kw...),
+        "RoutedNetwork" => kw -> RoutedNetwork([window]; kw...),
+    )
+    for (name, build) in builders, (key, target) in (
+            (:importations, "IntroducedCases"), (:external_hazard, "IntroductionHazard"),
+            (:community_end, "IntroductionHazard"),
+        )
+        err = try
+            build((; key => 1.0)); nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin(string(key), err.msg)
+        @test occursin(target, err.msg)
+    end
+    @test_throws ArgumentError BranchingProcess(Poisson(0.8); nonsense = 1)
+end

@@ -126,8 +126,9 @@ end
 
 function RoutedNetwork(
         windows::AbstractVector{<:RouteWindow};
-        from = nothing, introductions = nothing, n = nothing
+        from = nothing, introductions = nothing, n = nothing, kwargs...
     )
+    _reject_removed_keywords("RoutedNetwork", kwargs)
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
         if proposes_own_contacts(w.reach)
