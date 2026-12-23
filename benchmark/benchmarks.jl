@@ -96,7 +96,7 @@ SUITE["simulation: branching process, counts"] = @benchmarkable simulate(
     rng = StableRNG(1)
 )
 
-const BP_CLINICAL =clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
+const BP_CLINICAL = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
 const BP_ISOLATION = Isolation(
     delay = LogNormal(1.0, 0.5), duration = Inf
 )
