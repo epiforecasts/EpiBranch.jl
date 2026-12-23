@@ -39,7 +39,7 @@ Run a model and see what interventions do to it.
 
 ### Choose a model
 
-Pick the transmission model that matches who can infect whom.
+Pick the transmission model that fits the contact structure of the population.
 
 - **Start here:** [Multi-type models](tutorials/multi-type.md): the branching process with groups such as age bands.
 - [Network models](tutorials/networks.md): a fixed contact network.

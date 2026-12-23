@@ -157,7 +157,7 @@ distribution. See [Inference](tutorials/inference.md).
 Programming words used in [Extending EpiBranch](tutorials/extending.md).
 
 **Type (`struct`).** A named record holding the parameters of something you
-add, such as a border closure's leakage. `struct BorderClosure <: AbstractIntervention ... end` declares one; `<: AbstractIntervention` tells the package it is an intervention and where to use it.
+add, such as the leakage of a border closure. `struct BorderClosure <: AbstractIntervention ... end` declares one; `<: AbstractIntervention` tells the package it is an intervention and where to use it.
 
 **Method.** One version of a package function, written for your type. `EpiBranch.competing_risk(bc::BorderClosure, ...) = ...` tells the package's `competing_risk` what a border closure does. Writing methods like this is how you extend EpiBranch: you never edit its source.
 
