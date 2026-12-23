@@ -81,7 +81,8 @@ interventions of the model. `layout`, as for the household likelihood, is a layo
 built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
 model; `condition_on` is then ignored. An intervention of a `ModelSpec` whose
 [`risk_applies`](@ref EpiBranch.risk_applies) differs between the model's routes,
-such as one wrapped in [`OnRoutes`](@ref), is refused.
+is refused, and so is any intervention wrapped in [`OnRoutes`](@ref), even one
+naming every route.
 """
 function Distributions.loglikelihood(
         data::RoutedNetworkInfections, model::RoutedNetwork;
@@ -106,6 +107,14 @@ function Distributions.loglikelihood(
     )
     validate_infection_likelihood(model)
     for iv in model.interventions
+        any(w -> w isa OnRoutes, _wrapped_interventions(iv)) && throw(
+            ArgumentError(
+                "the routed-network likelihood cannot represent an intervention wrapped in " *
+                    "`OnRoutes`: it records no removal stretch per route, so the fit would " *
+                    "treat the intervention as if it never removed anyone. Use " *
+                    "pairwise_surv_loglik with an explicit effective kernel instead."
+            )
+        )
         answers = Bool[risk_applies(iv, w) for w in model.process.windows]
         allequal(answers) && continue
         throw(
