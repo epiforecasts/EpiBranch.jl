@@ -588,6 +588,19 @@ end
         @test same(state, deep)
     end
 
+    @testset "a copied continuation shares its interventions and copies its buffers" begin
+        state = start()
+        c = state.continuation
+        d = deepcopy(c)
+        @test d.interventions === c.interventions
+        @test d.transmission === c.transmission
+        @test d.buffers !== c.buffers
+        for name in (:best, :processed, :represents, :head, :openings, :proposals, :pending_actions)
+            @test getfield(d.buffers, name) !== getfield(c.buffers, name)
+            @test isequal(getfield(d.buffers, name), getfield(c.buffers, name))
+        end
+    end
+
     @testset "a copy of a network run shares the contact network" begin
         adjacency = [[mod1(i - 1, 300), mod1(i + 1, 300)] for i in 1:300]
         net = ModelSpec(

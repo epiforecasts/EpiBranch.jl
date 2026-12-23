@@ -463,10 +463,10 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     _compact_openings!(c.buffers.openings, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
-        map(fieldnames(_RaceContinuation)) do name
-            name in (:rts, :watches, :projections) ? getfield(original, name) :
-                name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
-        end...
+        original.rts, c.members, c.contacts, c.introduction,
+        original.watches, original.projections, c.max_generation, c.stopping_rules,
+        c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
+        c.interventions, _StepMarker(unwrapped, infectors)
     )
     return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in infections)
 end
