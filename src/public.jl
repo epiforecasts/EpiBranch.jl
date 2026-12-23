@@ -29,7 +29,8 @@ public admit_actions!, admit_trace_actions!, is_ring_hop, flag_for_isolation!,
 public reported_value
 # The built-in risk sources the guides link to, and the kernel trait for a
 # kernel with mass at infinity.
-public HostImmunity, AbortedInfection, infinite_draw_is_final
+public HostImmunity, HostSusceptibility, InfectorInfectiousness, InfectiousSource,
+    AbortedInfection, infinite_draw_is_final
 # End an infection early from any intervention hook, and read when it ended.
 public abort_infection!, infection_aborted_time
 
@@ -67,7 +68,11 @@ public resume_route!, resumable_route
 # `MassAction` reach for a closed population (what `HomogeneousProcess` and
 # `MixingProcess` build), and the hazard schedule a pairwise likelihood reads
 # for it.
-public MassAction, mass_action_schedule
+public MassAction, mass_action_schedule, calendar_bound
+
+# A contact-interval kernel with no-contact draws that stop early defines
+# `remaining_hazard`.
+public remaining_hazard
 
 # Transmission-model interface. A new process subtypes `TransmissionModel`
 # and extends these seam methods:

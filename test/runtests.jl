@@ -90,6 +90,7 @@ const TEST_GROUPS = (
         "test_capacity_constrained.jl",
         "test_held_capacity.jl",
         "test_public_coordination.jl",
+        "test_guide_names_public.jl",
         "test_intervention_actions.jl",
         "test_competing_risks.jl",
         "test_ct_seams.jl",
