@@ -608,9 +608,8 @@ Leaving it out is unsafe where a pair's contact interval allows unboundedly
 many contacts within the window, as a truncated generation interval does: one
 part that has not declared it stops the simulation reading any release for
 that pair, and a model that ran without this intervention then stops with an
-error with it. Under an unbounded contact interval leaving it out changes
-nothing, so the error appears only on models whose contact interval allows
-unboundedly many contacts within the window.
+error with it. Under an unbounded contact interval, leaving it out changes
+nothing.
 
 A removal that sometimes never lets its person back should also define
 [`infectious_removal_time`](@ref EpiBranch.infectious_removal_time), returning
