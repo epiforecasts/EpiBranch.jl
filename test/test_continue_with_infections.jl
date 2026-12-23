@@ -536,7 +536,7 @@ end
         @test_throws ArgumentError continue_with_infections!(
             model, state, [(id = first_.id, time = first_.time, infector = stranger)]; max_time = 5.0
         )
-        # The infector has recovered by the time of the infection, which is inside the step.
+        # The infection falls inside the step. The infector has recovered by then.
         short = ModelSpec(
             NetworkProcess(adjacency, Exponential(5.0));
             progression = [Transition(:recovered; from = :infection, delay = 2.0, terminal = true)]
