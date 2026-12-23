@@ -57,8 +57,8 @@ returns a real number. `kwargs` go to `simulate`, except that `max_time`,
 `max_cases`, `max_generations` and `stopping_rules` are refused: they censor the
 record, which the likelihood does not model. Throws an `ArgumentError` if a
 parameter enters an intervention other than a vaccination (for example its
-delay), the progression or the attributes, or if the score of a parameter is zero in every
-run. Needs `ForwardDiff` loaded.
+delay), the progression or the attributes, or if the score of a parameter is
+zero in every run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
