@@ -1,6 +1,6 @@
 # EpiBranch.jl
 
-**EpiBranch.jl** is a [Julia](https://julialang.org/) package for asking how an outbreak grows from a few introduced cases, and what isolation, contact tracing or vaccination would do to it. It simulates outbreaks as branching processes, calculates exact results where they exist (extinction probability, chain-size distributions, the share of transmission caused by the most infectious cases), and fits the same models to outbreak data.
+**EpiBranch.jl** is a [Julia](https://julialang.org/) package for studying the growth of an outbreak from a few introduced cases and the effect of isolation, contact tracing or vaccination on it. It simulates outbreaks as branching processes, calculates exact results where they exist (extinction probability, chain-size distributions, the share of transmission caused by the most infectious cases), and fits the same models to outbreak data.
 
 ## Quick start
 
@@ -44,19 +44,19 @@ epicurve(results)
 
 The [Getting started](tutorials/getting-started.md) tutorial goes through each step. [How it works](how-it-works.md) shows what the model does for each case and what its parts are. If Julia syntax is new, see [Julia for R users](julia-for-r-users.md).
 
-## Where to find things
+## Map of the documentation
 
-- **Learn the package:** [Installation](installation.md), [Julia for R users](julia-for-r-users.md) and the [Getting started](tutorials/getting-started.md) tutorial.
-- **Control measures:** [isolation and contact tracing](tutorials/interventions.md), [vaccination](tutorials/vaccination.md) and [budgets and schedules](tutorials/intervention-support.md).
-- **Other transmission models:** [multi-type](tutorials/multi-type.md), [network](tutorials/networks.md) and [household](tutorials/households.md) models.
-- **Outputs:** [line lists and contact tables](tutorials/linelist.md), [chain statistics](tutorials/chains.md) and [exact results](tutorials/analytical.md).
-- **Fitting to data:** [choosing an inference method](tutorials/inference-overview.md).
-- **Adding your own pieces:** [Extending EpiBranch](tutorials/extending.md).
-- **Reference:** the [Glossary](glossary.md), [Design](design.md), [API reference](api.md) and [Coming from R packages](from-r-packages.md).
+- Learn the package: [Installation](installation.md), [Julia for R users](julia-for-r-users.md) and the [Getting started](tutorials/getting-started.md) tutorial.
+- Control measures: [isolation and contact tracing](tutorials/interventions.md), [vaccination](tutorials/vaccination.md) and [budgets and schedules](tutorials/intervention-support.md).
+- Other transmission models: [multi-type](tutorials/multi-type.md), [network](tutorials/networks.md) and [household](tutorials/households.md) models.
+- Outputs: [line lists and contact tables](tutorials/linelist.md), [chain statistics](tutorials/chains.md) and [exact results](tutorials/analytical.md).
+- Fitting to data: [choosing an inference method](tutorials/inference-overview.md).
+- Adding your own pieces: [Extending EpiBranch](tutorials/extending.md).
+- Reference: the [Glossary](glossary.md), [Design](design.md), [API reference](api.md) and [Coming from R packages](from-r-packages.md).
 
 ## Origins
 
-EpiBranch brings together what five R packages do:
+EpiBranch brings together the functions of five R packages:
 
 - [ringbp](https://github.com/epiforecasts/ringbp): whether isolation and contact tracing contain an outbreak;
 - [simulist](https://github.com/epiverse-trace/simulist): simulated line lists and contact tracing data;

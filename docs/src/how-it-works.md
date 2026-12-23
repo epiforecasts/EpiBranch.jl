@@ -1,6 +1,6 @@
 # How it works
 
-This page shows the two ideas the rest of the documentation builds on: how a case infects others, and which parts make up a model.
+This page shows the two ideas the rest of the documentation builds on: how a case infects others, and the parts of a model.
 
 ## What happens to one case
 
@@ -91,11 +91,11 @@ A [`ModelSpec`](@ref) holds one transmission model and up to four other parts. O
 </svg>
 ```
 
-- **Transmission model:** who could infect whom, and nothing else. The alternatives are a [`BranchingProcess`](@ref) and the fixed-population models (homogeneous, household, network and mixing).
-- **`attributes`:** who the people are (age, incubation period, susceptibility, infectiousness).
-- **`progression`:** the clinical course of each case, such as symptom onset, hospital admission, recovery or death.
-- **`interventions`:** what is done about it, such as isolation, contact tracing and vaccination.
-- **Observation:** how cases are seen, through per-case reporting, a case definition and chain-level recording.
+- Transmission model: who could infect whom. The alternatives are a [`BranchingProcess`](@ref) and the fixed-population models (homogeneous, household, network and mixing).
+- `attributes`: who the people are (age, incubation period, susceptibility, infectiousness).
+- `progression`: the clinical course of each case, such as symptom onset, hospital admission, recovery or death.
+- `interventions`: what is done about it, such as isolation, contact tracing and vaccination.
+- Observation: how cases are seen, through per-case reporting, a case definition and chain-level recording.
 
 The same model feeds three outputs. [`simulate`](@ref) runs it. Exact results, such as the extinction probability and chain-size distribution, are calculated from it where the offspring distribution allows. `loglikelihood` fits it to data.
 
