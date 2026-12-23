@@ -1,0 +1,1 @@
+`score_function_gradient` now refuses `stopping_rules` and `max_generations`, which censor the infection record like `max_time`, and a parameter that enters the progression or the attributes. It retries a perturbation with the step reversed only after a `DomainError` or `ArgumentError` from `build`.

@@ -156,6 +156,37 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(build, [3.0], _final_size; n_runs = 3, max_cases = 5)
     end
 
+    @testset "stopping rules and generation caps are refused" begin
+        adj = [[2], [1, 3], [2]]
+        build(θ) = ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        @test_throws r"stopping_rules" score_function_gradient(
+            build, [3.0], _final_size; n_runs = 3, stopping_rules = [MaxTime(3.0)]
+        )
+        @test_throws r"max_generations" score_function_gradient(
+            build, [3.0], _final_size; n_runs = 3, max_generations = 2
+        )
+    end
+
+    @testset "a parameter that enters the progression is refused" begin
+        adj = [[2, 3], [1, 3, 4], [1, 2, 5], [2, 5, 6], [3, 4, 7], [4, 7], [5, 6, 8], [7]]
+        build(θ) = ModelSpec(
+            NetworkProcess(adj, Exponential(θ[1])); progression = _sir(θ[1])
+        )
+        @test_throws r"parameter 1 enters the progression" score_function_gradient(
+            build, [3.0], _final_size; n_runs = 20, n_initial = 1
+        )
+    end
+
+    @testset "an error other than a domain error in build is not swallowed" begin
+        adj = [[2], [1, 3], [2]]
+        function build(θ)
+            # Only the plain perturbed build fails, so a swallowed error would go unseen.
+            θ[1] isa Float64 && θ[1] > 3.0 && error("bug in build")
+            return ModelSpec(NetworkProcess(adj, Exponential(θ[1])); progression = _sir(4.0))
+        end
+        @test_throws ErrorException score_function_gradient(build, [3.0], _final_size; n_runs = 3)
+    end
+
     @testset "n_runs below two is refused" begin
         build(θ) = ModelSpec(NetworkProcess([[2], [1]], Exponential(θ[1])); progression = _sir(4.0))
         @test_throws ArgumentError score_function_gradient(build, [3.0], _final_size; n_runs = 1)
