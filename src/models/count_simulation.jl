@@ -464,9 +464,7 @@ function _infections_due(s::CountSimulationState, ::OffspringCountRule)
     return due
 end
 
-# At a time cut a run is extinct only if no infection from the cases so far can
-# still be due. The flag then holds for every continuation: it is a property of
-# the state, not of a draw that a continuation would make again independently.
+# At a time cut a run is extinct only if no infection can still be due.
 _none_due(s::CountSimulationState) = !(_infections_due(s, first(s.rule.channels)) > 0)
 
 # Drop the cohorts that are beyond the support of the generation time.
