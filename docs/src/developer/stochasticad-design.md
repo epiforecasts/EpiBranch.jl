@@ -27,7 +27,7 @@ Two different parameters are called "tracing" in this page. The probability of t
 
 `decision_gradient` covers decision 3 where a probability blocks the contact (a leaky or all-or-nothing vaccine, leaky isolation) and every other draw against a probability: vaccine coverage, test sensitivity, transition and asymptomatic probabilities, tracing coverage. The engine draws each such decision through two hooks, `_draw_decision` and `_draw_below`, whose defaults are `rand(rng, Bernoulli(p)) == 1` and `rand(rng) < p`. The extension overloads them for a recording generator. With a stochastic triple as the probability it draws `rand(Bernoulli(p))` and keeps the draw. Contact tracing draws through `_draw_traced`, which defaults to `_draw_below`.
 
-The rest of the run is a pure function of the seed, the parameters and the value of each decision. The alternative of a decision is therefore a rerun from the seed with that decision forced. Only the decision that differs from the original run is forced; the others are drawn again from the stream. The extension wraps this rerun in `propagate`, with the kept draws as its argument. The estimate is `derivative_contribution` of the result, as `derivative_estimate` takes it (the extension calls `stochastic_triple` to keep the outcome of the run as well). `propagate` only calls the function on the original draws and on the alternative it picks, so the queue, the tracing records, the ring state and the capacity wrappers need no copy.
+The rest of the run is a pure function of the seed, the parameters and the value of each decision. The alternative of a decision is therefore a rerun from the seed with that decision forced. Only the decision that differs from the original run is forced; the others are drawn again from the stream. The extension wraps this rerun in `propagate`, with the kept draws as its argument. The estimate is `derivative_contribution` of the result, as `derivative_estimate` takes it (the extension calls `stochastic_triple` to keep the outcome of the run as well).
 
 Each draw is `Bernoulli(p)` with `p` a stochastic triple. A draw that came up 0 with `p' > 0` has the alternative 1 with weight `p' / (1 - p)`, and a draw that came up 1 with `p' < 0` has the alternative 0 with weight `-p' / p`. StochasticAD keeps one alternative per run, picked with probability proportional to its weight, and the estimate of a run is the change in the outcome under that alternative times the total weight. The estimator is unbiased for a parameter that acts only through such probabilities.
 
@@ -35,7 +35,7 @@ The checks are a pair with a known derivative (`-λ d exp(-λ d (1 - e))` for th
 
 ### Keyed streams
 
-`decision_gradient` runs on `CommonRandomNumbers`. The yes/no decisions of the race (a contact blocked by a risk, tracing, a vaccine's take and its symptom protection) draw from `stream(rng, id, purpose)` keyed by their person or pair, and so does the contact draw of a pair. The original run and each alternative therefore use the same uniforms, and the difference between them is due to the changed decision alone.
+`decision_gradient` runs on `CommonRandomNumbers`. The yes/no decisions of the race (a contact blocked by a risk, tracing, a vaccine's take and its symptom protection) draw from `stream(rng, id, purpose)` keyed by their person or pair, and so does the contact draw of a pair. The original run and each alternative use the same uniforms.
 
 ### Parameters in the law of a time
 
@@ -53,7 +53,7 @@ A risk that starts or ends at a time (`_constant_threshold`) is compared with th
 
 The estimator is unbiased for outcomes that depend on the run only through who is infected. The checks with known answers are the pair (`d exp(−λ d)`), a path network (`1 + Σ q^k` over the distance `k`) and two seeds competing for a third person (`θ/(θ + 1) (1 − exp(−(θ + 1) d))`, the probability that the first contact is from the faster seed and inside the period). A ring with chords, so with cycles, is checked against a finite difference, with and without a cap on cases and an isolation that closes the window.
 
-Against the score-function estimator on a ring of 150 people with chords and a final size outcome, the estimates agree. The standard error of this estimator is about 1.7 to 1.9 times larger over the same number of runs, which also take two to three times as long. It does not beat the score function where that applies, but it applies where the score function does not, in particular with `max_cases`, which the score function refuses.
+Against the score-function estimator on a ring of 150 people with chords and a final size outcome, the estimates agree. The standard error of this estimator is about 1.7 to 1.9 times larger over the same number of runs, which take two to three times as long. It applies where the score function does not, such as with `max_cases`.
 
 ### The isolation delay
 
@@ -87,7 +87,7 @@ Then `E[g] = p E[g | D = 1] + (1 − p) E[g | D = 0]`, so
 d E[g] / dθ = p' (E[g | D = 1] − E[g | D = 0]) + p d E[g | D = 1] / dθ + (1 − p) d E[g | D = 0] / dθ.
 ```
 
-StochasticAD's Bernoulli gives the first term. The last two terms are the pathwise derivatives of the conditional draws, held in the dual part of the triple. Because `p'` includes the movement of the threshold, no boundary term is added. This holds for a threshold that is continuous in `θ`, which includes `min(dt, best)`.
+StochasticAD's Bernoulli gives the first term. The last two terms are the pathwise derivatives of the conditional draws, held in the dual part of the triple. This holds for a threshold that is continuous in `θ`, which includes `min(dt, best)`.
 
 With `ℓ = logccdf(F, c)`, so that `1 − p = exp(ℓ)`:
 
@@ -96,7 +96,7 @@ With `ℓ = logccdf(F, c)`, so that `1 − p = exp(ℓ)`:
 - Given `D = 1`, `T = invlogccdf(F, log1p(V expm1(ℓ)))`.
 - The weights are `p' / (1 − p) = −ℓ'` for the alternative `D = 1`, and `−p' / p = ℓ' exp(ℓ) / (−expm1(ℓ))` for the alternative `D = 0`.
 
-`log1p` and `expm1` keep the split precise as `p` approaches 1. Both branches take `T` from the same `V`, so the alternative of a run reuses the uniform of the original. The law needs a `logccdf` and an `invlogccdf` (or a `cdf` and a `quantile`) that are differentiable in the parameters, as the exponential and Weibull laws have.
+`log1p` and `expm1` keep the split precise as `p` approaches 1. The law needs a `logccdf` and an `invlogccdf` (or a `cdf` and a `quantile`) that are differentiable in the parameters, as the exponential and Weibull laws have.
 
 ### Which comparisons belong to a draw
 
@@ -108,7 +108,7 @@ A comparison of two quantities that are both already realised has no draw to att
 - A comparison of two times fixed by earlier draws, such as the start of an isolation against the end of a window set at the same step.
 - A comparison of a time with an atom, such as a fixed delay against a fixed generation time.
 
-The engine refuses these for a kernel parameter, as listed under "Refused". A model outside the implemented slice is not called unbiased.
+The engine refuses these for a kernel parameter, as listed under "Refused".
 
 ### Checks with known answers
 
@@ -137,7 +137,7 @@ Nothing in this section is built. Each item is refused today with an `ArgumentEr
 
 Tracing adds three decisions to the race, all made in `trace_contacts!` and the actions it admits:
 
-1. Whether a contact is traced. `traces` compares a uniform draw with the tracing probability. This is implemented: `traces` returns the integer draw, which the engine tests with `iszero`, so that StochasticAD does not fail with "Output of boolean predicate cannot depend on input".
+1. Whether a contact is traced. `traces` compares a uniform draw with the tracing probability. This is implemented: `traces` returns the integer draw, which the engine tests with `iszero`.
 2. When the tracing happens. The trace time is the trigger time plus a sampled delay, and it is compared with other times: the contact's infection time, its own transmission times and `not_before`. Only the delay is differentiated today, by the score function.
 3. Whether a traced contact is isolated before they transmit. A quarantine or isolation action starts at the trace time and enters the contact's `competing_risk` as a timed risk, compared with the contact time.
 
@@ -172,7 +172,7 @@ Which route infects a person is recorded as `:infection_route`, and it fixes whi
 
 ### Benchmark and targets
 
-Derivatives of the containment probability and the final size would be taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ` give an infection probability of `θ / (θ + g)`. Sigmoid relaxations of the comparison are biased and belong in the benchmark as a baseline. If the estimator is no better than the score function on these targets, it stays in the benchmark.
+Derivatives of the containment probability and the final size would be taken with respect to the isolation delay, the tracing coverage and the vaccine protection, each compared with a finite difference of the mean over common random numbers. The window and a timed risk are also checked on a pair with a closed form: an exponential contact time of mean `g` and an exponential infectious period or isolation delay of mean `θ` give an infection probability of `θ / (θ + g)`. Sigmoid relaxations of the comparison are biased and belong in the benchmark as a baseline.
 
 ## Not covered
 
