@@ -419,8 +419,8 @@ _reaches_cap(by_class, g) =
 # Whether the last cohorts that can still infect anyone are all empty.
 _count_exhausted(s::CountSimulationState) = _count_exhausted(s, s.rule)
 
-# `rules` is passed in because the field is abstractly typed: reading it once
-# here keeps the loop below type-stable.
+# The `rule` field is abstractly typed. Reading it once in the caller and passing
+# it in keeps the loop below type-stable.
 function _count_exhausted(s::CountSimulationState, rules::CountRules)
     g = s.max_generation
     for d in max(0, s.day - _max_lag(rules) + 1):(s.day)
