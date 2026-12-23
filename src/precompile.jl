@@ -1,7 +1,6 @@
 using PrecompileTools: @compile_workload, @setup_workload
 
-# Runs the common entry points once at precompilation, with the default
-# random number generator the engine specialises on.
+# Keep the default random number generator: the engine specialises on it.
 @setup_workload begin
     @compile_workload begin
         bp = BranchingProcess(NegBin(2.5, 0.16), LogNormal(1.6, 0.5))
