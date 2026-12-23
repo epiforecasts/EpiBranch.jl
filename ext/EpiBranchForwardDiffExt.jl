@@ -101,17 +101,43 @@ function _incomplete_cdf(profile, τ)
     return integral + (exact - EpiBranch._plain(integral))
 end
 
-# Values are the plain ones; only the derivatives come from `_incomplete_cdf`.
+# The survival function over its plain value, as the integral of the density
+# above `τ` divided by that value. The derivatives come from the upper tail
+# directly rather than from one minus the cdf, which would carry the cdf's
+# quadrature error into a small survival function, and the scaling keeps the
+# integrand finite where the survival function underflows. Its value is one.
+function _tail_ratio(profile, τ, plain)
+    top = maximum(profile)
+    (τ <= 0 || τ >= top) && return one(EpiBranch.pdf(profile, τ) * τ)
+    if isfinite(top)
+        w = top - τ
+        integral = w * first(
+            quadgk(
+                u -> exp(EpiBranch.logpdf(profile, τ + w * u) - plain), 0.0, 1.0; norm = _dual_norm
+            )
+        )
+    else
+        integral = first(
+            quadgk(
+                s -> exp(EpiBranch.logpdf(profile, τ + s) - plain), 0.0, Inf; norm = _dual_norm
+            )
+        )
+    end
+    return one(integral) + (integral - EpiBranch._plain(integral))
+end
+
+# Values are the plain ones; only the derivatives come from `_tail_ratio`.
 function _incomplete_ccdf(profile, τ)
-    c = _incomplete_cdf(profile, τ)
-    return EpiBranch.ccdf(_plain_profile(profile), EpiBranch._plain(τ)) - (c - EpiBranch._plain(c))
+    S = EpiBranch.ccdf(_plain_profile(profile), EpiBranch._plain(τ))
+    S == 0 && return _tail_ratio(profile, τ, 0.0) * S
+    return S * _tail_ratio(profile, τ, log(S))
 end
 
 function _incomplete_logccdf(profile, τ)
-    S = _incomplete_ccdf(profile, τ)
     plain = EpiBranch.logccdf(_plain_profile(profile), EpiBranch._plain(τ))
-    plain == -Inf && return convert(typeof(S), -Inf)
-    return plain + (log(S) - EpiBranch._plain(log(S)))
+    R = _tail_ratio(profile, τ, plain)
+    plain == -Inf && return convert(typeof(R), -Inf)
+    return plain + log(R)
 end
 
 function _incomplete_logcdf(profile, τ)

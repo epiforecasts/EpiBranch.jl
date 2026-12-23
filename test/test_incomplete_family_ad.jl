@@ -34,6 +34,10 @@ using Random
     @testset "values and edges" begin
         g(θ) = logccdf(Gamma(2.0, θ[1]), 40.0)
         @test ForwardDiff.gradient(g, [1.5]) ≈ grad(central, g, [1.5])[1] rtol = 1.0e-5
+        for t in (400.0, 4000.0)
+            deep(θ) = logccdf(Gamma(2.0, θ[1]), t)
+            @test ForwardDiff.gradient(deep, [1.5]) ≈ grad(central, deep, [1.5])[1] rtol = 1.0e-5
+        end
         @test ForwardDiff.derivative(s -> cdf(Gamma(2.0, s), 0.0), 1.0) == 0
         @test ForwardDiff.derivative(s -> logccdf(Gamma(2.0, s), 0.0), 1.0) == 0
         @test ForwardDiff.derivative(s -> ccdf(Beta(2.0, s), 1.5), 1.0) == 0
