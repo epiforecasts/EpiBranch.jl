@@ -22,7 +22,7 @@ A `rate` draws the arrivals as a Poisson process over the run, which needs a
 finite end: `max_time` or `until`. `until` is the last day an arrival can
 happen; later `times` are dropped.
 
-A run paused at `max_time` with arrivals still due is not extinct. Continuing it with `simulate(model, state; max_time)` draws the arrivals up to the new `max_time`.
+A run paused with arrivals still due is not extinct; continuing it draws the arrivals up to the new `max_time`.
 
 Arrivals come in addition to the index cases at time 0 and are recorded with
 `:infection_route = :arrival`, whereas cases from an
@@ -204,8 +204,7 @@ function _race_introduction(model)
     return (prepare_community_hazard(hazard), _community_end(model))
 end
 
-# The days after `from` on which introduced cases arrive, within `until` and
-# `max_time`.
+# The days in `(from, max_time]` on which introduced cases arrive.
 function _arrival_times(cases::IntroducedCases, from::Real, max_time::Real, rng)
     horizon = min(cases.until, Float64(max_time))
     cases.times === nothing && !isfinite(horizon) && throw(

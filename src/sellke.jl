@@ -1101,8 +1101,6 @@ function _sellke_race_typed!(
         # slot its position in `openings` implies.
         live && _watch_opening!(watch, 0, false)
     end
-    # Arrivals still due after `max_time` are queued when a continuation draws
-    # them, which needs their opening to exist.
     due = introduced !== nothing && _arrivals_due(introduced, max_time)
     if resume === nothing && (!isempty(arrivals) || (due && _queues_arrivals(members)))
         push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
@@ -1565,8 +1563,6 @@ function _finish_race!(
 end
 _finish!(route_targets, race, stop_t, extinct, cut_by_max_time) = nothing
 
-# A resumed race queues the arrivals the pause left out, as events for a model
-# that picks the host on the day, or as new people for a branching process.
 _queues_arrivals(members) = true
 function _resume_arrivals!(members, race, rts, times, live)
     T = eltype(race.best)
@@ -2338,8 +2334,8 @@ per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
 or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
 `introduction`, `arrivals`, `introduced`, `seeded`, `watches`, `projections`,
-`recorder`. `introduced` is the model's [`IntroducedCases`](@ref), which lets a
-paused race count arrivals still due as pending and draw more when continued.
+`recorder`. `introduced` is the model's [`IntroducedCases`](@ref); without it a
+continued race draws no further arrivals.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},

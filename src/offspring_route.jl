@@ -196,8 +196,6 @@ function _offspring_window(w::Infectiousness)
     )
 end
 
-# The arrivals of a branching process are people created when the race resumes,
-# each at a place of its own that no case drew.
 _queues_arrivals(::_Tree) = false
 function _resume_arrivals!(tree::_Tree{T}, race, rts, times, live) where {T}
     (; state) = race
