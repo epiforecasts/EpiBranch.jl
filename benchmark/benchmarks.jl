@@ -90,6 +90,11 @@ SUITE["simulation: branching process"] = @benchmarkable simulate(
     n_initial = 5, max_cases = 2000, rng = StableRNG(1)
 )
 
+# Many short chains, where the fixed cost of each run dominates.
+SUITE["simulation: branching process, 1000 short chains"] = @benchmarkable simulate(
+    $(BranchingProcess(NegBin(0.8, 0.5))), 1000; rng = StableRNG(1)
+)
+
 const BP_CLINICAL = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
 const BP_ISOLATION = Isolation(
     delay = LogNormal(1.0, 0.5), duration = Inf
