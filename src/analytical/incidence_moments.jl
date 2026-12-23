@@ -56,9 +56,7 @@
 # to the mean of the delay's cdf over the sub-step `(l, l + 1) / substeps`. Cases
 # are infected throughout a step. Binning the delay directly onto
 # `(l - 1, l]` would overstate the realised lag by half a step.
-# Lags are counted in sub-steps of width `1 / substeps`. The quadrature is generic
-# in the element type, and `_profile_cdf` gives the cdf a derivative rule where the
-# plain one has none (a Gamma shape), so this stays differentiable in the delay's parameters.
+# Lags are counted in sub-steps of width `1 / substeps`.
 function _step_lag_cdf(delay::Distribution, substeps::Integer = 1; kwargs...)
     return l -> substeps * quadgk(
         t -> _profile_cdf(delay, t), l / substeps, (l + 1) / substeps; rtol = 1.0e-10

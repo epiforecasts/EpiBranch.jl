@@ -59,7 +59,6 @@ using LinearAlgebra: diag
     end
 
     @testset "Step-lag cdf is the mean of the delay cdf over a sub-step" begin
-        # Independent reference: a Monte Carlo-free quadrature on a fine grid.
         ref(d, s, l) = sum(cdf(d, l / s + (k - 0.5) / (s * 2000)) for k in 1:2000) / 2000
         for d in (Gamma(2.0, 1.5), LogNormal(1.0, 0.4), Weibull(1.5, 3.0), Exponential(2.0)),
                 s in (1, 4)
