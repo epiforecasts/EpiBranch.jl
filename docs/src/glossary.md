@@ -154,8 +154,7 @@ distribution. See [Inference](tutorials/inference.md).
 
 ## Writing extensions
 
-Writing a new piece of a model means using a few programming words. Each has a
-plain meaning here. See [Extending EpiBranch](tutorials/extending.md).
+Programming words used in [Extending EpiBranch](tutorials/extending.md).
 
 **Type (`struct`).** A named record holding the parameters of something you
 add, such as a border closure's leakage. `struct BorderClosure <: AbstractIntervention ... end` declares one; `<: AbstractIntervention` tells the package it is an intervention and where to use it.

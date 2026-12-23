@@ -26,7 +26,7 @@ syntax used in these pages, and the [Glossary](glossary.md) defines the terms.
 
 ## Where to start
 
-Pages are grouped into three lanes. Each lane has one page to read first, marked **Start here**.
+Each of three lanes has one page to read first, marked **Start here**.
 
 ### Simulate
 
