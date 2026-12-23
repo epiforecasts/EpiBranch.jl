@@ -4,7 +4,8 @@ name: Cache Cleanup
 # version. Open pull requests together exceed the repository's 10 GB cache
 # limit, and GitHub then evicts main's caches too, so jobs on main and on new
 # pull requests rebuild every dependency. This deletes a pull request's caches
-# once it is closed or merged.
+# once it is closed or merged, including those of its merge queue entries,
+# which are saved under a ref that no later run reads.
 
 on:
   pull_request:
@@ -20,7 +21,8 @@ jobs:
     steps:
       - name: Delete the caches of the pull request
         run: |
-          gh cache list --ref "refs/pull/$PR/merge" --limit 100 --json id --jq '.[].id' |
+          gh cache list --limit 1000 --json id,ref \
+            --jq ".[] | select(.ref == \"refs/pull/$PR/merge\" or (.ref | startswith(\"refs/heads/gh-readonly-queue/main/pr-$PR-\"))) | .id" |
             xargs -r -n1 gh cache delete
         env:
           GH_TOKEN: ${{ github.token }}
