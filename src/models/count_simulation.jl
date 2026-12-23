@@ -303,7 +303,7 @@ Fields:
 - `day`: the last day simulated.
 - `cumulative_cases`: the total number of cases.
 - `extinct`: whether transmission had died out. At a `max_time` cut, whether no
-  infection from the cases so far can still be due, so an extinct state gains no
+  infection from the cases so far can still be due. An extinct state gains no
   cases when continued.
 """
 mutable struct CountSimulationState{M, L} <: AbstractSimulationState
