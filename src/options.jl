@@ -63,6 +63,10 @@ end
 start of the outbreak)."""
 struct MaxTime <: AbstractStoppingRule
     t::Float64
+    function MaxTime(t::Real)
+        (isnan(t) || t < 0) && throw(ArgumentError("`max_time` must not be NaN or negative, got $t"))
+        return new(Float64(t))
+    end
 end
 
 """

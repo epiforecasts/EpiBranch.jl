@@ -42,6 +42,7 @@ end
 function Hospitalisation(;
         delay = nothing, rate = nothing, probability = 0.2, from = :onset_time
     )
+    _check_probability(probability, "probability")
     return Hospitalisation(_transition_delay(delay, rate, "Hospitalisation"), probability, from)
 end
 

@@ -41,6 +41,7 @@ const TEST_GROUPS = (
         "test_asymptomatic_links.jl",
         "test_settle_case.jl",
         "test_stopping_rules.jl",
+        "test_constant_validation.jl",
         "test_transitions.jl",
         "test_infectiousness.jl",
         "test_renewal_offspring.jl",

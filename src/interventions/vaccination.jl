@@ -343,7 +343,9 @@ function VaccineEffect(;
         throw(ArgumentError("`$name` is now $hint."))
     end
     leaky_efficacy === nothing && throw(UndefKeywordError(:leaky_efficacy))
+    _check_efficacy(leaky_efficacy, "leaky_efficacy")
     _check_efficacy(infectiousness_efficacy, "infectiousness_efficacy")
+    _check_not_nan(delay_to_immunity, "delay_to_immunity")
     all_or_nothing_efficacy isa Real || throw(
         ArgumentError(
             "`all_or_nothing_efficacy` must be a number in [0, 1], got " *
@@ -1236,6 +1238,8 @@ function RingVaccination(;
             :post_exposure_efficacy,
         ), keywords
     )
+    _check_probability(coverage, "coverage")
+    _check_not_nan(dose_delay, "dose_delay")
     return RingVaccination(
         _effect_from(RingVaccination, effect, keywords), coverage, dose_delay,
         requires_dose, eligibility_window, post_exposure_efficacy
@@ -1986,6 +1990,8 @@ function MassVaccination(;
         keywords...
     )
     _check_effect_keywords(MassVaccination, (:eligibility_time, :coverage, :dosing), keywords)
+    _check_probability(coverage, "coverage")
+    _check_not_nan(eligibility_time, "eligibility_time")
     return MassVaccination(
         _effect_from(MassVaccination, effect, keywords), eligibility_time, coverage, dosing
     )
