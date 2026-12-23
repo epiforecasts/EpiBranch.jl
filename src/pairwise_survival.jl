@@ -581,7 +581,7 @@ infectious period, and the index cases. There is one method per process:
 | [`RoutedNetwork`](@ref) | [`RoutedInfections`](@ref) |
 
 The infectious periods are the ones the simulation used, as described for
-[`InfectionLayer`](@ref). The event times the model's interventions need (see
+[`InfectionLayer`](@ref). The event times that the interventions of the model need (see
 [`susceptibility_host_times`](@ref)), such as a vaccinee's `:immunity_time`, are
 recorded as well, and `loglikelihood` applies interventions that change
 susceptibility from them. Any other effect on transmission must be built into

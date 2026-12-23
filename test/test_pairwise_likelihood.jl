@@ -8,7 +8,7 @@ using ADTypes: AutoMooncake
 # A minimal infection layer over an explicit contact structure, as a companion
 # package would define one: the fields the likelihood reads plus the structure.
 # A layer that also records the stretch a lapsing removal took each host out
-# for, which `infections`/`infections` put in `host_times`.
+# for, which `infections` puts in `host_times`.
 struct _GappedInfections{S} <: InfectionLayer
     structure::S
     infection_time::Vector{Float64}
