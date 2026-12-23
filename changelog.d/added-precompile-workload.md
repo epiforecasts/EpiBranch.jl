@@ -1,0 +1,1 @@
+Add a `PrecompileTools` workload that runs a plain branching process, one with isolation and contact tracing, `linelist`, `chain_statistics`, a network model and a household model, so the first call of each in a session is faster, at the cost of a longer package precompilation.

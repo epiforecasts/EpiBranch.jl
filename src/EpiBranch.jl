@@ -338,4 +338,6 @@ export HouseholdOffspring, household_offspring, household_offspring_law
 export household_final_size
 export HouseholdFinalStatuses
 
+include("precompile.jl")
+
 end # module
