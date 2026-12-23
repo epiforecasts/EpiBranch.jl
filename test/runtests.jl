@@ -62,6 +62,7 @@ const TEST_GROUPS = (
         "test_fixed_population_seams.jl",
         "test_population.jl",
         "test_contact_matrices.jl",
+        "test_branching_process_keywords.jl",
         "test_continuation.jl",
         "test_observed_cases.jl",
         "test_state_space.jl",

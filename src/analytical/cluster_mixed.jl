@@ -117,8 +117,8 @@ function loglikelihood(data::ChainSizeClasses, o::ClusterMixed)
 end
 
 """
-    BranchingProcess(offspring::ClusterMixed, gt; population=NoPopulation())
-    BranchingProcess(offspring::ClusterMixed; population=NoPopulation())
+    BranchingProcess(offspring::ClusterMixed, gt; kwargs...)
+    BranchingProcess(offspring::ClusterMixed; kwargs...)
 
 A branching process in which the reproduction number varies between chains:
 each chain draws `θ` once, from the `mixing` distribution of the
@@ -129,24 +129,12 @@ case in the chain draws its number of secondary cases from `build(θ)`.
 Add interventions, population characteristics or an observation model with a
 [`ModelSpec`](@ref).
 """
-function BranchingProcess(
-        offspring::ClusterMixed, gt;
-        population = NoPopulation(), population_size = NoPopulation()
-    )
-    return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt),),
-        _branching_population(population, population_size, 1), 1, NoTypeLabels()
-    )
+function BranchingProcess(offspring::ClusterMixed, gt; calendar = nothing, kwargs...)
+    return BranchingProcess((Infectiousness(offspring; kernel = gt, calendar),); kwargs...)
 end
 
-function BranchingProcess(
-        offspring::ClusterMixed;
-        population = NoPopulation(), population_size = NoPopulation()
-    )
-    return BranchingProcess(
-        (Infectiousness(offspring),),
-        _branching_population(population, population_size, 1), 1, NoTypeLabels()
-    )
+function BranchingProcess(offspring::ClusterMixed; calendar = nothing, kwargs...)
+    return BranchingProcess((Infectiousness(offspring; calendar),); kwargs...)
 end
 
 """
