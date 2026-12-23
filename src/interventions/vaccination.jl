@@ -1522,10 +1522,7 @@ function _delay_bounds(d::Distribution)
 end
 _delay_bounds(_) = nothing
 
-# `minimum` and `maximum` are an optional part of the `Distribution` interface:
-# a distribution defining neither falls through to `Base.minimum`, which
-# tries to iterate it. Such a bound comes back as `nothing` and the caller
-# makes the cautious assumption.
+# `nothing` when the distribution defines no such bound.
 function _support_bound(f, d)
     _has_own_method(f, d) || return nothing
     bound = f(d)

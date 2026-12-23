@@ -93,12 +93,8 @@ function single_type_offspring(model::TransmissionModel)
     return off
 end
 
-# A closed form that does not apply to a model is refused with an
-# `ArgumentError` that points at simulation. The checks that ask whether a
-# closed form applies run the same code inside `_closed_form_probe`, where a
-# refusal is a `_NoClosedForm` instead, so that they read nothing else as a
-# refusal: any other error, a bad parameter in a user's distribution say,
-# reaches the user.
+# Closed-form checks run their code inside `_closed_form_probe`, where `_refuse`
+# throws `_NoClosedForm` instead of `ArgumentError`; any other error propagates.
 struct _NoClosedForm <: Exception end
 
 const _PROBE_KEY = :epibranch_closed_form_probe
@@ -108,12 +104,9 @@ function _refuse(message::AbstractString)
     throw(ArgumentError(message))
 end
 
-# Whether `f` has a method for `x` other than the generic one that iterates its
-# argument, which `Statistics.mean`, `minimum` and `maximum` fall back on for a
-# distribution that defines none.
+# Whether `f` has a method for `x` besides the generic iterating fallback.
 _has_own_method(f, x) = which(f, Tuple{typeof(x)}) !== which(f, Tuple{Any})
 
-# Whether `f()` runs without a closed-form refusal.
 function _closed_form_probe(f)
     return task_local_storage(_PROBE_KEY, true) do
         try
