@@ -274,8 +274,8 @@ and an infectious case's contact with each household-mate over the window
 either happens or not, independently of every other such contact (Ball 1986).
 Together these fix, for any subset of a household, the probability that it is
 exactly who ends up infected. The probability that nobody outside a subset is
-infected from the community or by the subset splits over the subset's own
-subsets, a triangular system costing about 3ⁿ for a household of `n`;
+infected from the community or by the subset splits over the subsets of that
+subset, a triangular system costing about 3ⁿ for a household of `n`;
 evaluating the likelihood of `data` sums the resulting probability over every subset consistent
 with what was observed, `2^k` of them for `k` members of unknown status.
 
