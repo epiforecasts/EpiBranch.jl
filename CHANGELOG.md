@@ -7,10 +7,6 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-### Changed
-
-- CensoredDistributions.jl is now a weak dependency needed only for `serial_interval`. `using EpiBranch` therefore no longer loads Optimization, Optim and their dependencies. The step-lag cdfs in `incidence_moments` are computed directly from the cdf of the delay and agree with the previous values to about 1e-14.
-
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-07
