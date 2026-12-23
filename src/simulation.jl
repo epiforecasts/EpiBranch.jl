@@ -1028,22 +1028,12 @@ function _transition_probe(first_ind, transitions, state)
     return probe
 end
 
-# People of `ind`'s group the population still has once the cases counted so
-# far are taken off; `Inf` for a population that is not finite.
+# Susceptibles left in `ind`'s group; `Inf` for an infinite population.
 _group_room(::Any, state, ind) = Inf
 _group_room(p::SinglePopulation, state, ind) = p.size - p.immune - state.cumulative_cases
 function _group_room(p::GroupedPopulation, state, ind)
     g = individual_type(ind)
     return p.sizes[g] - p.immune[g] - state.group_cases[g]
-end
-
-function _check_index_cases(state, ids)
-    for id in ids
-        _group_room(state.population, state, individuals(state)[id]) >= 0 || throw(
-            ArgumentError("initial cases cannot exceed the susceptible population of any type")
-        )
-    end
-    return nothing
 end
 
 # A model that cannot deplete a population correctly overrides this to refuse one.
@@ -1073,7 +1063,11 @@ function initialise_state(
         n_types = n_types(model), infection_time = 0, types = sim_opts.index_types
     )
     seed!(state, 1:(sim_opts.n_initial), interventions, transitions)
-    _check_index_cases(state, 1:(sim_opts.n_initial))
+    for id in 1:(sim_opts.n_initial)
+        _group_room(state.population, state, individuals(state)[id]) >= 0 || throw(
+            ArgumentError("initial cases cannot exceed the susceptible population of any type")
+        )
+    end
     for t in _import_times(model, sim_opts, rng)
         ind = only(
             add_individuals!(

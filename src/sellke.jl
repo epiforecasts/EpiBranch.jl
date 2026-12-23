@@ -1240,7 +1240,6 @@ function _sellke_race_typed!(
         # index case is put to no risk at all.
         source = infector_id == 0 ? ind : individuals(state)[infector_id]
         is_seeded = opening.route == _SEEDED_ROUTE
-        # An introduced case arrives only while its group has anyone left.
         if infector_id == 0 && !reinfection && get(ind.state, :infection_route, nothing) === :arrival &&
                 susceptible_fraction(state, ind) <= 0
             _discard_proposal!(members, best, j)
