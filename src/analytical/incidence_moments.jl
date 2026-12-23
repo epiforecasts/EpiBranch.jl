@@ -52,20 +52,17 @@
 #
 # Cumulative distribution of the step lag between two events when the first
 # falls uniformly within its step and the second is that event plus a delay
-# with distribution `delay`: the lag is at most `l` steps with probability
-# `cdf(dic, l + 1)`, where `dic` is the delay under double interval
-# censoring (a uniform primary event, whole-step secondary interval). Cases
+# with distribution `delay`: the lag is at most `l` steps with probability equal
+# to the mean of the delay's cdf over the sub-step `(l, l + 1) / substeps`. Cases
 # are infected throughout a step. Binning the delay directly onto
 # `(l - 1, l]` would overstate the realised lag by half a step.
-# The closed forms of CensoredDistributions.jl and its `Dual`-aware numeric
-# fallback keep this differentiable in the parameters of the delay.
-# Lags are counted in sub-steps of width `1 / substeps`. The primary window and
-# the interval have that width, and the cdf is evaluated at `(l + 1) / substeps`.
+# Lags are counted in sub-steps of width `1 / substeps`. The quadrature is generic
+# in the element type, and `_profile_cdf` gives the cdf a derivative rule where the
+# plain one has none (a Gamma shape), so this stays differentiable in the delay's parameters.
 function _step_lag_cdf(delay::Distribution, substeps::Integer = 1; kwargs...)
-    dic = double_interval_censored(
-        delay; primary_event = Uniform(0, 1 / substeps), interval = 1 / substeps
-    )
-    return l -> cdf(dic, (l + 1) / substeps)
+    return l -> substeps * quadgk(
+        t -> _profile_cdf(delay, t), l / substeps, (l + 1) / substeps; rtol = 1.0e-10
+    )[1]
 end
 
 # A discrete law is a mixture of point masses, and the cdf of each jumps at the step
@@ -217,8 +214,7 @@ function _discretize_from_start(
         max_lag::Int = 10_000, substeps::Integer = 1
     )
     minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
-    # `interval_censored` keeps the cdf differentiable in the delay's parameters.
-    H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
+    H = l -> _profile_cdf(delay, (l + 1) / substeps)
     return _bin_cdf(H, 0, tol, max_lag, what)
 end
 function _discretize_from_start(

@@ -3,9 +3,8 @@ module EpiBranchCensoredDistributionsExt
 # `serial_interval` turns a model's generation time and incubation period
 # into the distribution of a serial interval, for CensoredDistributions.jl's
 # `double_interval_censored` to score linked-pair data against.
-# CensoredDistributions.jl is a direct dependency. Loading
-# ConvolvedDistributions.jl, a weak dependency that this extension calls
-# directly, activates the method. That keeps the package optional for
+# Loading both CensoredDistributions.jl and ConvolvedDistributions.jl,
+# weak dependencies, activates the method. That keeps them optional for
 # users who only simulate.
 
 using EpiBranch
