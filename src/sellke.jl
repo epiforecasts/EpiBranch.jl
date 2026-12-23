@@ -1690,7 +1690,6 @@ function _RaceBuffers{T}() where {T}
     )
 end
 
-# `openings` is copied shallowly: its entries are immutable.
 function Base.deepcopy_internal(b::_RaceBuffers, seen::IdDict)
     return typeof(b)(
         Base.deepcopy_internal(b.queue, seen),
