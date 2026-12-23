@@ -77,10 +77,17 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             ]
         )
         state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        before = Set(ind.id for ind in individuals(state))
         levels = continue_with_infections!(
             tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
         )
         @test levels[:all] > 0
+        route = state.continuation.rts[1][2]
+        for ind in individuals(state)
+            is_infected(ind) && ind.id ∉ before || continue
+            kept = get(route.kept, ind.parent_id, ())
+            @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
+        end
         @test state.continuation.max_time == 4.0
     end
 
