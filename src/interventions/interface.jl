@@ -464,12 +464,10 @@ for a campaign already complete before the simulation starts.
 """
 function analytic_asymptomatic_share(iv::AbstractIntervention)
     for w in _wrapped_interventions(iv)
-        w isa AbstractVaccination && !_no_symptom_efficacy(w) && throw(
-            ArgumentError(
-                "$(typeof(w)) has a non-zero `symptomatic` disease efficacy but no " *
-                    "`analytic_asymptomatic_share` method, so Isolation's analytic " *
-                    "effect cannot account for it; simulate instead."
-            )
+        w isa AbstractVaccination && !_no_symptom_efficacy(w) && _refuse(
+            "$(typeof(w)) has a non-zero `symptomatic` disease efficacy but no " *
+                "`analytic_asymptomatic_share` method, so Isolation's analytic " *
+                "effect cannot account for it; simulate instead."
         )
     end
     return 0.0
