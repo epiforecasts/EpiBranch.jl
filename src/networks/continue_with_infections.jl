@@ -438,7 +438,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    # Every id is checked before any is read, so a bad one cannot index out of bounds.
+    # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
             (i.id isa Integer && i.infector isa Integer &&
