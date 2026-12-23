@@ -127,7 +127,7 @@ The race makes four discrete decisions:
 3. Whether a composed risk blocks the contact. `_proposal_blocked` evaluates the model's `transmission_risks` and the interventions' `competing_risk` at the proposed time. A probability risk is a comparison of a uniform draw with a probability, and a timed risk (isolation, quarantine) compares the contact time with the time the risk starts.
 4. Which people are seeded. `seed!` picks `n_initial` nodes or households. This does not depend on a model parameter.
 
-Decision 3 for probability risks, and decisions 1 and 2 for a kernel parameter on a `NetworkProcess` with the refusals above, are implemented. The rest is planned.
+Decision 3 for probability risks, decision 3 for the isolation delay as a timed risk, and decisions 1 and 2 for a kernel parameter on a `NetworkProcess` with the refusals above, are implemented. A kernel parameter together with tracing, ring vaccination or a capacity limit, a rate parameter on other processes, and the other timed risks are refused. Only the tracing replay and the items under "Planned" are planned.
 
 ## Planned
 
