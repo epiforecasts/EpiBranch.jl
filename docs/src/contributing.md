@@ -50,8 +50,8 @@ EpiBranch.
 
 ### 5. Documented with examples
 
-Every public extension point has a worked example, as principle 4
-requires. Tutorials are checked at build time so the prose
+Every public extension point has a worked example, because the contracts
+of principle 4 cannot be used without one. Tutorials are checked at build time so the prose
 stays consistent with the code.
 
 ## Extension by dispatch
