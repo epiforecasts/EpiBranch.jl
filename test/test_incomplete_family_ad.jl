@@ -10,6 +10,10 @@ using Random
         "Erlang" => (a, b) -> Erlang(3, b),
         "InverseGamma" => (a, b) -> InverseGamma(a, b),
         "Beta" => (a, b) -> Beta(a, b),
+        "BetaPrime" => (a, b) -> BetaPrime(a, b),
+        "FDist" => (a, b) -> FDist(a, b),
+        "Chisq" => (a, b) -> Chisq(a),
+        "Chi" => (a, b) -> Chi(a),
     )
     for (name, make) in families
         @testset "$name" begin
