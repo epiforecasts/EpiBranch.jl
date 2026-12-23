@@ -1,0 +1,1 @@
+`simulate` on a `BranchingProcess` with a finite `Population` now refuses index cases that exceed the susceptibles of any group, as the count path does, and an `IntroducedCases` arrival is dropped once its group has no susceptibles left, so a run no longer has more cases than people.
