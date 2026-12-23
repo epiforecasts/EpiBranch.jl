@@ -17,7 +17,8 @@ using Random
                 t = name == "Beta" ? min(t, 0.9) : t
                 for f in (cdf, ccdf, logcdf, logccdf)
                     value(θ) = f(make(θ[1], θ[2]), t)
-                    @test value(θ) ≈ f(make(θ[1], θ[2]), t)
+                    dual = [ForwardDiff.Dual(θ[1], 1.0, 0.0), ForwardDiff.Dual(θ[2], 0.0, 1.0)]
+                    @test ForwardDiff.value(value(dual)) == value(θ)
                     @test ForwardDiff.gradient(value, θ) ≈ grad(central, value, θ)[1] rtol = 1.0e-5
                     # a dual time with plain parameters
                     d = make(θ[1], θ[2])
