@@ -28,7 +28,7 @@ infect many. A Poisson offspring distribution is the limit as k becomes large.
 **`NegBin(R, k)`.** The negative binomial offspring distribution with mean R
 and dispersion k (variance R + R²/k). It returns the Distributions package's
 `NegativeBinomial`, whose own parameters are different; build it with
-`NegBin`. See [Analytical functions](tutorials/analytical.md).
+`NegBin`. See [Exact results](tutorials/analytical.md).
 
 **Multi-type model.** A model with several kinds of host (for example age
 groups), each with its own numbers of secondary cases of each kind. See
@@ -50,9 +50,10 @@ for a linked pair, to fit against observed serial-interval data.
 **Incubation period.** The time from infection to symptom onset, given with
 [`clinical_presentation`](@ref). See [Getting started](tutorials/getting-started.md).
 
-**Contact interval.** In network and household models, the time from the
-start of an infector's infectious period (by default their infection) to a
-contact with a particular person that would infect them if nothing intervened. See
+**Contact interval (`kernel` in code).** In network and household models, the
+time from the start of an infector's infectious period (by default their
+infection) to a contact with a particular person that would infect them if
+nothing intervened. See
 [Covariates and time-varying transmission](tutorials/covariate-transmission.md).
 
 **Index case.** A case an outbreak starts from. `simulate` starts from one
@@ -98,27 +99,33 @@ the package. To see what control adds, run it on the process without
 interventions and compare the answer with the containment probability from
 simulations. Its complement is
 [`epidemic_probability`](@ref). See
-[Analytical functions](tutorials/analytical.md).
+[Exact results](tutorials/analytical.md).
 
 ## Models and outputs
 
 **Model.** In these pages, the transmission process together with everything
-added to it: population characteristics, interventions, clinical progression
-and how cases are observed. In code a model is a transmission process (such as
+added to it: population characteristics, interventions, natural history and how
+cases are observed. In code a model is a transmission process (such as
 [`BranchingProcess`](@ref)) on its own, or wrapped in a [`ModelSpec`](@ref)
-that adds the other parts. See [Getting started](tutorials/getting-started.md).
+that adds the other parts; this is what you pass to `simulate` and
+`loglikelihood`. See [Getting started](tutorials/getting-started.md).
+
+**Transmission model.** The part of a model that says who can infect whom, and
+when: a branching process, a network, a household model.
 
 **Scenario.** One set of parameters and interventions to compare with others,
 for example the same pathogen with and without contact tracing.
 
-**Population characteristics (attributes).** Characteristics each person is
+**Population characteristics (`attributes`).** Characteristics each person is
 given when they enter the simulation, such as age, incubation period or whether
 they will develop symptoms. They are passed to a model as `attributes`, built
 with functions such as [`clinical_presentation`](@ref) and
 [`demographics`](@ref). See [Line lists and contacts](tutorials/linelist.md).
 
-**Clinical progression.** The sequence of clinical events a case goes through,
-such as onset, reporting, admission and recovery or death. See
+**Natural history (`progression`).** The sequence of timed events a case goes
+through after infection, such as becoming infectious, symptom onset, reporting,
+admission, and recovery or death. It is passed to a model as `progression`, a
+vector of [`Transition`](@ref)s. See
 [Clinical transitions](tutorials/transitions.md).
 
 **Line list.** A table with one row per case and columns such as infection
@@ -144,3 +151,23 @@ as a profile-likelihood interval. See [Inference](tutorials/inference.md).
 
 **Credible interval.** An interval from the quantiles of a Bayesian posterior
 distribution. See [Inference](tutorials/inference.md).
+
+## Writing extensions
+
+Writing a new piece of a model means using a few programming words. Each has a
+plain meaning here. See [Extending EpiBranch](tutorials/extending.md).
+
+**Type (`struct`).** A named record holding the parameters of something you
+add, such as a border closure's leakage. `struct BorderClosure <: AbstractIntervention ... end` declares one; `<: AbstractIntervention` tells the package it is an intervention and where to use it.
+
+**Method.** One version of a package function, written for your type. `EpiBranch.competing_risk(bc::BorderClosure, ...) = ...` tells the package's `competing_risk` what a border closure does. Writing methods like this is how you extend EpiBranch: you never edit its source.
+
+**Hook.** A package function the simulation calls at a fixed step: when a person is created, before a case's contacts are drawn, when a transmission is about to happen. You write a method of it for your intervention. A hook you leave out leaves the simulation unchanged.
+
+**Risk (`Risk`).** Something that can stop one transmission from a given time on, with a given probability. Isolation on day 5 is a risk with probability 1 from day 5.
+
+**State.** Each simulated person (`ind`, an [`Individual`](@ref)) has a dictionary `ind.state` of named values, such as `ind.state[:age]` or `ind.state[:isolated]`. The whole outbreak so far is a [`SimulationState`](@ref), usually called `state`.
+
+**Continuous-time simulation.** Every model is simulated in continuous time, one case at a time in order of infection time. A branching process, or a model written against `generate_offspring`, creates each case's contacts as it goes; the network, household, homogeneous and structured-mixing (`MixingProcess`) models simulate a fixed population, in which everyone exists from the start and the simulation works out when each person is infected (by the Sellke construction). A model written against `contacts_of` names each case's exposures, among people who already exist or new ones it creates.
+
+**`!` at the end of a name.** The function changes its argument in place, as `abort_infection!(ind, t)` changes `ind`.

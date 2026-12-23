@@ -87,7 +87,7 @@ group_attribute
 vaccine_acceptance
 ```
 
-## Clinical progression (natural history)
+## Natural history
 
 The steps of a case's natural history after infection, each with a probability
 and a delay in days: becoming infectious after a latent period, symptom onset,
@@ -386,7 +386,7 @@ containment_plot
 end_of_outbreak_plot
 ```
 
-## Closed-form results
+## Exact results
 
 Results calculated exactly from the offspring distribution, without
 simulation: the reproduction number, extinction and epidemic probabilities,
@@ -734,7 +734,7 @@ modelling layers passed in rather than read off the model, and
 and brings the state's running totals back into line afterwards.
 
 A process that has its own interventions, population characteristics,
-observation model, contact recorder or clinical progression, rather than
+observation model, contact recorder or natural history, rather than
 having them composed on with a [`ModelSpec`](@ref), defines
 [`EpiBranch.interventions`](@ref), [`EpiBranch.attributes`](@ref),
 [`EpiBranch.observation`](@ref), [`EpiBranch.recorder`](@ref) or

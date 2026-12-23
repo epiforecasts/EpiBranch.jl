@@ -192,7 +192,7 @@ An [`Isolation`](@ref) that leaves some transmission after isolating
     contacts, which a well-mixed population does not have, and `simulate`
     warns if you include either. [`MassVaccination`](@ref) and
     [`GroupVaccination`](@ref) need none: the first doses the whole
-    population before the race starts, and the second finds a case's group
+    population before the simulation starts, and the second finds a case's group
     through its `group_key` rather than through a contact, so both work here.
     Isolation, reduced susceptibility or infectiousness, and events in the
     natural history all apply too. To model existing protection rather than a

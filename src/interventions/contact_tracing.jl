@@ -950,7 +950,7 @@ function _trace_attempt!(
     # action reading the contact's own state, such as a `Quarantine`
     # `duration` function, can see it. Interventions that act on a traced
     # contact time themselves from this, which is the same whatever the
-    # trace action and the contact's own clinical course.
+    # trace action and the contact's own natural history.
     _record_tracer!(ind, infector.id, trace_time, origin)
     _record_trace_time!(ind, trace_time, :contact)
     ind.state[:traced] = true

@@ -45,7 +45,7 @@ The model works as follows:
 ## Defining a household model
 
 `HouseholdProcess` takes the size of each household and the contact-interval
-distribution. The disease timeline is a `progression` of
+distribution. The natural history is a `progression` of
 [`Transition`](@ref)s, attached with a [`ModelSpec`](@ref).
 
 ```@example households
@@ -78,9 +78,9 @@ df = linelist(state)
 There are 300 index cases, one per household, and the secondary cases are the
 housemates infected after them.
 
-## The disease timeline
+## The natural history
 
-The disease timeline works as for [`BranchingProcess`](@ref):
+The natural history works as for [`BranchingProcess`](@ref):
 
 - a latent period is `Transition(:infectious; from = :infection, …)`;
 - the infectious period ends in recovery, marked `terminal = true`;
@@ -316,7 +316,7 @@ housemate is traced separately, with the same probability and delay as any
 other contact. Tracing does not reach a whole household at once.
 
 !!! warning "Limits on interventions in households"
-    - Mass vaccination doses every household member before the race starts,
+    - Mass vaccination doses every household member before the simulation starts,
       and can be capacity-limited like ring and group vaccination. When a
       model has an intervention that the household model cannot apply,
       `simulate` warns and runs as if that intervention were absent.
@@ -536,7 +536,7 @@ check convergence (for example the R-hat values in `summarize(chain)`).
 !!! warning "Infection times are not observed"
     In real data you do not see infection times. They have to be estimated
     together with the parameters, from symptom onsets and test results and the
-    delays in the disease timeline (data augmentation), with
+    delays in the natural history (data augmentation), with
     `pairwise_surv_loglik` giving the likelihood of each set of infection
     times. Unless you use `EarliestInfected()` (below), prepare the layout
     once with `compile_household_pairs`, outside the model, and reuse it: it

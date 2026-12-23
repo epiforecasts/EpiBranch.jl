@@ -14,7 +14,7 @@ Interventions are the policy applied to a case ([`AbstractIntervention`](@ref));
 progression steps are the biology that happens to it. Writing a new kind of
 step, such as loss to follow-up, needs the methods below.
 
-Once a case has reached an outcome that ends its clinical course
+Once a case has reached an outcome that ends its natural history
 ([`ends_clinical_course`](@ref), true of [`Death`](@ref) only by default), an
 event one of the other steps recorded for a later time is reset to "did not
 happen". A [`Reporting`](@ref) is never cancelled, and neither is any event
@@ -120,13 +120,13 @@ required_fields(::AbstractClinicalTransition) = Symbol[]
 
 Reset `transition`'s own event to "did not occur" if the time it recorded
 falls after `individual`'s `:outcome_time`. Default: no-op. Called only when the
-outcome ends the clinical course ([`ends_clinical_course`](@ref)); never
+outcome ends the natural history ([`ends_clinical_course`](@ref)); never
 reset for [`Reporting`](@ref).
 
 Called once the simulation has resolved every transition for an
 individual, for every transition with `is_terminal(transition) == false`,
 right after `:outcome`/`:outcome_time` are set, and only when the winning
-outcome ends the clinical course. For any other outcome it is not called at
+outcome ends the natural history. For any other outcome it is not called at
 all. A custom step that censors itself here is left alone after a `Recovery`
 or a terminal `Transition`. A terminal transition's own
 candidate is exactly what decided the outcome (or lost to an earlier one),
@@ -561,7 +561,7 @@ across all terminal transitions and set `:outcome` and `:outcome_time`
 to the earliest. It also records the winner under its own state and
 `<label>_time` keys. If no terminal transition occurs, none of them is set.
 
-Once the outcome is set, and only if it ends the clinical course
+Once the outcome is set, and only if it ends the natural history
 ([`ends_clinical_course`](@ref)), [`censor_after_outcome!`](@ref
 EpiBranch.censor_after_outcome!) runs on every non-terminal transition: a
 non-terminal event recorded after such an outcome describes something that

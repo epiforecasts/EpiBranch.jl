@@ -151,7 +151,7 @@ The containment probability is the proportion of simulated outbreaks in which
 transmission stopped before reaching 5000 cases (or 100 generations). With a
 pathogen this overdispersed, many outbreaks die out by chance even without
 control. Compare it with the extinction probability without interventions,
-calculated under [Exact results](@ref) below.
+calculated under [Exact results for the example](@ref) below.
 
 ## Potential and actual secondary cases
 
@@ -238,7 +238,7 @@ its ratio stays above 1. In an outbreak the measures contain, the ratio falls be
 later generations. With few cases per generation and strong superspreading it
 also jumps about from one generation to the next.
 
-## Exact results
+## Exact results for the example
 
 Some quantities can be calculated exactly from the offspring distribution,
 without simulation. The functions below are given `model`, the process on its
@@ -259,7 +259,7 @@ println("Top 20% cause $(round(proportion_transmission(model; prop_cases=0.2) * 
     out with no control at all. Compare it with the containment probability
     simulated above to see what the interventions add. For a closed-form
     containment probability under simple control, see
-    [`probability_contain`](@ref) in [Analytical functions](analytical.md).
+    [`probability_contain`](@ref) in [Exact results](analytical.md).
 
 The first line is the probability that a single introduction dies out by
 chance. The last line is the share of all transmission caused by the 20% of
@@ -296,7 +296,7 @@ discarding the rest, and returns that one.
     tracing and quarantining their contacts
   - [Vaccination](vaccination.md): ring, mass and group vaccination, and
     protecting contacts already exposed
-- [Clinical transitions](transitions.md): clinical progression from symptom
+- [Clinical transitions](transitions.md): natural history from symptom
   onset to reporting, admission, and recovery or death
 - Transmission models:
   - [Multi-type models](multi-type.md): age-structured and heterogeneous transmission
@@ -309,7 +309,7 @@ discarding the rest, and returns that one.
 - [Line lists and contacts](linelist.md): generating epidemiological data
 - Analysis:
   - [Chain statistics](chains.md): chain size and length, and their likelihoods
-  - [Analytical functions](analytical.md): exact results without simulation
+  - [Exact results](analytical.md): exact results without simulation
   - [Inference](inference.md): estimating parameters from outbreak data
 - Extending EpiBranch:
   - [Extending EpiBranch](extending.md): which tool fits what you want to

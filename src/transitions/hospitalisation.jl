@@ -28,7 +28,7 @@ Hospitalisation(
 )
 ```
 
-An admission drawn for a time after an outcome that ends the clinical course
+An admission drawn for a time after an outcome that ends the natural history
 ([`ends_clinical_course`](@ref), `Death` by default) is reset to "not
 admitted". A recovery leaves a later admission standing. To have admission
 change the outcome instead of being dropped, give the terminal step `from = :admission_time`.

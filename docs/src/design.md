@@ -204,7 +204,7 @@ between types from a contact matrix and the form of the distribution from the
 offspring distribution. Each contact is given a type. Interventions and output
 are unchanged, because they act on individual people, not on types.
 
-## Host timeline and transmission-route windows
+## Several routes of transmission over a case's natural history
 
 !!! note "Planned"
     The continuous-time half of this is built: `RouteWindow` records a route's
@@ -223,9 +223,9 @@ burial. Isolation cuts the community route short but not the others.
 
 The simplest model has one offspring distribution and one generation-time
 distribution. The general version treats a case's natural history as a
-**host timeline**, a sequence of timed states from infection (infectious,
-onset, severe, died or recovered, buried), and transmission as a set of
-**route windows** on that timeline. A route window (`RouteWindow`) has a state
+sequence of timed states from infection (infectious, onset, severe, died or
+recovered, buried), and transmission as a set of **route windows** on that
+natural history. A route window (`RouteWindow`) has a state
 at which infectiousness begins, the states that end it, a contact-interval
 distribution for the timing within it, whom it reaches, the state from which
 contacts are listed for tracing, and the proportion of contacts that can be
