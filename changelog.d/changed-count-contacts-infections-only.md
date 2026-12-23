@@ -1,1 +1,1 @@
-The documentation of `CountSimulationState` and the count-level tutorial now say that `contacts` lists infections only, without the contacts a finite population blocked.
+The documentation of `CountSimulationState` and the count-level tutorial now state that `contacts` lists infections only and omits contacts blocked by a finite population.

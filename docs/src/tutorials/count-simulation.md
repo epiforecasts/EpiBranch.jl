@@ -67,7 +67,7 @@ state.counts[1:10]
 first(linelist(state), 5)
 ```
 
-`contacts` of a count-level state lists infections only, without the contacts a finite population blocked.
+`contacts` of a count-level state lists infections only and omits contacts blocked by a finite population.
 
 ## Discretising the other delays
 
