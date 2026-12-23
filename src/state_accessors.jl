@@ -105,11 +105,11 @@ function _recorded_isolation_time(ind::Individual{T}) where {T}
 end
 
 """
-    flag_for_isolation!(individual, time; until = Inf)
+    flag_for_isolation!(individual, time; until = Inf, delay = 0.0)
 
 For extension authors: record that `individual` has been traced and should be
 isolated once they show symptoms. [`Isolation`](@ref) then isolates them at
-the later of `time` and their onset. If they isolate themselves earlier, that
+the later of `time` and their onset, plus `delay`. If they isolate themselves earlier, that
 time is used instead. A person with no onset is never isolated this way. This
 is the hand-over that [`FlagOnly`](@ref) uses, open to a tracer or other
 intervention written outside the package. A person flagged more than once keeps the
@@ -117,14 +117,14 @@ earliest `time`. `time` may precede the onset, or be given before the onset is
 known.
 
 A flag with an `until` isolates only a person whose onset is no later than
-`until`; see [`traced_isolation_until`](@ref). Each `(time, until)` pair is
-kept. A person flagged more than once is isolated through the earliest
+`until`; see [`traced_isolation_until`](@ref). Each `(time, until, delay)`
+triple is kept. A person flagged more than once is isolated through the earliest
 flag whose `until` covers their onset.
 """
-function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf)
+function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf, delay::Real = 0.0)
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    windows = get!(() -> Tuple{Real, Real}[], ind.state, :_traced_isolation_windows)
-    push!(windows, (time, until))
+    windows = get!(() -> Tuple{Real, Real, Real}[], ind.state, :_traced_isolation_windows)
+    push!(windows, (time, until, delay))
     return nothing
 end
 
@@ -137,18 +137,19 @@ for `individual`, or `Inf` if there is none.
 function traced_isolation_until(ind::Individual{T}) where {T}
     windows = get(ind.state, :_traced_isolation_windows, nothing)
     windows === nothing && return T(Inf)
-    return T(maximum(last, windows))
+    return T(maximum(w -> w[2], windows))
 end
 
 # The time a person with this onset is isolated through their flags: the
-# earliest flag whose `until` covers the onset, held back to the onset. `Inf`
+# earliest flag whose `until` covers the onset, held back to the onset and
+# then delayed. `Inf`
 # if none does. A time set without `flag_for_isolation!` has no limit.
 function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
     windows = get(ind.state, :_traced_isolation_windows, nothing)
     windows === nothing && return T(max(traced_isolation_time(ind), onset))
     best = T(Inf)
-    for (time, until) in windows
-        onset <= until && (best = min(best, T(max(time, onset))))
+    for (time, until, delay) in windows
+        onset <= until && (best = min(best, T(max(time, onset) + delay)))
     end
     return best
 end

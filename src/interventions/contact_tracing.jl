@@ -537,29 +537,45 @@ function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
 end
 
 """
-    FlagOnly(; follow_up = Inf)
+    FlagOnly(; follow_up = Inf, probability = 1.0, delay = 0.0)
 
 Record the contact as traced without quarantining them: they keep
 transmitting until they would be isolated as a case. If they develop
 symptoms, [`Isolation`](@ref) then isolates them at whichever comes first,
-their own self-reported isolation or the later of the trace time and their
-symptom onset. An asymptomatic contact is never isolated this way.
+their own self-reported isolation or `delay` days after the later of the trace
+time and their symptom onset. An asymptomatic contact is never isolated this
+way.
 
 `follow_up` is the number of days after the trace for which the contact is
 followed. A contact whose onset comes later is not isolated because of the
 trace; the trace stays on record ([`is_traced`](@ref), `:trace_time`).
+
+`probability` is the chance that a listed contact is followed at all, and
+`delay` the days from onset to isolation. Each is a number, a `Distribution`
+or a function `(rng, contact) -> value`, drawn once per trace. A contact who is
+not followed stays on record as traced and is never isolated through the trace.
 """
-struct FlagOnly{F <: Real} <: TraceAction
+struct FlagOnly{F <: Real, P, D} <: TraceAction
     follow_up::F
+    probability::P
+    delay::D
 end
-function FlagOnly(; follow_up::Real = Inf)
+function FlagOnly(; follow_up::Real = Inf, probability = 1.0, delay = 0.0)
     follow_up >= 0 || throw(ArgumentError("`follow_up` must not be negative, got $follow_up."))
-    return FlagOnly(follow_up)
+    return FlagOnly(follow_up, probability, delay)
 end
+FlagOnly(follow_up::Real) = FlagOnly(follow_up, 1.0, 0.0)
+
+# A probability of one draws nothing, so the default leaves the random stream as it was.
+_followed(p::Real, rng, contact) = p >= 1 || _draw_below(rng, p)
+_followed(p, rng, contact) = _draw_below(rng, sample_value(p, rng, contact))
+
 function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     is_asymptomatic(contact) && return nothing
+    _followed(fo.probability, rng, contact) || return nothing
+    delay = _removal_duration(fo.delay, rng, contact, "`FlagOnly`'s `delay`")
     # A continuous-time model traces a contact before the race has settled its
     # infection, so its onset is still unknown. Isolation holds the recorded
     # time back to the onset once it is known, and never isolates a contact
@@ -567,7 +583,7 @@ function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     # A contact reached by several infectors keeps its earliest trace.
     ind_onset = onset_time(contact)
     traced_iso = isnan(ind_onset) ? trace_time : max(ind_onset, trace_time)
-    flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up)
+    flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up, delay)
     return nothing
 end
 
