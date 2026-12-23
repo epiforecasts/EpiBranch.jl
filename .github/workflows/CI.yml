@@ -6,6 +6,9 @@ on:
     # versioned documentation.
     tags: ['v*']
   pull_request:
+  # The merge queue requires the checks of this workflow on the commit it
+  # builds for each entry.
+  merge_group:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
