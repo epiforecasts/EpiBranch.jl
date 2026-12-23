@@ -113,8 +113,6 @@ function release!(version, fragments)
 
     heading = "## [$version] - $(Dates.format(Dates.today(), "yyyy-mm-dd"))"
     section = string("\n\n", heading, "\n\n", render(fragments))
-    # The heading renders as a link only if a reference definition exists. The
-    # newest goes first among the definitions at the end of the file.
     tag = startswith(version, "v") ? version : "v$version"
     link = "[$(lstrip(version, 'v'))]: https://github.com/epiforecasts/EpiBranch.jl/releases/tag/$tag\n"
     body = string(source[1:last(marker)], section, source[(last(marker) + 1):end])
