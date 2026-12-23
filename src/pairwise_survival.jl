@@ -2644,9 +2644,7 @@ function _scaled_cumhazard(m::HazardScaling, kernel, origin, stop)
     before = _cumhazard(kernel, boundary)
     # A bounded profile's survival reaches zero at the top of its support, past
     # which its hazard is undefined, so the cumulative hazard is infinite there,
-    # as the kernel's own `cumhazard` has it. A kernel with an open end and a
-    # finite total, such as a profile or the mass-action schedule, is
-    # integrated to the end of the exposure instead.
+    # as the kernel's own `cumhazard` has it.
     # A window that closes before the effect starts has nothing to integrate,
     # and evaluating the factor there would read it before its start.
     boundary < stop || return before

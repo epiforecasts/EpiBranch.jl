@@ -770,8 +770,6 @@ end
     @test isfinite(ll)
     @test ll ≈ loglikelihood(d, mk(; calendar = Steps([1.0e4], [1.0, 1.0]))) atol = 0.05
 
-    # The cumulative hazard of an open-ended profile under a waning effect
-    # matches direct integration of its hazard.
     k = ProfileKernel(0.6, Gamma(3.0, 1.0))
     mod = EpiBranch.HazardScaling(0.0, dt -> 0.2 + 0.8 * exp(-dt / 2), Inf)
     direct = first(
