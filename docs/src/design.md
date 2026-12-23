@@ -9,16 +9,7 @@ package itself are in [Notes for contributors](contributing.md).
 
 ## Core idea
 
-A contact causes infection unless something stops it first, and the earliest
-blocker wins.
-
-Each case first gets a number of potential secondary cases from the offspring
-distribution, with mean R and dispersion k, and with no reference to time or
-control measures. Each potential infection is then given a time, from the
-generation-time distribution. Finally, anything that could prevent it is
-considered: the infector being isolated before that time, the contact having
-been vaccinated, the contact being less susceptible or the infector less
-infectious. The infection happens only if none of these blocks it.
+A contact causes infection unless something stops it first, and the earliest blocker wins. [How it works](how-it-works.md) draws this for one case. In steps: each case gets a number of potential secondary cases from the offspring distribution, with mean R and dispersion k, and with no reference to time or control measures. Each potential infection is then given a time, from the generation-time distribution. Finally, anything that could prevent it is considered: the infector being isolated before that time, the contact having been vaccinated, the contact being less susceptible or the infector less infectious. The infection happens only if none of these blocks it.
 
 Because these steps are separate, the offspring distribution can be analysed
 on its own, and extinction probabilities and chain-size distributions can be
@@ -35,10 +26,7 @@ transmission model; the other two work the same way for every model. A model
 that qualifies can instead be run as daily counts. That run has no individual
 transmissions to pass through the steps (see [Simulating daily counts](@ref)).
 
-As an illustration, an index case gets three potential secondary cases, at days
-3, 6 and 9 after infection. It is isolated on day 5. The first infection goes
-ahead, the other two are blocked by isolation, and the case has one secondary
-case.
+The worked example, with three potential contacts and isolation on day 5, is in [How it works](how-it-works.md).
 
 ### 1. Who could be infected (depends on the model)
 

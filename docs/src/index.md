@@ -1,74 +1,10 @@
 # EpiBranch.jl
 
-**EpiBranch.jl** is a [Julia](https://julialang.org/) package for asking how an
-outbreak grows from a few introduced cases, and what isolation, contact tracing
-or vaccination would do to it. It simulates outbreaks as branching processes,
-calculates exact results where they exist (extinction probability, the
-distribution of chain sizes, the share of transmission caused by the most
-infectious cases), and fits these models to outbreak data.
-
-With it you can:
-
-- simulate outbreaks under isolation, contact tracing and quarantine, ring or
-  mass vaccination and post-exposure prophylaxis, and estimate how often these
-  contain an outbreak;
-- give cases an incubation period, an age, or a clinical course (symptom onset,
-  reporting, hospital admission, recovery or death);
-- produce line lists and contact tables shaped like those from a real outbreak;
-- estimate R and the dispersion k from offspring counts, chain sizes or chain
-  lengths, by maximum likelihood or in a Bayesian model;
-- model transmission between types of host (for example age groups), over
-  [contact networks](tutorials/networks.md) or within
-  [households](tutorials/households.md).
-
-If you are new to Julia, [Julia for R users](julia-for-r-users.md) explains the
-syntax used in these pages, and the [Glossary](glossary.md) defines the terms.
-
-## Origins
-
-EpiBranch brings together what five R packages do:
-
-- [ringbp](https://github.com/epiforecasts/ringbp): whether isolation and
-  contact tracing contain an outbreak;
-- [simulist](https://github.com/epiverse-trace/simulist): simulated line lists
-  and contact tracing data;
-- [epichains](https://github.com/epiverse-trace/epichains): transmission chain
-  sizes and lengths, and their likelihoods;
-- [superspreading](https://github.com/epiverse-trace/superspreading): exact
-  results for overdispersed transmission;
-- [pepbp](https://github.com/sophiemeakin/pepbp): post-exposure prophylaxis.
-
-To these it adds multi-type transmission (for example between age groups, or
-between hosts who transmit more and hosts who transmit less), and one set of
-functions that works on the same model for simulation, exact calculation and
-likelihood.
-
-## Transmission from a case
-
-Each case draws a number of potential secondary cases from the offspring
-distribution: the people it would infect if nothing intervened. Each potential
-infection then gets a time from the generation time distribution. Isolation,
-quarantine, vaccination, a contact's reduced susceptibility or a finite
-population can each prevent it, and the infection happens only if none of
-them does (survival analysis calls these competing risks). With none of these
-in the model, every potential secondary case is infected; the mean of the
-offspring distribution is then R.
-
-!!! note "Generation times and the number of secondary cases"
-    By default each generation time is drawn independently of how many
-    secondary cases the case has. A generation time that depends on the case,
-    for example on its own incubation period as in
-    [`incubation_linked_generation_time`](@ref), is also possible.
-
-[Design](design.md) describes how the package is organised, and
-[Extending EpiBranch](tutorials/extending.md) shows how to add your own
-intervention, and [Adding a transmission model](@ref) how to add a process of
-your own.
+**EpiBranch.jl** is a [Julia](https://julialang.org/) package for asking how an outbreak grows from a few introduced cases, and what isolation, contact tracing or vaccination would do to it. It simulates outbreaks as branching processes, calculates exact results where they exist (extinction probability, chain-size distributions, the share of transmission caused by the most infectious cases), and fits the same models to outbreak data.
 
 ## Quick start
 
-This estimates how often isolation and contact tracing contain an outbreak of a
-pathogen with R = 2.5 and strong superspreading (k = 0.16). Times are in days.
+This estimates how often isolation and contact tracing contain an outbreak of a pathogen with R = 2.5 and strong superspreading (k = 0.16). Times are in days.
 
 ```@example quickstart
 using EpiBranch
@@ -98,12 +34,34 @@ results = simulate(model, 500; max_cases = 5000, rng = rng)
 containment_probability(results).proportion
 ```
 
-This simulates 500 outbreaks, each starting from one index case and stopped once
-it reaches 5000 cases. The containment probability is the proportion in which
-transmission stopped before that cap. The
-[Getting started](tutorials/getting-started.md) tutorial goes through each step.
+This simulates 500 outbreaks, each starting from one index case and stopped once it reaches 5000 cases. The containment probability is the proportion in which transmission stopped before that cap. With a Makie backend loaded, [`epicurve`](@ref) plots the weekly cases of all 500 runs:
 
-## Installation
+```@example quickstart
+using CairoMakie
 
-The [installation guide](installation.md) shows how to install EpiBranch and the
-household and network packages.
+epicurve(results)
+```
+
+The [Getting started](tutorials/getting-started.md) tutorial goes through each step. [How it works](how-it-works.md) shows what the model does for each case and what its parts are. If Julia syntax is new, see [Julia for R users](julia-for-r-users.md).
+
+## Where to find things
+
+- **Learn the package:** [Installation](installation.md), [Julia for R users](julia-for-r-users.md) and the [Getting started](tutorials/getting-started.md) tutorial.
+- **Control measures:** [isolation and contact tracing](tutorials/interventions.md), [vaccination](tutorials/vaccination.md) and [budgets and schedules](tutorials/intervention-support.md).
+- **Other transmission models:** [multi-type](tutorials/multi-type.md), [network](tutorials/networks.md) and [household](tutorials/households.md) models.
+- **Outputs:** [line lists and contact tables](tutorials/linelist.md), [chain statistics](tutorials/chains.md) and [exact results](tutorials/analytical.md).
+- **Fitting to data:** [choosing an inference method](tutorials/inference-overview.md).
+- **Adding your own pieces:** [Extending EpiBranch](tutorials/extending.md).
+- **Reference:** the [Glossary](glossary.md), [Design](design.md), [API reference](api.md) and [Coming from R packages](from-r-packages.md).
+
+## Origins
+
+EpiBranch brings together what five R packages do:
+
+- [ringbp](https://github.com/epiforecasts/ringbp): whether isolation and contact tracing contain an outbreak;
+- [simulist](https://github.com/epiverse-trace/simulist): simulated line lists and contact tracing data;
+- [epichains](https://github.com/epiverse-trace/epichains): transmission chain sizes and lengths, and their likelihoods;
+- [superspreading](https://github.com/epiverse-trace/superspreading): exact results for overdispersed transmission;
+- [pepbp](https://github.com/sophiemeakin/pepbp): post-exposure prophylaxis.
+
+To these it adds multi-type transmission, and one set of functions that works on the same model for simulation, exact calculation and likelihood.
