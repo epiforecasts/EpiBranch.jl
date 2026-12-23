@@ -28,8 +28,7 @@ EpiBranch.chain_size_distribution(d::BrokenExactOffspring) = throw(d.error)
             attributes = clinical_presentation(incubation_period = LogNormal(1.6, 0.5))
         )
         new = loglikelihood(ChainSizes([1, 2, 3]), spec; n_runs = 200, rng = StableRNG(1))
-        @test_deprecated loglikelihood(ChainSizes([1, 2, 3]), spec; n_sim = 200, rng = StableRNG(1))
-        old = loglikelihood(ChainSizes([1, 2, 3]), spec; n_sim = 200, rng = StableRNG(1))
+        old = @test_deprecated loglikelihood(ChainSizes([1, 2, 3]), spec; n_sim = 200, rng = StableRNG(1))
         @test old == new
     end
     @testset "Fitted reporting probability keeps the exact law" begin

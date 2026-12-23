@@ -551,8 +551,7 @@ using Dates
     @testset "one spelling for runs and no case cap" begin
         params = Dict(:offspring => [Poisson(0.8)], :generation_time => [Exponential(5.0)])
         res = scenario_sweep(params; n_runs = 30, max_cases = 100, rng = StableRNG(1))
-        @test_deprecated scenario_sweep(params; n_sim = 30, max_cases = 100, rng = StableRNG(1))
-        old = scenario_sweep(params; n_sim = 30, max_cases = 100, rng = StableRNG(1))
+        old = @test_deprecated scenario_sweep(params; n_sim = 30, max_cases = 100, rng = StableRNG(1))
         @test old.containment_probability == res.containment_probability
 
         m = BranchingProcess(Poisson(0.8), Gamma(2.0, 2.0))
