@@ -71,9 +71,6 @@ function _rand_multivariate_hypergeometric(rng::AbstractRNG, sizes, total::Int)
     return drawn
 end
 
-# Constants given to an intervention, transition or stopping rule are checked
-# where they are built. A distribution or function is left to the code that
-# draws from it.
 function _check_probability(x::Real, name)
     (x >= 0 && x <= 1) || throw(ArgumentError("`$name` must lie in [0, 1], got $x"))
     return nothing
