@@ -448,9 +448,7 @@ rare intervention that has one.
 
 An intervention can also change how a pair transmits, by recording a date that the contact rule reads (see [Covariates and time-varying transmission](covariate-transmission.md)). Here the policy starts half a day after the second case is infected, and cuts the rate of infectious contact from 0.4 to 0.1 per day. Transmission before the policy keeps the old rate.
 
-1. `struct TwoCasePolicy <: AbstractIntervention end` defines a new kind of intervention with no parameters.
-2. `EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)` is run for each case once its infection time is known. `state.cumulative_cases == 2 || return nothing` reads "stop here unless this is the second case". For the second case, it records the policy start, its infection time plus half a day, on every person as `:policy_time`.
-3. The rule reads `:policy_time` from the susceptible's record. Before any policy date is set it returns a rate of 0.4 per day; afterwards it returns a calendar that switches from 0.4 to 0.1 on the policy date.
+`resolve_individual!` runs for each case once its infection time is known. For the second case it records the policy start on every person as `:policy_time`. The rule returns a rate of 0.4 per day until that date is set, and a calendar that switches from 0.4 to 0.1 on it afterwards.
 
 ```@example policy
 using EpiBranch, Distributions, Random
@@ -479,8 +477,6 @@ policy_data = network_infections(policy_run, policy_model)
 policy_records = record_kernel(policy_kernel, policy_run)
 pairwise_surv_loglik(policy_records, policy_data)
 ```
-
-A run in which no policy is ever triggered follows the same distribution as the rule without the policy.
 
 ## Stability of the package's names
 
