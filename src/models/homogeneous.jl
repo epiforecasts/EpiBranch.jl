@@ -220,6 +220,7 @@ function _simulate_mass_action(
         end,
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng), seeded = chosen,
+        introduced = _find_introduction(IntroducedCases, model),
         targets = route,
         contacts = _recorded_contacts(route),
         from = from, until = model.until, interventions,

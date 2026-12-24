@@ -295,6 +295,7 @@ function simulate_once(
         end,
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
+        introduced = _find_introduction(IntroducedCases, model),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng

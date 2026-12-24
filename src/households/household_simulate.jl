@@ -72,6 +72,7 @@ function simulate_once(
         end,
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
+        introduced = _find_introduction(IntroducedCases, model),
         seeded = initial_cases,
         targets = (inf, st) -> (
             (oid, state_pair_kernel(model.kernel, inf, oid, st, from))
