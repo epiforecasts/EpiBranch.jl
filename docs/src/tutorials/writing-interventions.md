@@ -578,8 +578,7 @@ A treatment that ends an infection before symptom onset, such as a
 post-exposure antiviral, calls [`EpiBranch.abort_infection!`](@ref) with the
 time the infection ends. On every transmission model the case then transmits
 nothing from that time, never develops symptoms (so it is never isolated on
-symptoms) and has no clinical transitions from that time on (see [Individual
-state and reserved keys](@ref)).
+symptoms) and has no clinical transitions from that time on (see [Reserved keys](@ref)).
 
 Here every exposed contact is treated and its infection ends `delay` days after
 exposure, unless symptoms would start first:
@@ -938,8 +937,7 @@ dose. That is the same action protocol the built-in vaccinations use, so
 [`MassVaccination`](@ref), and [`CapacityConstrained`](@ref) does once the type
 defines the two keys described in [Capacity limits](@ref). The simulation puts
 the actions through those limits itself. A dose
-admitted this way writes the per-dose values listed in [Individual state and
-reserved keys](@ref) and draws what the effect draws for that person (for a
+admitted this way writes the per-dose values listed in [Reserved keys](@ref) and draws what the effect draws for that person (for a
 [`VaccineEffect`](@ref), `leaky_efficacy`, `disease_efficacy` and
 `delay_to_immunity`), whether they were given as numbers,
 distributions or functions.

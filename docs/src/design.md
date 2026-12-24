@@ -154,8 +154,7 @@ Each simulated person has their place in the transmission tree, their
 infection time, their susceptibility and their infectiousness, plus a
 free-form set of further values (age, isolation time, vaccination status, and
 so on) that population characteristics, interventions and clinical transitions
-read and write. The values the package uses are listed in [Individual state and
-reserved keys](@ref).
+read and write. The values the package uses are listed in [Reserved keys](@ref).
 
 ### Modes of intervention
 
