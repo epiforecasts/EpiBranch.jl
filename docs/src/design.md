@@ -284,7 +284,7 @@ Simulating forward and fitting to data therefore use the same assumptions.
 The infection likelihood conditions on who received an intervention, and does
 not include the probability of that receipt. It therefore refuses a model part
 that has not declared itself compatible, as set out in [Likelihood
-compatibility](@ref) in the extension reference. If isolation reduced
+compatibility](@ref). If isolation reduced
 transmission in the outbreak that produced the data, the likelihood of the
 observed chain sizes is only correct because the same model applies isolation
 too. To compare scenarios, build one model per scenario, each the same

@@ -82,7 +82,7 @@ This holds on every axis:
 - **Engine loops** should ask the composed layers and never decide for them. A
   stepping loop or continuous-time race that decides what a named intervention
   does to whom, reads a state key an intervention owns (see
-  [Individual state and reserved keys](@ref)), or keeps its own record of what
+  [Reserved keys](@ref)), or keeps its own record of what
   has already been done to whom has taken a policy decision into core, where
   nothing a user writes can reach it. The varying part belongs behind the hook
   the layer already implements, and the loop's own bookkeeping should be about
@@ -130,7 +130,7 @@ would break the dose-label namespacing that lets multi-dose vaccination
 schedules coexist. The dictionary keeps the individual independent of which
 pieces a user composes. The keys the package itself reserves, and the
 convention for naming keys added from other packages, are listed in
-[Individual state and reserved keys](@ref).
+[Reserved keys](@ref).
 
 ## In-place mutation of state
 

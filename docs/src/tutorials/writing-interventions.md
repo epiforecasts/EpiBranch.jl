@@ -642,7 +642,7 @@ Six built-in risks are always present:
   already been infected, until [`susceptible_again_time`](@ref) is in the
   past. It does nothing for a model whose `progression` never reaches
   `:susceptible_again`. A model that does gets a new, separately recorded
-  infection episode (see [Individual state and reserved keys](@ref)) instead
+  infection episode (see [Reserved keys](@ref)) instead
   of a reinfection overwriting the earlier one.
 
 A susceptibility or infectiousness of `1.0` blocks nothing, and these risks have
