@@ -16,6 +16,21 @@ end
 
 _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n_types(o)]
 
+# The same laws with `nothing` for a sink type, whose cases have no offspring.
+# Mixing `Dirac(0)` with another family leaves only an abstract common type, and
+# the compiler cannot infer the type of each law. `nothing` beside a law gives a
+# small union, which the compiler resolves at each use.
+# The element type is given up front, because a comprehension would join the
+# types of the laws it finds at run time.
+function _counted_laws(o::MultiTypeOffspring)
+    T = Base.promote_op(_type_law, typeof(o.dist_fn), eltype(o.R_by_type), Int)
+    laws = Vector{Union{Nothing, T}}(undef, _n_types(o))
+    for j in eachindex(laws)
+        laws[j] = o.R_by_type[j] > 0 ? _type_law(o.dist_fn, o.R_by_type[j], j) : nothing
+    end
+    return laws
+end
+
 # Mean of a total-count law. `mean` covers the standard families, but a law built
 # on another, such as a truncated Poisson, can have no method for it, and the
 # generic fallback iterates the distribution and fails. Sum the series there, as
@@ -23,6 +38,7 @@ _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n
 # The two families with a closed-form mean skip the `try` below, which Mooncake
 # cannot differentiate in reverse mode.
 _law_mean(d::Union{Poisson, NegativeBinomial}) = mean(d)
+_law_mean(::Nothing) = 0.0
 
 function _law_mean(d::DiscreteUnivariateDistribution)
     # `Statistics.mean` accepts any iterable, so asking whether a method applies
@@ -68,14 +84,21 @@ end
 # offspring of a type-`j` parent. The entries use the means of the total-count
 # laws, so the matrix matches what the simulator draws even if the mean of
 # `dist_fn(R_j)` differs from the column sum `R_j`.
-function _mean_matrix(o::MultiTypeOffspring, laws = _total_count_laws(o))
+function _mean_matrix(o::MultiTypeOffspring, laws = _counted_laws(o))
     means = [_law_mean(law) for law in laws]
-    T = float(promote_type(eltype(o.alloc_probs), map(typeof, means)...))
+    # A concrete element type is already the promoted one, and the branch on it
+    # is settled when compiled.
+    mean_type = isconcretetype(eltype(means)) ? eltype(means) :
+        mapreduce(typeof, promote_type, means)
+    T = float(promote_type(eltype(o.alloc_probs), mean_type))
     return T[o.alloc_probs[i, j] * means[j] for i in 1:_n_types(o), j in 1:_n_types(o)]
 end
 
 # Spectral radius of a non-negative matrix.
-_spectral_radius(A::AbstractMatrix{<:LinearAlgebra.BlasReal}) = maximum(abs, eigvals(A))
+# The eigenvalues are left unsorted because only the largest modulus is needed.
+function _spectral_radius(A::AbstractMatrix{<:LinearAlgebra.BlasReal})
+    return maximum(abs, eigvals(A; sortby = nothing))
+end
 
 # Generic element types (e.g. dual numbers under ForwardDiff) have no `eigvals`,
 # so this method uses power iteration on `A + I`. The shift makes the dominant
@@ -142,6 +165,7 @@ function _pgf(d::NegativeBinomial, s)
 end
 _pgf(f::Function, s) = f(s)
 _pgf(d::Dirac, s) = s^d.value
+_pgf(::Nothing, s) = one(s)
 function _pgf(d::DiscreteUnivariateDistribution, s)
     lo, hi = _series_range(d)
     return sum(pdf(d, x) * s^x for x in lo:hi)
@@ -243,7 +267,7 @@ function extinction_probability(
         )
     )
     n = _n_types(o)
-    laws = _total_count_laws(o)
+    laws = _counted_laws(o)
     M = _mean_matrix(o, laws)
     T = eltype(M)
     can_grow = _reaches_supercritical_class(M)
@@ -251,16 +275,24 @@ function extinction_probability(
 
     q = T[can_grow[j] ? 0 : 1 for j in 1:n]
     for _ in 1:max_iter
-        q_new = T[
-            can_grow[j] ?
-                _pgf(laws[j], sum(o.alloc_probs[i, j] * q[i] for i in 1:n)) : 1
-                for j in 1:n
-        ]
+        q_new = _extinction_step(o, laws, can_grow, q, T)
         maximum(abs.(q_new .- q)) < tol && return q_new
         q = q_new
     end
     @warn_unconverged_extinction(max_iter, "the reproduction number")
     return q
+end
+
+# One fixed-point step `q_j = G_j(Σ_i a_ij q_i)` for the types that can grow. A
+# function of its own: a generator inside the caller would capture the `q` that
+# it reassigns, which boxes it and leaves its type unknown.
+function _extinction_step(o::MultiTypeOffspring, laws, can_grow, q, ::Type{T}) where {T}
+    n = length(q)
+    return T[
+        can_grow[j] ?
+            _pgf(laws[j], sum(o.alloc_probs[i, j] * q[i] for i in 1:n)) : 1
+            for j in 1:n
+    ]
 end
 
 # Whether each type can lead to a communicating class of types whose mean
@@ -317,8 +349,8 @@ emergence_probability(0.5, 2.0, 0.1; dist_fn = R -> NegBin(R, 0.5))
 """
 function emergence_probability(
         R_wild::Real, R_adapted::Real, mutation_probability::Real;
-        dist_fn = R -> Poisson(R), kwargs...
-    )
+        dist_fn::F = R -> Poisson(R), kwargs...
+    ) where {F}
     R_wild >= 0 || throw(ArgumentError("R_wild must be non-negative"))
     R_adapted > 0 || throw(ArgumentError("R_adapted must be positive"))
     0 <= mutation_probability <= 1 ||

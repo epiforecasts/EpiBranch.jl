@@ -29,9 +29,9 @@ end
 # the iterate and whether it converged; each public function warns from its
 # own call site.
 function _contain_fixed_point(
-        law; keep::Real = 1.0, ind_control::Real = 0.0,
+        law::L; keep::Real = 1.0, ind_control::Real = 0.0,
         tol::Real, max_iter::Int
-    )
+    ) where {L}
     q = 0.5
     for _ in 1:max_iter
         g = _pgf(law, 1.0 - keep * (1.0 - q))
