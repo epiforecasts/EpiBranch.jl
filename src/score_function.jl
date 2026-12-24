@@ -44,7 +44,8 @@ estimator: the mean of `outcome(state)` times the gradient of the
 log-likelihood of the simulated infection record.
 
 `build(θ)` returns a `ModelSpec` for which [`infections`](@ref) reads the record and
-`loglikelihood` evaluates it, and for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
+`loglikelihood` evaluates it, and
+for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time` and
 `max_cases` are refused: they censor the record, which the likelihood does not
 model. Throws an `ArgumentError` if a parameter enters an intervention other than
