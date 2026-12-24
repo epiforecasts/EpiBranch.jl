@@ -393,10 +393,11 @@ end
         "HouseholdProcess" => kw -> HouseholdProcess(fill(4, 5), kernel; kw...),
         "RoutedNetwork" => kw -> RoutedNetwork([window]; kw...),
     )
-    for (name, build) in builders, (key, target) in (
-                (:importations, "IntroducedCases"), (:external_hazard, "IntroductionHazard"),
-                (:community_end, "IntroductionHazard"),
-            )
+    arrivals = ("IntroducedCases", IntroducedCases(rate = 0.1, until = 20.0))
+    hazard = ("IntroductionHazard", IntroductionHazard(rate = 0.1, until = 20.0))
+    for (name, build) in builders, key in (:importations, :external_hazard, :community_end)
+        target, replacement = key === :importations || startswith(name, "BranchingProcess") ?
+            arrivals : hazard
         err = try
             build((; key => 1.0)); nothing
         catch e
@@ -405,6 +406,7 @@ end
         @test err isa ArgumentError
         @test occursin(string(key), err.msg)
         @test occursin(target, err.msg)
+        @test build((; introductions = replacement)) isa TransmissionModel
     end
     @test_throws ArgumentError BranchingProcess(Poisson(0.8); nonsense = 1)
 end
