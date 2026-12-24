@@ -1,21 +1,14 @@
 # Covariates and time-varying transmission
 
 In [network](@ref "Network models") and [household](@ref "Household models")
-models, transmission between each pair of people is described by the contact
-interval, and often depends on who the two people are, on the calendar date, or
+models, transmission between each pair of people is described by the
+[contact interval](../glossary.md), and often depends on who the two people are, on the calendar date, or
 on events during the outbreak. This page shows how to make it depend on each of
 these, both in simulation and in the pairwise likelihood used for fitting.
 
-The contact interval is the waiting time from the start of the infector's
-infectious period until the infector would infect a given contact, if that
-contact is still susceptible and the infector is still infectious. A shorter
-contact interval means more transmission. It differs from the generation time
-in two ways. The generation time runs from the infector's infection and
-includes the latent period. It is also observed only for contacts that were
-actually infected: a contact interval that ends after the infector has
-recovered, or after the contact has already been infected by someone else,
-never becomes a generation time. This is the pairwise survival approach to
-transmission: each pair has a hazard of infectious contact over time.
+This is the pairwise survival approach to transmission: each pair has a hazard
+of infectious contact over time, and a shorter contact interval means more
+transmission.
 
 When the contact interval depends only on fixed characteristics of the two
 people, give a function that takes the infector and the susceptible and returns
@@ -222,40 +215,7 @@ SurvivalDistributions.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 1
     SurvivalDistributions.cumhazard(seasonal_interval, 2.0)
 ```
 
-[`Seasonal`](@ref) and a plain callable cover most seasonal forcing. Beyond
-either, any type with its own
-[`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method can still be
-a `calendar`, and one that declares itself smooth through
-[`calendar_shape`](@ref EpiBranch.calendar_shape) is integrated by quadrature
-instead of segment by segment, exactly as `Seasonal` itself is. Here is a
-schedule with two peaks a year instead of one, written in three steps, each a
-few lines of Julia:
-
-```math
-\text{multiplier on day } t = 1 + \text{amplitude} \cos\left(4\pi \frac{t - \text{first\_peak}}{365}\right)
-```
-
-1. `struct TwoPeakSeasonal ... end` defines a new kind of object that holds
-   the schedule's parameters, the amplitude and the first peak's day, like a
-   named list in R with fixed elements. `{T <: Real}` lets `amplitude` hold
-   any kind of number, which gradient-based fitting needs.
-2. `EpiBranch.calendar_multiplier(s::TwoPeakSeasonal, t) = ...` tells
-   EpiBranch how to compute the multiplier on day `t` for a `TwoPeakSeasonal`
-   schedule.
-3. `EpiBranch.calendar_shape(::TwoPeakSeasonal) = EpiBranch.SmoothCalendar()`
-   says that the multiplier changes continuously, without steps. The package
-   then integrates it numerically.
-
-```julia
-struct TwoPeakSeasonal{T <: Real}
-    amplitude::T
-    first_peak::Float64
-end
-function EpiBranch.calendar_multiplier(s::TwoPeakSeasonal, t)
-    return 1 + s.amplitude * cos(4π * (t - s.first_peak) / 365)
-end
-EpiBranch.calendar_shape(::TwoPeakSeasonal) = EpiBranch.SmoothCalendar()
-```
+[`Seasonal`](@ref) and a plain callable cover most seasonal forcing. A schedule of your own, such as one with two peaks a year, is a type with a [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method; [Seasonal or time-varying transmission](@ref) in the guide to new transmission structures gives the code.
 
 With a unit-rate profile, `Exponential(1.0)`, the multiplier is the pair's
 hazard on the calendar. Any calendar-time hazard can therefore be written as a
@@ -409,53 +369,7 @@ the rule stays the same.
 
 ## A policy triggered during an outbreak
 
-Policies are often triggered by the outbreak itself, for example once
-cumulative cases reach a threshold. Here, the policy starts half a day after
-the second case is infected, and cuts the rate of infectious contact from 0.4
-to 0.1 per day. Transmission before the policy keeps the old rate.
-
-This needs a small custom intervention (see
-[Extending EpiBranch](extending.md) for writing your own):
-
-1. `struct TwoCasePolicy <: AbstractIntervention end` defines a new kind of
-   intervention with no parameters.
-2. `EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)` is run for each case once its infection time is known (the `!` marks a
-   function that changes its arguments). `state.cumulative_cases == 2 ||
-   return nothing` reads "stop here unless this is the second case". For the
-   second case, it records the policy start, its infection time plus half a
-   day, on every person as `:policy_time`.
-3. The rule reads `:policy_time` from the susceptible's record. Before any
-   policy date is set it returns a rate of 0.4 per day; afterwards it returns a
-   calendar that switches from 0.4 to 0.1 on the policy date.
-
-```@example stateful
-struct TwoCasePolicy <: AbstractIntervention end
-function EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)
-    state.cumulative_cases == 2 || return nothing
-    for person in individuals(state)
-        person.state[:policy_time] = ind.infection_time + 0.5
-    end
-    return nothing
-end
-
-policy_state(ind) = (date = get(ind.state, :policy_time, Inf)::Float64,)
-function policy_contact(context, source, target)
-    isfinite(target.date) || return Exponential(1 / 0.4)
-    return (profile = Exponential(1.0), calendar = Steps([target.date], [0.4, 0.1]))
-end
-policy_kernel = PairKernel(policy_contact; state = policy_state, watches = (:policy_time,))
-policy_model = ModelSpec(NetworkProcess(adjacency, policy_kernel);
-    progression, interventions = [TwoCasePolicy()])
-policy_run = simulate(policy_model; initial_cases = [1], rng = Xoshiro(236))
-policy_data = network_infections(policy_run, policy_model)
-policy_records = record_kernel(policy_kernel, policy_run)
-pairwise_surv_loglik(policy_records, policy_data)
-```
-
-Transmission to each susceptible follows the rate in force at each time, so a
-policy that starts partway through someone's infectious period changes only the
-rest of that period. A run in which no policy is ever triggered follows the
-same distribution as the rule without the policy.
+Policies are often triggered by the outbreak itself, for example once cumulative cases reach a threshold. The rule sees such a policy through a date stored on each person, as `:policy_time` in the example below, and returns a calendar that switches rate on that date. Transmission before the policy keeps the old rate, and a policy that starts partway through someone's infectious period changes only the rest of that period. An intervention of your own records the date: [A policy that starts after the second case](@ref) gives a full example with the likelihood.
 
 In a household model, a policy can depend on cases in other households, and a
 vaccine dose limit can be shared between households, as a single stock or as

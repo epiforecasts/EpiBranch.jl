@@ -27,9 +27,7 @@ each case during the simulation, for example as a population characteristic
 
 The model below has a negative binomial offspring distribution with R = 1.5 and
 dispersion k = 0.5 (`NegBin(R, k)`; smaller k means more superspreading) and a
-log-normal generation time. All delays are in days. `LogNormal(μ, σ)` takes the
-mean and standard deviation of the log: `LogNormal(1.5, 0.5)` is an
-incubation period with a median of about 4.5 days. `Exponential(θ)` has mean θ.
+log-normal generation time. All delays are in days. `LogNormal(1.5, 0.5)` is an incubation period with a median of about 4.5 days, and `Exponential(θ)` has mean θ.
 
 After symptom onset each case is reported (mean 3 days after onset), admitted
 to hospital with probability 0.2, and is due to die with probability 0.05.

@@ -928,6 +928,7 @@ a leaky dose given in full at the trigger, with no delay to immunity and no
 waning. With the default, `false`, every such model refuses the intervention,
 and [`simulate`](@ref) on a model containing it runs an individual simulation;
 see [Interventions with budgets and schedules](@ref).
+`test/test_engine_support.jl` runs every kind of model against that page, so a model that reads a different input fails the test until the page is updated.
 
 Recorded protection follows its effect date even when the delivery schedule is
 no longer active. Vaccination declares this with

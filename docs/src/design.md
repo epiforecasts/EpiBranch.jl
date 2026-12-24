@@ -115,9 +115,17 @@ times using the quantities used to simulate.
 
 ### Simulating daily counts
 
-For a branching process in which nothing about a person feeds back on transmission, `simulate` can run the cohort of people infected on each day instead of each person. The cohort infects a Poisson number of people on each later day, with a mean given by the cohort's total infectiousness, the reproduction number on that day and the generation time. The cost grows with the number of days rather than the number of cases. `simulate` returns a [`CountSimulationState`](@ref) that builds the people, and so the line list, only when they are asked for.
+For a branching process in which nothing about a person feeds back on transmission, `simulate` can run the cohort of people infected on each day instead of each person. The cohort infects a Poisson number of people on each later day, with a mean given by the cohort's total infectiousness, the reproduction number on that day and the generation time. The cost grows with the number of days rather than the number of cases, with the exceptions below. `simulate` returns a [`CountSimulationState`](@ref) that builds the people, and so the line list, only when they are asked for.
 
 The three steps above do not apply to this engine. It uses the cohort's total infectiousness, the generation time on whole time steps, and, for a finite population, depletion of the susceptibles and the doses of any vaccination campaign. A model qualifies only when its interventions and attributes leave this unchanged; otherwise, and for any run the counts cannot answer, `simulate` runs the individual path. A transmission model opts in through `EpiBranch.count_rule` ([A model that runs on counts](@ref)). The conditions are in [Simulating daily counts without individuals](tutorials/count-simulation.md).
+
+The cost depends on the offspring law:
+
+- A negative binomial cohort needs one gamma draw for its total infectiousness, so the cost does not depend on the number of cases.
+- A Poisson lognormal or Poisson Weibull cohort needs one draw for each member, and the state keeps these draws to share out the infections of the cohort when the people are built. Time and memory grow with the number of cases as well as the number of days.
+- Any other discrete offspring law (a model with one window) keeps an offspring count for each member, and the generation time sets the day on which each offspring falls. Time and memory again grow with the number of cases.
+- A finite population does not change the cost: each day's contacts are allocated among the people of each type, and infections are shared among the cohorts in proportion to the contacts each made.
+- A `max_generations` other than `nothing` tracks each day's cohort by generation, at a cost that grows with its value.
 
 ## The five parts of a model
 

@@ -13,8 +13,7 @@ vaccination), start with [Isolation and contact tracing](interventions.md) or
 nothing beyond keyword arguments.
 
 The recipes below assume a little Julia: writing a function, and the
-`(rng, ind) -> ...` form of an anonymous function. [Julia for R
-users](../julia-for-r-users.md) covers what you need.
+`(rng, ind) -> ...` form of an anonymous function.
 
 ## Choosing a tool
 
@@ -166,9 +165,7 @@ already passed 500 cases.
 `generation_time` can be one `Distribution` for everyone, or a function of the
 infector that returns a distribution. The function can read anything stored on
 the infector. A common use links the generation time to the case's own
-incubation period, read with [`incubation_period`](@ref). `LogNormal(1.5, 0.5)`
-takes the mean and standard deviation of the log incubation period, in days, and
-`Gamma(2.0, θ)` has shape 2 and scale θ:
+incubation period, read with [`incubation_period`](@ref). Here the incubation period is `LogNormal(1.5, 0.5)` and `Gamma(2.0, θ)` has shape 2 and scale θ:
 
 ```@example extending
 gt = ind -> Gamma(2.0, incubation_period(ind) / 2)
@@ -446,6 +443,44 @@ rare intervention that has one.
     intervention that leaves out a hook on purpose from one missing a hook it
     needs, so compare a small simulation with and without your intervention,
     as above, before relying on it.
+
+## A policy that starts after the second case
+
+An intervention can also change how a pair transmits, by recording a date that the contact rule reads (see [Covariates and time-varying transmission](covariate-transmission.md)). Here the policy starts half a day after the second case is infected, and cuts the rate of infectious contact from 0.4 to 0.1 per day. Transmission before the policy keeps the old rate.
+
+1. `struct TwoCasePolicy <: AbstractIntervention end` defines a new kind of intervention with no parameters.
+2. `EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)` is run for each case once its infection time is known. `state.cumulative_cases == 2 || return nothing` reads "stop here unless this is the second case". For the second case, it records the policy start, its infection time plus half a day, on every person as `:policy_time`.
+3. The rule reads `:policy_time` from the susceptible's record. Before any policy date is set it returns a rate of 0.4 per day; afterwards it returns a calendar that switches from 0.4 to 0.1 on the policy date.
+
+```@example policy
+using EpiBranch, Distributions, Random
+
+struct TwoCasePolicy <: AbstractIntervention end
+function EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)
+    state.cumulative_cases == 2 || return nothing
+    for person in individuals(state)
+        person.state[:policy_time] = ind.infection_time + 0.5
+    end
+    return nothing
+end
+
+policy_state(ind) = (date = get(ind.state, :policy_time, Inf)::Float64,)
+function policy_contact(context, source, target)
+    isfinite(target.date) || return Exponential(1 / 0.4)
+    return (profile = Exponential(1.0), calendar = Steps([target.date], [0.4, 0.1]))
+end
+policy_kernel = PairKernel(policy_contact; state = policy_state, watches = (:policy_time,))
+adjacency = [[2, 3], [1, 3], [1, 2]]
+progression = [Transition(:recovered; delay = 5.0, terminal = true)]
+policy_model = ModelSpec(NetworkProcess(adjacency, policy_kernel);
+    progression, interventions = [TwoCasePolicy()])
+policy_run = simulate(policy_model; initial_cases = [1], rng = Xoshiro(236))
+policy_data = network_infections(policy_run, policy_model)
+policy_records = record_kernel(policy_kernel, policy_run)
+pairwise_surv_loglik(policy_records, policy_data)
+```
+
+A run in which no policy is ever triggered follows the same distribution as the rule without the policy.
 
 ## Stability of the package's names
 

@@ -1,7 +1,6 @@
 # Glossary
 
-The terms used across the EpiBranch documentation, with the page that uses each
-most. Julia syntax is explained in [Julia for R users](julia-for-r-users.md).
+The terms used across the EpiBranch documentation, with the page that uses each most.
 
 ## Transmission
 
@@ -42,6 +41,8 @@ days.
 **Generation time.** The time from the infection of an infector to the
 infection of an infectee.
 
+**`LogNormal(μ, σ)`.** The log-normal distribution from Distributions.jl, used for delays. `μ` and `σ` are the mean and standard deviation of the *logarithm* of the delay, not of the delay itself: `LogNormal(1.6, 0.5)` has a median of about 5 days and a mean of about 5.6 days. `mean` and `std` give the values on the natural scale. To start from a mean `m` and standard deviation `s` in days, use `σ = sqrt(log(1 + s^2 / m^2))` and `μ = log(m) - σ^2 / 2`. `Exponential(θ)` has mean θ.
+
 **Serial interval.** The time from symptom onset in an infector to onset in an
 infectee. EpiBranch models generation times; serial intervals follow from them
 and the incubation period. [`serial_interval`](@ref) gives the distribution
@@ -52,7 +53,15 @@ for a linked pair, to fit against observed serial-interval data.
 
 **Contact interval.** In network and household models, the time from the
 start of an infector's infectious period (by default their infection) to a
-contact with a particular person that would infect them if nothing intervened. See
+contact with a particular person that would infect them if nothing intervened
+([Kenah, 2011](https://doi.org/10.1093/biostatistics/kxq068)). It is a waiting
+time for one pair of people, so a shorter contact interval means more
+transmission, and an `Exponential(θ)` contact interval (mean θ days) is a
+constant rate of infecting contacts of 1/θ per day. It differs from the
+generation time and the serial interval, which also depend on the latent and
+infectious periods and on how many contacts a case has. A contact interval that
+ends after the infector has recovered, or after the contact has been infected
+by someone else, never becomes a generation time. See
 [Covariates and time-varying transmission](tutorials/covariate-transmission.md).
 
 **Index case.** A case an outbreak starts from. `simulate` starts from one
