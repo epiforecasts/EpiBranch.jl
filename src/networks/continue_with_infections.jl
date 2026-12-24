@@ -448,6 +448,15 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    # Tracing walks the contacts a route recorded as their infector settles, so
+    # it would miss an infection given afterwards.
+    given && route isa _RecordedContacts && throw(
+        ArgumentError(
+            "infections cannot be given as `(id, time, infector)` on a mass-action model " *
+                "whose interventions read contacts, such as contact tracing or ring " *
+                "vaccination: they would not be traced from their infectors"
+        )
+    )
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
@@ -593,14 +602,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     )
     return (; level, hazard)
 end
-
-# Whether a given infection can happen is a question for the route whose
-# contacts are recorded. The network method only settles the ambiguity with
-# the one for any route on a network.
-_can_contact(process, route::_RecordedContacts, from, to) =
-    _can_contact(process, route.route, from, to)
-_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
-    _can_contact(process, route.route, from, to)
 
 # Keep one opening, the earliest, per open infector and route.
 function _compact_openings!(openings, t1)
