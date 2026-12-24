@@ -1028,14 +1028,6 @@ function _transition_probe(first_ind, transitions, state)
     return probe
 end
 
-# Susceptibles left in `ind`'s group; `Inf` for an infinite population.
-_group_room(::Any, state, ind) = Inf
-_group_room(p::SinglePopulation, state, ind) = p.size - p.immune - state.cumulative_cases
-function _group_room(p::GroupedPopulation, state, ind)
-    g = individual_type(ind)
-    return p.sizes[g] - p.immune[g] - state.group_cases[g]
-end
-
 # A model that cannot deplete a population correctly overrides this to refuse one.
 _check_population(::TransmissionModel) = nothing
 
@@ -1064,7 +1056,8 @@ function initialise_state(
     )
     seed!(state, 1:(sim_opts.n_initial), interventions, transitions)
     for id in 1:(sim_opts.n_initial)
-        _group_room(state.population, state, individuals(state)[id]) >= 0 || throw(
+        # The seeds are already counted as cases, so leave out this one.
+        susceptible_fraction(state, individuals(state)[id], -1) > 0 || throw(
             ArgumentError("initial cases cannot exceed the susceptible population of any type")
         )
     end
