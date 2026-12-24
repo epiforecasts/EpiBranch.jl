@@ -7,6 +7,7 @@ This page shows the two ideas the rest of the documentation builds on: how a cas
 A case draws a number of potential contacts from the offspring distribution: the people it would infect if nothing intervened. Each contact gets a time from the generation time distribution, counted from the case's own infection. Each contact is then infected unless something blocks it before that time: isolation or quarantine of the case, vaccination of the contact, a contact's reduced susceptibility or a finite population. The earliest blocker wins.
 
 ```@raw html
+<div>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" style="max-width: 480px; width: 100%; height: auto;" role="img" aria-labelledby="t1 d1" font-family="sans-serif" font-size="14">
   <title id="t1">Timeline for one index case</title>
   <desc id="d1">An index case infected at day 0 draws three potential contacts at days 3, 6 and 9. It is isolated at day 5. The day-3 contact is infected; the day-6 and day-9 contacts are blocked and kept as contacts.</desc>
@@ -39,6 +40,7 @@ A case draws a number of potential contacts from the offspring distribution: the
     <text x="240" y="216" font-weight="bold">isolation at day 5</text>
   </g>
 </svg>
+</div>
 ```
 
 An index case draws three potential contacts, at days 3, 6 and 9 after its infection, and is isolated on day 5. The day-3 contact is infected. The other two are blocked by isolation, so the case has one secondary case. The two blocked contacts stay in the results as contacts who were not infected, with the time at which they would have been infected.
@@ -50,6 +52,7 @@ With no blockers in the model, every contact is infected, and the mean of the of
 A [`ModelSpec`](@ref) holds one transmission model and up to four other parts. Only the transmission model is required.
 
 ```@raw html
+<div>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 370" style="max-width: 720px; width: 100%; height: auto;" role="img" aria-labelledby="t2 d2" font-family="sans-serif" font-size="14">
   <title id="t2">The parts of a model</title>
   <desc id="d2">The transmission model sits in the centre, as a branching process or one of the fixed-population models. Four boxes attach to it: attributes, progression, interventions and observation. Arrows lead out to simulate, exact results and loglikelihood.</desc>
@@ -89,6 +92,7 @@ A [`ModelSpec`](@ref) holds one transmission model and up to four other parts. O
     <text x="620" y="300" font-family="monospace">loglikelihood</text>
   </g>
 </svg>
+</div>
 ```
 
 - Transmission model: who could infect whom. The alternatives are a [`BranchingProcess`](@ref) and the fixed-population models (homogeneous, household, network and mixing).
