@@ -172,7 +172,7 @@ using EpiBranch: cumhazard, hazard, loghazard
             HouseholdProcess(fill(4, 30), kernel; introductions = IntroductionHazard(rate = 0.005, until = 60.0))
         )
         state = simulate(model; rng = StableRNG(3))
-        @test count(isfinite, household_infections(state, model).infection_time) > 0
+        @test count(isfinite, infections(state, model).infection_time) > 0
     end
 
     @testset "under a calendar with no bound, a contact that never happens ends" begin
@@ -232,8 +232,8 @@ using EpiBranch: cumhazard, hazard, loghazard
             HouseholdProcess(fill(4, 30), k; introductions = IntroductionHazard(rate = 0.005, until = 60.0))
         )
         state = simulate(model; rng = StableRNG(3))
-        data = household_infections(state, model)
-        layout = compile_household_pairs(data; external_hazard = 0.005)
+        data = infections(state, model)
+        layout = compile_contact_pairs(data; external_hazard = 0.005)
         ll(b) = pairwise_surv_loglik(ProfileKernel(b, profile), data, layout; external_hazard = 0.005)
         @test isfinite(ll(β))
         h = 1.0e-5
@@ -245,7 +245,7 @@ using EpiBranch: cumhazard, hazard, loghazard
             t = convert(Vector{typeof(x)}, copy(t0))
             t[i] = x
             d = HouseholdInfections(data.household_of, t, t, convert(Vector{typeof(x)}, data.removal_time), data.is_index; community_end = 60.0)
-            return pairwise_surv_loglik(k, d, compile_household_pairs(d; external_hazard = 0.005); external_hazard = 0.005)
+            return pairwise_surv_loglik(k, d, compile_contact_pairs(d; external_hazard = 0.005); external_hazard = 0.005)
         end
         @test ForwardDiff.derivative(ll_time, t0[i]) ≈ (ll_time(t0[i] + h) - ll_time(t0[i] - h)) / 2h rtol = 1.0e-4
     end

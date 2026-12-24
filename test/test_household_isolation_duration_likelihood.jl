@@ -15,7 +15,7 @@
     finite = Isolation(delay = Dirac(1.0), duration = Dirac(7.0))
     m = ModelSpec(process; progression, attributes = clinical, interventions = [finite])
     state = simulate(m; rng = StableRNG(17))
-    data = household_infections(state, m)
+    data = infections(state, m)
 
     # The stretches the likelihood reads are the ones the simulator recorded.
     @test haskey(data.host_times, :_removal_stretches)
@@ -56,7 +56,7 @@
         process; progression, attributes = clinical, interventions = [forever]
     )
     inf_state = simulate(m_inf; rng = StableRNG(17))
-    @test isempty(household_infections(inf_state, m_inf).host_times)
+    @test isempty(infections(inf_state, m_inf).host_times)
 end
 
 @testset "A household layer loses exactly the isolated stretches" begin
@@ -153,7 +153,7 @@ end
     )
     m = ModelSpec(process; progression, attributes = clinical, interventions = [leaky])
     state = simulate(m; rng = StableRNG(17))
-    data = household_infections(state, m)
+    data = infections(state, m)
 
     # The stretches the likelihood reads are apart from a complete removal's.
     @test haskey(data.host_times, :_leaky_removal_stretches)
@@ -218,7 +218,7 @@ end
         interventions = [Scheduled(iso; start_time = 0.0)]
     )
     state = simulate(m; rng = StableRNG(21))
-    data = household_infections(state, m)
+    data = infections(state, m)
     @test data.host_times._removal_stretches == EpiBranch.removal_stretches.(
         individuals(state), _ISOLATION_KEY
     )
@@ -227,7 +227,7 @@ end
     lapsing_m = ModelSpec(
         process; progression, attributes = clinical, interventions = [lapsing]
     )
-    lapsing_data = household_infections(simulate(lapsing_m; rng = StableRNG(21)), lapsing_m)
+    lapsing_data = infections(simulate(lapsing_m; rng = StableRNG(21)), lapsing_m)
     @test isempty(lapsing_data.host_times)
 end
 
@@ -259,7 +259,7 @@ end
     )
     m = ModelSpec(process; progression, attributes = clinical, interventions = [iso, ct])
     state = simulate(m; rng = StableRNG(5))
-    data = household_infections(state, m)
+    data = infections(state, m)
 
     # The column the likelihood reads holds the quarantine's own records. A
     # contact traced twice has its two seven-day quarantines merged, so a

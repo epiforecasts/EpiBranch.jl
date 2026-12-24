@@ -219,10 +219,12 @@ condition, otherwise `nothing` (the default). [`Infections`](@ref) returns its `
 infection_threshold(::AbstractTrigger) = nothing
 
 """
-    required_transitions(trigger) -> Tuple of transition types
+    required_transitions(trigger) -> Tuple
+    required_transitions(intervention) -> Tuple
 
-The transition types a trigger needs the model's `progression` to hold.
-Default: `()`, nothing required.
+The transitions a trigger, or an intervention, needs the model's `progression`
+to hold. Each entry is a transition type, or a pair such as `Testing => :pcr`
+for the step of that type with that `name`. Default: `()`, nothing required.
 
 A trigger reads `Individual.state`, and the keys it reads are written by the
 progression: a model composed without the transition that writes them
@@ -230,11 +232,17 @@ leaves the gate shut for the whole run. [`ModelSpec`](@ref) asks this of every
 `start_after` trigger and warns when the model does not hold what the trigger
 names. [`ReportedCases`](@ref) names [`Reporting`](@ref).
 
+An [`IsolationTrigger`](@ref) and an intervention answer the same way.
+[`Isolation`](@ref) returns its trigger's answer plus `Testing` when its
+`test_sensitivity` is a `Testing` step. For an intervention, a model without
+the transition is an `ArgumentError` when the `ModelSpec` is built.
+
 A key an attributes function supplies, such as `:onset_time` from
 [`clinical_presentation`](@ref), cannot be named this way: declare it with
 [`required_fields`](@ref EpiBranch.required_fields) instead.
 """
 required_transitions(::AbstractTrigger) = ()
+required_transitions(::AbstractIntervention) = ()
 
 """
     required_fields(trigger) -> Vector{Symbol}

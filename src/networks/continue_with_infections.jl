@@ -295,6 +295,8 @@ named tuple `(; level, hazard)` is returned, with the hazard of a group that has
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
+On a mass-action model they cannot be given this way with an intervention that reads
+contacts, such as contact tracing or ring vaccination.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -448,6 +450,15 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    # Tracing walks the contacts a route recorded as their infector settles, so
+    # it would miss an infection given afterwards.
+    given && !isempty(infections) && route isa _RecordedContacts && throw(
+        ArgumentError(
+            "infections cannot be given as `(id, time, infector)` on a mass-action model " *
+                "whose interventions read contacts, such as contact tracing or ring " *
+                "vaccination: they would not be traced from their infectors"
+        )
+    )
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
