@@ -35,7 +35,7 @@ infectious at the time they were infected. The simulation and the likelihood
 describe the same model. Fitting a simulated outbreak should recover the
 values it was simulated with.
 
-[`network_infections`](@ref) extracts these data from a simulated outbreak,
+[`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
 contact-interval distribution. If the interventions in the model isolate or
 quarantine a case, the data record when that happened, and their contacts
@@ -76,7 +76,7 @@ truth = ModelSpec(NetworkProcess(g_fit, Exponential(6.0));
     progression = [
         Transition(:infectious; from = :infection, delay = LogNormal(0.5, 0.3)),
         Transition(:recovered; from = :infectious, delay = 5.0, terminal = true)])
-data = network_infections(simulate(truth; n_initial = 5, rng = StableRNG(6)), truth)
+data = infections(simulate(truth; n_initial = 5, rng = StableRNG(6)), truth)
 
 # log-likelihood of an exponential contact interval with mean `scale` days
 ll(scale) = pairwise_surv_loglik(Exponential(scale), data)
@@ -106,7 +106,7 @@ who can infect person `i` are those who list `i` as a contact.
 
 A `RoutedNetwork` model, such as the household-and-community one in
 [Several routes at once](@ref), is fitted the same way. The population below is
-the one built there. [`routed_network_infections`](@ref) reads one infectious
+the one built there. [`infections`](@ref) reads one infectious
 window per route from a simulated outbreak, and `pairwise_surv_loglik(windows,
 data)` evaluates the log-likelihood of a given set of route kernels: survival
 sums the hazard of every route. The event term of an infected person sums the
@@ -152,7 +152,7 @@ nothing # hide
 truth2 = ModelSpec(RoutedNetwork(routes());
     progression = [Transition(:recovered; from = :infection, delay = 10.0,
         terminal = true)])
-data2 = routed_network_infections(
+data2 = infections(
     simulate(truth2; n_initial = 3, rng = StableRNG(7)), truth2)
 
 # log-likelihood at a candidate community mean, holding the household route
@@ -182,7 +182,7 @@ released. An isolation wrapped in `OnRoutes` is not read this way.
 
 !!! warning "Data that stop before the outbreak ends (right-censoring)"
     If your data stop at a date, pass that date as `followup_end` to
-    `network_infections` (or to `NetworkInfections` when you build the data
+    `infections` (or to `NetworkInfections` when you build the data
     yourself). Infections and exposure after that date are then ignored, and
     cases still infectious at that date are treated as not yet recovered.
     Without it, the likelihood assumes that follow-up continued until the

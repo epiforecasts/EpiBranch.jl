@@ -16,7 +16,7 @@ Simulate a household outbreak with a known incubation period, and keep only what
 truth = ModelSpec(HouseholdProcess(fill(4, 30), Exponential(6.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
     attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5)))
-full = household_infections(
+full = infections(
     simulate(truth; rng = StableRNG(5)), truth; host_times = (:onset_time,)
 )
 
@@ -42,7 +42,7 @@ end
 nothing # hide
 ```
 
-The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_household_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the index-case warning in [Fitting household data](household-fitting.md) says:
+The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_contact_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the index-case warning in [Fitting household data](household-fitting.md) says:
 
 ```@example household_unobserved
 @model function household_fit_augmented(household_of, onset, is_index, infected)
@@ -50,7 +50,7 @@ The model below puts the same prior on the contact rate as before, and the known
     mean_interval = 1 / exp(log_rate)
     delay ~ filldist(LogNormal(1.5, 0.5), length(infected))
     data = augmented_infections(household_of, onset, is_index, infected, delay)
-    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    layout = compile_contact_pairs(data; condition_on = EarliestInfected())
     Turing.@addlogprob! pairwise_surv_loglik(Exponential(mean_interval), data, layout)
 end
 nothing # hide
@@ -108,7 +108,7 @@ using Random
 function household_gibbs(rng, data, onset, infected, log_rate, nsweeps)
     incubation = LogNormal(1.5, 0.5)
     rule = EarliestInfected()
-    layout = compile_household_pairs(data; condition_on = rule)
+    layout = compile_contact_pairs(data; condition_on = rule)
     draws = Float64[]
     for sweep in 1:nsweeps
         kernel = Exponential(exp(-log_rate))
@@ -123,7 +123,7 @@ function household_gibbs(rng, data, onset, infected, log_rate, nsweeps)
             if log(rand(rng)) < change + log_prior_ratio
                 data.infection_time[j] = proposal
                 data.removal_time[j] = proposal + 6.0
-                layout = compile_household_pairs(data; condition_on = rule)
+                layout = compile_contact_pairs(data; condition_on = rule)
             end
         end
         proposal = log_rate + 0.2 * randn(rng)
