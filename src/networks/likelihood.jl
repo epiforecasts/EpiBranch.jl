@@ -19,7 +19,7 @@ infectors are those who list them. The per-person vectors, `community_end`,
 `followup_end` and `host_times` are as described for [`InfectionLayer`](@ref).
 `seeded`, a mask like `is_index`, marks chosen initial cases, which the
 likelihood conditions on even when a community hazard explains every other
-infection. Read one from a simulation with [`network_infections`](@ref), or build it from
+infection. Read one from a simulation with [`infections`](@ref), or build it from
 data, imputing unobserved infection times in inference.
 """
 struct NetworkInfections{
@@ -56,30 +56,7 @@ Base.length(d::NetworkInfections) = length(d.contacts)
 contact_structure(d::NetworkInfections) = d.contacts
 seeded_hosts(d::NetworkInfections) = d.seeded
 
-"""
-    network_infections(state, model::ModelSpec{<:NetworkProcess};
-                       community_end = _community_end(model.process), followup_end = Inf,
-                       host_times = ()) -> NetworkInfections
-    network_infections(state, process::NetworkProcess) -> NetworkInfections
-
-Collect who was infected when from a network outbreak simulated from `model`
-(infection times, start and end of each infectious period, index cases), in
-the form the pairwise likelihood needs, with the model's network as the
-contact structure. The infectious periods are the ones the simulation used, as
-described for [`InfectionLayer`](@ref). Besides the infectious periods, the
-event times listed below are recorded, and `loglikelihood` applies
-interventions that change susceptibility, such as vaccination, from them. Any
-other effect on transmission must be built into the kernel passed to the
-likelihood. A bare `NetworkProcess` is accepted too (its
-infectious period starts at `:infection`, and it has no interventions).
-
-`host_times` names further per-person event times to record, such as
-`(:onset_time,)`, read from each person's state (`missing` where a person has
-none), for a [`PairKernel`](@ref) to use. The times the model's interventions
-need (see [`susceptibility_host_times`](@ref)), such as a vaccinee's
-`:immunity_time`, are recorded as well.
-"""
-function network_infections(
+function infections(
         state::SimulationState,
         model::ModelSpec{<:NetworkProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
@@ -100,10 +77,6 @@ function network_infections(
     )
 end
 
-function network_infections(state::SimulationState, process::NetworkProcess; kwargs...)
-    return network_infections(state, ModelSpec(process); kwargs...)
-end
-
 """
     loglikelihood(data::NetworkInfections, model::NetworkProcess;
                   condition_on = RecruitedIndex(), susceptibility = nothing,
@@ -119,7 +92,7 @@ susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
 The likelihood treats the contact interval as continuous and refuses a bare discrete kernel. A discrete law inside a function, or a kernel folded around a `calendar`, is invisible to it and is evaluated as a density.
 A per-contact kernel must be parallel to `data.contacts`. For a `ModelSpec`,
 `susceptibility` is the interventions of the model, so a vaccination in the model
-is evaluated from the immunity times [`network_infections`](@ref) recorded.
+is evaluated from the immunity times [`infections`](@ref) recorded.
 `layout`, as for the household likelihood, is a layout built once with
 [`compile_contact_pairs`](@ref) and the `external_hazard` of the model;
 `condition_on` is then ignored.

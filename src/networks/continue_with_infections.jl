@@ -165,7 +165,7 @@ end
 
 function _add_hazard_to!(hazard, g, gp::_GroupPairs, t)
     if t > gp.accounted
-        haskey(hazard, g) && (hazard[g] += _group_hazard(gp.pairs, gp.accounted, t))
+        hazard[g] = get(hazard, g, 0.0) + _group_hazard(gp.pairs, gp.accounted, t)
         gp.accounted = t
     end
     return gp
@@ -220,6 +220,9 @@ function _pending_pairs(
     return identity.(pairs)
 end
 
+_pending_pairs(process, route::_RecordedContacts, args...) =
+    _pending_pairs(process, route.route, args...)
+
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
@@ -256,9 +259,11 @@ which are recomputed after each one. Each time is placed as if the hazards
 stayed at their values after the previous infection. The draw is therefore an
 approximation to the natural process conditioned on the counts when the hazards
 rise a lot within the step (a person infected early adds contacts that make a
-later infection more likely), and it is closest for short steps. Returns a
-dictionary with, for each group, the count divided by the summed hazard of its
-contacts over the step (`NaN` if nothing was at risk).
+later infection more likely), and it is closest for short steps. Returns a named
+tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazard
+of the group's contacts over the step, and `level` the count divided by it (`NaN`
+if nothing was at risk). Both have an entry for every group with a contact at
+risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
@@ -277,7 +282,7 @@ infections than people at risk and negative counts throw an error, leaving
 model = ModelSpec(NetworkProcess(adjacency, Exponential(5.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 state = simulate(model; n_initial = 3, max_time = 4.0)
-levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
+(; level, hazard) = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     max_time = 5.0, group = ind -> ind.id <= 50 ? :young : :old)
 ```
 
@@ -286,13 +291,16 @@ levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
 
 Continue with the infections themselves, given as named tuples `(id, time, infector)`.
 They are applied in order of time, with the interventions due in between, and the same
-dictionary of levels is returned. An impossible infection (time outside the step, person
+named tuple `(; level, hazard)` is returned, with the hazard of a group that has
+none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
+On a mass-action model they cannot be given this way with an intervention that reads
+contacts, such as contact tracing or ring vaccination.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
-levels = continue_with_infections!(model, state, given; max_time = 5.0)
+(; level, hazard) = continue_with_infections!(model, state, given; max_time = 5.0)
 ```
 """
 function continue_with_infections!(
@@ -317,7 +325,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
         ArgumentError("state has no pending contacts to continue: it was not paused by `max_time`")
     )
-    (process isa NetworkProcess || continuation.rts[1][2] isa MassAction) || throw(
+    (process isa NetworkProcess || resumable_route(continuation.rts[1][2])) || throw(
         ArgumentError(
             "continue_with_infections! on a SimulationState is available for a " *
                 "NetworkProcess or a model of mass-action mixing, got $(typeof(process))"
@@ -442,6 +450,15 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    # Tracing walks the contacts a route recorded as their infector settles, so
+    # it would miss an infection given afterwards.
+    given && !isempty(infections) && route isa _RecordedContacts && throw(
+        ArgumentError(
+            "infections cannot be given as `(id, time, infector)` on a mass-action model " *
+                "whose interventions read contacts, such as contact tracing or ring " *
+                "vaccination: they would not be traced from their infectors"
+        )
+    )
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
@@ -542,6 +559,11 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
+            # Tracing and ring vaccination read the contacts a route recorded.
+            route isa _RecordedContacts && push!(
+                get!(route.kept, individuals(state)[target].parent_id, valtype(route.kept)()),
+                (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+            )
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
@@ -574,7 +596,13 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
-    return Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in counts)
+    # A group left out of the counts whose pending contacts all open after the
+    # step was never at risk in it.
+    filter!(((g, h),) -> h > 0 || haskey(counts, g), hazard)
+    level = Dict{Any, Float64}(
+        g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard
+    )
+    return (; level, hazard)
 end
 
 # Keep one opening, the earliest, per open infector and route.

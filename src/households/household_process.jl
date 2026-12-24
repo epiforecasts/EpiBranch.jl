@@ -144,8 +144,9 @@ function HouseholdProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         introductions = nothing,
-        calendar = nothing
+        calendar = nothing, kwargs...
     )
+    _reject_removed_keywords("HouseholdProcess", kwargs)
     all(s -> s >= 1, sizes) || throw(ArgumentError("household sizes must be ≥ 1"))
     intros = validate_introductions(introductions, sum(sizes))
 

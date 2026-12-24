@@ -514,13 +514,13 @@ along the network, by someone in their own household or a neighbouring one.
 
 ## Continuing with given infections
 
-To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns the level of transmission each count implies: the count divided by the hazard of its group over the step.
+To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step and the level of transmission the count implies: the count divided by that hazard. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.
 
-To continue with the infections themselves, pass a vector of named tuples `(id, time, infector)` instead of the counts. They are applied in order of time, with the interventions due in between. The levels are returned in the same way, under a single group `:all` unless `group` is given. An infection that is impossible in the state throws an error and leaves the state unchanged. Examples are an infection by an infector who is not yet infectious and an infection of a protected person.
+To continue with the infections themselves, pass a vector of named tuples `(id, time, infector)` instead of the counts. They are applied in order of time, with the interventions due in between. The levels and hazards are returned in the same way, under a single group `:all` unless `group` is given. On a mass-action model infections cannot be given this way with an intervention that reads contacts, such as contact tracing or ring vaccination. An infection that is impossible in the state throws an error and leaves the state unchanged. Examples are an infection by an infector who is not yet infectious and an infection of a protected person.
 
 ```julia
 state = simulate(model; n_initial = 3, max_time = 4.0)
-levels = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
+(; level, hazard) = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
     max_time = 5.0, group = person -> person.id <= 50 ? :young : :old)
 simulate(model, state; max_time = 10.0)    # carries on from day 5
 ```
@@ -556,7 +556,7 @@ infectious at the time they were infected. The simulation and the likelihood
 describe the same model, and fitting a simulated outbreak should recover the
 values it was simulated with.
 
-[`network_infections`](@ref) extracts these data from a simulated outbreak,
+[`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
 contact-interval distribution. If the model's interventions isolate or
 quarantine a case, the data record when that happened, and their contacts
@@ -597,7 +597,7 @@ truth = ModelSpec(NetworkProcess(g_fit, Exponential(6.0));
     progression = [
         Transition(:infectious; from = :infection, delay = LogNormal(0.5, 0.3)),
         Transition(:recovered; from = :infectious, delay = 5.0, terminal = true)])
-data = network_infections(simulate(truth; n_initial = 5, rng = StableRNG(6)), truth)
+data = infections(simulate(truth; n_initial = 5, rng = StableRNG(6)), truth)
 
 # log-likelihood of an exponential contact interval with mean `scale` days
 ll(scale) = pairwise_surv_loglik(Exponential(scale), data)
@@ -626,7 +626,7 @@ who can infect person `i` are those who list `i` as a contact.
 ### Fitting several routes
 
 A `RoutedNetwork` model, such as the household-and-community one above, is
-fitted the same way. [`routed_network_infections`](@ref) reads one infectious
+fitted the same way. [`infections`](@ref) reads one infectious
 window per route from a simulated outbreak, and `pairwise_surv_loglik(windows,
 data)` evaluates the log-likelihood of a given set of route kernels: survival
 sums every route's hazard, and an infected person's event term sums the
@@ -638,7 +638,7 @@ route's contribution, or the other way round.
 truth2 = ModelSpec(RoutedNetwork(routes());
     progression = [Transition(:recovered; from = :infection, delay = 10.0,
         terminal = true)])
-data2 = routed_network_infections(
+data2 = infections(
     simulate(truth2; n_initial = 3, rng = StableRNG(7)), truth2)
 
 # log-likelihood at a candidate community mean, holding the household route
@@ -668,7 +668,7 @@ released. An isolation wrapped in `OnRoutes` is not read this way.
 
 !!! warning "Data that stop before the outbreak ends (right-censoring)"
     If your data stop at a date, pass that date as `followup_end` to
-    `network_infections` (or to `NetworkInfections` when you build the data
+    `infections` (or to `NetworkInfections` when you build the data
     yourself). Infections and exposure after that date are then ignored, and
     cases still infectious at that date are treated as not yet recovered.
     Without it, the likelihood assumes that follow-up continued until the
