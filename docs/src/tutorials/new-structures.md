@@ -703,14 +703,20 @@ Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
 `HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
 contact structure.
 
-Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the verb that the models in the package extend. With it, [`score_function_gradient`](@ref) works on your model too (a sketch):
+Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the function that the models in the package extend. With it and a `loglikelihood` method for the `ModelSpec`, [`score_function_gradient`](@ref) works on your model too (a sketch):
 
 ```julia
 function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
                               followup_end = Inf, host_times = ())
     columns = EpiBranch.infection_layer_columns(state, model)
-    return MyInfections(model.process.contacts, columns...; followup_end,
-                        host_times = EpiBranch.layer_host_times(state, model, host_times))
+    community_end = Inf
+    return MyInfections{Float64}(model.process.contacts, columns..., community_end,
+        followup_end, EpiBranch.layer_host_times(state, model, host_times))
+end
+
+function Distributions.loglikelihood(d::MyInfections, model::ModelSpec{<:MyContactModel})
+    EpiBranch.validate_infection_likelihood(model)
+    return loglikelihood(d, model.process)
 end
 ```
 
