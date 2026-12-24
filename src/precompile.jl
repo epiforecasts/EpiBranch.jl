@@ -13,7 +13,7 @@ using PrecompileTools: @compile_workload, @setup_workload
                 ContactTracing(
                     probability = 0.5, delay = Exponential(1.5),
                     action = Quarantine(duration = 7.0)
-                )
+                ),
             ],
             attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5))
         )
