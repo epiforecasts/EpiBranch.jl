@@ -38,6 +38,50 @@ An intervention reduces transmission from the time an event occurs, through its 
 
 The generation time, or the `kernel` of an `Infectiousness` window, can be any distribution or any function `ind -> Distribution`. It sets when the infections of a case happen. With no `until`, it changes the timing of infections and leaves their number unchanged. With `until`, the kernel is the contact interval and also changes how many infections fall inside the window. A kernel measured from a later state drops contacts that fall before infection. Isolation likewise truncates the infections of a case by their timing. Use the kernel for infectiousness that peaks early or late, or that differs between people in its timing.
 
+## Timing from a latent and infectious period
+
+Transmission can be timed by a generation time, the days from a case's infection to each of its secondary infections. Where you know the natural history instead, [`transmission_timing`](@ref) builds the timing from it: a `latent_period` (infection until the case becomes infectious), an `infectious_period` (until it recovers) and a `contact_interval` (the days after a case becomes infectious at which it makes a contact, drawn independently of the infectious period). It returns the `Transition`s for `:infectious` and `:recovered` as `progression`, and the [`Infectiousness`](@ref) window that opens at `:infectious` and closes at `:recovered` as `window`. The window goes to the [`BranchingProcess`](@ref) and the progression to the [`ModelSpec`](@ref):
+
+```@example infectiousness
+using EpiBranch
+using Distributions
+using StableRNGs
+using Statistics
+
+contacts = NegBin(2.5, 0.16)
+latent = LogNormal(1.6, 0.5)           # infection to infectious: mean about 5.6 days
+infectious = Gamma(5.0, 2.0)           # infectious to recovered: mean 10 days
+contact_interval = Exponential(4.0)    # infectious to each contact: mean 4 days
+
+timing = transmission_timing(contact_interval; contacts = contacts,
+    latent_period = latent, infectious_period = infectious)
+model = ModelSpec(BranchingProcess(timing.window); progression = timing.progression)
+```
+
+With `contacts`, a case makes that many contacts if it stayed infectious long enough, and any whose time falls after recovery is dropped. The reproduction number is therefore below `mean(contacts)`. [`implied_R`](@ref) gives the value it takes, the mean number of contacts times the probability that a contact interval falls before the infectious period:
+
+```@example infectiousness
+implied_R(contacts, contact_interval, infectious)
+```
+
+This is 2.17, against 2.5 contacts. The `offspring` form instead keeps the mean and dispersion of the number of secondary cases exactly as given, and conditions each contact time to fall inside the infectious period rather than dropping it (see [`transmission_timing`](@ref)).
+
+To check what a simulation produced, [`realised_generation_intervals`](@ref) returns the days from each infector's infection to the infection of each case it infected, for every case except the index cases. Compare their mean with the generation time put in, which is the latent period plus the contact interval. Compare the ratio of cases in successive generations with `implied_R`. Bounding the run by `max_generations` rather than `max_cases` leaves every case's contacts complete:
+
+```@example infectiousness
+state = simulate(model; n_initial = 100, max_cases = nothing,
+    max_generations = 4, rng = StableRNG(1))
+
+gi = realised_generation_intervals(state)
+ratios = generation_R(state).offspring_ratio
+println("Mean generation interval: ", round(mean(gi), digits = 1),
+    " days from ", length(gi), " cases; mean put in: ",
+    round(mean(latent) + mean(contact_interval), digits = 1))
+println("Mean cases per case across generations: ", round(mean(ratios), digits = 2))
+```
+
+The realised intervals are shorter than the 9.6 days put in, because recovery removes the contacts that would have come late in a long infectious period. The ratios scatter around `implied_R` rather than around 2.5; with a dispersion of 0.16 a few superspreading cases dominate each generation, and the ratios vary from run to run.
+
 ## Combining them
 
 The routes multiply. A case that is asymptomatic (halved by `transmission_traits`), and traced and isolated at day 4 (by an intervention from day 4), transmits at half the baseline until day 4 and at the isolation-reduced rate after it. Use `transmission_traits` for what is true of a case from the start, and an intervention for what is true from an event on; a single factor cannot do both.
