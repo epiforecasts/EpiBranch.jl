@@ -1,0 +1,3 @@
+**Breaking.** `sellke_race!` takes `routes`, a tuple of the new `RaceRoute`, and `seeding`, a `RaceSeeding`, in place of its keywords `seed!`, `targets`, `from`, `until`, `introduction`, `arrivals`, `seeded`, `introduced`, `watches` and `projections`. `RaceRoute(targets; from, until, kernel)` is the one-route form, and `RaceRoute(window, targets)` a route with its own window. The host records a route watches and the projection that checks them are read from its kernel, so `watches` and `projections` are gone.
+
+A continued run (`simulate(model, state; max_time)`) of a model with one route and no route structure of its own no longer writes `:infection_route` on the cases it adds.
