@@ -253,4 +253,3 @@ for each.
 
 !!! note "Limitations of this campaign recipe"
     Each person's eventual dose and its date are decided once, and visits are not simulated one by one. The campaign cannot respond to limited team capacity or to how the outbreak develops, and failed visits are not recorded. Visits reach people independently, with a fixed probability.
-

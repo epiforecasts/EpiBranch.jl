@@ -168,4 +168,3 @@ nothing left to protect against. The second ring prevents infections when it pas
 through people who keep transmitting after they are traced, such as
 asymptomatic contacts under tracing without quarantine. Compare dose counts
 and containment across depths for your own setting.
-
