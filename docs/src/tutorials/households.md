@@ -434,7 +434,7 @@ housemates who were infectious at the time they were infected. The simulation
 is the same model as the likelihood, and fitting a simulated outbreak should
 recover the values it was simulated with.
 
-[`household_infections`](@ref) extracts these data from a simulated outbreak,
+[`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
 contact-interval distribution. Here we evaluate it at a grid of mean contact
 intervals and take the best one, the maximum likelihood estimate, for an
@@ -444,7 +444,7 @@ days:
 ```@example households
 truth = ModelSpec(HouseholdProcess(fill(4, 500), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
-data = household_infections(simulate(truth; rng = StableRNG(3)), truth)
+data = infections(simulate(truth; rng = StableRNG(3)), truth)
 
 # log-likelihood of an exponential contact interval with mean `scale` days
 ll(scale) = pairwise_surv_loglik(Exponential(scale), data)
@@ -500,14 +500,14 @@ events recorded during the outbreak.
 For Bayesian inference, add the log-likelihood to a model in
 [Turing](https://turinglang.org/). The example below puts a prior on the log
 of the contact rate (1 over the mean contact interval) and samples it with
-NUTS, a Hamiltonian Monte Carlo sampler. [`compile_household_pairs`](@ref)
+NUTS, a Hamiltonian Monte Carlo sampler. [`compile_contact_pairs`](@ref)
 prepares the household structure once, outside the model, so that each
 evaluation is faster; the result is the same.
 
 ```@example households
 using Turing
 
-layout = compile_household_pairs(data)   # household structure, prepared once
+layout = compile_contact_pairs(data)   # household structure, prepared once
 
 @model function household_fit(data, layout)
     log_rate ~ Normal(-1, 1)             # prior: log of the within-household contact rate
@@ -534,13 +534,13 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     delays in the disease timeline (data augmentation), with
     `pairwise_surv_loglik` giving the likelihood of each set of infection
     times. Unless you use `EarliestInfected()` (below), prepare the layout
-    once with `compile_household_pairs`, outside the model, and reuse it: it
+    once with `compile_contact_pairs`, outside the model, and reuse it: it
     stays valid as long as the households and the set of people ever
     infected stay the same. [An example follows below](#Fitting-with-unobserved-infection-times).
 
 !!! warning "Data that stop before the outbreak ends (right-censoring)"
     If your data stop at a date, outbreaks in some households may still be
-    going. Pass that date as `followup_end` to `household_infections` (or to
+    going. Pass that date as `followup_end` to `infections` (or to
     `HouseholdInfections` when you build the data yourself). Infections and
     exposure after that date are then ignored, and cases still infectious at
     that date are treated as not yet recovered. The hazard's `until` is the day
@@ -562,7 +562,7 @@ check convergence (for example the R-hat values in `summarize(chain)`).
     index case. That housemate then has nobody who could have infected
     them, and those infection times are impossible.
 
-    Use `compile_household_pairs(data; condition_on = EarliestInfected())` to
+    Use `compile_contact_pairs(data; condition_on = EarliestInfected())` to
     take as given whichever member has the earliest infection time. That
     person can change from one set of estimated infection times to the next,
     so call it inside the model at every evaluation instead of reusing one
@@ -584,7 +584,7 @@ Simulate a household outbreak with a known incubation period, and keep only what
 truth = ModelSpec(HouseholdProcess(fill(4, 30), Exponential(6.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
     attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5)))
-full = household_infections(
+full = infections(
     simulate(truth; rng = StableRNG(5)), truth; host_times = (:onset_time,)
 )
 
@@ -610,7 +610,7 @@ end
 nothing # hide
 ```
 
-The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_household_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the warning above says:
+The model below puts the same prior on the contact rate as before, and the known incubation distribution on each case's delay. Because a housemate's candidate infection time can come before the recruited index case's, [`compile_contact_pairs`](@ref) is rebuilt with [`EarliestInfected()`](@ref) at every evaluation, as the warning above says:
 
 ```@example households
 @model function household_fit_augmented(household_of, onset, is_index, infected)
@@ -618,7 +618,7 @@ The model below puts the same prior on the contact rate as before, and the known
     mean_interval = 1 / exp(log_rate)
     delay ~ filldist(LogNormal(1.5, 0.5), length(infected))
     data = augmented_infections(household_of, onset, is_index, infected, delay)
-    layout = compile_household_pairs(data; condition_on = EarliestInfected())
+    layout = compile_contact_pairs(data; condition_on = EarliestInfected())
     Turing.@addlogprob! pairwise_surv_loglik(Exponential(mean_interval), data, layout)
 end
 nothing # hide
@@ -676,7 +676,7 @@ using Random
 function household_gibbs(rng, data, onset, infected, log_rate, nsweeps)
     incubation = LogNormal(1.5, 0.5)
     rule = EarliestInfected()
-    layout = compile_household_pairs(data; condition_on = rule)
+    layout = compile_contact_pairs(data; condition_on = rule)
     draws = Float64[]
     for sweep in 1:nsweeps
         kernel = Exponential(exp(-log_rate))
@@ -691,7 +691,7 @@ function household_gibbs(rng, data, onset, infected, log_rate, nsweeps)
             if log(rand(rng)) < change + log_prior_ratio
                 data.infection_time[j] = proposal
                 data.removal_time[j] = proposal + 6.0
-                layout = compile_household_pairs(data; condition_on = rule)
+                layout = compile_contact_pairs(data; condition_on = rule)
             end
         end
         proposal = log_rate + 0.2 * randn(rng)
@@ -760,8 +760,8 @@ model = ModelSpec(
         introductions = IntroductionHazard(rate = hazard([log(3.0), log(0.02), log(0.5)]), until = 30.0));
     progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
 )
-data = household_infections(simulate(model; rng = StableRNG(1)), model)
-layout = compile_household_pairs(data; external_hazard = 0.1)
+data = infections(simulate(model; rng = StableRNG(1)), model)
+layout = compile_contact_pairs(data; external_hazard = 0.1)
 loglik(θ) = pairwise_surv_loglik(
     Exponential(exp(θ[1])), data, layout; external_hazard = hazard(θ)
 )

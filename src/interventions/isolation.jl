@@ -95,7 +95,8 @@ condition.
 
 To write a new trigger, define a subtype and a method of
 [`isolation_reference_time`](@ref EpiBranch.isolation_reference_time), and
-extend `EpiBranch.required_fields` for any case field it reads.
+extend `EpiBranch.required_fields` for any case field it reads and
+[`required_transitions`](@ref) for any step of the progression that writes it.
 """
 abstract type IsolationTrigger end
 
@@ -173,6 +174,14 @@ required_fields(t::Union{FirstOf, LastOf}) =
     reduce(union, (required_fields(c) for c in t.triggers); init = Symbol[])
 required_fields(::AfterSymptomOnset) = (:onset_time,)
 required_fields(t::AfterPositiveTest) = [Symbol(t.name, :_time), Symbol(t.name, :_result)]
+
+required_transitions(::IsolationTrigger) = ()
+required_transitions(t::AfterPositiveTest) = (Testing => t.name,)
+required_transitions(t::LastOf) =
+    Tuple(unique(Iterators.flatten(required_transitions(c) for c in t.triggers)))
+# Each part can start the isolation alone, so only what every part needs is needed.
+required_transitions(t::FirstOf) =
+    Tuple(mapreduce(c -> collect(Any, required_transitions(c)), intersect, t.triggers))
 
 """
     AtTestTime(f)
@@ -322,6 +331,10 @@ function Isolation(;
 end
 
 prevents_contact(iso::Isolation) = iso.prevents_contact
+
+required_transitions(iso::Isolation) = Tuple(
+    unique((required_transitions(iso.trigger)..., (iso.test_sensitivity isa Testing ? (Testing,) : ())...))
+)
 
 required_fields(iso::Isolation) = union(
     required_fields(iso.trigger), required_fields(iso.eligibility)
