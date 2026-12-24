@@ -838,7 +838,7 @@ which yields `(target_id, kernel)` for the contacts an infective can reach, each
 with its pairwise contact-interval kernel.
 
 The host records the race watches for the route, and the projection it checks them
-against, are those of `kernel` ([`watched_records`](@ref EpiBranch.watched_records)
+against, come from `kernel` ([`watched_records`](@ref EpiBranch.watched_records)
 and [`kernel_projection`](@ref EpiBranch.kernel_projection)), which defaults to
 `window.kernel`. A route whose kernel is a plain distribution or function watches
 nothing.
@@ -876,16 +876,16 @@ How a [`sellke_race!`](@ref EpiBranch.sellke_race!) starts.
   the model seeded its members from: the contact-interval distribution of an
   introduction from outside the population (a rate, a distribution, or a vector or
   function of the host id, as an [`IntroductionHazard`](@ref)'s `rate` takes them),
-  and the time the introduction window closes. It says that a seeded time is a
-  community introduction rather than an index case, so the risks that act on the
-  person (a vaccine's protection, the model's own) are resolved against it, and a
-  blocked introduction is followed by the next one from the same hazard.
+  and the time the introduction window closes. It marks a seeded time as a
+  community introduction rather than an index case. The risks that act on the
+  person (the protection of a vaccine, the model's own) are resolved against it,
+  and the same hazard draws the next introduction after a blocked one.
   Isolation and quarantine stand in for removing an infector, and the source of
   an introduction is outside the population, so they are not. Without it the
   seeds are index cases, which are put to no risk at all.
 - `seeded` lists the ids of chosen initial cases. They are infected at the seed
   whatever the risks, and recorded with `:seeded` set, even when `introduction` is
-  given; left out of `seeded`, they would be recorded as community introductions.
+  given. Left out of `seeded`, they would be recorded as community introductions.
 - `arrivals`, a vector of days, are introduced cases: each infects a member
   chosen at random from those not yet infected on its day.
 - `introduced` is the [`IntroducedCases`](@ref) of the model. Without it, a

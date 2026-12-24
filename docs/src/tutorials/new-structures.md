@@ -191,7 +191,7 @@ meaning.
 
 A model of your own passes its routes to the continuous-time simulation as a tuple of [`EpiBranch.RaceRoute`](@ref), each a window and the `targets` function giving `(target_id, kernel)` pairs, built from the route's `reach`. A model with one route and no route structure of its own builds it with the shorthand `RaceRoute(targets; from, until, kernel)`, whose window is ended by intervention removal.
 
-The race reads the host records a route watches from the route's `kernel`: [`watched_records`](@ref EpiBranch.watched_records), and `EpiBranch.kernel_projection`, which lets the simulation check that a kernel's rates move only when a record it watches does. How the race starts is a [`EpiBranch.RaceSeeding`](@ref):
+The race takes the host records a route watches from the `kernel` of the route, through [`watched_records`](@ref EpiBranch.watched_records). `EpiBranch.kernel_projection` lets the simulation check that the rates of a kernel move only when a record it watches does. A [`EpiBranch.RaceSeeding`](@ref) sets how the race starts:
 
 ```julia
 EpiBranch.sellke_race!(
@@ -210,7 +210,7 @@ If a kernel distribution of your own can return `Inf` for a pair with no contact
 
 The other keywords are described in the [`EpiBranch.sellke_race!`](@ref) docstring, and the seeding ones, including `introduction` and `seeded` (needed when a model seeds chosen initial cases alongside community introductions), in [`EpiBranch.RaceSeeding`](@ref).
 
-A route whose kernel declares no watched records has its rates treated as fixed for the whole run. A kernel that reads per-person records then keeps contacts drawn before a record changed, without any warning if it has no projection either; with a projection, the simulation stops with an error when a record the kernel reads changes without being declared.
+The race treats the rates of a route whose kernel declares no watched records as fixed for the whole run. A kernel that reads per-person records then keeps the contacts drawn before a record changed, with no warning if it has no projection either. With a projection, the simulation stops with an error when a record the kernel reads changes without being declared.
 
 ### A route that finds its own contacts
 
