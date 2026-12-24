@@ -1,0 +1,1 @@
+`BranchingProcess`, `NetworkProcess`, `HouseholdProcess` and `RoutedNetwork` now raise an `ArgumentError` for the removed `importations`, `external_hazard` and `community_end` keywords, instead of a `MethodError`. The error names the `introductions` value to use, `IntroducedCases` or `IntroductionHazard`.

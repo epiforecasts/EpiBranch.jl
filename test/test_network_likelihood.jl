@@ -31,11 +31,11 @@ function _seir(ip)
 end
 
 @testset "NetworkProcess likelihood" begin
-    @testset "network_infections reads the infection layer" begin
+    @testset "infections reads the infection layer" begin
         adj = _random_graph(300, 900, StableRNG(1))
         m = ModelSpec(NetworkProcess(adj, Exponential(3.0)); progression = _seir(4.0))
         state = simulate(m; n_initial = 3, rng = StableRNG(2))
-        data = network_infections(state, m)
+        data = infections(state, m)
 
         @test data isa NetworkInfections
         @test data isa InfectionLayer
@@ -55,8 +55,8 @@ end
             rng = StableRNG(2)
         )
         @test isequal(
-            network_infections(sb, bare).infectious_time,
-            network_infections(sb, bare).infection_time
+            infections(sb, bare).infectious_time,
+            infections(sb, bare).infection_time
         )
 
         @test_throws ArgumentError NetworkInfections(adj, [0.0], [0.0], [1.0], [true])
@@ -65,7 +65,7 @@ end
     @testset "layout and non-layout forms agree" begin
         adj = _random_graph(400, 1200, StableRNG(3))
         m = ModelSpec(NetworkProcess(adj, Weibull(1.5, 4.0)); progression = _seir(4.0))
-        data = network_infections(simulate(m; n_initial = 5, rng = StableRNG(4)), m)
+        data = infections(simulate(m; n_initial = 5, rng = StableRNG(4)), m)
         layout = compile_contact_pairs(data)
         @test layout isa ContactPairsLayout
         @test length(layout) > 0
@@ -96,7 +96,7 @@ end
     @testset "per-edge and covariate kernels" begin
         adj = _random_graph(300, 900, StableRNG(5))
         shared = ModelSpec(NetworkProcess(adj, Exponential(3.0)); progression = _seir(4.0))
-        data = network_infections(
+        data = infections(
             simulate(shared; n_initial = 3, rng = StableRNG(6)),
             shared
         )
@@ -110,7 +110,7 @@ end
         scale(i, j) = 2.0 + mod(i + 2j, 5)
         per_edge = [[Exponential(scale(i, j)) for j in adj[i]] for i in eachindex(adj)]
         pe = ModelSpec(NetworkProcess(adj, per_edge); progression = _seir(4.0))
-        dpe = network_infections(simulate(pe; n_initial = 3, rng = StableRNG(7)), pe)
+        dpe = infections(simulate(pe; n_initial = 3, rng = StableRNG(7)), pe)
         @test isfinite(loglikelihood(dpe, pe))
         @test loglikelihood(dpe, pe) ≈
             pairwise_surv_loglik((i, j) -> Exponential(scale(i, j)), dpe)
@@ -126,7 +126,7 @@ end
             NetworkProcess(adj, Exponential(true_scale));
             progression = _seir(4.0)
         )
-        data = network_infections(simulate(m; n_initial = 10, rng = StableRNG(9)), m)
+        data = infections(simulate(m; n_initial = 10, rng = StableRNG(9)), m)
         @test count(!isnan, data.infection_time) > 500   # a real outbreak to fit
 
         layout = compile_contact_pairs(data)
@@ -161,7 +161,7 @@ end
             interventions = [iso], attributes = clinical
         )
         state = simulate(m; n_initial = 20, rng = StableRNG(15))
-        data = network_infections(state, m)
+        data = infections(state, m)
 
         infected = findall(!isnan, data.infection_time)
         expected = [
@@ -198,7 +198,7 @@ end
                 );
                 progression = _seir(5.0), interventions, attributes = clinical
             )
-            d = network_infections(simulate(m; n_initial = 3, rng = StableRNG(seed)), m)
+            d = infections(simulate(m; n_initial = 3, rng = StableRNG(seed)), m)
             layout = compile_contact_pairs(d; external_hazard = ext)
             @test isfinite(loglikelihood(d, m))
             @test isfinite(
@@ -213,7 +213,7 @@ end
             NetworkProcess(adj, Exponential(6.0); introductions = IntroductionHazard(rate = 0.005, until = 40.0));
             progression = _seir(4.0)
         )
-        data = network_infections(simulate(m; rng = StableRNG(11)), m)
+        data = infections(simulate(m; rng = StableRNG(11)), m)
         @test data.community_end == 40.0
         @test count(data.is_index) >= 1
 
@@ -244,7 +244,7 @@ end
             );
             progression = _seir(4.0)
         )
-        data = network_infections(simulate(m; rng = StableRNG(13)), m)
+        data = infections(simulate(m; rng = StableRNG(13)), m)
         @test count(data.is_index[1:500]) > count(data.is_index[501:end])
         layout = compile_contact_pairs(data; external_hazard = 0.1)
         @test loglikelihood(data, m) ==
@@ -270,7 +270,7 @@ end
             NetworkProcess(adj, Exponential(8.0); introductions = IntroductionHazard(rate = 0.01, until = 10.0));
             progression = _seir(4.0)
         )
-        data = network_infections(simulate(m; rng = StableRNG(17)), m)
+        data = infections(simulate(m; rng = StableRNG(17)), m)
         inf = filter(!isnan, data.infection_time)
         @test count(>(10.0), inf) > length(inf) / 2
 
@@ -294,7 +294,7 @@ end
         )
         state = simulate(m; rng = StableRNG(17))
         tf = 15.0
-        full = network_infections(state, m)
+        full = infections(state, m)
         late = .!(full.infection_time .<= tf)
         nan_late(x) = [l ? NaN : v for (v, l) in zip(x, late)]
         ongoing = NetworkInfections(
@@ -306,7 +306,7 @@ end
         @test any(isinf, ongoing.removal_time)
         @test count(!isnan, ongoing.infection_time) < count(!isnan, full.infection_time)
 
-        read = network_infections(state, m; followup_end = tf)
+        read = infections(state, m; followup_end = tf)
         @test read.followup_end == tf
         capped = NetworkInfections(
             adj, ongoing.infection_time, ongoing.infectious_time,
@@ -332,7 +332,7 @@ end
     @testset "differentiable in the kernel parameters (ForwardDiff, Mooncake)" begin
         adj = _random_graph(300, 900, StableRNG(12))
         m = ModelSpec(NetworkProcess(adj, Exponential(3.0)); progression = _seir(4.0))
-        data = network_infections(simulate(m; n_initial = 3, rng = StableRNG(13)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(13)), m)
         layout = compile_contact_pairs(data)
         x = [log(3.0)]
 
@@ -355,7 +355,7 @@ end
     @testset "condition_on and layout keywords" begin
         adj = _random_graph(200, 600, StableRNG(3))
         m = ModelSpec(NetworkProcess(adj, Weibull(1.5, 4.0)); progression = _seir(4.0))
-        data = network_infections(simulate(m; n_initial = 5, rng = StableRNG(4)), m)
+        data = infections(simulate(m; n_initial = 5, rng = StableRNG(4)), m)
         earliest = loglikelihood(data, m; condition_on = EarliestInfected())
         @test earliest ==
             pairwise_surv_loglik(

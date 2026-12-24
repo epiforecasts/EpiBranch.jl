@@ -25,7 +25,7 @@ end
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(42))
-        data = network_infections(state, m)
+        data = infections(state, m)
 
         recorded = coalesce.(data.host_times.immunity_time, Inf)
         @test recorded == EpiBranch.immunity_time.(individuals(state))
@@ -50,7 +50,7 @@ end
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(43))
-        data = network_infections(state, m)
+        data = infections(state, m)
         explicit = pairwise_surv_loglik(
             m.process.edge_kernel, data;
             external_hazard = EpiBranch._external_hazard(m.process),
@@ -65,7 +65,7 @@ end
         process = NetworkProcess(adj, Exponential(3.0))
         m = ModelSpec(process; progression, attributes = clinical, interventions = [ct, rv])
         state = simulate(m; n_initial = 3, rng = StableRNG(44))
-        data = network_infections(state, m)
+        data = infections(state, m)
         @test_throws ArgumentError loglikelihood(data, m)
     end
 end

@@ -1,5 +1,11 @@
 using Pkg
 const ROOT = joinpath(@__DIR__, "..", "..")
+
+# `Pkg.develop` records the package path in the `[sources]` of the project it
+# changes, so it works on a copy and leaves `Project.toml` as committed.
+const ENV_DIR = mktempdir()
+cp(joinpath(@__DIR__, "Project.toml"), joinpath(ENV_DIR, "Project.toml"))
+Pkg.activate(ENV_DIR)
 Pkg.develop(PackageSpec(path = ROOT))
 Pkg.instantiate()
 
