@@ -552,8 +552,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
-            # Tracing and ring vaccination read the contacts a route recorded. The infector
-            # settled before the contact was drawn, so tracing is offered it here.
+            # Tracing and ring vaccination read the contacts a route recorded.
             if route isa _RecordedContacts
                 parent = individuals(state)[target].parent_id
                 contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))

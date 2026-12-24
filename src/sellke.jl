@@ -2110,9 +2110,7 @@ function _pending_beyond(route_targets, race)
     return pending_beyond(route_targets, race.state, race.reinfects)
 end
 
-# Trace `fresh`, contacts of an infector that settled before they were drawn, from the
-# infector. The walk made when it settled could not see them. Only a route that keeps
-# its contacts for tracing to read is traced.
+# Trace `fresh`, contacts drawn after their infector settled, from the infector.
 function _trace_contacts_of!(state, interventions, pos, route, infector_id, fresh)
     recorded = _recorded_contacts(route)
     recorded === nothing && return nothing
