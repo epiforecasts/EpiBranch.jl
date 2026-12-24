@@ -1,1 +1,1 @@
-`DeferRefused` on a `HeldCapacity` with a fixed number of places no longer sorts and de-duplicates release times for each refused action.
+`DeferRefused` on a `HeldCapacity` no longer sorts and de-duplicates the release times of a refused action when the capacity is a number, because they are already sorted. A refused action is cheaper when many cases are held, and the output is unchanged.
