@@ -57,7 +57,7 @@ row = first(filter(r -> !ismissing(r.date_reporting) && !ismissing(r.date_admiss
     !ismissing(r.date_outcome) && r.date_admission < r.date_outcome, cases))
 events = [("infection", row.date_infection), ("onset", row.date_onset),
     ("report", row.date_reporting), ("admission", row.date_admission),
-    (row.outcome, row.date_outcome)]
+    (string(row.outcome), row.date_outcome)]
 days = [Dates.value(d - row.date_infection) for (_, d) in events]
 
 fig = Figure(size = (640, 160))
