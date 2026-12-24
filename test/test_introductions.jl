@@ -433,6 +433,17 @@ end
         @test count(is_infected, individuals(state)) == 5
     end
 
+    grouped_arrivals = BranchingProcess(
+        [0.0 0.0; 0.0 0.0], R -> Poisson(R), gt; population = Population([5, 2]),
+        introductions = IntroducedCases(times = collect(1.0:20.0))
+    )
+    for seed in 1:20
+        state = simulate(grouped_arrivals; index_types = [1], rng = StableRNG(seed))
+        types = [EpiBranch.individual_type(i) for i in individuals(state) if is_infected(i)]
+        @test count(==(1), types) <= 5
+        @test count(==(2), types) <= 2
+    end
+
     thinned = BranchingProcess(
         Poisson(3.0), gt; population = Population(30),
         introductions = IntroducedCases(times = collect(1.0:40.0))
