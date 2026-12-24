@@ -6,8 +6,10 @@
 """
     IntroducedCases(; times = nothing, rate = nothing, until = Inf)
 
-Cases that arrive from outside, in numbers that do not depend on how many
-susceptibles remain. Pass it as the `introductions` of a model. Give either
+Cases that arrive from outside, at times that do not depend on how many
+susceptibles remain. An arrival is dropped if nobody is left for it to infect; in
+a [`BranchingProcess`](@ref) with a finite `population`, that is once the group
+of the arrival has no susceptibles left. Pass it as the `introductions` of a model. Give either
 
 - `times`, a vector of the days on which a case arrives, or
 - `rate`, the arrivals per day: a number, a [`Steps`](@ref) schedule giving the
