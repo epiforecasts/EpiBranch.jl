@@ -193,6 +193,7 @@ An intervention with a dose budget or a schedule behaves the same in every model
 |---|---|---|
 | `budget_per_period` as a number or schedule | one pool shared by every group | yes |
 | [`PerGroup`](@ref) budget | one budget per group of the [`Population`](@ref) | yes, with `group_key = :type` only |
+| A `group_key` other than `:type`, such as `GroupVaccination(group_key = :age)` | yes | no |
 | [`Scheduled`](@ref) with `start_time` and `end_time` | yes | yes |
 | `Scheduled` after a number of infections (`start_after_cases` or an [`Infections`](@ref) trigger) | yes | yes |
 | `Scheduled` waiting on [`ReportedCases`](@ref), [`After`](@ref), another trigger or a predicate | yes | no |
