@@ -66,7 +66,6 @@ function share_of_cases(vaccine, flag; n = 100)
     return round(count(ind -> get(ind.state, flag, false), cases) / length(cases), digits = 3)
 end
 
-# No leaky protection, so the same people are infected in every run.
 none = MassVaccination(leaky_efficacy = 0.0, eligibility_time = 0.0)
 laddered = MassVaccination(
     leaky_efficacy = 0.0, eligibility_time = 0.0,

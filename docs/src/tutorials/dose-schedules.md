@@ -218,8 +218,6 @@ first_reached = [reach_per_visit * (1 - reach_per_visit)^(i - 1)
 campaign_reach = sum(first_reached)
 visit_delay = DiscreteNonParametric(visit_times, first_reached ./ campaign_reach)
 
-# Each person's willingness is drawn once, when they are created, and stored
-# as :willing; it is separate from whether a visit reaches them.
 prob_willing = 0.9
 willingness = (rng, ind) -> (ind.state[:willing] = rand(rng) < prob_willing)
 repeated_campaign = GroupVaccination(leaky_efficacy = 0.8,
