@@ -51,6 +51,10 @@ makedocs(;
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",
                 "Writing an intervention" => "tutorials/writing-interventions.md",
+                "Intervention hooks" => "tutorials/intervention-hooks.md",
+                "Scheduling and capacity limits" => "tutorials/scheduling-and-capacity.md",
+                "Custom vaccination" => "tutorials/custom-vaccination.md",
+                "Custom clinical transitions" => "tutorials/custom-transitions.md",
                 "New transmission structures" => "tutorials/new-structures.md",
                 "Extension reference" => "tutorials/extending-reference.md",
             ],

@@ -1,0 +1,1 @@
+The "Writing an intervention" tutorial is split into a short guide that opens with a worked example, an "Intervention hooks" reference with every hook, the order of the steps and the traits rarely needed, and pages for scheduling and capacity limits, custom vaccination and custom clinical transitions.

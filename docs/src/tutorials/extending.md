@@ -436,7 +436,7 @@ Your intervention combines with the built-in ones: pass
 `interventions = [Isolation(...), BorderClosure(10.0, 0.05)]` and both apply.
 The [analytical functions](analytical.md), such as `extinction_probability`,
 stop with an error on `closed_border`, because the closure has no exact effect
-on the offspring distribution for them to use; see [All hooks](@ref) for the
+on the offspring distribution for them to use; see [Intervention hooks](intervention-hooks.md) for the
 rare intervention that has one.
 
 !!! warning "Check that your intervention acts"
@@ -453,9 +453,13 @@ Exported names follow semantic versioning. Public but unexported engine helpers 
 
 ## Next steps
 
-- [Writing an intervention](writing-interventions.md): every hook an
-  intervention can use, the order in which they are called, ending an infection
-  early, scheduling, capacity limits, custom vaccinations.
+- [Writing an intervention](writing-interventions.md): a worked example, the
+  hooks most interventions need and recipes such as ending an infection early.
+  [Intervention hooks](intervention-hooks.md) lists every hook and the order
+  they are called in; [Scheduling and capacity
+  limits](scheduling-and-capacity.md), [Custom
+  vaccination](custom-vaccination.md) and [Custom clinical
+  transitions](custom-transitions.md) cover the rest.
 - [New transmission structures](new-structures.md): latent periods and
   infectiousness windows, several routes of transmission, seasonal
   transmission, new transmission models and observation models.

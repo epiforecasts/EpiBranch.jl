@@ -192,8 +192,9 @@ intervention in [`Scheduled`](@ref) instead of giving every intervention its
 own start date. `Scheduled` judges each action at its own date, not at the
 infection time of the case. With isolation starting on day 14, a case infected on
 day 8 whose isolation falls on day 15 is isolated, and an isolation dated
-before day 14 is undone. The hook contract and a worked example are in [Writing
-an intervention](tutorials/writing-interventions.md).
+before day 14 is undone. The hook contract is in [Intervention hooks](tutorials/intervention-hooks.md)
+and a worked example in [Writing an
+intervention](tutorials/writing-interventions.md).
 
 ### Multi-type branching processes
 
