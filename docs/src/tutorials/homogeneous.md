@@ -205,22 +205,73 @@ An [`Isolation`](@ref) that leaves some transmission after isolating
     extinction or `max_time` unless an explicit value or a `stopping_rules`
     entry sets a cap.
 
+!!! note "How the simulation works"
+    The simulation gives the exact stochastic SIR final-size distribution in
+    continuous time, with an infection time for every case.
+
 ## Large populations
 
 Simulating every person is exact but its cost grows with the outbreak. [Daily counts without individuals](count-simulation.md) gives the daily counts of a branching process without simulating each person.
 
-## Structured mixing
+## Mixing between groups
 
-`HomogeneousProcess` assumes everyone mixes with everyone else at the same
-rate. For transmission that differs between age groups or other groups, see
-[Multi-type models](multi-type.md); for contact networks and households, see
-[Network models](networks.md) and [Household models](households.md). When
-mixing is uneven, for example age bands, spatial patches or demographic
-strata that contact each other at different rates, [`MixingProcess`](@ref)
-runs the same simulation over a contact structure instead, with no
-simulation code of your own; [Age- or group-structured mixing in a closed
-population](@ref) works through an age-structured example.
+`HomogeneousProcess` gives every pair of people the same contact rate. Age bands, income groups or spatial patches often contact each other at different rates, and [`MixingProcess`](@ref) lets the rate depend on the groups of the two people. It runs the same simulation, so interventions, natural history and line lists work as they do above. For a branching process with several types of case, see [Multi-type models](multi-type.md); for contact networks and households, see [Network models](networks.md) and [Household models](households.md).
 
-!!! note "How the simulation works"
-    The simulation gives the exact stochastic SIR final-size distribution in
-    continuous time, with an infection time for every case.
+You give `MixingProcess` two things:
+
+- **`mixing_by`**: a tuple of the names of values each person already has, such as `:age_band` or `:patch`. A person's group is the tuple of those values. With `mixing_by = ()` everyone is in one group, which gives back the homogeneous model.
+- **`rate(from, to)`**: the rate at which one infectious person in group `from` contacts one person in group `to`. Homogeneous mixing is `β/N` for every pair. Given a contact matrix `M[b, a]`, the mean rate at which one infectious person in group `a` contacts the people of group `b` between them, the rate for each pair is `M[b, a] / n[b]`, where `n[b]` is the size of group `b`.
+
+!!! note "Groups are always tuples"
+    A group is the tuple of `mixing_by` values even when there is one characteristic. Under `mixing_by = (:age_band,)` a person in band `b` has group `(b,)`, and `rate` reads the band with `group[1]`.
+
+The population below has two age bands of equal size and an asymmetric contact matrix, with the younger band mixing far more. Passing the band sizes as `Population(n)` makes the process write each person's `:age_band`, so the bands have exactly those sizes:
+
+```@example homogeneous
+group_sizes = [1000, 1000]
+contact_matrix = [3.0 0.5;
+                  0.5 0.5]
+rate = (from, to) -> contact_matrix[to[1], from[1]] / group_sizes[to[1]]
+
+mixing_model = ModelSpec(
+    MixingProcess(; population = Population(group_sizes), mixing_by = (:age_band,), rate);
+    progression = [Transition(:recovered; from = :infection,
+        delay = Exponential(1.0), terminal = true)])
+mixing_state = simulate(mixing_model; n_initial = 5, rng = StableRNG(1))
+
+attack_rate(band) = count(ind -> ind.state[:age_band] == band && is_infected(ind),
+    individuals(mixing_state)) / group_sizes[band]
+(band_1 = attack_rate(1), band_2 = attack_rate(2))
+```
+
+Band 1 is contacted more often and has the higher attack rate.
+
+To draw each person's band from a distribution instead, so that the sizes vary between runs, pass `Population(N)` and set `:age_band` in the model's `attributes`, for example with `rand(rng, 1:2)`. An attribute that also writes `:age_band` next to given band sizes is an error.
+
+### Checking the set-up
+
+Giving every pair the rate `β/N` should reproduce the homogeneous model, whatever the bands:
+
+```@example homogeneous
+recovery = [Transition(:recovered; from = :infection, delay = Exponential(1.0), terminal = true)]
+equal_rates = ModelSpec(
+    MixingProcess(; population = Population(group_sizes), mixing_by = (:age_band,),
+        rate = (from, to) -> 2.0 / 2000);
+    progression = recovery)
+one_group = ModelSpec(HomogeneousProcess(; transmission_rate = 2.0, population_size = 2000);
+    progression = recovery)
+
+mean_final_size(m) = mean(s.cumulative_cases
+    for s in simulate(m, 50; n_initial = 5, rng = StableRNG(2))) / 2000
+(equal_rates = mean_final_size(equal_rates), homogeneous = mean_final_size(one_group))
+```
+
+The two final sizes agree up to simulation noise.
+
+### More groups
+
+Give people a second characteristic, say `:ses`, and pass `mixing_by = (:age_band, :ses)`. `rate` then receives `(band, ses)` tuples, so it can be a full matrix over every combination, or a product of an age matrix and an SES matrix when the two contact independently.
+
+### What applies
+
+Every contact is between two named people, so interventions, per-person susceptibility and infectiousness, and risks that read the infector, such as leaky isolation, apply as on the homogeneous model. The rate is fixed for the whole run: a force of infection that is not proportional to the number infectious cannot be written this way.
