@@ -419,7 +419,7 @@ function _size_offspring(
     )
     sample = HouseholdProcess(
         fill(n, n_samples), kernel;
-        from = spec.process.from, until = spec.process.until
+        from = spec.process.window.from, until = spec.process.window.until
     )
     person_time = _simulated_person_time(spec, sample, rng)
     # Compounding the Poisson analytically over the simulated person-times, rather
@@ -504,11 +504,11 @@ function _simulated_person_time(
     state = simulate(sample_spec; rng)
     validate_removal_gap_keys(state, sample_spec)
 
-    from = something(process.from, infectious_from(spec.progression))
+    from = resolved_from(process, spec.progression)
     # The window the simulator's `from`/`until` shorthand stands for, so the
     # likelihood closes each case's window as the simulator does.
     window = RouteWindow(
-        :transmission; from, until = something(process.until, ()),
+        :transmission; from, until = process.window.until,
         kernel = nothing
     )
     # A removal that lapses, such as a finite-duration isolation or quarantine,
@@ -810,8 +810,8 @@ function _window_length_law(spec::ModelSpec{<:HouseholdProcess})
     # Only a `Transition` names the state it writes; any other element may write
     # a `<state>_time` key that opens or closes the window unseen here.
     all(t -> t isa Transition, spec.progression) || return nothing
-    from = something(spec.process.from, infectious_from(spec.progression))
-    closers = filter(t -> _enters(t, spec.process.until), spec.progression)
+    from = resolved_from(spec.process, spec.progression)
+    closers = filter(t -> _enters(t, spec.process.window.until), spec.progression)
     length(closers) == 1 || return nothing
     closer = closers[1]
     closer.from === from || return nothing

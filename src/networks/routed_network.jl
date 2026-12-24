@@ -196,9 +196,9 @@ end
 
 # A route that leaves its start unset takes `from`.
 function _start_unset(w::RouteWindow, from)
-    w.from === nothing || return w
+    w.window.from === nothing || return w
     return RouteWindow(
-        w.name, from, w.until, w.kernel, w.reach,
+        w.name, InfectiousWindow(from, w.window.until), w.kernel, w.reach,
         w.contacts_from, w.traceable
     )
 end
@@ -207,7 +207,7 @@ end
 # as `NetworkProcess` does for its edge kernel.
 function _validate_route_kernel(w::RouteWindow)
     return RouteWindow(
-        w.name, w.from, w.until,
+        w.name, w.window,
         _validate_kernel(w.kernel, w.reach; route = w.name), w.reach,
         w.contacts_from, w.traceable
     )
@@ -226,7 +226,7 @@ honours_termination_controls(::RoutedNetwork) = false
 # even if every other route covers it.
 function validate_process_windows(m::RoutedNetwork, progression)
     for w in m.windows
-        warn_uncovered_terminal_states(w.until, progression; route = w.name, from = w.from)
+        warn_uncovered_terminal_states(w.window.until, progression; route = w.name, from = w.window.from)
     end
     return nothing
 end
@@ -262,7 +262,7 @@ function simulate_once(
     )
     # Every route that did not name its own start takes the model's, or the one
     # the progression implies, so a latent period delays all of them together.
-    derived = something(model.from, infectious_from(progression))
+    derived = resolved_from(model.from, progression)
     Tobs = _community_end(model)
 
     state = new_state(model, progression, attributes, rng; interventions)
@@ -316,7 +316,7 @@ function _route_targets(w::RouteWindow, tracing::Bool)
     proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
-        (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.from))
+        (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.window.from))
             for (pos, nb) in enumerate(adjacency[inf])
     )
 end

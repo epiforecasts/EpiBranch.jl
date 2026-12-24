@@ -20,8 +20,8 @@ share:
   ids against [`host_count`](@ref EpiBranch.host_count). A structure's race must
   seed the chosen hosts with [`seed_initial_cases!`](@ref EpiBranch.seed_initial_cases!).
 
-A subtype with fields `from` (a `Symbol` or `nothing`) and `until` (a `Tuple` of
-states) needs nothing else. One that names them differently, or builds its
+A subtype with a field `window`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow),
+needs nothing else. One that names them differently, or builds its
 window another way, extends `process_window`.
 """
 abstract type FixedPopulationProcess <: TransmissionModel end
@@ -58,9 +58,43 @@ end
 
 The state at which a host's infectious window opens (`nothing` to derive it from
 the progression) and the tuple of states that close it. The default reads the
-fields `from` and `until` of `process`.
+field `window` of `process`.
 """
-process_window(process::FixedPopulationProcess) = (process.from, process.until)
+process_window(process::FixedPopulationProcess) = (process.window.from, process.window.until)
+
+"""
+    InfectiousWindow(from, until)
+
+When an infectious window opens and closes: `from` is the state it opens at, or
+`nothing` to derive it from the progression with
+[`resolved_from`](@ref EpiBranch.resolved_from), and `until` the states, any of
+which closes it.
+
+`HomogeneousProcess`, `MixingProcess`, `NetworkProcess` and `HouseholdProcess`
+default `until` to `(:recovered, :died, :isolated)`, so that a recovery, a death or
+an isolation ends transmission without the caller listing them. A
+[`RouteWindow`](@ref) defaults to `()`, because each route names the states
+that end it and an unnamed route stays open until removal.
+"""
+struct InfectiousWindow{N}
+    from::Union{Symbol, Nothing}
+    until::NTuple{N, Symbol}
+end
+InfectiousWindow(from, until) = InfectiousWindow(from, map(Symbol, Tuple(until)))
+
+"""
+    resolved_from(window, progression) -> Symbol
+
+The state the infectious window opens at: `from` when it is a `Symbol`, otherwise
+[`infectious_from`](@ref EpiBranch.infectious_from) of `progression`. `window` is
+a `Symbol` or `nothing`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow),
+or a [`FixedPopulationProcess`](@ref EpiBranch.FixedPopulationProcess), whose
+window comes from [`process_window`](@ref EpiBranch.process_window).
+"""
+resolved_from(from::Union{Symbol, Nothing}, progression) = something(from, infectious_from(progression))
+resolved_from(w::InfectiousWindow, progression) = resolved_from(w.from, progression)
+resolved_from(process::FixedPopulationProcess, progression) =
+    resolved_from(process_window(process)[1], progression)
 
 function validate_process_windows(process::FixedPopulationProcess, progression)
     from, until = process_window(process)

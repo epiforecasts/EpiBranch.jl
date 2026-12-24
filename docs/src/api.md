@@ -785,6 +785,8 @@ EpiBranch.process
 EpiBranch.n_types
 EpiBranch.FixedPopulationProcess
 EpiBranch.process_window
+EpiBranch.InfectiousWindow
+EpiBranch.resolved_from
 EpiBranch.honours_termination_controls
 EpiBranch.supports_initial_cases
 EpiBranch.host_count

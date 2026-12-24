@@ -83,13 +83,12 @@ model = ModelSpec(
 state = simulate(model; n_initial = 5)
 ```
 """
-struct HomogeneousProcess{T <: Real, R <: Real, C, I <: Tuple} <: FixedPopulationProcess
+struct HomogeneousProcess{T <: Real, R <: Real, C, I <: Tuple, N} <: FixedPopulationProcess
     population_size::Int
     transmission_rate::R            # β
     calendar::C                    # nothing, or a schedule scaling β
     introductions::I               # IntroducedCases and IntroductionHazard
-    from::Union{Symbol, Nothing}   # infectious-window start; nothing → derive
-    until::Tuple                   # removal states that close the infectious window
+    window::InfectiousWindow{N}    # when each host's infectious window opens and closes
 end
 
 function HomogeneousProcess(;
@@ -105,8 +104,9 @@ function HomogeneousProcess(;
     rate = _prepared_transmission_rate(transmission_rate)
     intros = validate_introductions(introductions, pop.size)
     T = promote_type(typeof(rate), _rate_time_type(calendar), _external_time_type(_hazard_rate(intros)))
-    return HomogeneousProcess{T, typeof(rate), typeof(calendar), typeof(intros)}(
-        pop.size, rate, calendar, intros, from, Tuple(until)
+    window = InfectiousWindow(from, until)
+    return HomogeneousProcess{T, typeof(rate), typeof(calendar), typeof(intros), length(window.until)}(
+        pop.size, rate, calendar, intros, window
     )
 end
 
@@ -145,7 +145,7 @@ _time_type(::HomogeneousProcess{T}) where {T} = T
 
 function Base.show(io::IO, m::HomogeneousProcess)
     β = round(m.transmission_rate; digits = 4)
-    from = m.from === nothing ? "" : ", from=:$(m.from)"
+    from = m.window.from === nothing ? "" : ", from=:$(m.window.from)"
     return print(io, "HomogeneousProcess(population_size=$(m.population_size), β=$β", from, ")")
 end
 
@@ -195,7 +195,7 @@ function _simulate_mass_action(
             throw(ArgumentError("n_initial cannot exceed population_size"))
     end
 
-    from = something(model.from, infectious_from(progression))
+    from = resolved_from(model, progression)
 
     state = new_state(model, progression, attributes, rng; interventions)
     state.scratch[:_mixing_by] = mixing_by
@@ -223,7 +223,7 @@ function _simulate_mass_action(
         introduced = _find_introduction(IntroducedCases, model),
         targets = route,
         contacts = _recorded_contacts(route),
-        from = from, until = model.until, interventions,
+        from = from, until = model.window.until, interventions,
         risks = transmission_risks(model), recorder
     )
 
@@ -244,7 +244,7 @@ The state a case's infectious window opens at, derived from `progression`:
 `:infectious` when the progression produces it (a latent period), otherwise
 `:infection`. A model whose `from` field can override the derivation reads
 that first and falls back to this only when it is `nothing`, as
-`something(model.from, infectious_from(progression))`.
+`resolved_from(model, progression)`.
 """
 function infectious_from(progression)
     return any(t -> :infectious in produced_states(t), progression) ? :infectious : :infection

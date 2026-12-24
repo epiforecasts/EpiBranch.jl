@@ -439,7 +439,7 @@ end
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
-    from = something(process.from, infectious_from(state.transitions))
+    from = resolved_from(process, state.transitions)
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)

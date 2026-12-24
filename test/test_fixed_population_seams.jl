@@ -56,6 +56,32 @@ struct _UndeclaredIntervention <: AbstractIntervention end
         end
     end
 
+    @testset "the infectious window and its derived start" begin
+        sir = [Transition(:recovered; from = :infection, rate = 1.0, terminal = true)]
+        seir = [
+            Transition(:infectious; from = :infection, delay = 2.0),
+            Transition(:recovered; from = :infectious, delay = 3.0, terminal = true),
+        ]
+        w = EpiBranch.InfectiousWindow(nothing, [:recovered, :died])
+        @test w.until === (:recovered, :died)
+        @test EpiBranch.resolved_from(w, sir) === :infection
+        @test EpiBranch.resolved_from(w, seir) === :infectious
+        @test EpiBranch.resolved_from(EpiBranch.InfectiousWindow(:onset, ()), seir) === :onset
+        # A process resolves through `process_window`, however it stores the window.
+        ring = _RingProcess(10, :died, (:recovered,))
+        @test EpiBranch.resolved_from(ring, seir) === :died
+        @test EpiBranch.resolved_from(_RingProcess(10, nothing, ()), seir) === :infectious
+        for process in (
+                HomogeneousProcess(; transmission_rate = 1.0, population_size = 5),
+                NetworkProcess([[2], [1]], Exponential(1.0)),
+                HouseholdProcess([2], Exponential(1.0)),
+                MixingProcess(; population_size = 5, rate = (a, b) -> 0.1),
+            )
+            @test EpiBranch.process_window(process) == (nothing, (:recovered, :died, :isolated))
+            @test EpiBranch.resolved_from(process, seir) === :infectious
+        end
+    end
+
     @testset "defaults of the abstract type" begin
         ring = _RingProcess(10, nothing, (:recovered,))
         @test !EpiBranch.honours_termination_controls(ring)

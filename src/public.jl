@@ -201,6 +201,8 @@ public infectious_from
 # `max_generations` defaults apply.
 public FixedPopulationProcess
 public process_window
+public InfectiousWindow
+public resolved_from
 public supports_initial_cases
 public validate_initial_cases
 public validate_initial_case_ids

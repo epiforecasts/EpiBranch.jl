@@ -33,8 +33,11 @@ people in the network.
   `:infectious` when the natural history has a step to it, otherwise at
   infection.
 - `until` is the tuple of states that end the route; it closes at the
-  earliest of them. A state ends only the routes that list it, so a control
-  measure can end one route and leave another open.
+  earliest of them, and defaults to `()`: unlike the structure-wide default of
+  `HomogeneousProcess` and the other processes, a route ends only on the states
+  it names. A state ends only the routes that list it, so a control
+  measure can end one route and leave another open. `from` and `until` are
+  stored together as `window`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow).
 - Isolation and quarantine after being traced end every route, as they end every
   [`Infectiousness`](@ref) window. To leave a route such as a household open,
   wrap the intervention in [`OnRoutes`](@ref) naming the routes it cuts.
@@ -111,20 +114,19 @@ community = RouteWindow(:community;
     kernel = Exponential(4.0), traceable = 0.2, reach = community_contacts)
 ```
 """
-struct RouteWindow{K, R, Tr}
+struct RouteWindow{K, R, Tr, N}
     name::Symbol
-    from::Union{Symbol, Nothing}
-    until::Tuple
+    window::InfectiousWindow{N}
     kernel::K
     reach::R
     contacts_from::Symbol
     traceable::Tr
 
     function RouteWindow(
-            name::Symbol, from::Union{Symbol, Nothing}, until::Tuple,
+            name::Symbol, window::InfectiousWindow{N},
             kernel::K, reach::R,
             contacts_from::Symbol, traceable
-        ) where {K, R}
+        ) where {K, R, N}
         traceable isa Real && !(0 <= traceable <= 1) && throw(
             ArgumentError(
                 "route :$name has traceable = $traceable; it is a probability and " *
@@ -132,8 +134,8 @@ struct RouteWindow{K, R, Tr}
             )
         )
         traceable = traceable isa Real ? Float64(traceable) : traceable
-        return new{K, R, typeof(traceable)}(
-            name, from, until, kernel, reach,
+        return new{K, R, typeof(traceable), N}(
+            name, window, kernel, reach,
             contacts_from, traceable
         )
     end
@@ -153,8 +155,8 @@ function RouteWindow(
         )
     )
     return RouteWindow(
-        name, from, until, _with_calendar(kernel, calendar), reach, contacts_from,
-        traceable
+        name, InfectiousWindow(from, until), _with_calendar(kernel, calendar), reach,
+        contacts_from, traceable
     )
 end
 
@@ -169,8 +171,8 @@ removed_by_interventions(::Nothing) = false
 
 function Base.show(io::IO, w::RouteWindow)
     print(
-        io, "RouteWindow(:", w.name, ", from=", repr(w.from),
-        ", until=", w.until, ", kernel=", nameof(typeof(w.kernel))
+        io, "RouteWindow(:", w.name, ", from=", repr(w.window.from),
+        ", until=", w.window.until, ", kernel=", nameof(typeof(w.kernel))
     )
     w.contacts_from === :infection || print(io, ", contacts_from=:", w.contacts_from)
     w.traceable == 1 || print(io, ", traceable=", w.traceable)
@@ -185,7 +187,7 @@ Time (days) at which transmission by route `window` starts for a case, or
 transmits nothing. A route with `from = nothing` opens when the case becomes
 infectious if the natural history has that step, otherwise at infection.
 """
-window_open(ind::Individual, w::RouteWindow) = _window_open(ind, _open_state(ind, w.from))
+window_open(ind::Individual, w::RouteWindow) = _window_open(ind, _open_state(ind, w.window.from))
 
 _open_state(ind::Individual, from::Symbol) = from
 function _open_state(ind::Individual, ::Nothing)

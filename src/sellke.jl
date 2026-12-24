@@ -607,7 +607,7 @@ end
 function _route_close(ind, w::RouteWindow, interventions)
     route_interventions = filter(iv -> risk_applies(iv, w), interventions)
     return _route_close(
-        ind, _time_keys(w.until), removed_by_interventions(w), route_interventions
+        ind, _time_keys(w.window.until), removed_by_interventions(w), route_interventions
     )
 end
 
@@ -919,7 +919,7 @@ function _sellke_race_typed!(
     ]
     route_applies = [Bool[risk_applies(iv, w) for iv in typed_interventions] for (w, _) in rts]
     close_keys = map(
-        ((w, _),) -> Symbol[_time_keys(w.until)...], rts
+        ((w, _),) -> Symbol[_time_keys(w.window.until)...], rts
     )
     removable = map(((w, _),) -> removed_by_interventions(w), rts)
 

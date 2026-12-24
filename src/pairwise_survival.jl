@@ -580,8 +580,8 @@ which makes the `simulate → loglikelihood` round trip exact. Hosts never infec
 have `NaN` times and an infinite removal time.
 """
 function infection_layer_columns(state::SimulationState, model::ModelSpec)
-    process_from, until = process_window(model.process)
-    from = something(process_from, infectious_from(model.progression))
+    _, until = process_window(model.process)
+    from = resolved_from(model.process, model.progression)
     window = shorthand_window(from, until)
     n = length(individuals(state))
     infection_time = fill(NaN, n)
