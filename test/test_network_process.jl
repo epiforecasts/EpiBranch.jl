@@ -106,8 +106,8 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         )
         times(s) = [i.infection_time for i in s.individuals]
         @test times(sim(mflat)) == times(sim(m))
-        d_flat = network_infections(sim(mflat), mflat)
-        d_list = network_infections(sim(m), m)
+        d_flat = infections(sim(mflat), mflat)
+        d_list = infections(sim(m), m)
         @test d_flat.contacts === flat
         @test loglikelihood(d_flat, mflat) == loglikelihood(d_list, m)
         @test isempty(introductions(m))
@@ -199,7 +199,7 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
             @test n_infected(folded) >= 1
             @test all(i -> !isfinite(i.infection_time) || i.infection_time >= 0, folded.individuals)
             @test_throws ArgumentError loglikelihood(
-                network_infections(direct, NetworkProcess(star, Geometric(0.3))),
+                infections(direct, NetworkProcess(star, Geometric(0.3))),
                 NetworkProcess(star, Geometric(0.3))
             )
         end
@@ -2179,13 +2179,13 @@ end
         @test is_infected(ind) && ind.infection_time == 0
         @test ind.state[:seeded]
     end
-    @test findall(routed_network_infections(state, m).seeded) == [1, 4]
+    @test findall(infections(state, m).seeded) == [1, 4]
 
     nm = ModelSpec(
         NetworkProcess(reach, Exponential(1.0); introductions = IntroductionHazard(rate = 0.001, until = 50.0));
         progression = [Transition(:recovered; delay = 5.0, terminal = true)]
     )
-    ndata = network_infections(simulate(nm; initial_cases = [2], rng = StableRNG(2)), nm)
+    ndata = infections(simulate(nm; initial_cases = [2], rng = StableRNG(2)), nm)
     @test findall(ndata.seeded) == [2]
     @test_throws ArgumentError NetworkInfections(
         reach, fill(0.0, n), fill(0.0, n), fill(1.0, n), fill(true, n); seeded = [true]
@@ -2289,7 +2289,7 @@ end
             progression = [Transition(:recovered; from = :infection, delay = removal, terminal = true)],
             attributes = clinical_presentation(incubation_period = 0.0)
         )
-        return model, network_infections(
+        return model, infections(
                 simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
             )
     end
@@ -2333,7 +2333,7 @@ end
     )
     infected_at_opening = false
     for seed in 1:20
-        data = network_infections(
+        data = infections(
             simulate(model; initial_cases = [1], rng = StableRNG(seed)), model
         )
         infected_at_opening |= any(==(0.0), data.infection_time[2:end])

@@ -121,7 +121,7 @@ end
     @test any(ind -> !isempty(ind.episodes), infected)
 end
 
-@testset "household_infections warns when episodes are present" begin
+@testset "infections warns when episodes are present" begin
     model = ModelSpec(
         HouseholdProcess(
             fill(4, 150), Exponential(1.5);
@@ -131,11 +131,11 @@ end
     )
     state = simulate(model; rng = StableRNG(1))
     @test any(ind -> !isempty(ind.episodes), individuals(state))
-    @test_logs (:warn, r"episode") match_mode = :any household_infections(state, model)
+    @test_logs (:warn, r"episode") match_mode = :any infections(state, model)
 
     once_only = ModelSpec(
         HouseholdProcess(fill(4, 50), Exponential(1.5));
         progression = [Transition(:recovered; from = :infection, delay = 2.0)]
     )
-    @test_logs household_infections(simulate(once_only; rng = StableRNG(1)), once_only)
+    @test_logs infections(simulate(once_only; rng = StableRNG(1)), once_only)
 end

@@ -172,7 +172,7 @@ SUITE["simulation: network, live kernel with policy"] = @benchmarkable simulate(
 # The pairwise survival likelihood, which inference evaluates repeatedly. The
 # compiled layout is reused across evaluations, so both are timed.
 const LIK_MODEL = network_model(Exponential(1.2))
-const LIK_DATA = network_infections(
+const LIK_DATA = infections(
     simulate(LIK_MODEL; initial_cases = [1], rng = StableRNG(1)), LIK_MODEL
 )
 const LIK_LAYOUT = compile_contact_pairs(LIK_DATA)

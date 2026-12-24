@@ -499,7 +499,7 @@ end
             );
             attributes = groups(2), progression = sir
         )
-        data = household_infections(
+        data = infections(
             simulate(model(by_person); rng = StableRNG(3)), model(by_person);
             host_times = (:group,)
         )
@@ -514,7 +514,7 @@ end
         @test loglikelihood(data, model(other)) != expected
 
         # Without the attribute recorded, the rate cannot read it.
-        bare = household_infections(simulate(model(by_person); rng = StableRNG(3)), model(by_person))
+        bare = infections(simulate(model(by_person); rng = StableRNG(3)), model(by_person))
         @test_throws Exception loglikelihood(bare, model(by_person))
     end
 
@@ -525,7 +525,7 @@ end
             NetworkProcess(adj, Exponential(3.0); introductions = IntroductionHazard(; rate, until = 30.0));
             attributes = groups(2), progression = sir
         )
-        data = network_infections(
+        data = infections(
             simulate(model(by_person); rng = StableRNG(4)), model(by_person);
             host_times = (:group,)
         )
