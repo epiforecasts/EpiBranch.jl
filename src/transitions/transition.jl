@@ -66,6 +66,7 @@ function Transition(
         from = :infection, probability = 1.0, terminal::Bool = false
     )
     d = _transition_delay(delay, rate, "Transition")
+    _check_probability(probability, "probability")
     return Transition(
         state, Symbol(state, :_time), _from_key(from), d, probability, from, terminal
     )
@@ -80,6 +81,7 @@ function _transition_delay(delay, rate, step)
             "$step needs exactly one of `delay` or `rate`"
         )
     )
+    _check_not_nan(delay, "delay")
     rate === nothing && return delay
     rate > 0 || throw(ArgumentError("rate must be positive, got $rate"))
     return Exponential(1 / rate)

@@ -309,6 +309,10 @@ function Isolation(;
         post_isolation_transmission = 0.0,
         prevents_contact::Bool = true
     )
+    _check_not_nan(delay, "delay")
+    _check_not_nan(duration, "duration")
+    _check_probability(test_sensitivity, "test_sensitivity")
+    _check_probability(post_isolation_transmission, "post_isolation_transmission")
     post_isolation_transmission isa Real &&
         (post_isolation_transmission = float(post_isolation_transmission))
     return Isolation(

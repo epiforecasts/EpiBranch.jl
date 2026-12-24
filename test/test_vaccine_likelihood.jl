@@ -239,14 +239,10 @@ end
         )
         @test_throws ArgumentError f([1.5])
         @test_throws ArgumentError ForwardDiff.gradient(f, [1.5])
-        for vaccine in (
-                VaccineEffect(leaky_efficacy = 1.5, leaky_waning = dt -> 1.0),
-                VaccineEffect(leaky_efficacy = -0.5),
-            )
-            @test_throws ArgumentError pairwise_surv_loglik(
-                k, escaped; susceptibility = vaccine
-            )
-        end
+        @test_throws ArgumentError VaccineEffect(
+            leaky_efficacy = 1.5, leaky_waning = dt -> 1.0
+        )
+        @test_throws ArgumentError VaccineEffect(leaky_efficacy = -0.5)
         waned(θ) = pairwise_surv_loglik(
             k, escaped;
             susceptibility = VaccineEffect(
