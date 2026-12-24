@@ -7,10 +7,6 @@ function _loglik_gradient(f, θ)
     )
 end
 
-_infection_record(state, model::ModelSpec{<:NetworkProcess}) = network_infections(state, model)
-function _infection_record(state, model::ModelSpec{<:HouseholdProcess})
-    return household_infections(state, model)
-end
 # Compares two values field by field. `==` and `isequal` on a struct without its
 # own method compare array fields by identity. Two builds holding equal arrays
 # (the weights of a mixture, say) would then look different. Types with their own
@@ -39,19 +35,16 @@ end
 # susceptibility components, so a parameter in one has a score.
 _unseen_interventions(model) = filter(!Base.Fix2(isa, AbstractVaccination), model.interventions)
 
-function _infection_record(state, model::ModelSpec)
-    throw(ArgumentError("score_function_gradient supports NetworkProcess and HouseholdProcess models"))
-end
-
 """
     score_function_gradient(build, θ, outcome; n_runs = 1000, seed = 1, kwargs...)
 
 Estimate the gradient with respect to `θ` of the expected value of `outcome`
-over simulations of a network or household model, by the score-function
+over simulations of a model with an infection record and a likelihood, by the score-function
 estimator: the mean of `outcome(state)` times the gradient of the
 log-likelihood of the simulated infection record.
 
-`build(θ)` returns a `ModelSpec` of a `NetworkProcess` or `HouseholdProcess`
+`build(θ)` returns a `ModelSpec` for which [`infections`](@ref) reads the record and
+`loglikelihood` evaluates it, and
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
 returns a real number. `kwargs` go to `simulate`, except that `max_time`,
 `max_cases`, `max_generations` and `stopping_rules` are refused: they censor the
@@ -62,6 +55,9 @@ zero in every run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
+
+A progression that reaches `:susceptible_again` is refused with an `ArgumentError`,
+because the record holds only the latest infection of each person.
 
 Returns a named tuple with `gradient`, its standard error `stderr`, the mean
 `outcome` as `value`, and the per-run `outcomes` and `scores` (a runs by
@@ -115,7 +111,13 @@ function score_function_gradient(
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
         state = simulate(model; rng = Random.Xoshiro(seed + i), kwargs...)
-        data = _infection_record(state, model)
+        _allows_reinfection(state) && throw(
+            ArgumentError(
+                "score_function_gradient does not support reinfection: the infection " *
+                    "record holds only the latest infection of each person"
+            )
+        )
+        data = infections(state, model)
         outcomes[i] = outcome(state)
         scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)
     end

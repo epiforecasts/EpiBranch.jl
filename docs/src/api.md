@@ -607,6 +607,7 @@ if nothing intervened.
 pairwise_surv_loglik
 PairwiseSurvivalData
 InfectionLayer
+infections
 score_function_gradient
 decision_gradient
 compile_contact_pairs
@@ -617,7 +618,6 @@ EpiBranch.seeded_hosts
 ContactPairsLayout
 MassActionHazard
 SumHazard
-RoutedInfections
 RoutedMassActionHazard
 PairKernel
 EpiBranch.watched_records
@@ -632,17 +632,14 @@ LayerHost
 #### Household data
 
 ```@docs
-household_infections
 HouseholdInfections
 HouseholdPairsLayout
-compile_household_pairs
 HouseholdFinalStatuses
 ```
 
 #### Mass-action data
 
 ```@docs
-mass_action_infections
 MassActionInfections
 Distributions.loglikelihood(::MassActionInfections, ::HomogeneousProcess)
 ```
@@ -650,9 +647,8 @@ Distributions.loglikelihood(::MassActionInfections, ::HomogeneousProcess)
 #### Network data
 
 ```@docs
-network_infections
 NetworkInfections
-routed_network_infections
+RoutedInfections
 Distributions.loglikelihood(::NetworkInfections, ::NetworkProcess)
 Distributions.loglikelihood(::RoutedInfections, ::RoutedNetwork)
 ```
@@ -839,6 +835,8 @@ EpiBranch.is_ring_hop
 EpiBranch.traces_contacts
 EpiBranch.traces_source
 EpiBranch.removes_source
+EpiBranch.removes_onsets
+EpiBranch.trait_components
 EpiBranch.has_effect
 EpiBranch.time_aware
 EpiBranch.resolves_under_capacity

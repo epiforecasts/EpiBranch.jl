@@ -663,7 +663,7 @@ household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
 processes and for a model written against
 [`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
-pass a `contacts` function to `_sellke_race!`.
+pass a `contacts` function to [`sellke_race!`](@ref EpiBranch.sellke_race!).
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
@@ -1436,6 +1436,12 @@ function _put_to_risks!(run, cand)
     (; opening, ind, time, member, ref) = cand
     infector_id = opening.infector
     introduction = run.introduction
+    if infector_id == 0 && !cand.reinfection &&
+            get(ind.state, :infection_route, nothing) === :arrival &&
+            susceptible_fraction(state, ind) <= 0
+        _discard_proposal!(members, best, member)
+        return true
+    end
     run.plan.checks && opening.route != _SEEDED_ROUTE &&
         (infector_id != 0 || introduction !== nothing) || return false
     T = eltype(best)
