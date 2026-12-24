@@ -663,7 +663,7 @@ household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
 processes and for a model written against
 [`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
-pass a `contacts` function to `_sellke_race!`.
+pass a `contacts` function to [`sellke_race!`](@ref EpiBranch.sellke_race!).
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
