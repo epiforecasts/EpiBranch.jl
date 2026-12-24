@@ -948,8 +948,6 @@ function _sellke_race!(
     )
 end
 
-# One race: its setup in `_start_run` and `_open_race!`, then each popped
-# candidate goes through the stages below in order.
 function _sellke_race_typed!(
         state::SimulationState, members::AbstractVector{Int},
         rng::AbstractRNG, typed_interventions::Tuple, typed_transitions::Tuple;
@@ -968,8 +966,7 @@ function _sellke_race_typed!(
     return _run_race!(run, seeding, resume, interventions)
 end
 
-# The loop takes the run as an argument, so that it is compiled for the run's
-# concrete type whatever `_start_run` could infer of it.
+# Takes the run as an argument so the loop is compiled for its concrete type.
 function _run_race!(run, seeding, resume, interventions)
     _open_race!(run, seeding, resume, interventions)
     queue = run.race.queue
@@ -999,9 +996,7 @@ function _run_race!(run, seeding, resume, interventions)
     )
 end
 
-# What a run changes as it goes, apart from the queues and buffers: bound once
-# in a mutable struct rather than reassigned locals, so the stage functions
-# share them.
+# What a run changes as it goes, shared by the stage functions.
 mutable struct _RunScalars{T}
     # Proposals a redraw has unlinked, which stay in `proposals` and the heap
     # until they are compacted away.
@@ -1026,11 +1021,8 @@ mutable struct _RunScalars{T}
     traits::Bool
 end
 
-# The state of one race. `race` is what a route needs to propose from an
-# opening (see `_propose_along!`): every field is bound once and only mutated
-# in place, and it is what the routes' and interventions' hooks are called
-# with, so nothing else is kept on it. `watching`, `plan`, `scope` and
-# `scalars` hold the rest, and the other fields are what the race was given.
+# The state of one race. `race` is what the routes' and interventions' hooks
+# are called with; the other fields hold the rest.
 struct _Run{Race, Wt, Pl, Sc, Cc, Sk, Pa, Rt, Rs, Ct, Rk, Rec, SR, TIv, TTr, In, Id, Sca}
     race::Race
     watching::Wt
@@ -1054,7 +1046,6 @@ struct _Run{Race, Wt, Pl, Sc, Cc, Sk, Pa, Rt, Rs, Ct, Rk, Rec, SR, TIv, TTr, In,
     scalars::Sca
 end
 
-# Everything a race decides before it pops anything.
 function _start_run(
         state, members, rng, typed_interventions, typed_transitions, routes, seeding,
         interventions, contacts, risks, max_time, max_generation, stopping_rules,
@@ -1363,32 +1354,14 @@ function _open_race!(run, seeding, resume, interventions)
     return nothing
 end
 
-# The stages of one pop, in the order the race runs them.
-#
-# 1. `_cut_race!` and `_run_deferred!`: a pop past `max_time` ends the race, and
-#    an event naming no member is an arrival or a deferred action.
-# 2. `_pop_candidate!` and `_put_to_risks!`: the candidate is put to the risks.
-# 3. `_admit_candidate!`: a settled member who is reached again is a reinfection.
-# 4. `_record_route!`: the infection and the route it came by are written.
-# 5. `_settle_candidate!`: the case settles and the stopping rules are polled.
-# 6. `_trace_and_act!`: the case's contacts are traced and actions applied.
-# 7. `_propose_onward!`: redrawn kernels and the case's own onward contacts.
-
-# Pops come in increasing time, so every later infection also falls after
-# `max_time`: those individuals stay uninfected, and the race was cut off
-# rather than reaching extinction on its own. The pop took this event out of the
-# queue to read its time; it goes back before leaving, so a continuation
-# (`simulate`'s continuation method) pops the very same event first rather than
-# losing it.
+# The pop was taken off the queue to read its time; it goes back so a
+# continuation pops it first.
 function _cut_race!(run, event)
     _enqueue!(run.race.queue, event)
     return _finish_race!(run, false, run.race.max_time, true)
 end
 
-# A deferred action's own event: no member settles from it, so it skips the pop
-# bookkeeping of `_pop_candidate!`, which is about resolving a case. Running it
-# may admit further actions of its own (an effect's return); those belong on
-# this same queue too, so the sink is reinstalled for the span of executing it.
+# Runs a deferred action's event under the action sink.
 function _run_deferred!(run, event)
     (; state) = run.race
     if event.ref < 0
