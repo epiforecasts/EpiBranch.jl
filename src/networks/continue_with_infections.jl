@@ -510,6 +510,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     while given ? next <= length(order) :
             (any(>(0), values(remaining)) || hnext <= length(horder))
         forced = nothing
+        infector = 0
+        open_t = 0.0
         if given
             inf = infections[order[next]]
             next += 1
