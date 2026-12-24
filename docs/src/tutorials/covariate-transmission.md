@@ -105,9 +105,9 @@ network_data = infections(network_state, network_model)
 loglikelihood(network_data, network_model)
 ```
 
-[`infections`](@ref) extracts who was infected and when, the data the likelihood needs.
+[`infections`](@ref) extracts the infected hosts and their infection times for the likelihood.
 The printed number is the log-likelihood of that outbreak under the model, which fitting compares across parameter values.
-The same rule works for a household model, with `HouseholdProcess([3], kernel)` and `infections`.
+The same rule works for a household model built with `HouseholdProcess([3], kernel)`, again using `infections`.
 The contact interval is measured from the start of the infectious period, not from `context.infector_infection_time`.
 
 ## Fitting
@@ -230,7 +230,7 @@ If infectiousness starts at symptom onset, give the process `from = :onset`, for
 Simulation and the likelihood then both measure the contact interval from each case's onset, and an ordinary distribution is enough.
 
 A rule can also read the onset itself, listing `:onset_time` in `watches`.
-For the likelihood, the onset dates go into the infection data alongside the infection times, with `infections(state, model; host_times = (:onset_time,))`.
+For the likelihood, add the onset dates to the infection data alongside the infection times with `infections(state, model; host_times = (:onset_time,))`.
 When onsets are not observed, they are estimated alongside the infection times: rebuild the infection data with the current onsets at each evaluation; the rule stays the same.
 
 ## A policy triggered during an outbreak
