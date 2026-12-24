@@ -275,3 +275,26 @@ function seed_observed_cases!(best, opts::SimOpts)
     end
     return nothing
 end
+
+const _REMOVED_INTRODUCTION_KEYWORDS = (
+    importations = "`introductions`: `IntroducedCases(times = ...)` for a vector of days, or `IntroducedCases(rate = ...)` for a rate",
+    external_hazard = "`introductions = IntroductionHazard(rate = ..., until = ...)`",
+    community_end = "the `until` of `IntroductionHazard`: `introductions = IntroductionHazard(rate = ..., until = ...)`",
+)
+
+# A branching process refuses an `IntroductionHazard`, having no susceptibles.
+const _BRANCHING_INTRODUCTION_KEYWORDS = (
+    importations = _REMOVED_INTRODUCTION_KEYWORDS.importations,
+    external_hazard = "`introductions = IntroducedCases(rate = ..., until = ...)`",
+    community_end = "the `until` of `IntroducedCases`: `introductions = IntroducedCases(rate = ..., until = ...)`",
+)
+
+function _reject_removed_keywords(model, kwargs)
+    isempty(kwargs) && return nothing
+    name = first(keys(kwargs))
+    hints = model == "BranchingProcess" ? _BRANCHING_INTRODUCTION_KEYWORDS :
+        _REMOVED_INTRODUCTION_KEYWORDS
+    hint = get(hints, name, nothing)
+    message = "$model has no keyword argument `$name`"
+    throw(ArgumentError(hint === nothing ? message : "$message: use $hint."))
+end

@@ -382,6 +382,35 @@ end
     end
 end
 
+@testset "Removed introduction keywords name their replacement" begin
+    kernel = Exponential(3.0)
+    adjacency = [[2], [1, 3], [2]]
+    window = RouteWindow(:community; kernel, reach = adjacency)
+    builders = Dict(
+        "BranchingProcess" => kw -> BranchingProcess(Poisson(0.8), Gamma(2.0, 2.0); kw...),
+        "BranchingProcess (no interval)" => kw -> BranchingProcess(Poisson(0.8); kw...),
+        "NetworkProcess" => kw -> NetworkProcess(adjacency, kernel; kw...),
+        "HouseholdProcess" => kw -> HouseholdProcess(fill(4, 5), kernel; kw...),
+        "RoutedNetwork" => kw -> RoutedNetwork([window]; kw...),
+    )
+    arrivals = ("IntroducedCases", IntroducedCases(rate = 0.1, until = 20.0))
+    hazard = ("IntroductionHazard", IntroductionHazard(rate = 0.1, until = 20.0))
+    for (name, build) in builders, key in (:importations, :external_hazard, :community_end)
+        target, replacement = key === :importations || startswith(name, "BranchingProcess") ?
+            arrivals : hazard
+        err = try
+            build((; key => 1.0)); nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin(string(key), err.msg)
+        @test occursin(target, err.msg)
+        @test build((; introductions = replacement)) isa TransmissionModel
+    end
+    @test_throws ArgumentError BranchingProcess(Poisson(0.8); nonsense = 1)
+end
+
 @testset "An IntroductionHazard rate can read the person" begin
     spec(rate) = ModelSpec(
         HomogeneousProcess(;
