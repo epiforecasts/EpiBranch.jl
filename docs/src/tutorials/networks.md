@@ -516,6 +516,8 @@ along the network, by someone in their own household or a neighbouring one.
 
 To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step and the level of transmission the count implies: the count divided by that hazard. For a count of 0 the hazard is still returned and the level is 0.
 
+To continue with the infections themselves, pass a vector of named tuples `(id, time, infector)` instead of the counts. They are applied in order of time, with the interventions due in between. The levels and hazards are returned in the same way, under a single group `:all` unless `group` is given. An infection that is impossible in the state throws an error and leaves the state unchanged. Examples are an infection by an infector who is not yet infectious and an infection of a protected person.
+
 ```julia
 state = simulate(model; n_initial = 3, max_time = 4.0)
 (; level, hazard) = continue_with_infections!(model, state, Dict(:young => 5, :old => 2);
