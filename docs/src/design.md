@@ -183,8 +183,9 @@ proposes `InterventionAction` values (a person, a time and an effect), such as
 tracing a contact or vaccinating a ring, and the engine admits them through one
 protocol on every transmission model, so that capacity limits and scheduling
 apply to them in the same way as to the effects on the case itself. The protocol
-is described in [Writing an intervention](tutorials/writing-interventions.md)
-and [Extending EpiBranch](@ref).
+is described in [Scheduling and capacity
+limits](tutorials/scheduling-and-capacity.md), [Writing an
+intervention](tutorials/writing-interventions.md) and [Extending EpiBranch](@ref).
 
 Interventions are applied in the order they are listed. A policy that starts on
 a given date, or stops after a number of cases, is described by wrapping the
