@@ -589,6 +589,21 @@ end
     )
     @test one.hazard[:all] > 0
     @test one.level[:all] ≈ 1 / one.hazard[:all]
+    # A group left out of the counts, and a step with no given infections.
+    halves = ind -> ind.id <= n ÷ 2 ? :low : :high
+    left_out = continue_with_infections!(
+        model, copy(state), Dict(:low => 1); max_time = 5.0, group = halves
+    )
+    @test left_out.hazard[:high] > 0
+    @test left_out.level[:high] == 0.0
+    none = NamedTuple{(:id, :time, :infector), Tuple{Int, Float64, Int}}[]
+    empty_step = continue_with_infections!(model, copy(state), none; max_time = 5.0)
+    @test empty_step.level[:all] == 0.0
+    @test empty_step.hazard[:all] ≈ zero_run.hazard[:all]
+    by_half = continue_with_infections!(
+        model, copy(state), none; max_time = 5.0, group = halves
+    )
+    @test by_half.hazard[:low] + by_half.hazard[:high] ≈ zero_run.hazard[:all]
 end
 
 @testset "continue_with_infections! infectious from onset on a mixing model" begin

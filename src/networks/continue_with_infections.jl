@@ -165,7 +165,7 @@ end
 
 function _add_hazard_to!(hazard, g, gp::_GroupPairs, t)
     if t > gp.accounted
-        haskey(hazard, g) && (hazard[g] += _group_hazard(gp.pairs, gp.accounted, t))
+        hazard[g] = get(hazard, g, 0.0) + _group_hazard(gp.pairs, gp.accounted, t)
         gp.accounted = t
     end
     return gp
@@ -259,7 +259,8 @@ rise a lot within the step (a person infected early adds contacts that make a
 later infection more likely), and it is closest for short steps. Returns a named
 tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazard
 of the group's contacts over the step, and `level` the count divided by it (`NaN`
-if nothing was at risk).
+if nothing was at risk). Both have an entry for every group with a contact at
+risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
@@ -287,7 +288,8 @@ state = simulate(model; n_initial = 3, max_time = 4.0)
 
 Continue with the infections themselves, given as named tuples `(id, time, infector)`.
 They are applied in order of time, with the interventions due in between, and the same
-named tuple `(; level, hazard)` is returned. An impossible infection (time outside the step, person
+named tuple `(; level, hazard)` is returned, with the hazard of a group that has
+none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
 
@@ -575,7 +577,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
-    level = Dict(g => (hazard[g] > 0 ? n / hazard[g] : NaN) for (g, n) in counts)
+    level = Dict(g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard)
     return (; level, hazard)
 end
 
