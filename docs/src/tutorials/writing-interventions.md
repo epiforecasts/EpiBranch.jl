@@ -128,7 +128,7 @@ to simulating the model instead. The border closure from [Extending
 EpiBranch](@ref "A custom intervention: closing a border") is one of these.
 
 The [`AbstractIntervention`](@ref) docstring and the
-[Extension reference](@ref "Continuous-time models: further details") have the
+[Intervention hooks reference](@ref "Continuous-time models: further details") have the
 remaining details for the continuous-time models.
 
 ## Hooks by model

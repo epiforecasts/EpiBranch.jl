@@ -113,7 +113,7 @@ doing too much, and the varying part should be lifted into a dispatched-on
 trait. The concrete contracts (which methods each axis requires, with
 worked examples) are in [Writing an intervention](tutorials/writing-interventions.md),
 [New transmission structures](tutorials/new-structures.md) and the
-[Extension reference](tutorials/extending-reference.md).
+[Reserved keys](tutorials/reserved-keys.md).
 
 ## Individual state as an open dictionary
 

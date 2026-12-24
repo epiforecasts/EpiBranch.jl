@@ -1,0 +1,1 @@
+The extension reference is split into pages by subject (reserved keys, likelihood compatibility, intervention hooks, intervention actions and custom transitions), and its list of all extension points is removed in favour of the table in "Extending EpiBranch" and the extension-author entries of the API reference.
