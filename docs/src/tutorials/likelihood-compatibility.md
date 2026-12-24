@@ -259,4 +259,3 @@ time. Two components recording a leaky removal under the same key must agree
 on this fraction; give each its own key otherwise, as `Isolation` does
 (`:_leaky_removal_stretches`, apart from the perfect `:_isolation_stretches`
 and the shared `:_removal_stretches`).
-

@@ -232,4 +232,3 @@ particular person or pair, and only differ in what follows from that change.
 A draw that does not belong to one person or pair, such as an offspring count
 or which node a community hazard reaches first, reads `rng` directly as
 before.
-

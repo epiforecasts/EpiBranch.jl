@@ -155,4 +155,3 @@ Answering `true` for a permanent block restricts which models can run: drawing
 again puts the pair back under the rule for blocked contacts above, so a model
 whose window never ends is refused, as if the block had never been declared
 permanent.
-
