@@ -1,1 +1,1 @@
-`simulate` on a `BranchingProcess` with a finite `Population` now throws an error when the index cases exceed the susceptibles of any group, as the count path does. An `IntroducedCases` arrival is dropped once its group has no susceptibles left. A run can no longer have more cases than people.
+`simulate` on a `BranchingProcess` with a finite `Population` now throws an error when the index cases exceed the susceptibles of any group, as the count path does. An `IntroducedCases` arrival is dropped once its group has no susceptibles left.
