@@ -1032,6 +1032,23 @@ _rep(p, delay = Dirac(0.0)) = [Reporting(; delay, probability = p, from = :infec
             @test end_of_outbreak_probability(Poisson(R), GT, 0.0) ≈ exp(-R)
             @test end_of_outbreak_probability(Poisson(R), GT, Inf) == 1.0
 
+            for τ in (0.0, 5.0, 20.0, Inf)
+                @test end_of_outbreak_probability(R, Inf, GT, τ) ==
+                    end_of_outbreak_probability(Poisson(R), GT, τ)
+                @test end_of_outbreak_probability(R, 1.0e8, GT, τ) ≈
+                    end_of_outbreak_probability(Poisson(R), GT, τ) rtol = 1.0e-5
+            end
+            @test end_of_outbreak_probability(2.0, Inf, Gamma(2.5, 2.0), 5.0) ≈ 0.4353 atol = 1.0e-4
+            @test end_of_outbreak_probability(R, Inf, GT, [1.0, 4.0], [2, 0]) ≈
+                end_of_outbreak_probability(Poisson(R), GT, 1.0) *
+                end_of_outbreak_probability(Poisson(R), GT, 4.0)
+            @test end_of_outbreak_probability(0.0, 0.5, GT, 5.0) == 1.0
+
+            @test_throws ArgumentError end_of_outbreak_probability(R, -1.0, GT, 5.0)
+            @test_throws ArgumentError end_of_outbreak_probability(R, 0.0, GT, 5.0)
+            @test_throws ArgumentError end_of_outbreak_probability(-1.0, k, GT, 5.0)
+            @test_throws ArgumentError end_of_outbreak_probability(R, NaN, GT, 5.0)
+
             # NegBin offspring overload agrees with the (R, k) form.
             @test end_of_outbreak_probability(NegBin(R, k), GT, 5.0) ≈
                 end_of_outbreak_probability(R, k, GT, 5.0)
