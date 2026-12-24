@@ -211,7 +211,7 @@ Distributions.loglikelihood(d::MyInfections, m::MyContactModel; susceptibility =
     pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard, susceptibility)
 ```
 
-Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the function that the models in the package extend. With it and a `loglikelihood` method for the `ModelSpec`, [`score_function_gradient`](@ref) works on your model too (a sketch):
+Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the function that the package models extend. With it and a `loglikelihood` method for the `ModelSpec`, [`score_function_gradient`](@ref) works on your model too (a sketch):
 
 ```julia
 function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
@@ -229,7 +229,7 @@ function Distributions.loglikelihood(d::MyInfections, model::ModelSpec{<:MyConta
 end
 ```
 
-Passing the interventions as `susceptibility` lets the likelihood account for vaccination. A community hazard needs a finite `community_end`, or the likelihood of anyone never infected is zero. A bare process is read as a model with no interventions by a method the package already defines.
+Passing the interventions as `susceptibility` lets the likelihood account for vaccination. A community hazard needs a finite `community_end`, or the likelihood of anyone never infected is zero. The package already defines a method that reads a bare process as a model with no interventions.
 
 `HouseholdInfections` and `NetworkInfections` are the layers in the package itself. The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not the possible infectors or their infection times. A kernel given as a function still receives a row index there. Use an `InfectionLayer` with a [`PairKernel`](@ref) instead, or supply the information yourself through a function of the row index.
 
