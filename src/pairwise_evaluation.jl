@@ -258,7 +258,7 @@ default) leaves every hazard as the kernel gives it. Through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from possible infectors
 and from outside alike. A `VaccineEffect` reads each person's immunity time
-from the record's `host_times`, which `infections` records for a model
+from the `host_times` of the record, which `infections` records for a model
 with vaccination; its
 `leaky_efficacy` and `all_or_nothing_duration` must be a number or a `Distribution`,
 which the likelihood integrates over (see
