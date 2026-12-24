@@ -177,7 +177,7 @@ end
 
 # Fold `m`, a member of `group`, into the group's trigger time: the earliest
 # time any of its cases meets `eligibility`, tested against the case itself in
-# both the infector and contact slots since the policy describes a property of
+# both the infector and contact slots because the policy describes a property of
 # a case, not a pair. A trigger that moves earlier puts every member of the
 # group back in the queue.
 function _note_trigger!(rec::_GroupOffers, gv::GroupVaccination, state, m, group)

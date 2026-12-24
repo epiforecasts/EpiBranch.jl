@@ -71,7 +71,7 @@ end
 Add `n` people to the outbreak's population and return them. Used by a new
 transmission model's `initialise_state` to build its population.
 
-Each person starts with the given `infection_time`: `NaN` by default, since
+Each person starts with the given `infection_time`: `NaN` by default, because
 nobody is infected yet. [`seed!`](@ref) sets the index cases' infection time,
 and the model sets everyone else's if they are infected later. Pass
 `infection_time = 0` when everyone added is an index case, so that population
@@ -204,7 +204,7 @@ end
 """The `i`-th person's type, out of `n_types`: uniform at random by default,
 the `i`-th entry of `types` when it is a vector, or an independent draw from
 `types` when it is a `Distribution` (checked against `1:n_types` and for
-integrality, since a `Distribution`'s support cannot be checked upfront in
+integrality, because a `Distribution`'s support cannot be checked upfront in
 general)."""
 _draw_type(rng, ::Nothing, i, n_types) = rand(rng, 1:n_types)
 _draw_type(rng, types::AbstractVector, i, n_types) = types[i]

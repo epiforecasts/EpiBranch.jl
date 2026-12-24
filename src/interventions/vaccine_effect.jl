@@ -46,7 +46,7 @@ law to integrate and is refused there.
 
 A dose can act on three things, each with its own parameter: the vaccinated person's own infection (`leaky_efficacy`), the infections they cause once infected (`infectiousness_efficacy`) and the course of their disease (`disease_efficacy`). `infectiousness_efficacy` (default 0) is the probability that each onward transmission of a vaccinated case is blocked, from their immunity date on. It applies to every vaccinated case, including people the vaccine did not protect against infection, as efficacy for infectiousness is defined and measured: secondary attack rates from vaccinated cases compared with those from unvaccinated cases, over all vaccinated cases. It is scaled by `leaky_waning` as `leaky_efficacy` is, and `all_or_nothing_duration` does not end it. The built-in effect takes each efficacy as its own value, so a vaccine can stop infection without reducing infectiousness, or the reverse. Protection against infectiousness that depends on the strength of a person's response needs a custom effect, which can also tie the three to a shared quantity (see [`AbstractVaccineEffect`](@ref)).
 
-A vaccine whose protection varies between people, such as a per-exposure protection of `1 - x` with `x ~ Beta(a, b)`, takes the `Distribution` as `leaky_efficacy` and can then be simulated and fitted. A vaccine whose parts develop after different delays is a custom effect (see [`AbstractVaccineEffect`](@ref)).
+A vaccine with protection that varies between people, such as a per-exposure protection of `1 - x` with `x ~ Beta(a, b)`, takes the `Distribution` as `leaky_efficacy` and can then be simulated and fitted. A vaccine with parts that develop after different delays is a custom effect (see [`AbstractVaccineEffect`](@ref)).
 
 !!! note "Leaky and all-or-nothing vaccines differ only with repeated exposure"
     In a branching process each contact is a separate person exposed once,
@@ -629,7 +629,7 @@ dose_value(x, key, label, ind) = get(ind.state, key(label), 0.0) * _protected(la
 
 Draw and store a per-dose effect `x` for `ind` under `key(label)`, the
 counterpart [`dose_value`](@ref) reads back: a scalar `x` needs no draw and
-stores nothing, since [`dose_value`](@ref) reads it straight off the
+stores nothing, because [`dose_value`](@ref) reads it straight off the
 vaccination; a `Distribution` or `Function` is sampled once, here, and the
 result stored on `ind.state`. Call this from a [`record_effect_draws!`](@ref)
 method for an effect only some vaccinations have.

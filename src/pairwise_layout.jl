@@ -75,7 +75,7 @@ end
 # `pairwise_surv_loglik_by_component` can attribute rows to the household or
 # network component they fall in. A membership vector's labels are already the
 # components; an adjacency list needs its connectivity found, undirected,
-# since a susceptible and its possible infectors must be updated together
+# because a susceptible and its possible infectors must be updated together
 # whichever way the edge between them points.
 function _structure_components(membership::AbstractVector{<:Integer})
     ids = Dict{Int, Int}()
@@ -111,7 +111,7 @@ end
 
 # Group rows by susceptible for the per-susceptible log-sum-exp, and wrap up.
 # Hosts that are explained (all of them with a community hazard, all but the
-# index cases without one) and have no possible infector are listed apart, since
+# index cases without one) and have no possible infector are listed apart, because
 # an infection of one has zero density.
 function _contact_pairs_layout(
         sus, infector, contact_index, is_ext, external, explain_index,

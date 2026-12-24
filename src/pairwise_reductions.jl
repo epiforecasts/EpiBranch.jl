@@ -57,7 +57,7 @@ ngroups(::_TotalLogLik) = 1
 group(::_TotalLogLik, host) = 1
 
 # `pairwise_surv_loglik_by_component`'s grouping: a row's group is its
-# susceptible's connected component (shared with its infector, since the
+# susceptible's connected component (shared with its infector, because the
 # contact structure is what makes them a possible pair), read off the layout
 # it was compiled from.
 struct _ByComponent <: PairwiseReduction
@@ -201,7 +201,7 @@ end
 # A sampler that updates the latent infection layer one connected component at
 # a time (a household, say) accepts or rejects the move on that component's
 # own share of the log-likelihood. Every row's susceptible and infector share a
-# component, since the contact structure is what makes them a possible pair, so
+# component, because the contact structure is what makes them a possible pair, so
 # the total is exactly the sum of the per-component contributions below.
 
 """

@@ -66,7 +66,7 @@ The window is checked on the day of vaccination, so a contact vaccinated just
 inside it with a long `delay_to_immunity` is still vaccinated, and whether
 immunity comes in time is then decided at each exposure. On a network or
 household model, a contact not yet infected when the dose is due is
-vaccinated as though the window were open, since their own exposure is not
+vaccinated as though the window were open, because their own exposure is not
 yet known; once the race settles their infection, the dose is withdrawn if
 the window turns out not to cover it, counting against no capacity from then
 on.
@@ -75,7 +75,7 @@ on.
     A second dose is given `dose_delay` days after the trace, and the window
     is checked against that day. Copying a first dose's
     `eligibility_window` onto a booster therefore rejects almost every
-    booster, since `dose_delay` alone usually exceeds the window. Leave a
+    booster, because `dose_delay` alone usually exceeds the window. Leave a
     later dose at the default `Inf` unless the protocol has a deadline on
     that dose itself.
 
@@ -95,7 +95,7 @@ the exposure, the dose instead prevents the infection with the same
 probability. That is all it does for a contact who never has symptoms, so such
 a contact exposed before immunity is not protected. `post_exposure_efficacy`
 therefore already covers every exposure `leaky_efficacy` would; set one or the
-other, since setting both counts the protection twice.
+other, because setting both counts the protection twice.
 
 `infectiousness_efficacy` leaves the contact's infection and illness in place but
 prevents each of their transmissions after immunity with this probability,
@@ -174,7 +174,7 @@ so a boost listed first would find no prime and never be given. The required
 dose may come from any vaccination, such as a [`MassVaccination`](@ref)
 prime; a contact whose prime falls after the boost is due is not boosted.
 Between two ring doses, a boost `dose_delay` shorter than the prime's is
-rejected when the [`ModelSpec`](@ref) is built, since the boost could never
+rejected when the [`ModelSpec`](@ref) is built, because the boost could never
 be given. A `dose_delay` drawn from a distribution is rejected when even its
 longest delay falls before the prime's shortest, and gives a warning when the
 two ranges overlap, because contacts whose draws come out in the wrong order
@@ -483,7 +483,7 @@ end
 # is judged on its support: a dose whose latest possible delay still falls before
 # the earliest possible delay of the dose it requires could never be given, and
 # is rejected as a scalar one would be. Supports that merely overlap boost some
-# contacts and skip the rest, which is worth a warning since the reason for the
+# contacts and skip the rest, which is worth a warning because the reason for the
 # missing doses is otherwise invisible.
 function _check_dose_order(label, req, offset, req_offset)
     bounds = _delay_bounds(offset)

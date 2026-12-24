@@ -14,7 +14,7 @@ abstract type AbstractDosing end
 The default [`AbstractDosing`](@ref): each dose goes to a person picked at
 random, and protects with probability `all_or_nothing_efficacy * leaky_efficacy` times the
 susceptible share.
-The number protected comes from one binomial draw, whose cost is independent of
+The number protected comes from one binomial draw, at a cost independent of
 the number of doses.
 """
 struct RandomDosing <: AbstractDosing end
@@ -230,7 +230,7 @@ vaccine_effect(mv::MassVaccination) = getfield(mv, :effect)
 required_fields(::MassVaccination) = Symbol[]
 
 # The per-contact probability a dose of `mv` blocks an exposure, for the
-# closed form below: `coverage * all_or_nothing_efficacy * leaky_efficacy`, since a secondary case is
+# closed form below: `coverage * all_or_nothing_efficacy * leaky_efficacy`, because a secondary case is
 # prevented independently of every other once immunity has already
 # developed when the simulation starts. Only then does blocking not depend on
 # when, in the simulation, the exposure happens, and the closed form needs

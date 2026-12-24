@@ -26,7 +26,7 @@ EpiBranch.record_removal!): [`Isolation`](@ref) uses the reserved
 and [`ContactTracing`](@ref) uses the quarantine's own key for any
 [`Quarantine`](@ref), whatever its duration. A period with no release ends the
 exposure where it starts. An intervention of your own names the key it records
-under, whose value is a vector of `(start, release)` pairs. A wrapper that can
+under; the value is a vector of `(start, release)` pairs. A wrapper that can
 lift the removal part-way through a period, such as a [`Scheduled`](@ref) with
 an end time, names none. The infectious period then ends at the first removal
 only if that removal never releases. A removal with a release is left out of
@@ -50,7 +50,7 @@ than treating that infector as ruled out.
 Declaring a value below `1` is a promise by the intervention's author, as
 [`infection_likelihood_compatible`](@ref) is: nothing checks that the stretches
 the component records actually reduce transmission by this much. Two
-components naming the same key must agree on this fraction, since the
+components naming the same key must agree on this fraction, because the
 likelihood cannot tell their stretches apart once merged; give each its own
 key otherwise.
 
@@ -72,7 +72,7 @@ with a release at all.
 
 Every key a running simulation ever records with a finite release is checked
 against the model's `removal_gap_host_times` and this trait when the infection
-layer is built; one named by neither raises an error, since nothing would
+layer is built; one named by neither raises an error, because nothing would
 otherwise say whether leaving it out was deliberate or a forgotten key (see
 the extending guide's `removal_gap_host_times` section).
 """
@@ -93,7 +93,7 @@ end
 
 # Every key a leaky removal names, paired with the fraction of hazard that
 # still gets through over its stretches (`1 - removal_block_probability`).
-# Two components sharing a key must agree on that fraction, since a merged
+# Two components sharing a key must agree on that fraction, because a merged
 # stretch could not otherwise say whose it was.
 function _leaky_gap_keys(model::ModelSpec)
     pairs = Pair{Symbol, Float64}[]
@@ -171,7 +171,7 @@ function _removal_gaps(data)
 end
 
 # A leaky stretch, unlike a complete one, carries its own surviving fraction,
-# since `layer_host_times` merges every leaky key sharing one into a single
+# because `layer_host_times` merges every leaky key sharing one into a single
 # column and the hot loop needs no further lookup to use it.
 const _NO_LEAKY_STRETCHES = Tuple{Float64, Float64, Float64}[]
 
@@ -221,7 +221,7 @@ end
 
 # `_gapped_cumhazard`'s own trick, one level down: a leaky stretch is kept
 # rather than skipped, its hazard scaled by the fraction that survives it
-# instead of excluded, since a leak never rules its infector out.
+# instead of excluded, because a leak never rules its infector out.
 function _leaky_cumhazard(H, leaky, oi, lo, hi)
     isempty(leaky) && return _surviving_cumhazard(H, lo, hi)
     total = _surviving_cumhazard(H, lo, lo)
@@ -322,7 +322,7 @@ end
 
 # The named per-host times of a simulated `state`, read from each individual's
 # state under the given keys, `missing` where a host has none. A key no
-# individual holds gives an all-`missing` column, since a run in which a policy
+# individual holds gives an all-`missing` column, because a run in which a policy
 # never triggered still has to be evaluated.
 function _host_time_columns(state::SimulationState, keys)
     names = Tuple(Symbol(key) for key in keys)

@@ -45,7 +45,7 @@ end
 # intermediate vector for reverse-mode AD to track. A -Inf term (a zero hazard)
 # adds nothing to the sum and is skipped. An accumulator that saw only zero
 # hazards then gives -Inf without taking -Inf - (-Inf). The test reads the value
-# alone, since an AD dual at -Inf can hold NaN partials and so compare unequal.
+# alone, because an AD dual at -Inf can hold NaN partials and so compare unequal.
 mutable struct _LogSumExpAcc{T}
     m::T
     s::T
