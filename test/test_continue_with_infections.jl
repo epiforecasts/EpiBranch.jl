@@ -89,6 +89,20 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
         end
         @test state.continuation.max_time == 4.0
+
+        # Infections passed in themselves are recorded under their infectors too.
+        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        reference = simulate(tracing, copy(state); max_time = 3.4)
+        given = [
+            (id = i.id, time = i.infection_time, infector = i.parent_id)
+                for i in individuals(reference) if is_infected(i) && 3.0 < i.infection_time <= 3.4
+        ]
+        continue_with_infections!(tracing, state, given; max_time = 3.4)
+        kept = state.continuation.rts[1][2].kept
+        @test length(given) > 1
+        @test all(g -> any(c -> c[1] == g.id && c[2] ≈ g.time, get(kept, g.infector, ())), given)
+        @test Set(i.id for i in individuals(state) if is_infected(i)) ==
+            Set(i.id for i in individuals(reference) if is_infected(i))
     end
 
     @testset "the level is the count over the summed hazard" begin

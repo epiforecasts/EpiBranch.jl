@@ -594,6 +594,14 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     return (; level, hazard)
 end
 
+# Whether a given infection can happen is a question for the route whose
+# contacts are recorded. The network method only settles the ambiguity with
+# the one for any route on a network.
+_can_contact(process, route::_RecordedContacts, from, to) =
+    _can_contact(process, route.route, from, to)
+_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
+    _can_contact(process, route.route, from, to)
+
 # Keep one opening, the earliest, per open infector and route.
 function _compact_openings!(openings, t1)
     special = findfirst(o -> o.infector != 0, openings)
