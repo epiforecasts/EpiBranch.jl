@@ -436,7 +436,10 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
-function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
+function _continue_step!(
+        model, process::FixedPopulationProcess, state::SimulationState, infections, t1,
+        t0, group
+    )
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
     from = resolved_from(process, state.transitions)

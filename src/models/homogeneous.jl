@@ -182,7 +182,7 @@ and the `calendar`; `new_state` and `transmission_risks` still dispatch on the
 concrete model type.
 """
 function _simulate_mass_action(
-        model, sim_opts::SimOpts, mixing_by, rate, calendar;
+        model::FixedPopulationProcess, sim_opts::SimOpts, mixing_by, rate, calendar;
         interventions, attributes, progression, observation, recorder, rng
     )
     n_initial = sim_opts.n_initial
