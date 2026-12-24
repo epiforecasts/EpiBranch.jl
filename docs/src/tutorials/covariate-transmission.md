@@ -50,7 +50,7 @@ DataFrame(
 Without the policy nearly everyone is infected, and the covariate shows as a higher share among the high-contact group.
 With the policy, the outbreak is about a fifth of the size, and the gap between the groups is larger in relative terms.
 
-The weekly cases show when the policy bites:
+The weekly cases show when the policy takes effect:
 
 ```@example effect
 using CairoMakie
@@ -64,8 +64,6 @@ end
 axislegend(ax)
 fig
 ```
-
-The rest of the page explains each part of this model and how the same rule gives the likelihood.
 
 ## Contact intervals and the rule
 
