@@ -99,6 +99,11 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         )
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
         @test state.continuation.max_time == 3.0
+        # A step in which nobody was infected leaves nothing to trace.
+        none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
+        continue_with_infections!(tracing, state, none; max_time = 3.4)
+        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
+        @test state.continuation.max_time == 3.4
     end
 
     @testset "the level is the count over the summed hazard" begin
