@@ -85,6 +85,10 @@ SUITE["simulation: households"] = @benchmarkable simulate(
 const BP_OFFSPRING = NegBin(2.5, 0.16)
 const BP_GT = LogNormal(1.6, 0.5)
 
+SUITE["simulation: branching process, 1000 short chains"] = @benchmarkable simulate(
+    $(BranchingProcess(NegBin(0.8, 0.5))), 1000; rng = StableRNG(1)
+)
+
 SUITE["simulation: branching process"] = @benchmarkable simulate(
     $(ModelSpec(BranchingProcess(BP_OFFSPRING, BP_GT); progression = PROGRESSION));
     n_initial = 5, max_cases = 2000, rng = StableRNG(1)
@@ -168,7 +172,7 @@ SUITE["simulation: network, live kernel with policy"] = @benchmarkable simulate(
 # The pairwise survival likelihood, which inference evaluates repeatedly. The
 # compiled layout is reused across evaluations, so both are timed.
 const LIK_MODEL = network_model(Exponential(1.2))
-const LIK_DATA = network_infections(
+const LIK_DATA = infections(
     simulate(LIK_MODEL; initial_cases = [1], rng = StableRNG(1)), LIK_MODEL
 )
 const LIK_LAYOUT = compile_contact_pairs(LIK_DATA)

@@ -101,13 +101,13 @@ progression = [Transition(:infectious; delay = 0.75),
 adjacency = [[2, 3], [1, 3], [1, 2]]
 network_model = ModelSpec(NetworkProcess(adjacency, kernel); progression)
 network_state = simulate(network_model; rng = Xoshiro(233))
-network_data = network_infections(network_state, network_model)
+network_data = infections(network_state, network_model)
 loglikelihood(network_data, network_model)
 ```
 
-[`network_infections`](@ref) extracts who was infected and when, the data the likelihood needs.
+[`infections`](@ref) extracts who was infected and when, the data the likelihood needs.
 The printed number is the log-likelihood of that outbreak under the model, which fitting compares across parameter values.
-The same rule works for a household model, with `HouseholdProcess([3], kernel)` and `household_infections`.
+The same rule works for a household model, with `HouseholdProcess([3], kernel)` and `infections`.
 The contact interval is measured from the start of the infectious period, not from `context.infector_infection_time`.
 
 ## Fitting
@@ -151,7 +151,7 @@ progression = [Transition(:infectious; delay = Uniform(0.4, 0.8)),
 adjacency = [[2, 3], [1, 3], [1, 2]]
 model = ModelSpec(NetworkProcess(adjacency, kernel); progression)
 state = simulate(model; rng = Xoshiro(234))
-data = network_infections(state, model)
+data = infections(state, model)
 loglikelihood(data, model)
 ```
 
@@ -169,7 +169,7 @@ seasonal_kernel = PairKernel(context -> Exponential(4.0);
     calendar = Seasonal(amplitude = 0.6, peak_day = 30.0))
 seasonal_model = ModelSpec(NetworkProcess(adjacency, seasonal_kernel); progression)
 seasonal_state = simulate(seasonal_model; rng = Xoshiro(235))
-loglikelihood(network_infections(seasonal_state, seasonal_model), seasonal_model)
+loglikelihood(infections(seasonal_state, seasonal_model), seasonal_model)
 ```
 
 A plain function `t -> multiplier` is read as a smooth schedule too, for seasonal forcing of any other shape.
@@ -214,7 +214,7 @@ Take care that such a rule reads the date of the event, not whether it ever happ
 After simulation, [`record_kernel`](@ref) extracts each person's record, and the same rule then gives the likelihood:
 
 ```@example stateful
-data = network_infections(state, model)
+data = infections(state, model)
 recorded = record_kernel(kernel, state)
 layout = compile_contact_pairs(data)
 pairwise_surv_loglik(recorded, data, layout)
@@ -230,7 +230,7 @@ If infectiousness starts at symptom onset, give the process `from = :onset`, for
 Simulation and the likelihood then both measure the contact interval from each case's onset, and an ordinary distribution is enough.
 
 A rule can also read the onset itself, listing `:onset_time` in `watches`.
-For the likelihood, the onset dates go into the infection data alongside the infection times, with `network_infections(state, model; host_times = (:onset_time,))`.
+For the likelihood, the onset dates go into the infection data alongside the infection times, with `infections(state, model; host_times = (:onset_time,))`.
 When onsets are not observed, they are estimated alongside the infection times: rebuild the infection data with the current onsets at each evaluation; the rule stays the same.
 
 ## A policy triggered during an outbreak

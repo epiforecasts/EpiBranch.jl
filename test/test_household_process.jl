@@ -23,15 +23,15 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 60), Exponential(4.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(spec; rng = StableRNG(900)), spec)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(spec; rng = StableRNG(900)), spec)
+        layout = compile_contact_pairs(data)
         expected = loglikelihood(data, spec)
         @test loglikelihood(data, spec; layout) == expected
         @test loglikelihood(data, spec.process; layout) ==
             loglikelihood(data, spec.process)
         # A supplied layout is used as given: one that does not match the
         # external hazard of the model is rejected.
-        other = compile_household_pairs(data; external_hazard = 0.1)
+        other = compile_contact_pairs(data; external_hazard = 0.1)
         @test_throws ArgumentError loglikelihood(data, spec.process; layout = other)
         loglikelihood(data, spec; layout)
         @test (@allocated loglikelihood(data, spec; layout)) <
@@ -448,10 +448,10 @@ struct _MaskLessRule <: ConditionOn end
             progression = _sir(L)
         )
         state = simulate(m; rng = StableRNG(20260615))
-        data = household_infections(state, m)
+        data = infections(state, m)
         @test count(data.is_index) == 1500            # one index per household
 
-        layout = compile_household_pairs(data)
+        layout = compile_contact_pairs(data)
         ll(s) = pairwise_surv_loglik(Exponential(s), data, layout)
         @test ll(true_scale) > ll(true_scale / 2)
         @test ll(true_scale) > ll(true_scale * 2)
@@ -479,7 +479,7 @@ struct _MaskLessRule <: ConditionOn end
             progression = _sir(8.0), interventions = [iso], attributes = clinical
         )
         state = simulate(m; rng = StableRNG(201))
-        data = household_infections(state, m)
+        data = infections(state, m)
 
         infected = findall(!isnan, data.infection_time)
         expected = [
@@ -492,7 +492,7 @@ struct _MaskLessRule <: ConditionOn end
         @test count(data.removal_time[infected] .< data.infection_time[infected] .+ 8.0) >
             length(infected) / 2
 
-        layout = compile_household_pairs(data)
+        layout = compile_contact_pairs(data)
         f(θ) = pairwise_surv_loglik(Exponential(exp(θ)), data, layout)
         d2(z) = ForwardDiff.derivative(y -> ForwardDiff.derivative(f, y), z)
         θhat = log(4.0)
@@ -517,11 +517,11 @@ struct _MaskLessRule <: ConditionOn end
             progression = _sir(L)
         )
         state = simulate(m; rng = StableRNG(7))
-        data = household_infections(state, m)
+        data = infections(state, m)
         @test count(data.is_index) >= 1
         @test isfinite(loglikelihood(data, m))          # dispatched form with external
 
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
         ll(s) = pairwise_surv_loglik(Exponential(s), data, layout; external_hazard = 0.05)
         grid = 1.5:0.5:5.0
         @test abs(grid[argmax([ll(s) for s in grid])] - true_scale) <= 1.5
@@ -543,10 +543,10 @@ struct _MaskLessRule <: ConditionOn end
         )
         m = make(rates)
         state = simulate(m; rng = StableRNG(11))
-        data = household_infections(state, m)
+        data = infections(state, m)
         @test isfinite(loglikelihood(data, m))
 
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
         @test loglikelihood(data, m) ≈
             pairwise_surv_loglik(Exponential(3.0), data, layout; external_hazard = rates)
 
@@ -574,11 +574,11 @@ struct _MaskLessRule <: ConditionOn end
             );
             progression = _sir(12.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(71)), m)
+        data = infections(simulate(m; rng = StableRNG(71)), m)
         inf = filter(!isnan, data.infection_time)
         @test count(>(Tobs), inf) > length(inf) / 2
 
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
         @test loglikelihood(data, m) ≈
             pairwise_surv_loglik(Exponential(10.0), data, layout; external_hazard = 0.1)
         g(θ) = pairwise_surv_loglik(
@@ -605,7 +605,7 @@ struct _MaskLessRule <: ConditionOn end
         )
         state = simulate(m; rng = StableRNG(71))
         tf = 6.0
-        full = household_infections(state, m)
+        full = infections(state, m)
         late = .!(full.infection_time .<= tf)
         nan_late(x) = [l ? NaN : v for (v, l) in zip(x, late)]
         ongoing = HouseholdInfections(
@@ -617,11 +617,11 @@ struct _MaskLessRule <: ConditionOn end
         @test any(isinf, ongoing.removal_time)
         @test count(!isnan, ongoing.infection_time) < count(!isnan, full.infection_time)
 
-        read = household_infections(state, m; followup_end = tf)
+        read = infections(state, m; followup_end = tf)
         @test read.followup_end == tf
         @test ongoing.community_end == 2.0
-        @test household_infections(state, m; community_end = 1.0).community_end == 1.0
-        @test_throws MethodError household_infections(state, m; obs_end = 1.0)
+        @test infections(state, m; community_end = 1.0).community_end == 1.0
+        @test_throws MethodError infections(state, m; obs_end = 1.0)
         @test_throws MethodError HouseholdInfections(
             [1], [0.0], [0.0], [1.0], [true]; obs_end = 1.0
         )
@@ -629,7 +629,7 @@ struct _MaskLessRule <: ConditionOn end
         v = loglikelihood(ongoing, m)
         @test isfinite(v)
         @test v ≈ loglikelihood(read, m)
-        layout = compile_household_pairs(ongoing; external_hazard = 0.1)
+        layout = compile_contact_pairs(ongoing; external_hazard = 0.1)
         g(θ) = pairwise_surv_loglik(
             Exponential(exp(θ[1])), ongoing, layout;
             external_hazard = exp(θ[2])
@@ -649,7 +649,7 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 400), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(8)), m)
+        data = infections(simulate(m; rng = StableRNG(8)), m)
 
         f(logβ) = pairwise_surv_loglik(Exponential(1 / exp(logβ)), data)
         @test f(log(1 / 3)) ≈ loglikelihood(data, m)            # matches the model-dispatch sugar
@@ -695,8 +695,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 500), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(101)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(101)), m)
+        layout = compile_contact_pairs(data)
 
         @test layout isa HouseholdPairsLayout
         @test !layout.external
@@ -710,7 +710,7 @@ struct _MaskLessRule <: ConditionOn end
 
         # the single-argument constructor derives the at-risk mask from the data,
         # and must land on the same layout as passing that mask explicitly
-        layout1 = compile_household_pairs(
+        layout1 = compile_contact_pairs(
             data.household_of, data.is_index,
             .!isnan.(data.infection_time)
         )
@@ -732,8 +732,8 @@ struct _MaskLessRule <: ConditionOn end
             progression = _sir(6.0)
         )
         state = simulate(m; rng = StableRNG(102))
-        data = household_infections(state, m)
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        data = infections(state, m)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
 
         @test layout.external
         for s in 1.5:0.5:5.0
@@ -763,8 +763,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 300), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(103)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(103)), m)
+        layout = compile_contact_pairs(data)
 
         # a mild dependence on the pair ids exercises the routing, not the physics
         kern(i, j) = Exponential(3.0 + 0.01 * (i + j))
@@ -793,8 +793,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 600), kernel(truth...));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(230)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(230)), m)
+        layout = compile_contact_pairs(data)
 
         # The simulator applies the infector's role: households whose index case is
         # an adult, the faster infector, end with more cases than those whose
@@ -855,8 +855,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 300), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(104)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(104)), m)
+        layout = compile_contact_pairs(data)
 
         f_fast(logβ) = pairwise_surv_loglik(Exponential(1 / exp(logβ)), data, layout)
         f_dyn(logβ) = pairwise_surv_loglik(Exponential(1 / exp(logβ)), data)
@@ -885,8 +885,8 @@ struct _MaskLessRule <: ConditionOn end
             );
             progression = _sir(6.0)
         )
-        de = household_infections(simulate(me; rng = StableRNG(106)), me)
-        le = compile_household_pairs(de; external_hazard = 0.1)
+        de = infections(simulate(me; rng = StableRNG(106)), me)
+        le = compile_contact_pairs(de; external_hazard = 0.1)
         e_fast(logβ) = pairwise_surv_loglik(
             Exponential(1 / exp(logβ)), de, le;
             external_hazard = 0.05
@@ -909,7 +909,7 @@ struct _MaskLessRule <: ConditionOn end
             [1, 1, 1], [0.0, 0.5, 2.0], [0.0, 0.5, 2.0],
             [Inf, Inf, Inf], [true, false, false]
         )
-        layout = compile_household_pairs(data)
+        layout = compile_contact_pairs(data)
 
         # the layout enumerates every ordered (susceptible, infector) structural
         # pair among the non-index members: 2←{1,3} and 3←{1,2}, i.e. four rows —
@@ -940,10 +940,10 @@ struct _MaskLessRule <: ConditionOn end
             [Inf, Inf, Inf], [true, false, false]
         )
         @test pairwise_surv_loglik(Exponential(3.0), data) == -Inf
-        index_layout = compile_household_pairs(data)
+        index_layout = compile_contact_pairs(data)
         @test pairwise_surv_loglik(Exponential(3.0), data, index_layout) == -Inf
 
-        earliest_layout = compile_household_pairs(data; condition_on = EarliestInfected())
+        earliest_layout = compile_contact_pairs(data; condition_on = EarliestInfected())
         ll = pairwise_surv_loglik(Exponential(3.0), data, earliest_layout)
         @test isfinite(ll)
 
@@ -958,14 +958,14 @@ struct _MaskLessRule <: ConditionOn end
         @test loglikelihood(data, m; condition_on = EarliestInfected()) ≈ ll
 
         # a rule with no `condition_mask` method of its own cannot be used
-        @test_throws MethodError compile_household_pairs(
+        @test_throws MethodError compile_contact_pairs(
             data; condition_on = _MaskLessRule()
         )
 
         # a community hazard already explains every host, so which host
         # `condition_on` names makes no difference to the layout
-        ext_index = compile_household_pairs(data; external_hazard = 0.1, condition_on = RecruitedIndex())
-        ext_earliest = compile_household_pairs(
+        ext_index = compile_contact_pairs(data; external_hazard = 0.1, condition_on = RecruitedIndex())
+        ext_earliest = compile_contact_pairs(
             data; external_hazard = 0.1, condition_on = EarliestInfected()
         )
         @test ext_index.sus == ext_earliest.sus
@@ -977,17 +977,17 @@ struct _MaskLessRule <: ConditionOn end
         @test pairwise_surv_loglik(Exponential(3.0), solo) ≈
             pairwise_surv_loglik(
             Exponential(3.0), solo,
-            compile_household_pairs(solo; condition_on = EarliestInfected())
+            compile_contact_pairs(solo; condition_on = EarliestInfected())
         )
     end
 
     @testset "compiled pair layout: edge cases" begin
         # empty population → empty layout, zero log-likelihood, consistent length
         empty = HouseholdInfections(Int[], Float64[], Float64[], Float64[], Bool[])
-        elayout = compile_household_pairs(empty)
+        elayout = compile_contact_pairs(empty)
         @test length(elayout) == 0
         @test pairwise_surv_loglik(Exponential(3.0), empty, elayout) == 0.0
-        @test compile_household_pairs(Int[], Bool[], Bool[]) isa HouseholdPairsLayout
+        @test compile_contact_pairs(Int[], Bool[], Bool[]) isa HouseholdPairsLayout
 
         # a household where the sole housemate escapes: the index recovers at
         # t=3 and member 2 is never infected. There is still one structural row
@@ -998,7 +998,7 @@ struct _MaskLessRule <: ConditionOn end
             [1, 1], [0.0, NaN], [0.0, NaN], [3.0, Inf],
             [true, false]
         )
-        llayout = compile_household_pairs(lone)
+        llayout = compile_contact_pairs(lone)
         @test length(llayout) == 1
         ll_lone = pairwise_surv_loglik(Exponential(3.0), lone, llayout)
         @test isfinite(ll_lone)
@@ -1011,9 +1011,9 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 50), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(105)), m)
-        ext_layout = compile_household_pairs(data; external_hazard = 0.1)
-        int_layout = compile_household_pairs(data; external_hazard = 0.0)
+        data = infections(simulate(m; rng = StableRNG(105)), m)
+        ext_layout = compile_contact_pairs(data; external_hazard = 0.1)
+        int_layout = compile_contact_pairs(data; external_hazard = 0.0)
         @test_throws ArgumentError pairwise_surv_loglik(
             Exponential(3.0), data,
             ext_layout
@@ -1024,7 +1024,7 @@ struct _MaskLessRule <: ConditionOn end
         )
 
         # mismatched input lengths are rejected at compile time
-        @test_throws ArgumentError compile_household_pairs([1, 1], [true], [true, false])
+        @test_throws ArgumentError compile_contact_pairs([1, 1], [true], [true, false])
         @test_throws ArgumentError HouseholdInfections([1, 1], [0.0], [0.0], [1.0], [true])
     end
 
@@ -1034,13 +1034,13 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 300), Exponential(3.0));
             progression = _sir(5.0)
         )
-        sim = household_infections(simulate(m; rng = StableRNG(1)), m)
+        sim = infections(simulate(m; rng = StableRNG(1)), m)
         d = HouseholdInfections(
             sim.household_of, sim.infection_time,
             sim.infectious_time, sim.removal_time, sim.is_index; community_end = 20.0
         )
         @test count(==(0.0), filter(!isnan, d.infection_time)) == 300
-        ld = compile_household_pairs(d; external_hazard = 0.1)
+        ld = compile_contact_pairs(d; external_hazard = 0.1)
         for α in (0.001, 0.01, 0.1, 1.0)
             @test pairwise_surv_loglik(Exponential(3.0), d, ld; external_hazard = α) ≈
                 pairwise_surv_loglik(Exponential(3.0), d; external_hazard = α)
@@ -1069,8 +1069,8 @@ struct _MaskLessRule <: ConditionOn end
                 );
                 progression = latent, interventions, attributes = clinical
             )
-            d = household_infections(simulate(m; rng = StableRNG(seed)), m)
-            layout = compile_household_pairs(d; external_hazard = ext)
+            d = infections(simulate(m; rng = StableRNG(seed)), m)
+            layout = compile_contact_pairs(d; external_hazard = ext)
             @test isfinite(loglikelihood(d, m))
             @test isfinite(
                 pairwise_surv_loglik(Weibull(1.5, 4.0), d, layout; external_hazard = ext)
@@ -1089,8 +1089,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 800), Exponential(true_scale));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(202)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(202)), m)
+        layout = compile_contact_pairs(data)
 
         # 1-D Newton on logβ (β = 1/scale), reusing `layout` at every evaluation
         function mle(f; x0 = log(1 / true_scale), steps = 12)
@@ -1125,8 +1125,8 @@ struct _MaskLessRule <: ConditionOn end
             HouseholdProcess(fill(4, 300), Exponential(3.0));
             progression = _sir(6.0)
         )
-        data = household_infections(simulate(m; rng = StableRNG(104)), m)
-        layout = compile_household_pairs(data)
+        data = infections(simulate(m; rng = StableRNG(104)), m)
+        layout = compile_contact_pairs(data)
         f_fast(θ) = pairwise_surv_loglik(Exponential(1 / exp(θ[1])), data, layout)
         x = [log(1 / 3)]
         @test DifferentiationInterface.gradient(f_fast, backend, x) ≈
@@ -1140,8 +1140,8 @@ struct _MaskLessRule <: ConditionOn end
             );
             progression = _sir(6.0)
         )
-        de = household_infections(simulate(me; rng = StableRNG(106)), me)
-        le = compile_household_pairs(de; external_hazard = 0.1)
+        de = infections(simulate(me; rng = StableRNG(106)), me)
+        le = compile_contact_pairs(de; external_hazard = 0.1)
         e_fast(θ) = pairwise_surv_loglik(
             Exponential(1 / exp(θ[1])), de, le;
             external_hazard = 0.05
@@ -1196,7 +1196,7 @@ struct _MaskLessRule <: ConditionOn end
         @test meansize([iso, late]) <= meansize([iso]) * 1.05
     end
 
-    @testset "conditioned simulation and bare-process household_infections" begin
+    @testset "conditioned simulation and bare-process infections" begin
         m = ModelSpec(
             HouseholdProcess(fill(4, 300), Exponential(3.0));
             progression = _sir(6.0)
@@ -1205,11 +1205,11 @@ struct _MaskLessRule <: ConditionOn end
         state = simulate(m; condition = 300:1200, rng = StableRNG(1))
         @test state.cumulative_cases in 300:1200
 
-        # household_infections accepts a bare HouseholdProcess (it delegates
+        # infections accepts a bare HouseholdProcess (it delegates
         # through a ModelSpec); the window opens at :infection, matching the SIR
         # simulation above
         bare = HouseholdProcess(fill(4, 50), Exponential(3.0))
-        data = household_infections(
+        data = infections(
             simulate(ModelSpec(bare; progression = _sir(6.0)); rng = StableRNG(2)), bare
         )
         @test length(data) == 200

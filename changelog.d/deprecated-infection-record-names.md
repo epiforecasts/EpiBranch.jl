@@ -1,0 +1,1 @@
+`network_infections`, `household_infections`, `mass_action_infections`, `routed_network_infections`, `compile_household_pairs` and `RoutedNetworkInfections` are deprecated. Use `infections`, `compile_contact_pairs` and `RoutedInfections`.
