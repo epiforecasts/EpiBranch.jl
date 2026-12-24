@@ -378,8 +378,7 @@ end
 
 The event times (keys of `individual.state`) that `component`'s
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) reads,
-such as a vaccinee's immunity time. `household_infections` and
-`network_infections` record them in the infection record's `host_times`
+such as a vaccinee's immunity time. `infections` records them in the infection record's `host_times`
 whenever the model includes `component`. The default is `()`. An
 `AbstractVaccination` reads its dose's immunity time, and an
 `InterventionWrapper` the times of the intervention it wraps.

@@ -147,7 +147,7 @@ the full log-likelihood of the augmented data. There is no closed-form
 likelihood of the onsets alone, because the unobserved infection times cannot
 be integrated out exactly.
 
-[`household_infections`](@ref) and [`network_infections`](@ref) read a simulated outbreak into an `InfectionLayer`. Each infected
+[`infections`](@ref) read a simulated outbreak into an `InfectionLayer`. Each infected
 person's infectious period starts at the process's `from` state and ends at
 the earliest of its `until` states and the time the model's interventions take
 them out of transmission, such as isolation or quarantine after tracing; these
@@ -158,8 +158,7 @@ person's own susceptibility, which the model's interventions declare through
 `loglikelihood(data, model)` for households and networks checks the model's
 interventions with [`infection_likelihood_compatible`](@ref); where it
 refuses, call `pairwise_surv_loglik` with a kernel that includes the extra
-effects. Passing `followup_end` to `household_infections` or
-`network_infections` evaluates the outbreak as if observation had stopped then.
+effects. Passing `followup_end` to `infections` evaluates the outbreak as if observation had stopped then.
 
 To define a new kind of contact structure, a subtype also defines
 [`contact_structure`](@ref EpiBranch.contact_structure);

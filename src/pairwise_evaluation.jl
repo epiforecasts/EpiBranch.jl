@@ -208,8 +208,7 @@ end
 Log-likelihood of an outbreak in households or on a contact network, given who
 was infected when and who could have infected whom: use it to estimate the
 contact interval (and so the transmission rate) from such data. The data are
-an [`InfectionLayer`](@ref), for example from `household_infections` or
-`network_infections`. The likelihood sums over who infected whom, so the
+an [`InfectionLayer`](@ref), for example from `infections`. The likelihood sums over who infected whom, so the
 transmission tree need not be known.
 
 Each person accumulates hazard from every possible infector while that
@@ -259,8 +258,7 @@ default) leaves every hazard as the kernel gives it. Through
 [`susceptibility_components`](@ref EpiBranch.susceptibility_components) the
 effect says how it scales every hazard a person faces, from possible infectors
 and from outside alike. A `VaccineEffect` reads each person's immunity time
-from the record's `host_times`, which `household_infections` and
-`network_infections` record for a model
+from the record's `host_times`, which `infections` records for a model
 with vaccination; its
 `leaky_efficacy` and `all_or_nothing_duration` must be a number or a `Distribution`,
 which the likelihood integrates over (see
@@ -296,7 +294,7 @@ Estimate the mean contact interval from a simulated household outbreak:
 using EpiBranch, Distributions, StableRNGs
 truth = ModelSpec(HouseholdProcess(fill(4, 500), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
-data = household_infections(simulate(truth; rng = StableRNG(3)), truth)
+data = infections(simulate(truth; rng = StableRNG(3)), truth)
 ll(scale) = pairwise_surv_loglik(Exponential(scale), data)
 grid = 2.0:0.5:6.0
 grid[argmax(ll.(grid))]   # close to the true mean of 4 days

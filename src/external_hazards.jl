@@ -296,7 +296,7 @@ truth = ModelSpec(
     HouseholdProcess(fill(4, 200), Exponential(4.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
 )
-data = household_infections(simulate(truth; rng = StableRNG(3)), truth)
+data = infections(simulate(truth; rng = StableRNG(3)), truth)
 mass_action = MassActionHazard(; transmission_rate = 0.05, population = Population(800))
 pairwise_surv_loglik(Exponential(4.0), data; external_hazard = mass_action)
 ```

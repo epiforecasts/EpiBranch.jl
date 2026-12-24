@@ -1,9 +1,9 @@
 include(joinpath(@__DIR__, "testutils", "pair_kernels.jl"))
-test_contextual_simulation(k -> NetworkProcess([[2, 3], [1, 3], [1, 2]], k), network_infections)
-test_calendar_simulation(k -> NetworkProcess([[2, 3], [1, 3], [1, 2]], k), network_infections)
+test_contextual_simulation(k -> NetworkProcess([[2, 3], [1, 3], [1, 2]], k), infections)
+test_calendar_simulation(k -> NetworkProcess([[2, 3], [1, 3], [1, 2]], k), infections)
 test_stateful_simulation(
     (k; kwargs...) -> NetworkProcess([[2, 3], [1, 3], [1, 2]], k; kwargs...),
-    network_infections
+    infections
 )
 
 @testset "Simultaneous contacts survive refresh at an inexact opening" begin

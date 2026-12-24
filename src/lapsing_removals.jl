@@ -15,7 +15,7 @@
 For an intervention that removes a case from transmission for a while and then
 releases them (isolation that ends, quarantine that expires): the
 `individual.state` keys under which it records those periods.
-`household_infections` and `network_infections` add them to the infection
+`infections` adds them to the infection
 record's `host_times`, and the likelihood removes each recorded period from
 the exposure of everyone the case could have infected. The default is `()`,
 for an intervention that never releases anyone.
@@ -330,6 +330,53 @@ function _host_time_columns(state::SimulationState, keys)
         [get(ind.state, key, missing) for ind in individuals(state)]
     end
     return NamedTuple{names}(columns)
+end
+
+"""
+    infections(state, model::ModelSpec; followup_end = Inf, host_times = (), kwargs...)
+    infections(state, process; kwargs...)
+
+Read an outbreak simulated from `model` into the [`InfectionLayer`](@ref) its
+likelihood evaluates: who was infected when, the start and end of each
+infectious period, and the index cases. There is one method per process:
+
+| Process | Record |
+|---|---|
+| [`NetworkProcess`](@ref) | [`NetworkInfections`](@ref) |
+| [`HouseholdProcess`](@ref) | [`HouseholdInfections`](@ref) |
+| [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) | [`MassActionInfections`](@ref) |
+| [`RoutedNetwork`](@ref) | [`RoutedInfections`](@ref) |
+
+The infectious periods are the ones the simulation used, as described for
+[`InfectionLayer`](@ref). The event times that the interventions of the model need (see
+[`susceptibility_host_times`](@ref)), such as a vaccinee's `:immunity_time`, are
+recorded as well, and `loglikelihood` applies interventions that change
+susceptibility from them. Any other effect on transmission must be built into
+the kernel passed to the likelihood. A bare process is accepted too, with no
+interventions.
+
+`host_times` names further per-person event times to record, such as
+`(:onset_time,)`, read from each person's state (`missing` where a person has
+none), for a [`PairKernel`](@ref) to use. `followup_end` evaluates the
+outbreak as if observation had stopped then. The network, household and routed
+network methods also take `community_end`, the time community introductions
+stop (default from the process). The routed network method does not take
+`host_times`. A structure written outside the package extends `infections` with
+one method for its own process.
+"""
+function infections end
+
+function infections(state::SimulationState, process::TransmissionModel; kwargs...)
+    return infections(state, ModelSpec(process); kwargs...)
+end
+
+function infections(::SimulationState, model::ModelSpec; kwargs...)
+    throw(
+        ArgumentError(
+            "no infection record is defined for a $(nameof(typeof(model.process))) model; " *
+                "add a method of `infections` for it"
+        )
+    )
 end
 
 """

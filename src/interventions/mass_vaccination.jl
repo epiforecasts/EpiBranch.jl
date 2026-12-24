@@ -261,6 +261,7 @@ function _symptomatic_efficacy(v::AbstractVaccination)
 end
 _no_symptom_efficacy(v::AbstractVaccination) =
     _symptomatic_efficacy(v) isa Real && _symptomatic_efficacy(v) == 0
+removes_onsets(v::AbstractVaccination) = !_no_symptom_efficacy(v)
 
 # Probability that a case becomes asymptomatic because of the vaccine: it is
 # a person the dose protects with probability c r (1 - e) / (1 - c r e) (such a person

@@ -61,12 +61,12 @@ progression = [Transition(:infectious; delay = 0.75),
 adjacency = [[2, 3], [1, 3], [1, 2]]
 network_model = ModelSpec(NetworkProcess(adjacency, kernel); progression)
 network_state = simulate(network_model; rng = Xoshiro(233))
-network_data = network_infections(network_state, network_model)
+network_data = infections(network_state, network_model)
 loglikelihood(network_data, network_model)
 ```
 
 `ModelSpec(...; progression)` is Julia shorthand for
-`progression = progression`. [`network_infections`](@ref) extracts who was
+`progression = progression`. [`infections`](@ref) extracts who was
 infected and when, the data the likelihood needs. The printed number is the
 log-likelihood of that outbreak under the model; fitting compares it across
 parameter values.
@@ -76,7 +76,7 @@ The same rule works for a household model and its likelihood:
 ```@example contextual
 household_model = ModelSpec(HouseholdProcess([3], kernel); progression)
 household_state = simulate(household_model; rng = Xoshiro(233))
-household_data = household_infections(household_state, household_model)
+household_data = infections(household_state, household_model)
 loglikelihood(household_data, household_model)
 ```
 
@@ -140,12 +140,12 @@ progression = [Transition(:infectious; delay = Uniform(0.4, 0.8)),
 adjacency = [[2, 3], [1, 3], [1, 2]]
 model = ModelSpec(NetworkProcess(adjacency, kernel); progression)
 state = simulate(model; rng = Xoshiro(234))
-data = network_infections(state, model)
+data = infections(state, model)
 loglikelihood(data, model)
 ```
 
 For a household model, replace `NetworkProcess(adjacency, kernel)` with
-`HouseholdProcess([3], kernel)` and use `household_infections`. Both
+`HouseholdProcess([3], kernel)` and use `infections`. Both
 likelihoods take the start of each infectious period as given in the data.
 Unobserved latent periods must be estimated as parameters; the likelihood reads
 their current values at each evaluation.
@@ -209,7 +209,7 @@ which keeps the network simulation consistent with its likelihood:
 ```@example calendar
 seasonal_model = ModelSpec(NetworkProcess(adjacency, seasonal_kernel); progression)
 seasonal_state = simulate(seasonal_model; rng = Xoshiro(235))
-loglikelihood(network_infections(seasonal_state, seasonal_model), seasonal_model)
+loglikelihood(infections(seasonal_state, seasonal_model), seasonal_model)
 ```
 
 A plain callable `t -> multiplier` is read as a smooth schedule too, for
@@ -352,7 +352,7 @@ After simulation, [`record_kernel`](@ref) extracts each person's record, and
 the same rule then gives the likelihood:
 
 ```@example stateful
-data = network_infections(state, model)
+data = infections(state, model)
 recorded = record_kernel(kernel, state)
 layout = compile_contact_pairs(data)
 pairwise_surv_loglik(recorded, data, layout)
@@ -399,7 +399,7 @@ times, with `host_times`. The likelihood then gives the rule the same record
 for each person:
 
 ```@example stateful
-onset_data = network_infections(onset_run, onset_model; host_times = (:onset_time,))
+onset_data = infections(onset_run, onset_model; host_times = (:onset_time,))
 loglikelihood(onset_data, onset_model.process)
 ```
 
@@ -447,7 +447,7 @@ policy_kernel = PairKernel(policy_contact; state = policy_state, watches = (:pol
 policy_model = ModelSpec(NetworkProcess(adjacency, policy_kernel);
     progression, interventions = [TwoCasePolicy()])
 policy_run = simulate(policy_model; initial_cases = [1], rng = Xoshiro(236))
-policy_data = network_infections(policy_run, policy_model)
+policy_data = infections(policy_run, policy_model)
 policy_records = record_kernel(policy_kernel, policy_run)
 pairwise_surv_loglik(policy_records, policy_data)
 ```

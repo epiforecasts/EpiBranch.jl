@@ -220,6 +220,14 @@ include("models/mass_action_likelihood.jl")
 include("score_function.jl")
 include("decision_gradient.jl")
 
+# Deprecated names, kept for one release.
+@deprecate network_infections(state, model; kwargs...) infections(state, model; kwargs...)
+@deprecate household_infections(state, model; kwargs...) infections(state, model; kwargs...)
+@deprecate mass_action_infections(state, model; kwargs...) infections(state, model; kwargs...)
+@deprecate routed_network_infections(state, model; kwargs...) infections(state, model; kwargs...)
+@deprecate compile_household_pairs(args...; kwargs...) compile_contact_pairs(args...; kwargs...)
+Base.@deprecate_binding RoutedNetworkInfections RoutedInfections
+
 # Exports — types
 export AbstractCaseDefinition, ClinicalCaseDefinition
 export CaseHistory, event_time, has_happened
@@ -350,12 +358,12 @@ export serial_interval
 # Network and household models. `NetworkProcess(graph, kernel)` for a
 # Graphs.jl graph is in ext/EpiBranchGraphsExt.jl.
 export NetworkProcess, RoutedNetwork
-export NetworkInfections, network_infections
-export RoutedNetworkInfections, routed_network_infections
+export infections, NetworkInfections
+export network_infections, routed_network_infections
 export HouseholdProcess, household_sizes, household_members
 export HouseholdInfections, household_infections
 export MassActionInfections, mass_action_infections
-export HouseholdPairsLayout, compile_household_pairs
+export HouseholdPairsLayout, compile_household_pairs, RoutedNetworkInfections
 export HouseholdOffspring, household_offspring, household_offspring_law
 export household_final_size
 export HouseholdFinalStatuses
