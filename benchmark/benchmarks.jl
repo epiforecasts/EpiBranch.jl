@@ -85,6 +85,10 @@ SUITE["simulation: households"] = @benchmarkable simulate(
 const BP_OFFSPRING = NegBin(2.5, 0.16)
 const BP_GT = LogNormal(1.6, 0.5)
 
+SUITE["simulation: branching process, 1000 short chains"] = @benchmarkable simulate(
+    $(BranchingProcess(NegBin(0.8, 0.5))), 1000; rng = StableRNG(1)
+)
+
 SUITE["simulation: branching process"] = @benchmarkable simulate(
     $(ModelSpec(BranchingProcess(BP_OFFSPRING, BP_GT); progression = PROGRESSION));
     n_initial = 5, max_cases = 2000, rng = StableRNG(1)
