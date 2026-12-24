@@ -1,6 +1,6 @@
 # Intervention hooks
 
-This page lists every hook an intervention can define, when the simulation calls it and what it receives and returns. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. Every hook an `AbstractIntervention` leaves out leaves the simulation unchanged. The [words used here](@ref "Words used in these pages") are defined in [Extending EpiBranch](extending.md).
+This page lists every hook an intervention can define, when the simulation calls it and what it receives and returns. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. A hook an `AbstractIntervention` does not define leaves the simulation unchanged. The [words used here](@ref "Words used in these pages") are defined in [Extending EpiBranch](extending.md).
 
 ## Order of steps
 
@@ -71,7 +71,7 @@ These are traits with defaults. Most interventions never define them, and where 
 | `required_transitions(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the transitions the `progression` must hold: types such as `Testing`, or pairs such as `Testing => :pcr`. Default `()`. |
 | `trait_components(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the parts whose own hooks answer the inferred traits (`traces_contacts` and the others). Default `()`; a wrapper returns what it wraps and `ContactTracing` and `SourceTracing` their action. |
 
-`analytic_offspring_effect` is for the rare intervention with an exact closed-form effect on the offspring distribution. One that cuts every case's R by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`, and its method returns that. It may return a `Poisson`, a negative binomial or a [`GeneratingFunctionOffspring`](@ref). [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing and ring and group vaccination have none. The [analytical functions](analytical.md) stop with an error for an intervention with no method. The border closure from [Extending EpiBranch](@ref "A custom intervention: closing a border") is one of these.
+`analytic_offspring_effect` is for the rare intervention with an exact closed-form effect on the offspring distribution. One that cuts the R of every case by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`, which its method returns. It may return a `Poisson`, a negative binomial or a [`GeneratingFunctionOffspring`](@ref). [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing and ring and group vaccination have none. The [analytical functions](analytical.md) stop with an error for an intervention with no method. The border closure from [Extending EpiBranch](@ref "A custom intervention: closing a border") is one of these.
 
 The [`AbstractIntervention`](@ref) docstring and the [Extension reference](@ref "Continuous-time models: further details") have the remaining details for the continuous-time models.
 
