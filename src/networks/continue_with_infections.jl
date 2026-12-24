@@ -270,12 +270,12 @@ of the group's contacts over the step, and `level` the count divided by it (`NaN
 if nothing was at risk). Both have an entry for every group with a contact at
 risk in the step, including one left out of `infections`.
 
-`given` holds infections to keep, as named tuples `(id, time)`, for the people of groups whose
-infections are not drawn. They are applied in order of time among the drawn ones, and the infector
-of each is drawn from the pending contacts of its person in proportion to their hazard at that
-time. The returned named tuple has a third entry, `weight`: the summed hazard on each given person
-at its time, in the order of `given`. It is 0, and the infection is not applied, where the person
-is already infected or no contact is infectious. A time outside the step throws an `ArgumentError`.
+`given` holds infections to keep, as named tuples `(id, time)`, for people of groups whose
+infections are not drawn. They are applied in time order among the drawn ones, each with an
+infector drawn from the person's pending contacts in proportion to hazard. The returned
+`weight` is the summed hazard on each given person at its time; it is 0, and the infection is
+not applied, if the person is already infected or no contact is infectious. A time outside
+the step throws an `ArgumentError`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
