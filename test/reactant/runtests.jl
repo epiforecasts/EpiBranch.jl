@@ -33,7 +33,7 @@ Distributions.logccdf(k::ExponentialRate, t::Real) = -k.rate * t
             ),
         ]
     )
-    data = household_infections(simulate(spec; rng = rng), spec)
+    data = infections(simulate(spec; rng = rng), spec)
     layout = EpiBranch.compile_contact_pairs(data)
     pairs = EpiBranch.PairwiseSurvivalData(
         [1, 1, 2], [0.0, 1.0, 0.0], [1.0, 2.0, 3.0], [false, true, false]

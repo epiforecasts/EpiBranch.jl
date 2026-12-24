@@ -619,8 +619,9 @@ function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        introductions = nothing
+        introductions = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),

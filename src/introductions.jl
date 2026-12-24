@@ -6,8 +6,10 @@
 """
     IntroducedCases(; times = nothing, rate = nothing, until = Inf)
 
-Cases that arrive from outside, in numbers that do not depend on how many
-susceptibles remain. Pass it as the `introductions` of a model. Give either
+Cases that arrive from outside, at times that do not depend on how many
+susceptibles remain. An arrival is dropped if nobody is left for it to infect; in
+a [`BranchingProcess`](@ref) with a finite `population`, that is once the group
+of the arrival has no susceptibles left. Pass it as the `introductions` of a model. Give either
 
 - `times`, a vector of the days on which a case arrives, or
 - `rate`, the arrivals per day: a number, a [`Steps`](@ref) schedule giving the
@@ -84,7 +86,7 @@ rate. To let it differ between people, give a vector with one rate,
 distribution or schedule per person, or a function `j -> rate, distribution or
 schedule` of person `j`'s number, or `(j, person) -> rate, distribution or
 schedule` to read the attributes of the person (the [`Individual`](@ref)) a
-simulation has built, such as their group. A likelihood reads them from the `host_times` of the record as `person.state`, e.g. `household_infections(state, model; host_times = (:group,))`, or from [`HouseholdFinalStatuses`](@ref).
+simulation has built, such as their group. A likelihood reads them from the `host_times` of the record as `person.state`, e.g. `infections(state, model; host_times = (:group,))`, or from [`HouseholdFinalStatuses`](@ref).
 Introductions happen only until day `until`,
 which must be finite for a hazard that is in force: an unbounded window would
 infect everyone.
@@ -274,4 +276,27 @@ function seed_observed_cases!(best, opts::SimOpts)
         end
     end
     return nothing
+end
+
+const _REMOVED_INTRODUCTION_KEYWORDS = (
+    importations = "`introductions`: `IntroducedCases(times = ...)` for a vector of days, or `IntroducedCases(rate = ...)` for a rate",
+    external_hazard = "`introductions = IntroductionHazard(rate = ..., until = ...)`",
+    community_end = "the `until` of `IntroductionHazard`: `introductions = IntroductionHazard(rate = ..., until = ...)`",
+)
+
+# A branching process refuses an `IntroductionHazard`, having no susceptibles.
+const _BRANCHING_INTRODUCTION_KEYWORDS = (
+    importations = _REMOVED_INTRODUCTION_KEYWORDS.importations,
+    external_hazard = "`introductions = IntroducedCases(rate = ..., until = ...)`",
+    community_end = "the `until` of `IntroducedCases`: `introductions = IntroducedCases(rate = ..., until = ...)`",
+)
+
+function _reject_removed_keywords(model, kwargs)
+    isempty(kwargs) && return nothing
+    name = first(keys(kwargs))
+    hints = model == "BranchingProcess" ? _BRANCHING_INTRODUCTION_KEYWORDS :
+        _REMOVED_INTRODUCTION_KEYWORDS
+    hint = get(hints, name, nothing)
+    message = "$model has no keyword argument `$name`"
+    throw(ArgumentError(hint === nothing ? message : "$message: use $hint."))
 end

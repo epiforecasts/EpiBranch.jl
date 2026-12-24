@@ -184,9 +184,10 @@ struct MyInfections{T <: Real} <: InfectionLayer
     community_end::T                 # community introductions stop
     followup_end::T                  # observation ends (Inf if absent)
     host_times::NamedTuple           # per-host times a live kernel reads (empty if absent)
-    seeded::Vector{Bool}             # chosen as initial cases
+    seeded::Vector{Bool}             # chosen as initial cases (optional; needs `seeded_hosts`)
 end
 EpiBranch.contact_structure(d::MyInfections) = d.contacts
+EpiBranch.seeded_hosts(d::MyInfections) = d.seeded
 
 function MyInfections(contacts, infection_time, infectious_time, removal_time, is_index;
         community_end = Inf, followup_end = Inf, host_times = (;), seeded = nothing)
@@ -203,12 +204,32 @@ infections = MyInfections([[2], [1, 3], [2, 4], [3]],
 pairwise_surv_loglik(Exponential(3.0), infections)
 ```
 
-[`compile_contact_pairs`](@ref) and [`pairwise_surv_loglik`](@ref) work on it with no further methods, including the per-pair, covariate and community-hazard terms. For a model of your own, `loglikelihood` needs one method passing on to them (a sketch, with `kernel` and `hazard`, the rate of the `IntroductionHazard` of the model, as fields of the model):
+[`compile_contact_pairs`](@ref) and [`pairwise_surv_loglik`](@ref) work on it with no further methods, including the per-pair, covariate and community-hazard terms. For a model of your own, `loglikelihood` needs one method passing on to them (a sketch, with `contacts`, `kernel`, `hazard` and `community_end` as fields of the model; the last two are the rate and the `until` of its `IntroductionHazard`):
 
 ```julia
-Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
-    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard)
+Distributions.loglikelihood(d::MyInfections, m::MyContactModel; susceptibility = nothing) =
+    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard, susceptibility)
 ```
+
+Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the function that the models in the package extend. With it and a `loglikelihood` method for the `ModelSpec`, [`score_function_gradient`](@ref) works on your model too (a sketch):
+
+```julia
+function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
+                              followup_end = Inf, host_times = ())
+    columns = EpiBranch.infection_layer_columns(state, model)
+    process = model.process
+    return MyInfections{Float64}(process.contacts, columns..., process.community_end,
+        followup_end, EpiBranch.layer_host_times(state, model, host_times),
+        EpiBranch.seeded_column(state))
+end
+
+function Distributions.loglikelihood(d::MyInfections, model::ModelSpec{<:MyContactModel})
+    EpiBranch.validate_infection_likelihood(model)
+    return loglikelihood(d, model.process; susceptibility = model.interventions)
+end
+```
+
+Passing the interventions as `susceptibility` lets the likelihood account for vaccination. A community hazard needs a finite `community_end`, or the likelihood of anyone never infected is zero. A bare process is read as a model with no interventions by a method the package already defines.
 
 `HouseholdInfections` and `NetworkInfections` are the layers in the package itself. The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not the possible infectors or their infection times. A kernel given as a function still receives a row index there. Use an `InfectionLayer` with a [`PairKernel`](@ref) instead, or supply the information yourself through a function of the row index.
 
