@@ -415,7 +415,7 @@ end_of_outbreak_plot
 
 ## Offspring distributions
 
-Distributions for the number of people each case infects, which a [`BranchingProcess`](@ref) takes as its offspring distribution and the likelihoods in the Inference section fit.
+Distributions of the number of people each case infects. A [`BranchingProcess`](@ref) takes one as its offspring distribution, and the likelihoods in the Inference section fit them.
 
 ### Negative binomial
 
@@ -482,8 +482,8 @@ These are returned by `chain_size_distribution` and are rarely built by hand.
 `PoissonGammaChainSize` is the one for Poisson offspring whose mean varies
 between chains following a gamma distribution. `HittingTimeChainSize` is the
 exact chain-size distribution for any other discrete offspring law, from the
-hitting-time theorem. `ChainSizeMixture` is the one for a reproduction number
-that varies between chains.
+hitting-time theorem. `ChainSizeMixture` covers a reproduction number that
+varies between chains.
 
 ```@docs
 EpiBranch.GammaBorel
@@ -495,7 +495,7 @@ Base.rand(::Random.AbstractRNG, ::ChainSizeMixture)
 
 #### Chain-size distributions after observation
 
-These are the chain-size distributions seen through an [observation model](@ref "Observation models"), such as each case being reported with some probability or only chains of at least a given size being seen.
+Chain-size distributions under an [observation model](@ref "Observation models"), for example when each case is reported with some probability or only chains of at least a given size are seen.
 
 ```@docs
 ChainSizeLaw
@@ -813,7 +813,7 @@ A model that runs its own simulation loop has two more to build on.
 [`simulate_once`](@ref EpiBranch.simulate_once) runs one outbreak with the
 modelling layers passed in rather than read off the model, and
 [`sellke_race!`](@ref EpiBranch.sellke_race!) settles one continuous-time race
-and brings the state's running totals back into line afterwards.
+and brings the running totals of the state back into line afterwards.
 
 ```@docs
 EpiBranch.simulate_once
@@ -835,7 +835,7 @@ EpiBranch.introduction_arrivals
 EpiBranch.check_finite_community_end
 ```
 
-#### Components a model carries
+#### Components of a model
 
 A process that has its own interventions, population characteristics,
 observation model, contact recorder or clinical progression, rather than
