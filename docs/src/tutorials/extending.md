@@ -160,8 +160,8 @@ already passed 500 cases.
 !!! note "Closed-form results need a distribution"
     A function works for simulation only. Extinction probability, chain-size
     distributions and the other [analytical functions](analytical.md) need an
-    offspring distribution they can work with; see [Offspring distributions of
-    your own](@ref) for writing one.
+    offspring distribution they can work with; see [A distribution of your own](custom-offspring.md)
+    for writing one.
 
 ## Generation time that depends on the case
 
