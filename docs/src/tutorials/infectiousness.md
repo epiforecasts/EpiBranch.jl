@@ -80,7 +80,7 @@ println("Mean generation interval: ", round(mean(gi), digits = 1),
 println("Mean cases per case across generations: ", round(mean(ratios), digits = 2))
 ```
 
-The realised intervals are shorter than the 9.6 days put in, because recovery removes the contacts that would have come late in a long infectious period. The ratios scatter around `implied_R` rather than around 2.5; with a dispersion of 0.16 a few superspreading cases dominate each generation, and the ratios vary from run to run.
+The realised intervals are shorter than the 9.6 days put in, because recovery removes late contacts. The ratios scatter around `implied_R` rather than 2.5, and vary from run to run.
 
 ## Combining them
 

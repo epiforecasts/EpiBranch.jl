@@ -71,9 +71,9 @@ fig
 ```
 
 
-`Reporting` and `Hospitalisation` draw their own time independently of `Death` and `Recovery`, so a draw can fall after the case's outcome, as an admission after a recovery would. When the outcome ends the clinical course ([`ends_clinical_course`](@ref), true of `Death` only by default), the simulation resets such an event to "did not occur" (`:admitted` back to `false`, its time back to `Inf`). A recovery or a terminal `Transition` leaves later admissions standing, and no outcome cancels a report; see [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
+`Reporting` and `Hospitalisation` draw their times independently of `Death` and `Recovery`, so one can fall after the outcome. When the outcome ends the clinical course ([`ends_clinical_course`](@ref), true of `Death` only by default), the simulation resets such an event to "did not occur" (`:admitted` back to `false`, its time back to `Inf`). A recovery or a terminal `Transition` leaves later admissions standing, and no outcome cancels a report; see [`censor_after_outcome!`](@ref EpiBranch.censor_after_outcome!).
 
-Where admission is meant to change the outcome, chain `Death` or `Recovery` onto `Hospitalisation` with `from = :admission_time`, so the outcome delay is measured from admission. A case not admitted never reaches `:admission_time`, so `Death` never enters its race and it recovers from onset as before:
+To measure an outcome delay from admission, give `Death` or `Recovery` `from = :admission_time`. A case not admitted never reaches `:admission_time`, so `Death` does not apply to it and it recovers from onset:
 
 ```@example transitions
 progression_post_admission = [
@@ -122,7 +122,7 @@ end
 println("Deaths: $n_died, of which 80+: $n_died_80plus")
 ```
 
-People aged 80 and over are about one in nine of the population here, but their probability of death is 15 times higher, so they make up most of the deaths. With so few deaths, the printed split varies between runs. Any characteristic you give people through `attributes` (risk group, comorbidity, vaccination status) can be used the same way, and so can the case's type in a [multi-type model](multi-type.md), `ind.state[:type]`.
+People aged 80 and over are about one in nine of the population here, with a probability of death 15 times higher, so they make up most of the deaths. The printed split varies between runs. Any characteristic you give people through `attributes` (risk group, comorbidity, vaccination status) can be used the same way, and so can the case's type in a [multi-type model](multi-type.md), `ind.state[:type]`.
 
 ## Events that depend on an earlier event
 
