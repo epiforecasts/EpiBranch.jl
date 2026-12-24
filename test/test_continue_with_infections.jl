@@ -627,6 +627,7 @@ end
         model, copy(state), Dict{Int, Int}(); max_time = 1.0, group = band
     )
     @test isempty(early.hazard) && isempty(early.level)
+    @test early.level isa Dict{Any, Float64}
     named = continue_with_infections!(
         model, copy(state), Dict(1 => 0); max_time = 1.0, group = band
     )
