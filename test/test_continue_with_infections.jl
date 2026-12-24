@@ -634,6 +634,7 @@ end
     later = continue_with_infections!(
         model, copy(state), Dict{Int, Int}(); max_time = 3.0, group = band
     )
+    @test Set(keys(later.hazard)) == Set((1, 2))
     @test all(>(0), values(later.hazard)) && all(==(0), values(later.level))
 end
 
