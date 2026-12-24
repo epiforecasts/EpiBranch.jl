@@ -584,7 +584,16 @@ end
         max_time = 5.0, group = ind -> :all
     )
     @test zero_run.level[:all] == 0.0
-    @test zero_run.hazard[:all] > 0
+    # Each infected person stays infectious past day 5, so each of their contacts with
+    # someone uninfected adds the exponential rate of 1/5 over the whole step.
+    at_pause = individuals(state)
+    reference(infectors, at_risk = Returns(true)) = sum(
+        (5.0 - max(4.0, t)) / 5 for (i, t) in infectors
+            for j in adjacency[i] if !is_infected(at_pause[j]) && at_risk(j);
+        init = 0.0
+    )
+    infected = [(i.id, i.infection_time) for i in at_pause if is_infected(i)]
+    @test zero_run.hazard[:all] ≈ reference(infected)
     one = continue_with_infections!(
         model, copy(state), Dict(:all => 1); max_time = 5.0, group = ind -> :all
     )
@@ -592,10 +601,16 @@ end
     @test one.level[:all] ≈ 1 / one.hazard[:all]
     # A group left out of the counts, and a step with no given infections.
     halves = ind -> ind.id <= n ÷ 2 ? :low : :high
+    left_out_state = copy(state)
     left_out = continue_with_infections!(
-        model, copy(state), Dict(:low => 1); max_time = 5.0, group = halves
+        model, left_out_state, Dict(:low => 1); max_time = 5.0, group = halves
     )
-    @test left_out.hazard[:high] > 0
+    # The one person infected in the step, in the low half, adds contacts with the
+    # high half from their time of infection.
+    after = individuals(left_out_state)
+    new = only(i for i in after if is_infected(i) && !is_infected(at_pause[i.id]))
+    high(infectors) = reference(infectors, >(n ÷ 2))
+    @test left_out.hazard[:high] ≈ high(infected) + high([(new.id, new.infection_time)])
     @test left_out.level[:high] == 0.0
     none = NamedTuple{(:id, :time, :infector), Tuple{Int, Float64, Int}}[]
     empty_step = continue_with_infections!(model, copy(state), none; max_time = 5.0)
@@ -605,6 +620,7 @@ end
         model, copy(state), none; max_time = 5.0, group = halves
     )
     @test by_half.hazard[:low] + by_half.hazard[:high] ≈ zero_run.hazard[:all]
+    @test by_half.hazard[:high] ≈ high(infected)
 end
 
 @testset "continue_with_infections! leaves out a group whose contacts open after the step" begin
