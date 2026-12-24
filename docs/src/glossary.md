@@ -56,7 +56,7 @@ start of an infector's infectious period (by default their infection) to a
 contact with a particular person that would infect them if nothing intervened
 ([Kenah, 2011](https://doi.org/10.1093/biostatistics/kxq068)). It is a waiting
 time for one pair of people, so a shorter contact interval means more
-transmission, and an `Exponential(θ)` contact interval (mean θ days) is a
+transmission. An `Exponential(θ)` contact interval (mean θ days) is a
 constant rate of infecting contacts of 1/θ per day. It differs from the
 generation time and the serial interval, which also depend on the latent and
 infectious periods and on how many contacts a case has. A contact interval that

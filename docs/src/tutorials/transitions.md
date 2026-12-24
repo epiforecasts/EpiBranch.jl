@@ -74,7 +74,7 @@ first(cases[:, [:id, :date_infection, :date_onset, :date_reporting,
 
 Each row of the line list is a case, with the date of each event it reached and its final outcome.
 
-`Reporting` and `Hospitalisation` draw their own time independently of `Death` and `Recovery`, so a draw can fall after the case's outcome. The simulation cancels an admission that falls after a death, but not one that falls after a recovery, and it never cancels a report. How this is decided, and how to change it for a transition of your own, is in [A transition that does not end the case](writing-interventions.md).
+`Reporting` and `Hospitalisation` draw their own time independently of `Death` and `Recovery`, so a draw can fall after the case's outcome. The simulation cancels an admission that falls after a death, but not one that falls after a recovery, and it never cancels a report. The rule for this, and how to change it for a transition of your own, is in [A transition that does not end the case](writing-interventions.md).
 
 Where admission is meant to change the outcome rather than sit alongside
 it, chain `Death`/`Recovery` onto `Hospitalisation` with `from =
