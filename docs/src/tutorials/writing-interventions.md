@@ -862,8 +862,6 @@ policy_records = record_kernel(policy_kernel, policy_run)
 pairwise_surv_loglik(policy_records, policy_data)
 ```
 
-A run in which no policy is ever triggered follows the same distribution as the rule without the policy.
-
 ## Capacity limits
 
 [`CapacityConstrained`](@ref) limits how many actions an intervention can take

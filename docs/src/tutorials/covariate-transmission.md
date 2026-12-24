@@ -20,7 +20,6 @@ high_contact = [person % 4 == 0 for person in 1:1000]
 rate = 1 / 14   # infectious contacts per day along each link
 
 function outbreak_model(calendar)
-    # The distribution has a rate of 1 per day; the calendar scales it.
     kernel = PairKernel(
         context -> Exponential(high_contact[context.susceptible] ? 0.5 : 1.0);
         calendar)
@@ -36,7 +35,6 @@ runs_policy = simulate(with_policy, 50; n_initial = 5, rng = StableRNG(2))
 The table gives the mean outbreak size and the share of each group infected:
 
 ```@example effect
-# People are numbered by their position in the network, so `ind.id` is the node.
 infected(state) = [ind.id for ind in individuals(state) if ind.id > 0]
 share(runs, group) = mean(count(i -> high_contact[i] == group, infected(s)) for s in runs) /
                      count(==(group), high_contact)
@@ -100,7 +98,6 @@ kernel = PairKernel(context -> Exponential(exp(
     0.1 * context.infector_infection_time +
     0.2 * covariates[context.susceptible])))
 
-# infectious 0.75 days after infection, recovered 5 days later
 progression = [Transition(:infectious; delay = 0.75),
     Transition(:recovered; from = :infectious, delay = 5.0, terminal = true)]
 adjacency = [[2, 3], [1, 3], [1, 2]]
@@ -126,7 +123,6 @@ layout = compile_contact_pairs(network_data)
 pairwise_surv_loglik(kernel, network_data, layout)
 ```
 
-The result matches the log-likelihood printed above.
 Gradients with respect to the parameters and the infection times are available for gradient-based fitting, such as Hamiltonian Monte Carlo in Turing, provided the contact interval distribution supports them.
 
 ## A policy starting on a calendar day
@@ -138,7 +134,7 @@ Transmission is multiplied by a factor that depends on the calendar day.
 The rule's own distribution, `Exponential(1.0)`, has a constant rate of 1 per day, and the calendar factor sets the actual rate.
 A policy can change transmission partway through someone's infectious period.
 For a person infectious from day 2, with 0.4 per day before day 3 and 0.1 per day after, the cumulative hazard of infecting a given contact by day 4 is 0.4 × 1 + 0.1 × 1 = 0.5.
-Simulation and the likelihood both compute this exactly:
+Simulation and the likelihood both compute this:
 
 ```@example calendar
 using EpiBranch, Distributions, Random
@@ -178,7 +174,6 @@ seasonal_state = simulate(seasonal_model; rng = Xoshiro(235))
 loglikelihood(network_infections(seasonal_state, seasonal_model), seasonal_model)
 ```
 
-Simulation draws contact intervals by inverting that same integrated hazard, which keeps the simulation consistent with its likelihood.
 A plain function `t -> multiplier` is read as a smooth schedule too, for seasonal forcing of any other shape.
 For a schedule with its own type, such as two peaks a year, see [A calendar of your own](@ref).
 
@@ -191,11 +186,8 @@ The `state` argument is a function that picks out what the rule needs from each 
 ```@example stateful
 using EpiBranch, Distributions, Random
 
-# each person gets a contact level between 0.5 and 1.5
 attributes = (rng, ind) -> (ind.state[:contact_scale] = rand(rng, Uniform(0.5, 1.5)))
-# the record the rule reads for each person
 project(ind) = (scale = ind.state[:contact_scale]::Float64,)
-# source = infector, target = susceptible
 contact_law(context, source, target) = Exponential(source.scale + target.scale)
 kernel = PairKernel(contact_law; state = project, watches = (:contact_scale,))
 adjacency = [[2, 3], [1, 3], [1, 2]]

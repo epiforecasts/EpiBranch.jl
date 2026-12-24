@@ -1148,7 +1148,6 @@ end
 EpiBranch.calendar_shape(::TwoPeakSeasonal) = EpiBranch.SmoothCalendar()
 ```
 
-The struct holds the schedule's parameters, and `{T <: Real}` lets `amplitude` hold any kind of number, which gradient-based fitting needs.
 With a unit-rate profile, `Exponential(1.0)`, the multiplier is the pair's hazard on the calendar, so any calendar-time hazard can be written as a schedule.
 The schedule then goes in `PairKernel(context -> Exponential(1.0); calendar = TwoPeakSeasonal(0.5, 30.0))`, as in [Covariates and time-varying transmission](covariate-transmission.md).
 
