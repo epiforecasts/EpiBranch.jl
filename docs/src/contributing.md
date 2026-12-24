@@ -112,7 +112,7 @@ added without editing the component's source? If not, the component is
 doing too much, and the varying part should be lifted into a dispatched-on
 trait. The concrete contracts (which methods each axis requires, with
 worked examples) are in [Writing an intervention](tutorials/writing-interventions.md),
-[New transmission structures](tutorials/new-structures.md) and the
+[Writing a transmission model](tutorials/writing-transmission-model.md) and the
 [Extension reference](tutorials/extending-reference.md).
 
 ## Individual state as an open dictionary
@@ -144,6 +144,18 @@ Any extension with both an analytical chain-size distribution and a simulation
 path should have a regression test confirming they agree; the test suite
 provides a helper for this (see [Checking simulation against the closed
 form](@ref)).
+
+## Checking simulation against the closed form
+
+The helper in `test/testutils/sim_analytical_consistency.jl` compares simulation with a closed-form chain-size distribution. It reads the model's observation and filters the simulated true sizes accordingly, so a new observation type needs a method of its `_observe_sizes`. For the `TruncatedAtSize` example in [Observation models](tutorials/observation-models.md), which drops chains above a cap:
+
+```julia
+# Turn simulated true sizes into observed ones
+_observe_sizes(o::TruncatedAtSize, true_sizes, ::AbstractRNG) =
+    filter(n -> n <= o.cap, true_sizes)
+```
+
+`sim_analytical_consistent(model; n_chains=5000, rng=StableRNG(1))` then returns simulated and closed-form probabilities of each chain size, which should agree within sampling error. The helper is part of the test suite, not of the package.
 
 ## Checking the mapping from R packages
 

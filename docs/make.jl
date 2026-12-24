@@ -28,6 +28,7 @@ makedocs(;
                 "Interventions with budgets and schedules" => "tutorials/intervention-support.md",
             ],
             "Clinical transitions" => "tutorials/transitions.md",
+            "Latent and infectious periods" => "tutorials/latent-infectious.md",
             "Asymptomatic cases and infectiousness" => "tutorials/asymptomatic.md",
             "Making cases more or less infectious" => "tutorials/infectiousness.md",
             "Transmission models" => [
@@ -51,7 +52,10 @@ makedocs(;
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",
                 "Writing an intervention" => "tutorials/writing-interventions.md",
-                "New transmission structures" => "tutorials/new-structures.md",
+                "Writing a transmission model" => "tutorials/writing-transmission-model.md",
+                "Routes for your own model" => "tutorials/routes.md",
+                "Custom offspring distributions" => "tutorials/custom-offspring.md",
+                "Observation models" => "tutorials/observation-models.md",
                 "Extension reference" => "tutorials/extending-reference.md",
             ],
         ],

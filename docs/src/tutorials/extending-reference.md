@@ -5,8 +5,8 @@ and models of your own: the values the package keeps on each person, how the
 continuous-time models treat risks, which interventions the infection
 likelihoods can fit exactly, and the rules for custom clinical transitions and
 intervention actions. The guides are [Extending EpiBranch](extending.md),
-[Writing an intervention](writing-interventions.md) and [New transmission
-structures](new-structures.md).
+[Writing an intervention](writing-interventions.md) and [Writing a transmission
+model](writing-transmission-model.md).
 
 ## Individual state and reserved keys
 
@@ -204,7 +204,7 @@ is what a detection reads. The full history, which a likelihood needs, is the
 lists of stretches under `:_isolation_stretches` (perfect isolation) and
 `:_removal_stretches` (the shared default key), because one pair of times cannot
 record that a person was quarantined, released and later isolated again. Isolation
-ends every window unless [`OnRoutes`](@ref) narrows it (see [Transmission routes](new-structures.md#Transmission-routes)), and respects leaky
+ends every window unless [`OnRoutes`](@ref) narrows it (see [Routes for your own model](routes.md)), and respects leaky
 isolation. `:isolated` in an `until` refers to a `Transition(:isolated, …)` in
 the natural history. Set and undo isolation with `set_isolated!` and
 `clear_isolated!`.

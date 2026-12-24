@@ -45,8 +45,8 @@ only if nothing blocks it.
 
 The index cases are settled in the same way first.
 
-A model written against `generate_offspring` or `contacts_of` (see [New
-transmission structures](new-structures.md)) is simulated the same way.
+A model written against `generate_offspring` or `contacts_of` (see [Writing a
+transmission model](writing-transmission-model.md)) is simulated the same way.
 
 While a case's clinical transitions and intervention hooks run, from
 `resolve_individual!` on, `state.max_infection_time` is that case's infection
