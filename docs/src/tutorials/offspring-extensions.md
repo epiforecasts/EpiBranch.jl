@@ -85,7 +85,7 @@ Some clusters start from more than one introduced case: for example, two
 travellers arriving together. Passing `seeds`, the number of index cases in
 each cluster, to `chain_size_distribution` accounts for this (or to
 [`ChainSizes`](@ref) when you call `loglikelihood` directly). All clusters are
-assumed to have finished, and the exact formula still applies.
+assumed to have finished; the exact formula still applies.
 
 ```@example offspring-extensions
 true_R, true_k = 0.6, 0.2

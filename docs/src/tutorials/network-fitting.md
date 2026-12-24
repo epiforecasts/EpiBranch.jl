@@ -32,12 +32,12 @@ models](household-fitting.md) also use. Each person is at risk from each of thei
 contacts for as long as that contact is infectious. For each case, the
 likelihood counts the combined risk from all their contacts who were
 infectious at the time they were infected. The simulation and the likelihood
-describe the same model, and fitting a simulated outbreak should recover the
+describe the same model. Fitting a simulated outbreak should recover the
 values it was simulated with.
 
 [`network_infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
-contact-interval distribution. If the model's interventions isolate or
+contact-interval distribution. If the interventions in the model isolate or
 quarantine a case, the data record when that happened, and their contacts
 are not at risk from them during it. A case isolated for good counts as infectious only
 up to isolation.
@@ -46,7 +46,7 @@ up to isolation.
     Isolation that still lets some transmission through is recorded in the
     data as a stretch of reduced hazard rather than a gap, and both
     `pairwise_surv_loglik` and `loglikelihood(data, model)` evaluate it. A
-    vaccine's efficacy against infection is allowed for by
+    efficacy of a vaccine against infection is allowed for by
     `loglikelihood(data, model)` with the vaccination in `model`. A fitted
     leaky `leaky_efficacy` `e` is a hazard ratio: it multiplies the hazard per
     contact by `1 - e`. A person whose risk of infection would be `1 - S`
@@ -85,8 +85,8 @@ grid[argmax(ll.(grid))]                # ll.(grid) evaluates ll at every grid va
 ```
 
 The estimate is close to the 6 days the outbreak was simulated with.
-`loglikelihood(data, truth)` gives the log-likelihood at the model's own
-contact-interval distribution.
+`loglikelihood(data, truth)` gives the log-likelihood at the contact-interval
+distribution of the model.
 
 The contact-interval distribution can be the same for every link, depend on
 who is in contact with whom (a function of the infector's and the susceptible
@@ -109,10 +109,10 @@ A `RoutedNetwork` model, such as the household-and-community one in
 the one built there. [`routed_network_infections`](@ref) reads one infectious
 window per route from a simulated outbreak, and `pairwise_surv_loglik(windows,
 data)` evaluates the log-likelihood of a given set of route kernels: survival
-sums every route's hazard, and an infected person's event term sums the
-hazard from every route and every possible infector before taking its log, so
-the household route's estimate is not biased by ignoring the community
-route's contribution, or the other way round.
+sums the hazard of every route. The event term of an infected person sums the
+hazard from every route and every possible infector before taking its log. The
+estimate for the household route is therefore not biased by ignoring the
+contribution of the community route, or the other way round.
 
 ```@example network_fitting
 function households_and_community(n_households, household_size, rng)
@@ -175,8 +175,8 @@ close to the 30-day mean `routes` simulated the community route with.
 `truth2` above has no interventions, so neither route loses exposure to
 isolation here. Had it been simulated with a lapsing isolation instead, one
 with a finite `duration` such as `Isolation(delay = Exponential(2.0), duration = 7.0)`
-rather than a permanent one, `pairwise_surv_loglik` would take it out of each
-route's exposure the way the simulation applies it: every route loses
+rather than a permanent one, `pairwise_surv_loglik` would take it out of the
+exposure of each route the way the simulation applies it: every route loses
 exposure during the stretch a case is isolated for, and has it back once
 released. An isolation wrapped in `OnRoutes` is not read this way.
 
@@ -199,9 +199,9 @@ released. An isolation wrapped in `OnRoutes` is not read this way.
     With an `IntroductionHazard`, pass its rate to `pairwise_surv_loglik`
     (`pairwise_surv_loglik(kernel, data; external_hazard = 0.02)`). The
     community then has to explain the cases with no infectious contact, up to
-    the data's `community_end`. Without one, those index cases are taken as given. A
+    `community_end` in the data. Without one, those index cases are taken as given. A
     model with some community transmission and a model with none cannot be
-    compared by letting the hazard's rate shrink towards zero: fit the two
+    compared by letting the rate of the hazard shrink towards zero: fit the two
     separately. [Fitting a community hazard](@ref) explains why.
 
 !!! warning "What cannot be fitted yet"

@@ -39,7 +39,7 @@ println("NegBin(R = 0.9, k = 0.5): log-likelihood = $(round(ll, digits=2))")
 If only some cases are detected, observed clusters are smaller than the true
 ones, and a lone detected case may belong to a larger cluster. To allow for
 this, say that each case is reported independently with probability
-`probability`, using a [`Reporting`](@ref) step in the model's `progression`.
+`probability`, using a [`Reporting`](@ref) step in the `progression` of the model.
 This model has no symptom onset to report from, so `from` names the infection
 time instead. Each observed cluster size is then the number of reported cases
 out of its true size.
@@ -57,7 +57,7 @@ println("70% detected:       $(round(loglikelihood(data, partial), digits=2))")
 
 The log-likelihood changes because the model of what was observed changes.
 Fit R under the reporting you believe applies: assuming complete reporting
-when some cases are missed makes clusters look smaller than they are, and
+when some cases are missed makes clusters look smaller than they are and
 biases the estimate of R downwards.
 
 !!! note "What an observed cluster is"
@@ -140,7 +140,7 @@ println("Index case Poisson(0.3): $(round(loglikelihood(sizes, index_law), digit
 
 ## Chains that may go unrecorded
 
-When clusters are found by investigation rather than case by case, a whole chain is either recorded or missed, and larger chains are more likely to be noticed. [`ChainDetection`](@ref) describes this: `ChainDetection(q)` records a chain of `n` cases with probability `1 - (1 - q)^n`, and a function of chain size can be passed instead. Used as the model's `observation`, it turns the chain-size distribution into a [`DetectedChainSize`](@ref), which is the exact distribution reweighted by the recording probability and renormalised, so unrecorded chains are allowed for.
+When clusters are found by investigation rather than case by case, a whole chain is either recorded or missed, and larger chains are more likely to be noticed. [`ChainDetection`](@ref) describes this: `ChainDetection(q)` records a chain of `n` cases with probability `1 - (1 - q)^n`, and a function of chain size can be passed instead. Used as the `observation` of the model, it turns the chain-size distribution into a [`DetectedChainSize`](@ref), the exact distribution reweighted by the recording probability and renormalised. This allows for unrecorded chains.
 
 ```@example chain_likelihood
 detected_model = ModelSpec(BranchingProcess(NegBin(0.8, 0.5));

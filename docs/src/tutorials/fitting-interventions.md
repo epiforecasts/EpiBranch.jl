@@ -83,7 +83,7 @@ Compare the credible interval with the true R printed above.
     only likelihood values. `MH()` with no argument draws each proposal from the prior and accepts few of them; `MH(fill(0.01, 1, 1))` proposes a small step from the current value instead and mixes several times faster. Metropolis-Hastings is slower than NUTS and needs more draws, so check
     convergence as above. The fit here is short. Its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
     (`StableRNG(1)` above) and refit: if the estimates move, increase `n_sim`.
-    Each likelihood evaluation runs `n_sim` simulations, and fitting takes
+    Each likelihood evaluation runs `n_sim` simulations. Fitting takes
     much longer than with an exact formula.
 
     Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. In a simulation-based calibration of this model, `n_sim = 100` with 1,000 iterations gave intervals that were too narrow: only 78% of the 90% intervals contained the true R. The fit here demonstrates the method and is not calibrated. Before trusting a fit, compare it with one from a larger `n_sim`, or with an exact formula where one exists.

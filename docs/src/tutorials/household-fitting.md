@@ -54,12 +54,12 @@ The estimate is close to the 4 days the outbreak was simulated with.
 
 !!! note "Partial protection changes what is estimated"
     Suppose the model that produced the data had partial protection in place
-    throughout, such as a vaccine's efficacy or differences in
+    throughout, such as the efficacy of a vaccine or differences in
     susceptibility or infectiousness. Each blocks a fraction
     `p` of contacts and lowers the rate of infecting contacts by the factor
     `1 - p`. Fitting then estimates that lower rate instead of the rate the
     model was given. Fitting with `loglikelihood(data, model)`, where `model`
-    includes the vaccination, allows for a vaccine's efficacy against
+    includes the vaccination, allows for the efficacy of a vaccine against
     infection. A fitted leaky `leaky_efficacy` `e` is a hazard ratio: it
     multiplies the hazard per contact by `1 - e`. A person whose risk of
     infection would be `1 - S` then has risk `1 - S^(1 - e)`, or
@@ -69,7 +69,7 @@ The estimate is close to the 4 days the outbreak was simulated with.
     efficacy against the attack rate is a different quantity. Isolation or quarantine that stops all transmission is
     recorded in the data, and the likelihood allows for it. Isolation that
     still lets some transmission through is recorded too, as a stretch of
-    reduced rather than zero hazard, which both `pairwise_surv_loglik` and
+    reduced rather than zero hazard. Both `pairwise_surv_loglik` and
     `loglikelihood(data, model)` evaluate it.
 
 !!! warning "Removals must not depend on who infected whom"
@@ -156,7 +156,7 @@ check convergence (for example with `summarize(chain)`).
     detected case need not be the first infected. When infection times are
     estimated, a housemate can be given an earlier infection time than the
     index case. That housemate then has nobody who could have infected
-    them, and those infection times are impossible.
+    them. Those infection times are impossible.
 
     Use `compile_household_pairs(data; condition_on = EarliestInfected())` to
     take as given whichever member has the earliest infection time. That
@@ -185,9 +185,9 @@ index cases are taken as given and add nothing to the likelihood. With any
 positive rate, written α, the model has to explain the index
 cases as community introductions: an index case infected at time `t` adds
 `log(α) - α t` to the log-likelihood. As α shrinks towards zero, introductions
-become so rare that the observed ones are explained ever worse, and the
+become so rare that the observed ones are explained ever worse, so the
 log-likelihood falls towards `-Inf`. The log-likelihood therefore jumps at α =
-0, and a likelihood ratio between "some community transmission" and "none"
+0. A likelihood ratio between "some community transmission" and "none"
 cannot be read off near zero.
 
 !!! details "The log-likelihood near zero"
@@ -201,10 +201,10 @@ cannot be read off near zero.
 ## A community hazard that differs between people
 
 In a cluster-randomised or case-triggered study, the community hazard is
-where an intervention's indirect effect shows, so each arm needs its own.
+where the indirect effect of an intervention shows, so each arm needs its own.
 The `rate` of an `IntroductionHazard` takes a vector with one rate or distribution per person,
-or a function `j -> rate or distribution` of person `j`'s number, and the
-simulation and the likelihood both read it. A person given a rate of zero is
+or a function `j -> rate or distribution` of person `j`'s number.
+The simulation and the likelihood both read it. A person given a rate of zero is
 never infected from outside. Here the second half of the households has its
 community hazard multiplied by a rate ratio, which is fitted along with the
 baseline rate and the contact interval:

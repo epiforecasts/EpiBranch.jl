@@ -1,6 +1,6 @@
 # Fitting household data with unobserved infection times
 
-In real data infection times are not observed, and the pairwise likelihood of [Fitting household data](household-fitting.md) needs them. They are estimated together with the parameters, from symptom onsets and the delays in the disease timeline (data augmentation). This page does that with a slice sampler in Turing, and with a Metropolis-within-Gibbs loop written by hand.
+In real data infection times are not observed, but the pairwise likelihood of [Fitting household data](household-fitting.md) needs them. They are estimated together with the parameters, from symptom onsets and the delays in the disease timeline (data augmentation). This page does that with a slice sampler in Turing, and with a Metropolis-within-Gibbs loop written by hand.
 
 ```@example household_unobserved
 using EpiBranch
@@ -56,9 +56,9 @@ end
 nothing # hide
 ```
 
-The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. NUTS steers by the gradient of the log-likelihood, and nothing in the gradient warns of these boundaries. On these data almost every NUTS transition diverges, and two runs with different seeds give noticeably different intervals. A slice sampler that updates one value at a time needs no gradient: when it proposes a point outside the boundaries, it shrinks its search interval and tries again. SliceSampling.jl provides one that Turing can use; add it with `using Pkg; Pkg.add("SliceSampling")`.
+The likelihood is zero unless each case's infection time falls while one of their housemates is infectious. NUTS steers by the gradient of the log-likelihood, but nothing in the gradient warns of these boundaries. On these data almost every NUTS transition diverges. Two runs with different seeds give noticeably different intervals. A slice sampler that updates one value at a time needs no gradient: when it proposes a point outside the boundaries, it shrinks its search interval and tries again. SliceSampling.jl provides one that Turing can use; add it with `using Pkg; Pkg.add("SliceSampling")`.
 
-The sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households, and `InitFromPrior()` fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
+The sampler has to start where every case has a possible infector. Drawing each delay from its prior rarely gives such a point once there are more than a few households: `InitFromPrior()` fails on the data above. The function below builds a starting point one household at a time. The case with the earliest onset gets a delay drawn from the incubation distribution. Each later case gets an infection time during that first case's infectious period and before their own onset. Such a time always exists: the first case was infected before their own onset, which came no later than everyone else's. Change it if the infectious period in your model starts later than infection or varies between cases:
 
 ```@example household_unobserved
 function starting_delays(rng, household_of, onset, infected, incubation, infectious_period)
@@ -79,7 +79,7 @@ end
 nothing # hide
 ```
 
-`InitFromParams` passes the starting point to `sample`, and `RandPermGibbs` updates the parameters one at a time in random order, each with a slice sampler:
+`InitFromParams` passes the starting point to `sample`. `RandPermGibbs` updates the parameters one at a time in random order, each with a slice sampler:
 
 ```@example household_unobserved
 using SliceSampling
@@ -100,7 +100,7 @@ quantile(mean_interval, [0.025, 0.5, 0.975])
 
 The posterior median is close to the true 6 days, estimated with every case's infection time itself unobserved. As in the example with observed infection times, one chain of 1000 draws keeps this page fast; for a real analysis, run several chains for longer and check convergence.
 
-[`pairwise_surv_loglik_change`](@ref) gives the change in log-likelihood from moving one case's infection time. This allows Metropolis-within-Gibbs over the infection times without Turing. A proposal for case `j` moves their infection time and their removal time with it, and the loop rebuilds the layout when it accepts one. The contact rate is updated once per sweep from the full likelihood:
+[`pairwise_surv_loglik_change`](@ref) gives the change in log-likelihood from moving one case's infection time. This allows Metropolis-within-Gibbs over the infection times without Turing. A proposal for case `j` moves their infection time and their removal time with it. The loop rebuilds the layout when it accepts one. The contact rate is updated once per sweep from the full likelihood:
 
 ```@example household_unobserved
 using Random

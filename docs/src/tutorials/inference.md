@@ -268,7 +268,7 @@ data ~ chain_size_distribution(BranchingProcess(Poisson(R));
     seeds = seeds, prob_concluded = prob_concluded)
 ```
 
-The chain-size terms are exact, but `prob_concluded` enters as a mixture, `π P(X = x) + (1 − π) P(X ≥ x)`, that treats whether a cluster is over as an independent event. It is an approximation to the exact probability of the data, which also uses the time since the last case. Because `π` depends on `R` and `k`, compute it inside the model from the current parameter values. With interventions in the model, `seeds` and `prob_concluded` work too, and the likelihood is estimated by simulation.
+The chain-size terms are exact, but `prob_concluded` enters as a mixture, `π P(X = x) + (1 − π) P(X ≥ x)`, that treats whether a cluster is over as an independent event. It is an approximation to the exact probability of the data, which also uses the time since the last case. Because `π` depends on `R` and `k`, compute it inside the model from the current parameter values. With interventions in the model, `seeds` and `prob_concluded` work too; the likelihood is then estimated by simulation.
 
 
 ## Comparing data types

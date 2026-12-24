@@ -96,7 +96,7 @@ less than half the time, and each five-person household infects more others.
 [`extinction_probability`](@ref) answers the question most often asked of a
 household model: if one household is infected, how likely is it that
 transmission dies out without an epidemic? It gives one probability per type
-of the first household, since only the first household's type is not set by
+of the first household, because only the type of the first household is not set by
 who community contacts reach.
 
 ```@example household_reproduction
@@ -124,7 +124,7 @@ household_bp = BranchingProcess(M, R -> Poisson(R), Exponential(5.0))
 ```
 
 R\* agrees, because it depends only on the means. The extinction probability
-depends on the whole offspring distribution, and here the multi-type process
+depends on the whole offspring distribution. Here the multi-type process
 assumes a Poisson number of households infected. The household model uses the
 exact distribution, which is not Poisson:
 
@@ -138,8 +138,8 @@ exact distribution, which is not Poisson:
 If transmission differs between people, two households of the same size need
 not behave alike. The contact-interval distribution can then be a function of
 the infector's and the susceptible person's numbers, `(infector, susceptible)
--> Distribution`. The offspring distribution is built from the model's own
-households, each started from a member picked at random. Households whose
+-> Distribution`. The offspring distribution is built from the households in
+the model, each started from a member picked at random. Households whose
 contact-interval distributions are the same for every pair of members count as
 one type.
 
@@ -221,7 +221,7 @@ other contact.
       model has an intervention that the household model cannot apply,
       `simulate` warns and runs as if that intervention were absent.
     - Ring vaccination with an `eligibility_window` set vaccinates a contact
-      not yet exposed as though the window were open, since their infection
+      not yet exposed as though the window were open, because their infection
       time is not yet known, and withdraws the dose once their infection
       settles if the window turns out not to cover it.
     - Forward tracing can reach the housemates who had not been infected by the
@@ -233,8 +233,8 @@ other contact.
 
 ## The outbreak within one household
 
-[`household_final_size`](@ref) gives the exact distribution of how many
-members of a household are infected in the end. Its arguments are the
+[`household_final_size`](@ref) gives the exact distribution of the final
+number of infected members of a household. Its arguments are the
 household size, the contact-interval distribution and the infectious period in
 days:
 
@@ -289,8 +289,8 @@ chain_size_distribution(BranchingProcess(NegBin(R_lone_exp, 1.0)))
 ```
 
 Larger households have no closed-form chain-size distribution, because the
-number of households infected depends on the household's own final-size
-distribution, which is not a standard one. [`chain_size_distribution`](@ref)
+number of households infected depends on the final-size
+distribution of the household, which is not a standard one. [`chain_size_distribution`](@ref)
 works only for Poisson and negative binomial offspring; use simulation for
 chain sizes with larger households. [`reproduction_number`](@ref) and
 [`extinction_probability`](@ref) work for any household size.
@@ -300,7 +300,7 @@ chain sizes with larger households. [`reproduction_number`](@ref) and
 When the contact interval and the infectious period are both exponential and
 there are no interventions, the offspring distribution is computed exactly.
 Otherwise `household_offspring` simulates households of each size
-(`n_samples`, 10,000 by default), and its results have Monte Carlo error. To
+(`n_samples`, 10,000 by default). Its results have Monte Carlo error. To
 reduce it, increase `n_samples`; to make results reproducible, fix `rng`. With
 a contact-interval distribution that depends on who lives in the household,
 the whole model is simulated until at least `n_samples` households have run.

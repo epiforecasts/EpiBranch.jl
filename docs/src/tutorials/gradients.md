@@ -1,8 +1,8 @@
 # Gradients
 
-A gradient-based sampler needs the slope of what it samples, and a discrete
-simulated outcome — whether a contact is infected, how many secondary cases a
-draw gives — has none almost everywhere: nudge a parameter and the outcome
+A gradient-based sampler needs the slope of its target. Discrete simulated
+outcomes, such as whether a contact is infected or how many secondary cases a
+draw gives, have no slope almost everywhere: nudge a parameter and the outcome
 stays the same until, at some threshold, it jumps. The Metropolis-Hastings sampler in [Fitting under interventions](fitting-interventions.md) therefore
 takes only a likelihood value, not its slope.
 [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl) gives an
