@@ -488,9 +488,9 @@ end
         "RoutedNetwork" => kw -> RoutedNetwork([window]; kw...),
     )
     for (name, build) in builders, (key, target) in (
-            (:importations, "IntroducedCases"), (:external_hazard, "IntroductionHazard"),
-            (:community_end, "IntroductionHazard"),
-        )
+                (:importations, "IntroducedCases"), (:external_hazard, "IntroductionHazard"),
+                (:community_end, "IntroductionHazard"),
+            )
         err = try
             build((; key => 1.0)); nothing
         catch e
