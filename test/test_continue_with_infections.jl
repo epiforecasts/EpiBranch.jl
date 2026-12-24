@@ -67,6 +67,30 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         @test people[2].infection_time < people[3].infection_time <= 5.0
     end
 
+    @testset "a mass-action model with contact tracing continues" begin
+        tracing = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 2.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = 14.0)),
+            ]
+        )
+        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        before = Set(ind.id for ind in individuals(state))
+        levels = continue_with_infections!(
+            tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
+        )
+        @test levels[:all] > 0
+        route = state.continuation.rts[1][2]
+        for ind in individuals(state)
+            is_infected(ind) && ind.id ∉ before || continue
+            kept = get(route.kept, ind.parent_id, ())
+            @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
+        end
+        @test state.continuation.max_time == 4.0
+    end
+
     @testset "the level is the count over the summed hazard" begin
         # One person at risk over a step inside the infector's window: the
         # hazard is the rate times the step.

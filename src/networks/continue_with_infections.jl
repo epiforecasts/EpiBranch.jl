@@ -220,6 +220,9 @@ function _pending_pairs(
     return identity.(pairs)
 end
 
+_pending_pairs(process, route::_RecordedContacts, args...) =
+    _pending_pairs(process, route.route, args...)
+
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
@@ -320,7 +323,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
         ArgumentError("state has no pending contacts to continue: it was not paused by `max_time`")
     )
-    (process isa NetworkProcess || continuation.rts[1][2] isa MassAction) || throw(
+    (process isa NetworkProcess || resumable_route(continuation.rts[1][2])) || throw(
         ArgumentError(
             "continue_with_infections! on a SimulationState is available for a " *
                 "NetworkProcess or a model of mass-action mixing, got $(typeof(process))"
@@ -545,6 +548,11 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
+            # Tracing and ring vaccination read the contacts a route recorded.
+            route isa _RecordedContacts && push!(
+                get!(route.kept, individuals(state)[target].parent_id, valtype(route.kept)()),
+                (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+            )
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
