@@ -490,6 +490,11 @@ end
     end
 end
 
+struct _RenamedWrapper{I <: EpiBranch.AbstractIntervention} <: EpiBranch.InterventionWrapper
+    inner::I
+end
+EpiBranch.wrapped_intervention(w::_RenamedWrapper) = w.inner
+
 @testset "SourceTracing asks its action whether it removes the infector" begin
     st(action) = SourceTracing(probability = 1.0, delay = Dirac(0.0), action = action)
     @test !EpiBranch.removes_source(st(_NoRemovalAction()))
@@ -500,4 +505,10 @@ end
     @test EpiBranch.trait_components(Isolation(delay = 0.0, duration = Inf)) == ()
     scheduled = Scheduled(st(RecordOnly()); start_time = 5.0)
     @test EpiBranch.trait_components(scheduled) == (scheduled.intervention,)
+    # A wrapper can store its intervention under another name.
+    renamed = _RenamedWrapper(scheduled)
+    @test EpiBranch.trait_components(renamed) == (scheduled,)
+    @test ModelSpec(
+        BranchingProcess(Poisson(1.5), Exponential(5.0)); interventions = [renamed]
+    ) isa ModelSpec
 end
