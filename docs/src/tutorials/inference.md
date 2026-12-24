@@ -1,4 +1,4 @@
-# Inference
+# Estimating R and k from counts and chain sizes
 
 What can you learn about R and the dispersion k from outbreak data? This page
 estimates them from three kinds of data:
@@ -10,7 +10,7 @@ estimates them from three kinds of data:
 | Chain lengths ([`ChainLengths`](@ref)) | the number of generations in each cluster | generation-linked tracing data | R |
 
 `NegBin(R, k)` is the negative binomial offspring distribution with mean R and
-dispersion k; smaller k means more superspreading.
+dispersion k; smaller k means more superspreading. [Likelihood of chain data](chain-likelihood.md) covers under-reporting, size classes and other forms of chain data.
 
 How the likelihood is calculated depends on the model:
 
@@ -22,7 +22,7 @@ How the likelihood is calculated depends on the model:
   observed chains are shorter than the offspring distribution alone implies,
   and the chain-size likelihood has to be estimated by simulating the whole
   model. This is slower, the estimate is noisy, and Bayesian fitting needs a
-  sampler that copes with that (see [Inference under interventions](@ref)).
+  sampler that copes with that (see [Fitting under interventions](fitting-interventions.md)).
 
 You can fit by maximum likelihood, which gives a point estimate with a
 **confidence interval** from the profile likelihood (much as you would use
@@ -320,241 +320,14 @@ The `Beta(2, 2)` prior only allows R < 1. That suits clusters known to have
 died out by themselves, but it forces the estimate below 1. If R might be above
 1, use a prior that allows it, and account for clusters that may still be
 growing with `prob_concluded` (the probability that each cluster has finished),
-passed to `chain_size_distribution`.
+passed to `chain_size_distribution`, together with `seeds`, the number of index cases in each cluster:
 
-## Comparing data types
-
-Offspring counts and chain sizes from the same process should give similar
-estimates of R:
-
-```@example inference
-rng = StableRNG(42)
-true_R = 0.6
-
-# Offspring counts
-offspring_data = rand(rng, Poisson(true_R), 100)
-
-# Chain sizes
-model = BranchingProcess(Poisson(true_R))
-states = simulate(model, 200; rng=StableRNG(99))
-size_data = ChainSizes(chain_statistics(states).size)
-
-R_offspring = mean(offspring_data)  # for Poisson counts the MLE is the sample mean
-R_grid = 0.05:0.01:0.95
-R_chains = R_grid[argmax([loglikelihood(size_data, Poisson(R)) for R in R_grid])]
-println("From offspring counts: R=$(round(R_offspring, digits=2))")
-println("From chain sizes:     R=$(round(R_chains, digits=2))")
-println("True:                 R=$true_R")
+```julia
+data ~ chain_size_distribution(BranchingProcess(Poisson(R));
+    seeds = seeds, prob_concluded = prob_concluded)
 ```
 
-The two estimates differ from each other and from the true value through
-sampling variation alone; with more data both would move closer to it. Because the log-likelihoods of
-independent datasets add up, you can also fit both together by adding the two
-`loglikelihood` values, or by putting both `~` lines in one Turing model.
-
-## From a case time series
-
-A count of new cases per day or week has no exact likelihood under a branching process, and EpiBranch has no closed-form likelihood for one. [`SignalSeries`](@ref) and [`SignalData`](@ref) calculate the likelihood of an observed series given one simulated outbreak, with a measurement density of your choosing, at the cost of simulating for each likelihood evaluation. The particle filter in [Filtering an outbreak over time](@ref) below follows an outbreak through a simulated model. To check a fit against the series, [`incidence_moments`](@ref) gives the mean and covariance of the counts the fitted model produces.
-
-## Inference under interventions
-
-If the outbreaks you observed were under isolation, fitting the offspring
-distribution alone would underestimate R, because isolation ends chains early.
-Put the isolation in the model with a [`ModelSpec`](@ref), and EpiBranch
-estimates the chain-size likelihood by simulating that model.
-
-The data below are 100 chains simulated under isolation with R = 2.0. Each
-case is isolated after an exponentially distributed delay from symptom onset
-(mean 2 days) for 7 days (`duration`), after which they can transmit again;
-the incubation period is log-normal with a median of about 4.5 days, and the
-generation time exponential with a mean of 5 days. Each simulated outbreak
-stops at 50 cases.
-
-```@example inference
-rng = StableRNG(42)
-true_R = 2.0
-iso = Isolation(delay=Exponential(2.0), duration = 7.0)
-clinical = clinical_presentation(incubation_period=LogNormal(1.5, 0.5))
-true_model = ModelSpec(BranchingProcess(Poisson(true_R), Exponential(5.0));
-    interventions=[iso], attributes=clinical)
-
-observed_states = simulate(true_model, 100; max_cases=50, rng=rng)
-observed_sizes = chain_statistics(observed_states).size
-println("Observed $(length(observed_sizes)) chain sizes under isolation")
-println("Mean size: $(round(mean(observed_sizes), digits=1)), " *
-        "reaching the 50-case cap: $(count(>=(50), observed_sizes))")
-```
-
-With R = 2, isolation stops some chains early, but many still reach the cap.
-
-The model below estimates R from these sizes. Outbreaks still growing when they
-reach the cap are counted as "at least 50 cases" rather than exactly 50.
-This way the cap does not bias the estimate.
-
-```@example inference
-@model function intervention_model(data, iso, clinical)
-    R ~ LogNormal(0.5, 0.5)
-    model = ModelSpec(BranchingProcess(Poisson(R), Exponential(5.0));
-        interventions = [iso], attributes = clinical)
-    # n_sim: simulated chains per likelihood estimate. A fixed seed reuses the
-    # same random numbers for every value of R tried, so differences in the
-    # likelihood come from R and not from simulation noise.
-    data ~ chain_size_distribution(model;
-        max_cases = 50, n_sim = 100, rng = StableRNG(1))
-end
-
-# a random walk with standard deviation 0.1 on log R; the first 250 draws are
-# dropped while the walk moves away from its starting point
-posterior = sample(
-    StableRNG(13), intervention_model(observed_sizes, iso, clinical),
-    MH(fill(0.01, 1, 1)), 1000; discard_initial = 250, progress=false
-)
-println("True R = $true_R")
-summarise_posterior(posterior, :R)
-```
-
-Compare the credible interval with the true R printed above.
-
-!!! note "Choosing a sampler for simulated likelihoods"
-    A likelihood estimated by simulation is noisy. NUTS follows the slope of the
-    likelihood and cannot be used (Mooncake raises an error). Metropolis-Hastings (`MH`) needs
-    only likelihood values. `MH()` with no argument draws each proposal from the prior and accepts few of them; `MH(fill(0.01, 1, 1))` proposes a small step from the current value instead and mixes several times faster. Metropolis-Hastings is slower than NUTS and needs more draws, so check
-    convergence as above. The fit here is short. Its effective sample size is well below that guide. For an analysis that matters, run more iterations until the effective sample size is in the hundreds. To check `n_sim`, change the seed inside the model
-    (`StableRNG(1)` above) and refit: if the estimates move, increase `n_sim`.
-    Each likelihood evaluation runs `n_sim` simulations, and fitting takes
-    much longer than with an exact formula.
-
-    Changing the seed measures only the Monte Carlo noise. The simulated sizes are smoothed and their sparse upper tail is scored with a fitted geometric tail. This is approximate, and estimates can be biased at small `n_sim`. In a simulation-based calibration of this model, `n_sim = 100` with 1,000 iterations gave intervals that were too narrow: only 78% of the 90% intervals contained the true R. The fit here demonstrates the method and is not calibrated. Before trusting a fit, compare it with one from a larger `n_sim`, or with an exact formula where one exists.
-
-    For an analysis, use a larger `n_sim` (a few hundred) with more iterations, and check the intervals by simulation-based calibration.
-
-## Filtering an outbreak over time
-
-The fits above use a finished outbreak. To follow one as it unfolds, treat the outbreak as a state-space model: the latent state is the simulated outbreak, the dynamics advance it by one reporting interval, and each day's report is the data. [`outbreak_state_space`](@ref) builds that model for [SSMProblems.jl](https://github.com/TuringLang/SSMProblems.jl). Particle filters written against that interface run on it unchanged. The example below uses the bootstrap filter from [GeneralisedFilters.jl](https://github.com/TuringLang/GeneralisedFilters.jl). Each step continues a copy of the previous state with `simulate(model, state; max_time)`.
-
-!!! note
-    EpiBranch does not install SSMProblems; add it with `using Pkg; Pkg.add("SSMProblems")`. Loading it makes `outbreak_state_space` available. The extension works with SSMProblems 0.6 and 0.7.
-
-The outbreak below runs in a population of 500 with infections at rate 0.4 per infectious person per day and recovery at rate 0.2. Each case is reported with probability about one half, so the daily report is Poisson with mean half the new infections of the day, plus 0.1 to allow a report on a day with no new infections. `observe(t, state)` gives the distribution of the report on day `t`, reading the new infections off the state with the [`TransitionCount`](@ref) signal. The data are generated by stepping the dynamics and drawing each report from `observe`. This works the same on SSMProblems 0.6 and 0.7.
-
-```@example inference
-using SSMProblems, GeneralisedFilters
-
-make_model(rate) = ModelSpec(
-    HomogeneousProcess(transmission_rate = rate, population_size = 500);
-    progression = [Transition(:recovered; rate = 0.2, terminal = true)]
-)
-
-new_infections = TransitionCount(:infection)
-infectious = Prevalence(:infection, :recovered)
-observe(t, state) = Poisson(0.5 * new_infections(state, (t - 1.0, Float64(t))) + 0.1)
-
-# the prior starts the outbreak with 5 cases; `dt` is the step length in days
-truth = outbreak_state_space(make_model(0.4), observe; n_initial = 5)
-function simulate_outbreak(rng, ssm, n_days)
-    state = SSMProblems.simulate(rng, SSMProblems.prior(ssm))
-    true_infectious = Float64[]
-    reports = Int[]
-    for t in 1:n_days
-        state = SSMProblems.simulate(rng, SSMProblems.dyn(ssm), t, state)
-        push!(true_infectious, infectious(state, (t - 1.0, Float64(t))))
-        push!(reports, rand(rng, observe(t, state)))
-    end
-    return true_infectious, reports
-end
-
-true_infectious, reports = simulate_outbreak(StableRNG(11), truth, 20)
-println("Daily reports: ", reports)
-```
-
-`GeneralisedFilters.filter` runs a bootstrap filter with 100 particles over the reports. Each day it advances the simulated outbreaks with the dynamics, weights them by their fit to the report of that day and resamples. It returns the weighted particles after the last report and the log marginal likelihood of the reports. Filtering the first 5, 10, 15 and 20 days gives the weighted mean number of infectious cases on each of those days, which follows the rise in the true number although the filter never sees it. With only 100 particles it runs above the true number late on. More particles narrow that gap.
-
-```@example inference
-function filter_outbreak(rng, ssm, reports, n_days; n_particles = 100)
-    final, log_evidence = GeneralisedFilters.filter(
-        rng, ssm, GeneralisedFilters.BF(n_particles), reports[1:n_days]
-    )
-    w = GeneralisedFilters.get_weights(final)
-    n = [infectious(p.state, (n_days - 1.0, Float64(n_days))) for p in final.particles]
-    return sum(w .* n), log_evidence
-end
-
-days = 5:5:20
-filtered = [filter_outbreak(StableRNG(1), truth, reports, d)[1] for d in days]
-println("True infectious: ", true_infectious[days])
-println("Filtered mean:   ", round.(filtered; digits = 0))
-```
-
-The log marginal likelihood of the reports can be compared across parameter values. The estimate is noisy because it comes from a finite number of particles. Each rate below is therefore filtered three times.
-
-```@example inference
-for rate in (0.2, 0.3, 0.4, 0.5, 0.6)
-    ssm = outbreak_state_space(make_model(rate), observe; n_initial = 5)
-    estimates = [filter_outbreak(StableRNG(s), ssm, reports, 20)[2] for s in 1:3]
-    println("rate = $rate: log marginal likelihood ", round.(estimates; digits = 1))
-end
-```
-
-The likelihood is highest near the true rate of 0.4.
-
-## Gradients of simulated outcomes
-
-A gradient-based sampler needs the slope of what it samples, and a discrete
-simulated outcome — whether a contact is infected, how many secondary cases a
-draw gives — has none almost everywhere: nudge a parameter and the outcome
-stays the same until, at some threshold, it jumps. The Metropolis-Hastings sampler above therefore
-takes only a likelihood value, not its slope.
-[StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl) gives an
-*unbiased estimator* of the derivative of an expectation over a choice like
-this, without relaxing the model into something continuous, by tracking
-what a draw would have been under a hypothetical change to the parameter
-alongside the draw actually taken. Each estimate is noisy; only its average
-over many calls should match a reference derivative.
-
-!!! note
-    StochasticAD.jl is not installed with EpiBranch; add it with
-    `using Pkg; Pkg.add("StochasticAD")`. It is an experimental package,
-    checked so far only against the parts of the simulation below, not the whole
-    of `simulate`.
-
-StochasticAD overloads `rand` for `Poisson`, `Bernoulli`, `Binomial`, `Geometric` and `Categorical` distributions with a stochastic triple as parameter. A negative binomial offspring count is therefore written as its Gamma-Poisson mixture: a gamma-distributed rate that does not depend on the parameter, then a Poisson draw with mean `R` times that rate. Averaging many single-draw estimates gives the derivative of the mean offspring count with respect to R:
-
-```@example inference
-using StochasticAD
-
-function negbin_offspring(rng, R, k)
-    rate = rand(rng, Gamma(k, 1 / k))
-    return rand(rng, Poisson(R * rate))
-end
-
-R0, k0 = 2.5, 0.5
-rng_sad = StableRNG(1)
-negbin_grad = mean(
-    StochasticAD.derivative_estimate(R -> negbin_offspring(rng_sad, R, k0), R0)
-        for _ in 1:4000
-)
-println("d(mean offspring)/dR ≈ $(round(negbin_grad, digits = 2)) (exact: 1.0)")
-```
-
-The competing-risk draw decides whether host susceptibility, infector infectiousness or the leaky effect of an intervention blocks a transmission. It draws from `Bernoulli(prob)` instead of comparing a raw uniform against `prob`, so `prob` can be a `StochasticTriple`. That is not enough on its own, because StochasticAD refuses to branch on a triple and a decision such as `blocked == 0 ? 1.0 : 0.0` raises an error. The decision has to be written as arithmetic on the draw, here `1 - blocked`:
-
-```@example inference
-function contacts_surviving(rng, prob, n)
-    return sum(1 - rand(rng, Bernoulli(prob)) for _ in 1:n)
-end
-
-p0, n_contacts = 0.3, 2000
-rng_block = StableRNG(1)
-block_grad = mean(
-    StochasticAD.derivative_estimate(p -> contacts_surviving(rng_block, p, n_contacts), p0)
-        for _ in 1:300
-)
-println("d(# surviving)/dp ≈ $(round(block_grad, digits = 1)) (exact: $(-n_contacts))")
-```
-
-This section does not cover gradients of simulated outputs under interventions.
-For a gradient-based sampler, use the likelihood functions with Enzyme or
-Mooncake.
+The chain-size terms are exact, but `prob_concluded` enters as a mixture, `π P(X = x) + (1 − π) P(X ≥ x)`, that treats whether a cluster is over as an independent event. It is an approximation to the exact probability of the data, which also uses the time since the last case. Because `π` depends on `R` and `k`, compute it inside the model from the current parameter values. With interventions in the model, `seeds` and `prob_concluded` work too, and the likelihood is estimated by simulation.
 
 ## Clusters started by more than one case
 
@@ -591,6 +364,36 @@ summarise_posterior(posterior, :k)
 
 With 50 clusters the credible interval for k is wide; chain sizes hold less
 information about superspreading than offspring counts do.
+
+## Comparing data types
+
+Offspring counts and chain sizes from the same process should give similar
+estimates of R:
+
+```@example inference
+rng = StableRNG(42)
+true_R = 0.6
+
+# Offspring counts
+offspring_data = rand(rng, Poisson(true_R), 100)
+
+# Chain sizes
+model = BranchingProcess(Poisson(true_R))
+states = simulate(model, 200; rng=StableRNG(99))
+size_data = ChainSizes(chain_statistics(states).size)
+
+R_offspring = mean(offspring_data)  # for Poisson counts the MLE is the sample mean
+R_grid = 0.05:0.01:0.95
+R_chains = R_grid[argmax([loglikelihood(size_data, Poisson(R)) for R in R_grid])]
+println("From offspring counts: R=$(round(R_offspring, digits=2))")
+println("From chain sizes:     R=$(round(R_chains, digits=2))")
+println("True:                 R=$true_R")
+```
+
+The two estimates differ from each other and from the true value through
+sampling variation alone; with more data both would move closer to it. Because the log-likelihoods of
+independent datasets add up, you can also fit both together by adding the two
+`loglikelihood` values, or by putting both `~` lines in one Turing model.
 
 ## Watching long fits
 

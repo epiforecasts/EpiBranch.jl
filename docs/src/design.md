@@ -338,7 +338,7 @@ each evaluation is a noisy estimate, and the gradient of a single simulation is
 not a useful estimate of the gradient of the expected likelihood.
 Gradient-based samplers should therefore not be used with them; use
 gradient-free samplers (Metropolis–Hastings, particle methods) instead, as the
-[Inference](tutorials/inference.md) tutorial shows.
+[Fitting under interventions](tutorials/fitting-interventions.md) tutorial shows.
 
 ## Connection to survival analysis
 
