@@ -2663,7 +2663,8 @@ function _scaled_cumhazard(m::HazardScaling, kernel, origin, stop)
     # A window that closes before the effect starts has nothing to integrate,
     # and evaluating the factor there would read it before its start.
     boundary < stop || return before
-    stop < maximum(kernel) || return oftype(float(before), Inf)
+    stop < maximum(kernel) || isfinite(_cumhazard(kernel, stop)) ||
+        return oftype(float(before), Inf)
     during = if boundary < ending
         first(
             quadgk(

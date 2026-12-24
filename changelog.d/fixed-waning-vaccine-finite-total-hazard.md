@@ -1,0 +1,1 @@
+A waning vaccine no longer gives a log-likelihood of `-Inf` for a person who is never infected, if the hazard has an infinite maximum but a finite total (the mass-action schedule, or a `ProfileKernel` with an open-ended window).
