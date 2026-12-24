@@ -72,7 +72,7 @@ end
     )
     seeded = [4(h - 1) + 1 for h in 1:500]
     state = simulate(spec(0.005); rng = StableRNG(301), initial_cases = seeded)
-    data = household_infections(state, spec(0.005))
+    data = infections(state, spec(0.005))
     @test findall(data.seeded) == seeded
     grid = 0.003:0.0005:0.009
     αhat = grid[argmax([loglikelihood(data, spec(a)) for a in grid])]
@@ -86,7 +86,7 @@ end
         progression = prog
     )
     state = simulate(spec; rng = StableRNG(5), initial_cases = [1, 5])
-    data = household_infections(state, spec)
+    data = infections(state, spec)
     @test findall(data.seeded) == [1, 5]
     # Marked as index cases too, so a layout without the hazard conditions on them.
     @test all(data.is_index[[1, 5]])

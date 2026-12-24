@@ -8,7 +8,7 @@ using ADTypes: AutoMooncake
 # A minimal infection layer over an explicit contact structure, as a companion
 # package would define one: the fields the likelihood reads plus the structure.
 # A layer that also records the stretch a lapsing removal took each host out
-# for, which `household_infections`/`network_infections` put in `host_times`.
+# for, which `infections` puts in `host_times`.
 struct _GappedInfections{S} <: InfectionLayer
     structure::S
     infection_time::Vector{Float64}
@@ -1617,7 +1617,7 @@ end
             ),
         ]
     )
-    data = household_infections(simulate(spec; rng = rng), spec)
+    data = infections(simulate(spec; rng = rng), spec)
     @test data isa HouseholdInfections
     layout = EpiBranch.compile_contact_pairs(data)
     @test layout isa EpiBranch.ContactPairsLayout
@@ -1647,7 +1647,7 @@ end
             ),
         ]
     )
-    data = household_infections(simulate(spec; rng = rng), spec)
+    data = infections(simulate(spec; rng = rng), spec)
     mixed = HouseholdInfections(
         data.household_of, view(data.infection_time, :), data.infectious_time,
         data.removal_time, BitVector(data.is_index), data.community_end,
