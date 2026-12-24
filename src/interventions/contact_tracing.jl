@@ -558,7 +558,6 @@ function FlagOnly(; follow_up::Real = Inf)
     follow_up >= 0 || throw(ArgumentError("`follow_up` must not be negative, got $follow_up."))
     return FlagOnly(follow_up)
 end
-removes_source(::FlagOnly) = false
 function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
@@ -573,6 +572,7 @@ function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up)
     return nothing
 end
+removes_source(::FlagOnly) = false
 
 """Mark the contact as traced and apply no quarantine or isolation flag."""
 struct RecordOnly <: TraceAction end
