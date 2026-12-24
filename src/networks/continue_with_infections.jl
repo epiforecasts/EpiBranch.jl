@@ -577,6 +577,9 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
         end...
     )
+    # A group left out of the counts whose pending contacts all open after the
+    # step was never at risk in it.
+    filter!(((g, h),) -> h > 0 || haskey(counts, g), hazard)
     level = Dict(g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard)
     return (; level, hazard)
 end

@@ -606,6 +606,36 @@ end
     @test by_half.hazard[:low] + by_half.hazard[:high] ≈ zero_run.hazard[:all]
 end
 
+@testset "continue_with_infections! leaves out a group whose contacts open after the step" begin
+    steps = [
+        Transition(:onset; from = :infection, delay = 2.0),
+        Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+    ]
+    model = ModelSpec(
+        MixingProcess(;
+            population = Population([60, 60]), mixing_by = (:age_band,),
+            mixing = FrequencyDependent([2.0 0.5; 0.5 2.0]),
+            from = :onset, until = (:recovered,)
+        );
+        progression = steps
+    )
+    band = ind -> ind.state[:age_band]
+    state = simulate(model; n_initial = 3, max_time = 0.5, rng = StableRNG(1))
+    # Nobody is infectious before day 2, so no group is at risk by day 1.
+    early = continue_with_infections!(
+        model, copy(state), Dict{Int, Int}(); max_time = 1.0, group = band
+    )
+    @test isempty(early.hazard) && isempty(early.level)
+    named = continue_with_infections!(
+        model, copy(state), Dict(1 => 0); max_time = 1.0, group = band
+    )
+    @test named.hazard == Dict(1 => 0.0) && isnan(named.level[1])
+    later = continue_with_infections!(
+        model, copy(state), Dict{Int, Int}(); max_time = 3.0, group = band
+    )
+    @test all(>(0), values(later.hazard)) && all(==(0), values(later.level))
+end
+
 @testset "continue_with_infections! infectious from onset on a mixing model" begin
     steps = [
         Transition(:onset; from = :infection, delay = Gamma(2, 1)),
