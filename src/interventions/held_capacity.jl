@@ -236,8 +236,6 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
     # Release times are already sorted unless capacity breaks add times out of order.
     capacity isa Real || sort!(unique!(times))
     previous = NaN
-    # Candidates ascend, so the stays held at each one come from two pointers
-    # that only move forward. This skips the full check where the start is full.
     n_started = 0
     n_ended = 0
     for t in times
