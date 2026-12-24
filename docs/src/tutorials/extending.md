@@ -473,7 +473,7 @@ progression = [Transition(:recovered; delay = 5.0, terminal = true)]
 policy_model = ModelSpec(NetworkProcess(adjacency, policy_kernel);
     progression, interventions = [TwoCasePolicy()])
 policy_run = simulate(policy_model; initial_cases = [1], rng = Xoshiro(236))
-policy_data = network_infections(policy_run, policy_model)
+policy_data = infections(policy_run, policy_model)
 policy_records = record_kernel(policy_kernel, policy_run)
 pairwise_surv_loglik(policy_records, policy_data)
 ```
