@@ -55,6 +55,9 @@ run. Needs `ForwardDiff` loaded.
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
 
+A progression that reaches `:susceptible_again` is refused with an `ArgumentError`,
+because the record holds only the latest infection of each person.
+
 Returns a named tuple with `gradient`, its standard error `stderr`, the mean
 `outcome` as `value`, and the per-run `outcomes` and `scores` (a runs by
 parameters matrix).
@@ -97,6 +100,12 @@ function score_function_gradient(
     scores = Matrix{Float64}(undef, n_runs, length(θ))
     for i in 1:n_runs
         state = simulate(model; rng = Random.Xoshiro(seed + i), kwargs...)
+        _allows_reinfection(state) && throw(
+            ArgumentError(
+                "score_function_gradient does not support reinfection: the infection " *
+                    "record holds only the latest infection of each person"
+            )
+        )
         data = infections(state, model)
         outcomes[i] = outcome(state)
         scores[i, :] = _loglik_gradient(t -> loglikelihood(data, build(t)), θ)

@@ -178,6 +178,22 @@ _final_size(state) = count(ind -> isfinite(ind.infection_time), individuals(stat
         @test_throws ArgumentError score_function_gradient(build, [2.0], _final_size; n_runs = 3)
     end
 
+    @testset "a progression that allows reinfection is refused" begin
+        sirs = [
+            Transition(:recovered; from = :infection, delay = 4.0),
+            Transition(:susceptible_again; from = :recovered, delay = 3.0),
+        ]
+        adj = [[2], [1, 3], [2]]
+        homogeneous(θ) = HomogeneousProcess(; transmission_rate = θ[1], population_size = 12)
+        network(θ) = NetworkProcess(adj, Exponential(θ[1]))
+        for process in (homogeneous, network)
+            build(θ) = ModelSpec(process(θ); progression = sirs)
+            @test_throws "does not support reinfection" score_function_gradient(
+                build, [0.35], _final_size; n_runs = 3, max_generations = nothing
+            )
+        end
+    end
+
     @testset "build must return a ModelSpec" begin
         @test_throws ArgumentError score_function_gradient(θ -> 1.0, [2.0], _final_size; n_runs = 3)
     end
