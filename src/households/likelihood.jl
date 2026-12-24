@@ -97,7 +97,7 @@ end
 # `infection_layer_columns` reads each individual's live fields. A
 # progression reaching `:susceptible_again` moves those fields on to the
 # person's latest infection once a household race lets `HostImmunity`
-# reinfect them (see `_allows_reinfection` in EpiBranch's sellke.jl): the
+# reinfect them (see `_allows_reinfection` in EpiBranch's race_closing.jl): the
 # earlier episode is archived onto `episodes` instead, and neither this
 # layer nor `loglikelihood` reads it.
 function _warn_uncovered_episodes(state::SimulationState)
