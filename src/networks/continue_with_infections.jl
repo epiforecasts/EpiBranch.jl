@@ -439,12 +439,12 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
-            push!(infectors, target)
             # Tracing and ring vaccination read the contacts a route recorded.
             route isa _RecordedContacts && push!(
                 get!(route.kept, pick.infector, valtype(route.kept)()),
                 (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             )
+            push!(infectors, target)
             remaining[winner] -= 1
             store[winner].draw = NaN
         end
