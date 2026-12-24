@@ -34,6 +34,8 @@ in a population that mixes by group. [`NetworkProcess`](@ref),
 [`RoutedNetwork`](@ref) and [`HouseholdProcess`](@ref) spread infection over a
 fixed set of contacts. [`ModelSpec`](@ref) adds the rest of the scenario.
 
+### Branching processes
+
 ```@docs
 BranchingProcess
 Infectiousness
@@ -42,25 +44,50 @@ RenewalOffspring
 transmission_timing
 implied_R
 EpiBranch.MultiTypeOffspring
+```
+
+### Closed-population and mixing models
+
+```@docs
 HomogeneousProcess
 MixingProcess
 StratifiedContacts
+mixing_rate
+EpiBranch.ContactMatrixRate
+```
+
+### Reading contact matrices
+
+```@docs
 flatten_contacts
 contacts_from_table
-mixing_rate
 read_contacts
 ContactFileFormat
 CSVFormat
 NetCDFFormat
-EpiBranch.ContactMatrixRate
+```
+
+### Network and household models
+
+```@docs
 NetworkProcess
 RoutedNetwork
 HouseholdProcess
 household_sizes
 household_members
+```
+
+### Introduced cases
+
+```@docs
 IntroducedCases
 IntroductionHazard
 introductions
+```
+
+### Model specification
+
+```@docs
 ModelSpec
 single_type_offspring
 EpiBranch.has_single_type_law
@@ -386,6 +413,29 @@ containment_plot
 end_of_outbreak_plot
 ```
 
+## Offspring distributions
+
+Distributions for the number of people each case infects, which a [`BranchingProcess`](@ref) takes as its offspring distribution and the likelihoods in the Inference section fit.
+
+### Negative binomial
+
+```@docs
+NegBin
+```
+
+### Poisson mixtures
+
+```@docs
+PoissonLognormal
+PoissonWeibull
+```
+
+### Reproduction number varying between chains
+
+```@docs
+ClusterMixed
+```
+
 ## Closed-form results
 
 Results calculated exactly from the offspring distribution, without
@@ -425,19 +475,36 @@ chain_size_distribution
 Borel
 ```
 
-### Other chain-size distributions
+#### Chain-size distribution types
 
 These are returned by `chain_size_distribution` and are rarely built by hand.
 `GammaBorel` is the chain-size distribution for negative binomial offspring.
 `PoissonGammaChainSize` is the one for Poisson offspring whose mean varies
 between chains following a gamma distribution. `HittingTimeChainSize` is the
 exact chain-size distribution for any other discrete offspring law, from the
-hitting-time theorem.
+hitting-time theorem. `ChainSizeMixture` is the one for a reproduction number
+that varies between chains.
 
 ```@docs
 EpiBranch.GammaBorel
 EpiBranch.PoissonGammaChainSize
 EpiBranch.HittingTimeChainSize
+ChainSizeMixture
+Base.rand(::Random.AbstractRNG, ::ChainSizeMixture)
+```
+
+#### Chain-size distributions after observation
+
+These are the chain-size distributions seen through an [observation model](@ref "Observation models"), such as each case being reported with some probability or only chains of at least a given size being seen.
+
+```@docs
+ChainSizeLaw
+ThinnedChainSize
+Base.rand(::Random.AbstractRNG, ::ThinnedChainSize)
+TruncatedChainSize
+Base.rand(::Random.AbstractRNG, ::TruncatedChainSize)
+DetectedChainSize
+Base.rand(::Random.AbstractRNG, ::DetectedChainSize)
 ```
 
 ### A different offspring distribution for the index case
@@ -571,28 +638,6 @@ NoObservation
 MinimumSize
 ChainDetection
 observe
-ChainSizeLaw
-ThinnedChainSize
-Base.rand(::Random.AbstractRNG, ::ThinnedChainSize)
-TruncatedChainSize
-Base.rand(::Random.AbstractRNG, ::TruncatedChainSize)
-DetectedChainSize
-Base.rand(::Random.AbstractRNG, ::DetectedChainSize)
-```
-
-### Poisson mixtures
-
-```@docs
-PoissonLognormal
-PoissonWeibull
-```
-
-### Reproduction number varying between chains
-
-```@docs
-ClusterMixed
-ChainSizeMixture
-Base.rand(::Random.AbstractRNG, ::ChainSizeMixture)
 ```
 
 ### Pairwise survival likelihood
@@ -671,7 +716,6 @@ serial_interval
 ## Distribution helpers
 
 ```@docs
-NegBin
 scale_distribution
 incubation_linked_generation_time
 HazardKernel
@@ -684,6 +728,8 @@ EpiBranch.resolve
 
 The population is specified once and every model reads it.
 
+### Population types
+
 ```@docs
 Population
 NoPopulation
@@ -691,6 +737,8 @@ EpiBranch.SinglePopulation
 EpiBranch.GroupedPopulation
 EpiBranch.population
 ```
+
+### Mixing between groups
 
 How the groups of a population meet is a mixing value, which a
 [`BranchingProcess`](@ref) and a [`MixingProcess`](@ref) both take.
@@ -723,15 +771,71 @@ together.
 
 ### Writing a transmission model
 
+#### Core hooks
+
+```@docs
+TransmissionModel
+EpiBranch.draw_offspring
+EpiBranch.reads_settled_state
+generate_offspring
+contacts_of
+EpiBranch.model_generation_time
+EpiBranch.get_generation_time
+EpiBranch.transmission_time
+EpiBranch.transmission_risks
+EpiBranch.infectious_from
+EpiBranch.make_contact!
+susceptible_fraction
+```
+
+#### Setting up the state
+
 A transmission model defines [`initialise_state`](@ref EpiBranch.initialise_state)
 to set up its starting population. The helpers listed after it create the
 `SimulationState` and add the index cases.
+
+```@docs
+EpiBranch.initialise_state
+EpiBranch.new_state
+EpiBranch.add_individuals!
+EpiBranch.lazily_populate!
+EpiBranch.seed!
+EpiBranch.seed_observed_cases!
+EpiBranch.seed_candidates!
+EpiBranch.seeded_column
+realise!
+close_episode!
+```
+
+#### Running its own loop
 
 A model that runs its own simulation loop has two more to build on.
 [`simulate_once`](@ref EpiBranch.simulate_once) runs one outbreak with the
 modelling layers passed in rather than read off the model, and
 [`sellke_race!`](@ref EpiBranch.sellke_race!) settles one continuous-time race
 and brings the state's running totals back into line afterwards.
+
+```@docs
+EpiBranch.simulate_once
+EpiBranch.sellke_race!
+EpiBranch.infection_layer_fields
+EpiBranch.state_pair_kernel
+EpiBranch.merge_stretches
+```
+
+#### Community introductions
+
+```@docs
+EpiBranch.community_hazard_active
+EpiBranch.community_introduction_law
+EpiBranch.prepare_community_hazard
+EpiBranch.validate_community_hazard
+EpiBranch.validate_introductions
+EpiBranch.introduction_arrivals
+EpiBranch.check_finite_community_end
+```
+
+#### Components a model carries
 
 A process that has its own interventions, population characteristics,
 observation model, contact recorder or clinical progression, rather than
@@ -743,39 +847,6 @@ having them composed on with a [`ModelSpec`](@ref), defines
 [`EpiBranch.n_types`](@ref) the number of types of case a model has.
 
 ```@docs
-TransmissionModel
-EpiBranch.draw_offspring
-EpiBranch.reads_settled_state
-EpiBranch.simulate_once
-generate_offspring
-contacts_of
-EpiBranch.model_generation_time
-EpiBranch.transmission_time
-EpiBranch.transmission_risks
-EpiBranch.sellke_race!
-EpiBranch.infectious_from
-EpiBranch.make_contact!
-susceptible_fraction
-EpiBranch.initialise_state
-EpiBranch.new_state
-EpiBranch.add_individuals!
-EpiBranch.lazily_populate!
-EpiBranch.community_hazard_active
-EpiBranch.community_introduction_law
-EpiBranch.prepare_community_hazard
-EpiBranch.validate_community_hazard
-EpiBranch.validate_introductions
-EpiBranch.introduction_arrivals
-EpiBranch.seed_observed_cases!
-EpiBranch.check_finite_community_end
-EpiBranch.seed_candidates!
-EpiBranch.seeded_column
-EpiBranch.infection_layer_fields
-EpiBranch.state_pair_kernel
-EpiBranch.merge_stretches
-realise!
-EpiBranch.seed!
-close_episode!
 EpiBranch.interventions
 EpiBranch.attributes
 EpiBranch.observation
@@ -783,6 +854,12 @@ EpiBranch.recorder
 EpiBranch.progression
 EpiBranch.process
 EpiBranch.n_types
+EpiBranch.population_size
+```
+
+#### Fixed-population models
+
+```@docs
 EpiBranch.FixedPopulationProcess
 EpiBranch.process_window
 EpiBranch.honours_termination_controls
@@ -825,6 +902,8 @@ EpiBranch.honoured_without_should_stop
 
 ### Writing an intervention
 
+#### Hooks
+
 ```@docs
 EpiBranch.initialise_individual!
 EpiBranch.initialise_episode!
@@ -834,6 +913,14 @@ EpiBranch.trace_contacts!
 EpiBranch.admit_actions!
 EpiBranch.admit_trace_actions!
 EpiBranch.is_ring_hop
+EpiBranch.keep_active
+EpiBranch.reset!
+EpiBranch.required_fields
+```
+
+#### Traits and wrappers
+
+```@docs
 EpiBranch.traces_contacts
 EpiBranch.traces_source
 EpiBranch.removes_source
@@ -844,9 +931,13 @@ EpiBranch.discovers_actions
 EpiBranch.proposes_actions
 EpiBranch.has_competing_risk
 EpiBranch.supplies_contacts
-EpiBranch.keep_active
 EpiBranch.InterventionWrapper
 EpiBranch.wrapped_intervention
+```
+
+#### Competing risks
+
+```@docs
 EpiBranch.competing_risk
 Risk
 EpiBranch.HostSusceptibility
@@ -860,8 +951,12 @@ EpiBranch.standing_block
 EpiBranch.may_lapse
 EpiBranch.prevents_contact
 EpiBranch.infinite_draw_is_final
+```
+
+#### Recording effects on a case
+
+```@docs
 intervention_time
-EpiBranch.reset!
 EpiBranch.abort_infection!
 EpiBranch.infection_aborted_time
 EpiBranch.prevent_symptoms!
@@ -983,6 +1078,10 @@ EpiBranch.apply_observation!
 
 ### Pairwise likelihood building blocks
 
+The pieces a new hazard layer or removal rule uses to enter the [pairwise survival likelihood](@ref "Pairwise survival likelihood").
+
+#### Calendar time
+
 ```@docs
 EpiBranch.calendar_multiplier
 EpiBranch.next_calendar_break
@@ -991,6 +1090,11 @@ EpiBranch.calendar_bound
 EpiBranch.remaining_hazard
 EpiBranch.PiecewiseConstantCalendar
 EpiBranch.SmoothCalendar
+```
+
+#### Evaluating the likelihood
+
+```@docs
 EpiBranch.pair_kernel
 pairwise_surv_loglik_by_component
 pairwise_surv_loglik_hosts
@@ -1000,12 +1104,14 @@ EpiBranch.infection_likelihood_compatible
 EpiBranch.validate_infection_likelihood
 EpiBranch.infection_layer_columns
 EpiBranch.layer_host_times
+```
+
+#### Removal stretches
+
+```@docs
 EpiBranch.validate_removal_gap_keys
 EpiBranch.REMOVAL_STRETCHES_KEY
 EpiBranch.LEAKY_REMOVAL_STRETCHES_KEY
-EpiBranch.susceptibility_components
-EpiBranch.infectiousness_scaling
-EpiBranch.susceptibility_host_times
 EpiBranch.binding_release
 EpiBranch.removal_gap_host_times
 EpiBranch.removal_gap_host_times_withdrawn
@@ -1014,7 +1120,20 @@ EpiBranch.record_removal!
 EpiBranch.revise_removal!
 EpiBranch.withdraw_removal!
 EpiBranch.removal_stretches
+```
+
+#### Susceptibility and infectiousness
+
+```@docs
+EpiBranch.susceptibility_components
+EpiBranch.infectiousness_scaling
+EpiBranch.susceptibility_host_times
 EpiBranch.HazardScaling
+```
+
+#### Hosts and groups
+
+```@docs
 EpiBranch.contact_structure
 EpiBranch.followup_end
 EpiBranch.host_times
@@ -1023,24 +1142,4 @@ EpiBranch.ngroups
 EpiBranch.group
 EpiBranch.pairwise_reduce
 EpiBranch.condition_mask
-```
-
-### Internal functions
-
-These are documented for people working on the package itself. Three of them
-are part of the extension surface rather than internals, and are declared
-`public` in Julia's sense: `EpiBranch.get_generation_time`,
-`EpiBranch.population_size` and `EpiBranch.required_fields`. The rest are
-helpers the package may change at any time.
-
-```@docs
-EpiBranch.get_generation_time
-EpiBranch.population_size
-EpiBranch.logsumexp
-EpiBranch.required_fields
-EpiBranch._column_order
-EpiBranch._borel_logpdf
-EpiBranch._gammaborel_logpdf
-EpiBranch._chain_size_loglik
-EpiBranch._empirical_ll
 ```
