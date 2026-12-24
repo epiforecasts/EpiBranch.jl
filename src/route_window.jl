@@ -33,11 +33,10 @@ people in the network.
   `:infectious` when the natural history has a step to it, otherwise at
   infection.
 - `until` is the tuple of states that end the route; it closes at the
-  earliest of them, and defaults to `()`: unlike the structure-wide default of
-  `HomogeneousProcess` and the other processes, a route ends only on the states
-  it names. A state ends only the routes that list it, so a control
-  measure can end one route and leave another open. `from` and `until` are
-  stored together as `window`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow).
+  earliest of them, and defaults to `()`. A state ends only the routes that
+  list it, so a control measure can end one route and leave another open.
+  `from` and `until` are stored as `window`, an
+  [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow).
 - Isolation and quarantine after being traced end every route, as they end every
   [`Infectiousness`](@ref) window. To leave a route such as a household open,
   wrap the intervention in [`OnRoutes`](@ref) naming the routes it cuts.

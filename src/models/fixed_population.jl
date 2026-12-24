@@ -69,12 +69,6 @@ When an infectious window opens and closes: `from` is the state it opens at, or
 `nothing` to derive it from the progression with
 [`resolved_from`](@ref EpiBranch.resolved_from), and `until` the states, any of
 which closes it.
-
-`HomogeneousProcess`, `MixingProcess`, `NetworkProcess` and `HouseholdProcess`
-default `until` to `(:recovered, :died, :isolated)`, so that a recovery, a death or
-an isolation ends transmission without the caller listing them. A
-[`RouteWindow`](@ref) defaults to `()`, because each route names the states
-that end it and an unnamed route stays open until removal.
 """
 struct InfectiousWindow{N}
     from::Union{Symbol, Nothing}
@@ -88,8 +82,7 @@ InfectiousWindow(from, until) = InfectiousWindow(from, map(Symbol, Tuple(until))
 The state the infectious window opens at: `from` when it is a `Symbol`, otherwise
 [`infectious_from`](@ref EpiBranch.infectious_from) of `progression`. `window` is
 a `Symbol` or `nothing`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow),
-or a [`FixedPopulationProcess`](@ref EpiBranch.FixedPopulationProcess), whose
-window comes from [`process_window`](@ref EpiBranch.process_window).
+or a [`FixedPopulationProcess`](@ref EpiBranch.FixedPopulationProcess).
 """
 resolved_from(from::Union{Symbol, Nothing}, progression) = something(from, infectious_from(progression))
 resolved_from(w::InfectiousWindow, progression) = resolved_from(w.from, progression)

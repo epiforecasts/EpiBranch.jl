@@ -134,7 +134,7 @@ struct HouseholdProcess{K, I <: Tuple, N} <: FixedPopulationProcess
     household_of::Vector{Int}        # household_of[i] = household id of individual i
     members::Vector{Vector{Int}}     # members[h] = individual ids in household h
     kernel::K                        # within-household contact interval (required)
-    window::InfectiousWindow{N}      # when each host's infectious window opens and closes
+    window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
 end
 

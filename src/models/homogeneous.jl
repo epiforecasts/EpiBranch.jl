@@ -88,7 +88,7 @@ struct HomogeneousProcess{T <: Real, R <: Real, C, I <: Tuple, N} <: FixedPopula
     transmission_rate::R            # β
     calendar::C                    # nothing, or a schedule scaling β
     introductions::I               # IntroducedCases and IntroductionHazard
-    window::InfectiousWindow{N}    # when each host's infectious window opens and closes
+    window::InfectiousWindow{N}
 end
 
 function HomogeneousProcess(;

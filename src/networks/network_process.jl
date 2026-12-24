@@ -93,7 +93,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
 struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple, N} <: FixedPopulationProcess
     adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
-    window::InfectiousWindow{N}      # when each host's infectious window opens and closes
+    window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
 end
 
