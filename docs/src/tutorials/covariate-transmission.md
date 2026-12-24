@@ -369,7 +369,7 @@ the rule stays the same.
 
 ## A policy triggered during an outbreak
 
-Policies are often triggered by the outbreak itself, for example once cumulative cases reach a threshold. The rule sees such a policy through a date stored on each person, as `:policy_time` in the example below, and returns a calendar that switches rate on that date. Transmission before the policy keeps the old rate, and a policy that starts partway through someone's infectious period changes only the rest of that period. An intervention of your own records the date: [A policy that starts after the second case](@ref) gives a full example with the likelihood.
+Policies are often triggered by the outbreak itself, for example once cumulative cases reach a threshold. The rule sees such a policy through a date stored on each person, as `:policy_time` in the example linked here, and returns a calendar that switches rate on that date. Transmission before the policy keeps the old rate, and a policy that starts partway through someone's infectious period changes only the rest of that period. An intervention of your own records the date: [A policy that starts after the second case](@ref) gives a full example with the likelihood.
 
 In a household model, a policy can depend on cases in other households, and a
 vaccine dose limit can be shared between households, as a single stock or as
