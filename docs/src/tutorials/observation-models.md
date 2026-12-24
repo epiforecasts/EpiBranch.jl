@@ -7,7 +7,7 @@ An observation model is a type subtyping `ObservationModel` with up to two metho
 1. [`observe`](@ref)`(base_distribution, ::YourObservation)`, for closed-form results: return the distribution of observed chain sizes, given the distribution of true chain sizes. This is often a small new `DiscreteUnivariateDistribution`.
 2. `apply_observation!(::YourObservation, state, rng)`, for simulation: mark the observed cases on a finished simulation, by setting `:reported` on each case. Every simulation calls it, and the simulation-based chain-size likelihood counts only the cases it marks (`chain_statistics` still reports every infected case).
 
-Here chains larger than a cap are never observed, so the observed sizes follow the true chain-size distribution truncated at the cap and renormalised. This is truncation (chains above the cap are absent from the data), not censoring (where they would be recorded as "at least the cap").
+Here chains larger than a cap are never observed, so the observed sizes follow the true chain-size distribution truncated at the cap and renormalised.
 
 ```@example observation
 using EpiBranch
@@ -32,7 +32,6 @@ function Distributions.logpdf(d::CappedChainSize, n::Integer)
 end
 
 EpiBranch.observe(base, o::TruncatedAtSize) = CappedChainSize(base, o.cap)
-# A simulated case is observed if its whole chain is no larger than the cap.
 function EpiBranch.apply_observation!(o::TruncatedAtSize, state, rng)
     cases = filter(is_infected, individuals(state))
     chain_size = Dict{Int, Int}()
@@ -51,11 +50,11 @@ process = BranchingProcess(NegBin(0.8, 0.5))
  truncated_at_10 = loglikelihood(sizes, ModelSpec(process; observation = TruncatedAtSize(10))))
 ```
 
-Allowing for truncation raises the log-likelihood of these small chains, because chains above 10 cases could never have appeared in the data. No `loglikelihood` method is needed for the observation: `observe` returns a distribution and the package evaluates `logpdf` on it.
+No `loglikelihood` method is needed: the package evaluates `logpdf` on the distribution `observe` returns.
 
 ## Using it with a model
 
-An observation model is added to any transmission model with a `ModelSpec`, like the other parts, and the model stores and defines nothing for it:
+An observation model is added to any transmission model with a `ModelSpec`, like the other parts:
 
 ```julia
 simulate(ModelSpec(MyModel(...); observation = MinimumSize(2)))

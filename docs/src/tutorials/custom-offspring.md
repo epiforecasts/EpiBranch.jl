@@ -18,7 +18,7 @@ mixture_runs = simulate(BranchingProcess(zero_inflated, Exponential(5.0)), 200;
 (mean_R = mean(zero_inflated), contained = containment_probability(mixture_runs).proportion)
 ```
 
-The mean R is 0.6 × 3 = 1.8. A mixture like this works for simulation, but has no closed-form chain-size distribution.
+The mean R is 0.6 × 3 = 1.8. A mixture like this has no closed-form chain-size distribution.
 
 ## A distribution of your own
 
@@ -43,7 +43,7 @@ runs = simulate(BranchingProcess(batch, Exponential(5.0)), 200; max_cases = 200,
 containment_probability(runs).proportion
 ```
 
-The simulation calls `rand(rng, offspring)`, so a `rand` method is all it needs. The closed-form results have fallbacks for any discrete distribution, built from `logpdf` and `mean`:
+Simulation needs only `rand`. The closed-form results have fallbacks for any discrete distribution, built from `logpdf` and `mean`:
 
 ```@example offspring
 (extinction = extinction_probability(batch),
@@ -85,5 +85,3 @@ sizes = [r.cumulative_cases for r in simulate(model, 2000; max_cases = 500, rng 
 (simulated = mean(sizes .== 1), closed_form = pdf(chain_size_distribution(spec), 1),
  R = reproduction_number(model))
 ```
-
-[`ClusterMixed`](@ref) stores each chain's parameters on its index case and passes them down to every case in the chain through `parent_id`.
