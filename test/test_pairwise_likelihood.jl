@@ -1570,6 +1570,16 @@ end
         )
     )
 
+    stretched = RoutedInfections(
+        args...; community_end = 5.0,
+        host_times = NamedTuple{(EpiBranch.REMOVAL_STRETCHES_KEY,)}(
+            ([[(1.0, 2.0)], missing],)
+        )
+    )
+    @test_throws ArgumentError pairwise_surv_loglik(
+        windows, stretched; external_hazard = hazard
+    )
+
     seeded = RoutedInfections(args...; community_end = 5.0, seeded = [false, true])
     @test !any(EpiBranch.seeded_hosts(data))
     @test EpiBranch.seeded_hosts(seeded) == [false, true]

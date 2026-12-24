@@ -142,4 +142,39 @@ end
         )
         @test_throws ArgumentError loglikelihood(data, refused)
     end
+
+    @testset "isolation that ends or leaks and infectiousness efficacy match the pairwise route" begin
+        sir = [Transition(:recovered; from = :infection, delay = Exponential(3.0), terminal = true)]
+        attributes = clinical_presentation(incubation_period = Exponential(1.0))
+        effects = [
+            Isolation(delay = 0.5, duration = 1.0),
+            Isolation(delay = 0.5, duration = Inf, post_isolation_transmission = 0.4),
+            Isolation(delay = 0.5, duration = Inf),
+            MassVaccination(
+                leaky_efficacy = 0.0, infectiousness_efficacy = 0.5, eligibility_time = 0.0
+            ),
+        ]
+        for effect in effects
+            build(; kw...) = ModelSpec(
+                HomogeneousProcess(; transmission_rate = 1.5, population_size = 25, kw...);
+                attributes, progression = sir, interventions = [effect]
+            )
+            fast = build()
+            pairwise = build(; calendar = Steps([5.0], [1.0, 1.0]))
+            d = mass_action_infections(simulate(fast; rng = StableRNG(1), n_initial = 1), fast)
+            @test loglikelihood(d, fast) ≈ loglikelihood(d, pairwise)
+        end
+    end
+
+    @testset "MassActionHazard refuses what its schedule cannot count" begin
+        sir = [Transition(:recovered; from = :infection, delay = Exponential(3.0), terminal = true)]
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 1.5, population_size = 25);
+            attributes = clinical_presentation(incubation_period = Exponential(1.0)),
+            progression = sir, interventions = [Isolation(delay = 0.5, duration = 1.0)]
+        )
+        d = mass_action_infections(simulate(spec; rng = StableRNG(1), n_initial = 1), spec)
+        hazard = MassActionHazard(; transmission_rate = 1.5, population_size = 25)
+        @test_throws ArgumentError pairwise_surv_loglik(Exponential(1.0), d; external_hazard = hazard)
+    end
 end

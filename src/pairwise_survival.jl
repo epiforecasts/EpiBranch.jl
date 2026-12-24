@@ -1935,6 +1935,18 @@ function prepare_community_hazard(::MassActionHazard)
     )
 end
 
+_refuse_mass_action(::Any, _) = nothing
+function _refuse_mass_action(::MassActionHazard, what)
+    throw(
+        ArgumentError(
+            "MassActionHazard counts the infectious from infectious and removal " *
+                "times only, so it cannot represent $what. Use a pairwise kernel " *
+                "with the same rate, `Exponential(population_size / transmission_rate)`, " *
+                "as `loglikelihood` does for a `HomogeneousProcess`"
+        )
+    )
+end
+
 # The number infectious at calendar time t, population-wide, as a
 # piecewise-constant step function: `counts[1]` (always 0, nobody infectious
 # before the first window opens) up to `breaks[1]`, `counts[k + 1]` from
@@ -2052,6 +2064,8 @@ function mass_action_schedule(
 end
 
 function prepare_community_hazard(m::MassActionHazard, data::InfectionLayer)
+    _schedule_is_exact(data, nothing) ||
+        _refuse_mass_action(m, "an isolation that ends or leaks")
     return mass_action_schedule(m, data.infectious_time, data.removal_time)
 end
 
@@ -2101,6 +2115,7 @@ struct SumHazard{S <: Tuple}
     sources::S
 end
 SumHazard(sources...) = SumHazard(sources)
+_refuse_mass_action(s::SumHazard, what) = foreach(p -> _refuse_mass_action(p, what), s.sources)
 
 Base.:+(a::MassActionHazard, b::MassActionHazard) = SumHazard(a, b)
 Base.:+(a::MassActionHazard, b::SumHazard) = SumHazard(a, b.sources...)
@@ -2947,6 +2962,7 @@ function pairwise_reduce(
     extsrc, tfollow, T = _pairwise_setup(kernel, data, layout, external_hazard)
     mixtures = _host_mixtures(susceptibility, data, layout.sus_unique)
     scalings = _infector_scalings(susceptibility, data, layout, eachindex(layout.sus_unique))
+    scalings === nothing || _refuse_mass_action(external_hazard, "an infectiousness scaling")
     # A per-edge or covariate kernel's parameter type is only known at run time;
     # the function barrier keeps the passes type-stable.
     return _pairwise_surv_loglik(

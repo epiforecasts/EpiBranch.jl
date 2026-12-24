@@ -90,9 +90,11 @@ initial cases. For a `ModelSpec`, every component must declare
 passed as `susceptibility`.
 
 A [`HomogeneousProcess`](@ref) without a `calendar` is evaluated as
-a [`MassActionHazard`](@ref), in time linear in the population. Any other model
-is evaluated over every pair of members, at a cost of the number of infected
-members times the population size.
+a [`MassActionHazard`](@ref), in time linear in the population, unless the
+outbreak has an isolation that ends or leaks, or an infector whose
+infectiousness is scaled (such as by a vaccine's `infectiousness_efficacy`).
+Any other model is evaluated over every pair of members, at a cost of the
+number of infected members times the population size.
 """
 function Distributions.loglikelihood(
         data::MassActionInfections, model::HomogeneousProcess;
@@ -106,7 +108,30 @@ function Distributions.loglikelihood(
             data, (_, _) -> model.transmission_rate / N, model.calendar, susceptibility
         )
     end
+    _schedule_is_exact(data, susceptibility) ||
+        return _clique_loglik(
+        data, (_, _) -> model.transmission_rate / N, nothing, susceptibility
+    )
     return _homogeneous_loglik(data, model.transmission_rate, N, susceptibility)
+end
+
+# The fast path reads infectious and removal times only, so it misses ending
+# and leaky removals and scaled infectiousness.
+function _schedule_is_exact(data, susceptibility)
+    gaps = _removal_gaps(data)
+    if gaps !== nothing
+        for i in eachindex(data.infection_time)
+            any(s -> isfinite(s[2]), _host_stretches(gaps, i)) && return false
+            isempty(_host_leaky_stretches(gaps, i)) || return false
+        end
+    end
+    susceptibility === nothing && return true
+    for i in eachindex(data.infection_time)
+        isnan(data.infection_time[i]) && continue
+        infectiousness_scaling(susceptibility, _layer_host(data, i)) === nothing ||
+            return false
+    end
+    return true
 end
 
 function _homogeneous_loglik(data, β, N, susceptibility)
