@@ -4,6 +4,15 @@
 # a vaccination's change in susceptibility evaluated across every route, and
 # the error paths for what it does not yet evaluate.
 
+struct _CommunityShield <: EpiBranch.AbstractIntervention
+    route::Symbol
+end
+EpiBranch.has_effect(::_CommunityShield) = true
+EpiBranch.infection_likelihood_compatible(::_CommunityShield) = true
+EpiBranch.removal_gap_host_times(::_CommunityShield) = (:_community_shield,)
+EpiBranch.risk_applies(s::_CommunityShield, route) =
+    s.route === :any || (route !== nothing && route.name === s.route)
+
 # Households of `hs` as cliques, and a ring of community contacts (each
 # linked to its `k` nearest neighbours either side) over the same `nh * hs`
 # people.
@@ -228,6 +237,46 @@ end
             data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
             @test_throws ArgumentError loglikelihood(data, m)
         end
+    end
+
+    @testset "an OnRoutes naming every route is refused too" begin
+        hh, comm = _routed_adjacency(30, 4)
+        windows = [
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+            RouteWindow(:community; until = (:recovered,), kernel = Exponential(6.0), reach = comm),
+        ]
+        clinical = clinical_presentation(
+            incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+        )
+        iso = Isolation(delay = Exponential(1.5), test_sensitivity = 1.0, duration = Inf)
+        m = ModelSpec(
+            RoutedNetwork(windows); progression = _sir(10.0),
+            interventions = [OnRoutes(iso, (:household, :community))], attributes = clinical
+        )
+        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
+        @test_throws ArgumentError loglikelihood(data, m)
+    end
+
+    @testset "an intervention of its own that narrows risk_applies to one route is refused" begin
+        hh, comm = _routed_adjacency(30, 4)
+        windows = [
+            RouteWindow(:household; until = (:recovered,), kernel = Exponential(3.0), reach = hh),
+            RouteWindow(:community; until = (:recovered,), kernel = Exponential(6.0), reach = comm),
+        ]
+        clinical = clinical_presentation(
+            incubation_period = LogNormal(1.0, 0.3), prob_asymptomatic = 0.0
+        )
+        function build(iv)
+            m = ModelSpec(
+                RoutedNetwork(windows); progression = _sir(10.0),
+                interventions = [iv], attributes = clinical
+            )
+            return m, routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
+        end
+        m, data = build(_CommunityShield(:community))
+        @test_throws ArgumentError loglikelihood(data, m)
+        m, data = build(_CommunityShield(:any))
+        @test isfinite(loglikelihood(data, m))
     end
 
     @testset "a leaky isolation thins every route's hazard in the likelihood" begin
