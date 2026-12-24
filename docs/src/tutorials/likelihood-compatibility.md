@@ -146,7 +146,7 @@ EpiBranch.binding_release(::Shielding) = true
 EpiBranch.infection_likelihood_compatible(::Shielding) = true
 ```
 
-`infections` then records the key and merge
+`infections` then records the key and merges
 it with every other removal's stretches, and `loglikelihood(data, spec)` leaves
 out exactly the days the simulation blocked.
 
