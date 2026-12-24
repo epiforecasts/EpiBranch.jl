@@ -236,8 +236,11 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
     # Release times are already sorted unless capacity breaks add times out of order.
     capacity isa Real || sort!(unique!(times))
     previous = NaN
-    n_started = 0
-    n_ended = 0
+    isempty(times) && return nothing
+    # Start the sweep at the first candidate, so its cost follows the stays
+    # between candidates rather than every stay on the resource.
+    n_started = Base.searchsortedlast(occ.starts, first(times))
+    n_ended = Base.searchsortedlast(occ.ends, first(times))
     for t in times
         t == previous && continue
         previous = t
