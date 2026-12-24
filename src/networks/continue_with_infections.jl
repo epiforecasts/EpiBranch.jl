@@ -400,6 +400,8 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
+_can_contact(process, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
@@ -443,6 +445,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
+    all_ivs = Tuple(interventions(model))
+    positions = _member_positions(original.members)
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
@@ -548,11 +552,14 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
-            # Tracing and ring vaccination read the contacts a route recorded.
-            route isa _RecordedContacts && push!(
-                get!(route.kept, individuals(state)[target].parent_id, valtype(route.kept)()),
-                (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
-            )
+            # Tracing and ring vaccination read the contacts a route recorded. The infector
+            # settled before the contact was drawn, so tracing is offered it here.
+            if route isa _RecordedContacts
+                parent = individuals(state)[target].parent_id
+                contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+                push!(get!(route.kept, parent, valtype(route.kept)()), contact)
+                _trace_contacts_of!(state, all_ivs, positions, route, parent, (contact,))
+            end
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)

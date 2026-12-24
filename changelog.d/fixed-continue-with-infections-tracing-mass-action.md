@@ -1,0 +1,1 @@
+Contact tracing on a mass-action model (`HomogeneousProcess`, `MixingProcess`) follows the infections placed by `continue_with_infections!` from their infectors, whether the infector was infected before the pause or in the step, and the infections a later `simulate(model, state; max_time)` adds. Infections given as `(id, time, infector)` work on these models.

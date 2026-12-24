@@ -81,7 +81,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         levels = continue_with_infections!(
             tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
         )
-        @test levels[:all] > 0
+        @test levels.level[:all] > 0
         route = state.continuation.rts[1][2]
         for ind in individuals(state)
             is_infected(ind) && ind.id ∉ before || continue
@@ -500,6 +500,47 @@ end
             @test carried[end] >= length(before) + 7
         end
         @test maximum(carried) > 40
+    end
+
+    @testset "tracing at probability 1 reaches every infection from its infector" begin
+        traced = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        function from_infector(state, ids)
+            people = individuals(state)
+            return all(id -> people[id].parent_id in people[id].state[:tracers], ids)
+        end
+        for seed in 1:4, given in (false, true)
+            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            if given
+                infector = minimum(before)
+                a, b, c = [id for id in 100:200 if id ∉ before][1:3]
+                infections = [
+                    (id = a, time = 3.0, infector = infector),
+                    (id = b, time = 3.5, infector = a),
+                    (id = c, time = 3.8, infector = infector),
+                ]
+                continue_with_infections!(traced, state, infections; max_time = 4.0)
+            else
+                continue_with_infections!(
+                    traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
+                )
+            end
+            during = infected_ids(state)
+            new = collect(setdiff(during, before))
+            @test !isempty(new)
+            @test from_infector(state, new)
+            simulate(traced, state; max_time = 7.0)
+            later = collect(setdiff(infected_ids(state), during))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
     end
 
     @testset "other blocks are refused" begin
