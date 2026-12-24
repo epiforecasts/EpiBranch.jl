@@ -599,19 +599,24 @@ end
     )
     @test one.hazard[:all] > 0
     @test one.level[:all] ≈ 1 / one.hazard[:all]
-    # A group left out of the counts, and a step with no given infections.
-    halves = ind -> ind.id <= n ÷ 2 ? :low : :high
+    # A group left out of the counts. Every neighbour of an odd id is even, so the
+    # one person infected in the step adds contacts with the group left out, from
+    # their time of infection.
+    parity = ind -> isodd(ind.id) ? :odd : :even
     left_out_state = copy(state)
     left_out = continue_with_infections!(
-        model, left_out_state, Dict(:low => 1); max_time = 5.0, group = halves
+        model, left_out_state, Dict(:odd => 1); max_time = 5.0, group = parity
     )
-    # The one person infected in the step, in the low half, adds contacts with the
-    # high half from their time of infection.
     after = individuals(left_out_state)
     new = only(i for i in after if is_infected(i) && !is_infected(at_pause[i.id]))
+    even(infectors) = reference(infectors, iseven)
+    added = even([(new.id, new.infection_time)])
+    @test added > 0
+    @test left_out.hazard[:even] ≈ even(infected) + added
+    @test left_out.level[:even] == 0.0
+    # A step with no given infections.
+    halves = ind -> ind.id <= n ÷ 2 ? :low : :high
     high(infectors) = reference(infectors, >(n ÷ 2))
-    @test left_out.hazard[:high] ≈ high(infected) + high([(new.id, new.infection_time)])
-    @test left_out.level[:high] == 0.0
     none = NamedTuple{(:id, :time, :infector), Tuple{Int, Float64, Int}}[]
     empty_step = continue_with_infections!(model, copy(state), none; max_time = 5.0)
     @test empty_step.level[:all] == 0.0
