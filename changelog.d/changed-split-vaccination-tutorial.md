@@ -1,0 +1,1 @@
+The vaccination tutorial is four pages: "Ring vaccination", "Mass and group vaccination", "Vaccine effects" and "Dose schedules and refusal". The "Interventions with budgets and schedules" page is a table on the mass and group vaccination page.

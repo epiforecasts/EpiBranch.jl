@@ -4,7 +4,7 @@ How much do isolating cases and tracing their contacts reduce the chance that
 an outbreak takes off? This page builds up from no interventions to isolation,
 contact tracing and interventions that start part-way through an outbreak, and
 compares the probability that each scenario is contained. Vaccination is on
-the next page, [Vaccination](vaccination.md).
+the next page, [Ring vaccination](ring-vaccination.md).
 
 Each case infects its secondary cases at times drawn from the generation time
 distribution, counted from the case's own infection: infectiousness starts at
@@ -355,7 +355,7 @@ and compare with its result.
 
 Whether a scheduled isolation or contact tracing reaches a case is checked
 against the action's own day, not the case's infection time, exactly as a
-scheduled [vaccination](vaccination.md)'s dose is. With testing from day 10,
+scheduled [vaccination](mass-vaccination.md)'s dose is. With testing from day 10,
 someone whose isolation would fall on day 9 is never isolated, but someone
 infected on day 8, with symptom onset on day 9 and a 2-day delay putting
 their isolation on day 11, is isolated after all: the policy reaches them
