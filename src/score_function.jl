@@ -53,11 +53,12 @@ log-likelihood of the simulated infection record.
 
 `build(θ)` returns a `ModelSpec` of a `NetworkProcess` or `HouseholdProcess`
 for which [`infection_likelihood_compatible`](@ref) holds. `outcome(state)`
-returns a real number. `kwargs` go to `simulate`, except that `max_time` and
-`max_cases` are refused: they censor the record, which the likelihood does not
-model. Throws an `ArgumentError` if a parameter enters an intervention other than
-a vaccination (for example its delay), or if the score of a parameter is zero in every
-run. Needs `ForwardDiff` loaded.
+returns a real number. `kwargs` go to `simulate`, except that `max_time`,
+`max_cases`, `max_generations` and `stopping_rules` are refused: they censor the
+record, which the likelihood does not model. Throws an `ArgumentError` if a
+parameter enters an intervention other than a vaccination (for example its
+delay), the progression or the attributes, or if the score of a parameter is
+zero in every run. Needs `ForwardDiff` loaded.
 
 Run `i` uses `Xoshiro(seed + i)`, so the same `seed` gives common random
 numbers at every `θ`. Each component has its own control variate.
@@ -71,7 +72,7 @@ function score_function_gradient(
         n_runs::Integer = 1000, seed::Integer = 1, kwargs...
     )
     n_runs >= 2 || throw(ArgumentError("n_runs must be at least 2"))
-    for key in (:max_time, :max_cases)
+    for key in (:max_time, :max_cases, :max_generations, :stopping_rules)
         get(kwargs, key, nothing) === nothing || throw(
             ArgumentError(
                 "score_function_gradient does not support `$key`: the likelihood treats " *
@@ -89,7 +90,8 @@ function score_function_gradient(
         # Step the other way if `θ[j]` sits at the upper edge of its domain.
         perturbed = try
             build(θj)
-        catch
+        catch err
+            err isa Union{DomainError, ArgumentError} || rethrow()
             θj[j] = θ[j] - step
             build(θj)
         end
@@ -97,6 +99,15 @@ function score_function_gradient(
             ArgumentError(
                 "parameter $j enters an intervention, whose density the likelihood " *
                     "of the infection record does not include"
+            )
+        )
+        (
+            _same_fields(perturbed.progression, model.progression) &&
+                _same_fields(perturbed.attributes, model.attributes)
+        ) || throw(
+            ArgumentError(
+                "parameter $j enters the progression or the attributes, whose density " *
+                    "the likelihood of the infection record does not include"
             )
         )
     end

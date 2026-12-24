@@ -1,0 +1,1 @@
+`score_function_gradient` now refuses `stopping_rules`, `max_generations` and a parameter that enters the progression or the attributes, and retries a perturbation with the step reversed only after a `DomainError` or `ArgumentError` from `build`.
