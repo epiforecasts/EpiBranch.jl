@@ -1,13 +1,13 @@
 # Choosing an inference method
 
-Start from what you have, then ask whether the model has interventions. Each leaf of the tree is the tutorial for that method.
+Start from what you have, then ask whether the model has interventions.
 
 **What do you have?**
 
 - **Offspring counts, chain sizes or chain lengths**
   - Interventions in the model?
-    - No: [Estimating R and k from counts and chain sizes](inference.md). The likelihood is exact, so maximum likelihood and NUTS both work. [Likelihood of chain data](chain-likelihood.md) covers under-reporting, size classes and other forms of chain data.
-    - Yes: [Fitting under interventions](fitting-interventions.md). The likelihood is simulated, so use a sampler that tolerates noise.
+    - No: [Estimating R and k from counts and chain sizes](inference.md). Exact likelihood, with maximum likelihood or NUTS. [Likelihood of chain data](chain-likelihood.md) covers under-reporting, size classes and other forms of chain data.
+    - Yes: [Fitting under interventions](fitting-interventions.md). Simulated likelihood, so use a sampler that tolerates noise.
 - **Infection times in households**
   - Infection times observed: [The pairwise likelihood](@ref) with NUTS.
   - Infection times unobserved, symptom onsets only: [Fitting household data with unobserved infection times](household-fitting-unobserved.md), with a slice sampler or Metropolis-within-Gibbs.
