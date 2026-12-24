@@ -50,6 +50,7 @@ makedocs(;
             "Inference" => [
                 "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Estimating R and k from counts and chain sizes" => "tutorials/inference.md",
+                "Covariates, truncation and several index cases" => "tutorials/offspring-extensions.md",
                 "Likelihood of chain data" => "tutorials/chain-likelihood.md",
                 "Fitting under interventions" => "tutorials/fitting-interventions.md",
                 "Fitting household data" => "tutorials/household-fitting.md",
