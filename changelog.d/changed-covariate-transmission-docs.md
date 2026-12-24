@@ -1,0 +1,1 @@
+The covariate and time-varying transmission tutorial opens with a 1,000-person outbreak that shows the effect of a covariate and of a policy. The two-peak calendar and the outbreak-triggered policy moved to the extension reference and to "Writing an intervention".

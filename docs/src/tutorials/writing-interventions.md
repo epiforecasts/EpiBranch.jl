@@ -821,6 +821,49 @@ model built without that attribute now stops at the start with an error
 naming it, instead of leaving the border open for the whole run with nothing
 to say why.
 
+## Policy triggered by the outbreak
+
+A policy that starts when the outbreak reaches a threshold needs an intervention that records the start date and a transmission rule that reads it.
+Here the policy starts half a day after the second case is infected, and cuts the rate of infectious contact from 0.4 to 0.1 per day.
+Transmission before the policy keeps the old rate.
+For the rules a `PairKernel` follows, see [Covariates and time-varying transmission](covariate-transmission.md).
+
+1. `struct TwoCasePolicy <: AbstractIntervention end` defines an intervention with no parameters.
+2. `EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)` is run for each case once its infection time is known. For the second case, it records the policy start, its infection time plus half a day, on every person as `:policy_time`.
+3. The rule reads `:policy_time` from the susceptible's record. Before any policy date is set it returns a rate of 0.4 per day; afterwards it returns a calendar that switches from 0.4 to 0.1 on the policy date.
+
+```@example policy
+using EpiBranch, Distributions, Random
+
+struct TwoCasePolicy <: AbstractIntervention end
+function EpiBranch.resolve_individual!(::TwoCasePolicy, ind, state)
+    state.cumulative_cases == 2 || return nothing
+    for person in individuals(state)
+        person.state[:policy_time] = ind.infection_time + 0.5
+    end
+    return nothing
+end
+
+policy_state(ind) = (date = get(ind.state, :policy_time, Inf)::Float64,)
+function policy_contact(context, source, target)
+    isfinite(target.date) || return Exponential(1 / 0.4)
+    return (profile = Exponential(1.0), calendar = Steps([target.date], [0.4, 0.1]))
+end
+policy_kernel = PairKernel(policy_contact; state = policy_state, watches = (:policy_time,))
+
+adjacency = [[2, 3], [1, 3], [1, 2]]
+progression = [Transition(:infectious; delay = 0.75),
+    Transition(:recovered; from = :infectious, delay = 5.0, terminal = true)]
+policy_model = ModelSpec(NetworkProcess(adjacency, policy_kernel);
+    progression, interventions = [TwoCasePolicy()])
+policy_run = simulate(policy_model; initial_cases = [1], rng = Xoshiro(236))
+policy_data = network_infections(policy_run, policy_model)
+policy_records = record_kernel(policy_kernel, policy_run)
+pairwise_surv_loglik(policy_records, policy_data)
+```
+
+A run in which no policy is ever triggered follows the same distribution as the rule without the policy.
+
 ## Capacity limits
 
 [`CapacityConstrained`](@ref) limits how many actions an intervention can take
