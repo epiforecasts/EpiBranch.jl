@@ -1,6 +1,6 @@
 # Custom vaccination
 
-This page is for a vaccination the built-in ones do not cover: a campaign aimed at a group of your own, or a vaccine whose protection does not fit the [`VaccineEffect`](@ref) parameters. It assumes the [guide to writing an intervention](writing-interventions.md).
+This page is for a vaccination the built-in ones do not cover: a campaign aimed at a group of your own, or a vaccine with protection that does not fit the [`VaccineEffect`](@ref) parameters. It assumes the [guide to writing an intervention](writing-interventions.md).
 
 A new vaccination differs from the built-in ones in whom it reaches and when.
 What a dose does once given (`leaky_efficacy`, `all_or_nothing_efficacy`,
@@ -120,7 +120,7 @@ stores the draw.
 
 ## A custom vaccine effect
 
-[`VaccineEffect`](@ref) is the built-in [`AbstractVaccineEffect`](@ref). A vaccine whose protection does not fit its parameters has an effect type of its own, which any of [`MassVaccination`](@ref), [`RingVaccination`](@ref) and [`GroupVaccination`](@ref) takes through `effect`. It defines two hooks, and the built-in effect is written with the same two:
+[`VaccineEffect`](@ref) is the built-in [`AbstractVaccineEffect`](@ref). A vaccine with protection that does not fit its parameters needs an effect type of its own, which any of [`MassVaccination`](@ref), [`RingVaccination`](@ref) and [`GroupVaccination`](@ref) takes through `effect`. It defines two hooks, and the built-in effect is written with the same two:
 
 - [`EpiBranch.draw_protection`](@ref)`(effect, rng, ind)` returns what is drawn for a person when the dose is given. It is stored on the person and handed to the second hook, so draw everything random per person here, once.
 - [`EpiBranch.blocked_probability`](@ref)`(effect, draw, dt)` returns the probability that an exposure `dt` days after the dose is blocked, given that draw.
@@ -210,7 +210,7 @@ end
 ]
 ```
 
-To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It returns the same protection as a mixture over the draw, written as hazard scalings from the immunity time recorded at the dose. The peak here is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling whose factor `dt -> 1 - protection` follows the titre for that peak. The block also defines `infectiousness_scaling`, explained after it:
+To fit the effect with a likelihood, add a method of [`EpiBranch.susceptibility_components`](@ref) for it. It returns the same protection as a mixture over the draw, written as hazard scalings from the immunity time recorded at the dose. The peak here is continuous, so the mixture is a grid of its quantiles, each with equal weight and a scaling with factor `dt -> 1 - protection` that follows the titre for that peak. The block also defines `infectiousness_scaling`, explained after it:
 
 ```@example interventions_dev
 function EpiBranch.susceptibility_components(e::TitreEffect, host; n = 100)
@@ -255,4 +255,4 @@ The effect on infectiousness has its own method, [`EpiBranch.infectiousness_scal
 
 ## Protection that varies between people
 
-The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. It can then be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
+The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine with per-exposure protection `1 - x`, where `x ~ Beta(0.27, 0.49)`, is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. It can then be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
