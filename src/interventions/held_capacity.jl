@@ -236,9 +236,20 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
     # Release times are already sorted unless capacity breaks add times out of order.
     capacity isa Real || sort!(unique!(times))
     previous = NaN
+    # Candidates ascend, so the stays held at each one come from two pointers
+    # that only move forward. This skips the full check where the start is full.
+    n_started = 0
+    n_ended = 0
     for t in times
         t == previous && continue
         previous = t
+        while n_started < length(occ.starts) && occ.starts[n_started + 1] <= t
+            n_started += 1
+        end
+        while n_ended < length(occ.ends) && occ.ends[n_ended + 1] <= t
+            n_ended += 1
+        end
+        n_started - n_ended + 1 <= _capacity_at(capacity, t) || continue
         _fits_stay(capacity, occ, t, t + duration) || continue
         return InterventionAction(action.individual, t, action.effect!, action.claim!)
     end
