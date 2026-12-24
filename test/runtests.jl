@@ -145,6 +145,7 @@ const TEST_GROUPS = (
         "test_household_final_status_likelihood.jl",
         "test_household_pair_kernels.jl",
         "test_profile_kernel.jl",
+        "test_incomplete_family_ad.jl",
         "test_score_function.jl",
     ],
     reactant = [
