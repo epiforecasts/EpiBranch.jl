@@ -795,9 +795,14 @@ EpiBranch.required_transitions(::_AnyPositiveTest) = (Testing,)
 @testset "Isolation triggers declare the transitions they need" begin
     @test EpiBranch.required_transitions(AfterSymptomOnset()) == ()
     @test EpiBranch.required_transitions(AfterPositiveTest()) == (Testing => :test,)
-    @test EpiBranch.required_transitions(AfterSymptomOnset() | AfterPositiveTest()) == (Testing => :test,)
+    @test EpiBranch.required_transitions(AfterSymptomOnset() & AfterPositiveTest()) == (Testing => :test,)
+    # Either part of `|` can isolate alone, so only a shared need is a need.
+    @test EpiBranch.required_transitions(AfterSymptomOnset() | AfterPositiveTest()) == ()
+    @test EpiBranch.required_transitions(
+        AfterPositiveTest() | (AfterSymptomOnset() & AfterPositiveTest())
+    ) == (Testing => :test,)
     @test EpiBranch.required_transitions(AfterSymptomOnset() & AfterSymptomOnset()) == ()
-    @test EpiBranch.required_transitions(_AnyPositiveTest() | AfterPositiveTest(name = :pcr)) ==
+    @test EpiBranch.required_transitions(_AnyPositiveTest() & AfterPositiveTest(name = :pcr)) ==
         (Testing, Testing => :pcr)
 
     iso(trigger) = Isolation(delay = 1.0, duration = Inf, trigger = trigger)
@@ -813,8 +818,11 @@ EpiBranch.required_transitions(::_AnyPositiveTest) = (Testing,)
     testing = Testing(assay = Assay(value = load -> 40.0, detect = 2.0), delay = 1.0)
     @test_throws ArgumentError ModelSpec(model; interventions = [iso(_AnyPositiveTest())])
     @test_throws ArgumentError ModelSpec(
-        model; interventions = [Scheduled(iso(_AnyPositiveTest() | AfterSymptomOnset()); start_time = 5.0)]
+        model; interventions = [Scheduled(iso(_AnyPositiveTest() & AfterSymptomOnset()); start_time = 5.0)]
     )
+    @test ModelSpec(
+        model; interventions = [iso(AfterSymptomOnset() | AfterPositiveTest())]
+    ) isa ModelSpec
     @test ModelSpec(model; interventions = [iso(_AnyPositiveTest())], progression = [testing]) isa ModelSpec
     @test ModelSpec(model; interventions = [iso(AfterSymptomOnset())]) isa ModelSpec
 end

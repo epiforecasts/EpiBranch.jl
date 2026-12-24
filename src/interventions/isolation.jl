@@ -177,8 +177,11 @@ required_fields(t::AfterPositiveTest) = [Symbol(t.name, :_time), Symbol(t.name, 
 
 required_transitions(::IsolationTrigger) = ()
 required_transitions(t::AfterPositiveTest) = (Testing => t.name,)
-required_transitions(t::Union{FirstOf, LastOf}) =
+required_transitions(t::LastOf) =
     Tuple(unique(Iterators.flatten(required_transitions(c) for c in t.triggers)))
+# Each part can start the isolation alone, so only what every part needs is needed.
+required_transitions(t::FirstOf) =
+    Tuple(mapreduce(c -> collect(Any, required_transitions(c)), intersect, t.triggers))
 
 """
     AtTestTime(f)
