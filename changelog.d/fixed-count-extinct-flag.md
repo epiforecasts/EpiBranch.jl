@@ -1,0 +1,1 @@
+The `extinct` flag of a count-level state cut at `max_time` is set only when no infection from the cases so far can still be due. An extinct state therefore gains no cases when continued, and a state is flagged extinct less often at an early cut; `containment_probability` is unchanged.
