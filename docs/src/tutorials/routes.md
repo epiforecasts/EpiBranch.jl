@@ -12,15 +12,15 @@ RouteWindow(name; from = nothing, until = (), kernel, reach = name,
 ```
 
 - `from` is the state at which the route's infectiousness begins. `:infection` opens it at infection; any other state opens it at that state's `<state>_time`. The default, `nothing`, takes the start the model works out from its progression. A route whose `from` state is never reached contributes nothing: a case who recovers never opens a funeral route.
-- `until` names the states that end the route, which closes at the earliest of their times. **A state listed by one route and not another ends only the first.** This is how a control measure cuts one route and leaves another.
+- `until` names the states that end the route, which closes at the earliest of their times. A state listed by one route and not another ends only the first. This is how a control measure cuts one route and leaves another.
 - `kernel` is the route's contact-interval distribution, measured from when the route opens.
-- `reach` says whom the route reaches; the model turns it into the route's contacts, since only the model knows its own structure.
+- `reach` says whom the route reaches. The model turns it into the contacts of the route, because only the model knows its own structure.
 - `contacts_from` is the state from which the people the route reaches count as the case's contacts for tracing. The default, `:infection`, suits a standing relationship such as a household. A funeral route sets `contacts_from = :died`, so its contacts are traced only if the funeral took place before the route was cut. This is separate from `from`: a route whose infectiousness starts at onset still reaches the same household from infection.
 - `traceable` is the probability that a case can name a contact made on the route. People can name the people they live with but not strangers they stood next to. A household route therefore keeps the default `1.0`, and an anonymous community route might use `0.0`. `true` and `false` also work, as `1.0` and `0.0`.
 
 ## Traceability and contact tracing
 
-Naming and tracing are two steps. A route's `traceable` is the chance that the case can identify a contact at all. The tracing intervention's own probability (its `TraceRate`) is the chance that the programme then reaches a contact it has been told about. A contact is traced only if both succeed, and the probabilities multiply: with a community route at `traceable = 0.5` and a tracing probability of `0.8`, 40% of the contacts a case meets only in the community are traced. Set each probability for what it describes. A limit on naming belongs in `traceable` alone; counting it again in the tracing probability would reduce tracing twice.
+Naming and tracing are two steps. The `traceable` value of a route is the chance that the case can identify a contact at all. The probability set on the tracing intervention (its `TraceRate`) is the chance that the programme then reaches a contact it has been told about. A contact is traced only if both succeed, and the probabilities multiply: with a community route at `traceable = 0.5` and a tracing probability of `0.8`, 40% of the contacts a case meets only in the community are traced. Set each probability for the step it describes. A limit on naming belongs in `traceable` alone; counting it again in the tracing probability would reduce tracing twice.
 
 `traceable` is applied only by the `contacts` function the model passes to [`sellke_race!`](@ref EpiBranch.sellke_race!). [`route_contacts`](@ref EpiBranch.route_contacts) builds it from the `(window, targets)` pairs and a function returning the people a case meets on each route. A contact met on several routes is drawn once, named with the highest `traceable`, and traced from the earliest time among the routes that named it.
 
@@ -37,7 +37,7 @@ end
 
 ## Cutting a route by an intervention
 
-Other states that end a route come from the natural history, but removal by an intervention cannot be read from a single recorded value: complete isolation takes a case out of transmission, while leaky isolation only reduces it, which a window cannot express. Isolation and quarantine end every route, as they end every [`Infectiousness`](@ref) window; wrap the intervention in [`OnRoutes`](@ref) to cut only the routes it names. The removal time comes from each intervention's `infectious_removal_time`. `:isolated` in an `until` refers to a `Transition(:isolated, ...)` in the natural history instead.
+Other states that end a route come from the natural history, but removal by an intervention cannot be read from a single recorded value: complete isolation takes a case out of transmission, while leaky isolation only reduces it, which a window cannot express. Isolation and quarantine end every route, as they end every [`Infectiousness`](@ref) window; wrap the intervention in [`OnRoutes`](@ref) to cut only the routes it names. The removal time comes from the `infectious_removal_time` of each intervention. `:isolated` in an `until` refers to a `Transition(:isolated, ...)` in the natural history instead.
 
 Self-isolation that leaves the household open is two routes and an intervention narrowed to one of them. In the model below, each person has the three others in their household and three community contacts. Isolating on every route cuts transmission the most, and isolating on the community route alone cuts less:
 
@@ -75,13 +75,13 @@ A case who isolates stops transmitting in the community and goes on infecting th
 
 ## R and k keep their meaning
 
-`R` remains the reproduction number a case would have if never removed, and the realised number depends on which routes were cut and when. The dispersion `k` remains the dispersion of the number of secondary cases, kept separate from the length of the infectious period, so that R and k keep their usual meaning.
+`R` remains the reproduction number a case would have if never removed; the realised number depends on which routes were cut and when. The dispersion `k` remains the dispersion of the number of secondary cases, kept separate from the length of the infectious period.
 
 ## Reading routes in your own model
 
-A model of your own that has routes passes them to the continuous-time simulation as `(window, targets)` pairs in place of a single `from`/`until`/`targets`, turning each route's `reach` into a function giving `(target_id, kernel)` pairs. Passing both `routes` and the single-window form is an error, because the routes would silently drop the single window's ends. A model that passes no routes gets one window, ended by intervention removal.
+A model of your own that has routes passes them to the continuous-time simulation as `(window, targets)` pairs in place of a single `from`/`until`/`targets`, turning the `reach` of each route into a function giving `(target_id, kernel)` pairs. Passing both `routes` and the single-window form is an error, because the routes would silently drop the ends of the single window. A model that passes no routes gets one window, ended by intervention removal.
 
-The model also passes `watches`: one tuple of [`watched_records`](@ref EpiBranch.watched_records) per route, in route order, taken from each route's own kernel, and `projections`, each route kernel's `EpiBranch.kernel_projection`, which lets the simulation check that a kernel's rates move only when a record it watches does:
+The model also passes `watches`: one tuple of [`watched_records`](@ref EpiBranch.watched_records) per route, in route order, taken from the kernel of each route, and `projections`, the `EpiBranch.kernel_projection` of each route kernel. Projections let the simulation check that the rates of a kernel move only when a record it watches does:
 
 ```julia
 EpiBranch.sellke_race!(
@@ -105,26 +105,26 @@ If a kernel distribution of your own can return `Inf` for a pair with no contact
 
 The other keywords, including `introduction` and `seeded` (needed when a model seeds chosen initial cases alongside community introductions), are described in the [`EpiBranch.sellke_race!`](@ref) docstring.
 
-Without `watches`, every route's rates are treated as fixed for the whole run. A kernel that reads per-person records then keeps contacts drawn before a record changed, without any warning if `projections` is left out too; with `projections`, the simulation stops with an error when a record the kernel reads changes without being declared.
+Without `watches`, the rates of every route are treated as fixed for the whole run. A kernel that reads per-person records then keeps contacts drawn before a record changed, without any warning if `projections` is left out too; with `projections`, the simulation stops with an error when a record the kernel reads changes without being declared.
 
 ## A route that finds its own contacts
 
-Listing a route's contacts costs nothing when there are few of them: a household, a handful of named neighbours. It costs more when there are many, such as a spatial kernel over a large population or contact with everyone in an area, where listing them first turns an *O(contacts)* process into an *O(candidates)* one. Mass action (`EpiBranch.MassAction`, behind [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the package's own example: rather than list every member as a candidate contact and discard most of them, it samples directly the pairs that do have one, by skipping ahead through each mixing group at the group's bound rate.
+Listing the contacts of a route costs nothing when there are few of them: a household, a handful of named neighbours. It costs more when there are many, such as a spatial kernel over a large population or contact with everyone in an area, where listing them first turns an *O(contacts)* process into an *O(candidates)* one. Mass action (`EpiBranch.MassAction`, behind [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the example in the package itself: rather than list every member as a candidate contact and discard most of them, it samples directly the pairs that do have one, by skipping ahead through each mixing group at the bound rate of the group.
 
-A route of your own takes the same seam. Declare [`EpiBranch.proposes_own_contacts`](@ref) `true` for whatever value your route's `reach` holds, and give it:
+A route of your own takes the same seam. Declare [`EpiBranch.proposes_own_contacts`](@ref) `true` for the type of value held by `reach` in your route, and give it:
 
-- [`EpiBranch.propose_along`](@ref)`(route, infector_id, state, open_t, close_t, capped, traits)`, returning the `(target_id, time)` pairs `route` proposes from `infector_id`'s window, open at `open_t` and due to close at `close_t`. `capped` is set when the window has no natural close and `close_t` is the run's time limit instead: propose only up to it, and remember enough, on `route` itself, for `pending_beyond` to answer afterwards. The race submits each pair itself, dropping a target already settled or the infector itself, so `route` need not check either. It scales nothing further: if `route`'s own contacts should depend on `susceptibility` or `infectiousness`, read them from [`EpiBranch.realise!`](@ref)`(state, id)` rather than `individuals(state)[id]`, which holds a placeholder value of 1 for anyone a lazily populated model (`NetworkProcess`, `RoutedNetwork`) has not yet reached.
-- [`EpiBranch.route_pair_kernel`](@ref)`(route, infector_id, target_id, state)`, the unscaled contact-interval kernel between one pair, asked only when a proposed contact is blocked by a competing risk and the race needs to draw that pair's next one.
+- [`EpiBranch.propose_along`](@ref)`(route, infector_id, state, open_t, close_t, capped, traits)`, returning the `(target_id, time)` pairs `route` proposes from `infector_id`'s window, open at `open_t` and due to close at `close_t`. `capped` is set when the window has no natural close and `close_t` is the time limit of the run instead: propose only up to it, and remember enough, on `route` itself, for `pending_beyond` to answer afterwards. The race submits each pair itself, dropping a target already settled or the infector itself, so `route` need not check either. It scales nothing further: if the contacts of `route` should depend on `susceptibility` or `infectiousness`, read them from [`EpiBranch.realise!`](@ref)`(state, id)` rather than `individuals(state)[id]`, which holds a placeholder value of 1 for anyone a lazily populated model (`NetworkProcess`, `RoutedNetwork`) has not yet reached.
+- [`EpiBranch.route_pair_kernel`](@ref)`(route, infector_id, target_id, state)`, the unscaled contact-interval kernel between one pair, asked only when a proposed contact is blocked by a competing risk and the race needs to draw the next one for that pair.
 - [`EpiBranch.pending_beyond`](@ref)`(route, state, reinfects)`, if `propose_along` can ever set `capped`: whether members `route` left unsampled past the time limit might still be reachable, so the race reports a run cut off rather than claiming an extinction it cannot vouch for. The default, `false`, suits a route that always proposes everything it draws.
 
 If `pending_beyond` for a route can return `true`, `simulate(model, state; max_time)` cannot continue it unless the route supports a resumed run. Redrawing the remaining contacts beyond the window cap is supported only for the built-in mass-action route (`EpiBranch.MassAction`); any other such run stops with an error. A route of your own supports a resumed run only by wrapping a built-in route that does. The wrapper hands [`EpiBranch.resumable_route`](@ref)`(route)` and [`EpiBranch.resume_route!`](@ref)`(route, race, ri, old_max_time, traits, proposer)` to the route it wraps, passing `race` on unread and itself as `proposer` so that the redrawn contacts still go through it.
 
 
-On `RoutedNetwork`, a route built this way has `kernel = nothing`, since the route times its own contacts; see its docstring for the `n` keyword it needs once no route's `reach` is an adjacency list to read the node count from.
+On `RoutedNetwork`, a route built this way has `kernel = nothing` because the route times its own contacts. See its docstring for the `n` keyword, needed once no `reach` is an adjacency list to read the node count from.
 
 ## Calendar schedules of your own
 
-A [`PairKernel`](@ref)'s `calendar` multiplies its contact rate by a function of calendar time, for seasonal forcing or a contact rate that changes during an outbreak. The package provides two schedules: [`Steps`](@ref), which is piecewise constant, and [`Seasonal`](@ref), which is smooth. A plain callable `t -> multiplier` works too, and is read as smooth. Any other schedule is a type with a [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method returning the (non-negative) multiplier at a calendar time, and [`calendar_shape`](@ref EpiBranch.calendar_shape) says what kind of schedule it is:
+The `calendar` of a [`PairKernel`](@ref) multiplies its contact rate by a function of calendar time, for seasonal forcing or a contact rate that changes during an outbreak. The package provides two schedules: [`Steps`](@ref), which is piecewise constant, and [`Seasonal`](@ref), which is smooth. A plain callable `t -> multiplier` works too, and is read as smooth. Any other schedule is a type with a [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method returning the (non-negative) multiplier at a calendar time, and [`calendar_shape`](@ref EpiBranch.calendar_shape) gives the kind of schedule:
 
 - **Piecewise constant**, the default: also define [`next_calendar_break`](@ref EpiBranch.next_calendar_break), the first time strictly after `t` at which the multiplier changes (`Inf` if none). The cumulative rate is then summed exactly, one constant stretch at a time.
 - **Smooth**: declare `EpiBranch.calendar_shape(::YourSchedule) = EpiBranch.SmoothCalendar()`, and the cumulative rate is integrated numerically.
@@ -147,4 +147,4 @@ seasonal_model = ModelSpec(NetworkProcess(community_adjacency, kernel);
 simulate(seasonal_model; n_initial = 2, rng = StableRNG(1)).cumulative_cases
 ```
 
-Simulation and the likelihood read a schedule only through these methods, so both use the same rate. Give the schedule's fields a type parameter, as `TwoPeakSeasonal{T}` does for its amplitude, so the likelihood can be differentiated with respect to them. A worked seasonal example is in [Covariates and time-varying transmission](covariate-transmission.md).
+Simulation and the likelihood read a schedule only through these methods, so both use the same rate. Give the fields of the schedule a type parameter, as `TwoPeakSeasonal{T}` does for its amplitude, so the likelihood can be differentiated with respect to them. A worked seasonal example is in [Covariates and time-varying transmission](covariate-transmission.md).

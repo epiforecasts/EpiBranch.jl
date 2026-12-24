@@ -2,7 +2,7 @@
 
 Most models stay within `BranchingProcess` and change the offspring distribution (a function, [`ClusterMixed`](@ref) or multi-type). For a transmission process that is different in kind, such as density dependence, a contact structure or a continuous-time model on a fixed population, subtype [`TransmissionModel`](@ref) and reuse the rest of the package: interventions, natural history, line lists and fitting. This page assumes [Extending EpiBranch](extending.md).
 
-A model describes transmission alone. The natural history (`progression`), interventions, population characteristics and observation are added by the user with a [`ModelSpec`](@ref), and a model gets them without storing or defining anything: `simulate(ModelSpec(MyModel(...); progression = [...], interventions = [...], attributes = attr))` applies each one. Two complete examples come first, then a table of what a model can define.
+A model describes transmission alone. The natural history (`progression`), interventions, population characteristics and observation are added by the user with a [`ModelSpec`](@ref), and a model gets them without storing or defining anything: `simulate(ModelSpec(MyModel(...); progression = [...], interventions = [...], attributes = attr))` applies each one. Two complete examples come first, then a table of the methods a model can define.
 
 ## Offspring-driven: a minimal model
 
@@ -34,7 +34,7 @@ The log-likelihood comes from the closed-form chain-size distribution of the neg
 
 ## Structure-driven: patients on a hospital bay
 
-A model whose contacts a count cannot describe defines the contacts themselves. Here patients lie in beds arranged in a ring around a bay, and an infectious patient can infect only the patients in the two neighbouring beds, each with probability `p`. The bay has a fixed number of patients, and a patient can be exposed by both neighbours.
+A model whose contacts a count cannot describe defines the contacts themselves. Here patients lie in beds arranged in a ring around a bay. An infectious patient can infect only the patients in the two neighbouring beds, each with probability `p`. The bay has a fixed number of patients, and a patient can be exposed by both neighbours.
 
 ```@example writing_model
 using Random: AbstractRNG
@@ -100,7 +100,7 @@ with_isolation = simulate(isolating, 200; n_initial = 1, stopping_rules = stop,
  with_isolation = mean(n_infected.(with_isolation)))
 ```
 
-Isolation, natural history and the line list work on the new model without any further code, and isolation reduces the mean number of patients infected per outbreak.
+Isolation, natural history and the line list work on the new model without further code. Isolation reduces the mean number of patients infected per outbreak.
 
 ## What a model defines
 
@@ -126,9 +126,9 @@ The sections below give the detail for each group of rows. The helpers that stru
 
 ### Offspring-driven simulation
 
-[`generate_offspring`](@ref)`(model, parent, state)` returns the number of contacts the case `parent` makes (a single number, or one per type for a multi-type model). The simulation calls it once per case, when the case's infection is decided, creates that many contacts, gives each an infection time from your model's `generation_time`, and works out which are infected, in order of infection time.
+[`generate_offspring`](@ref)`(model, parent, state)` returns the number of contacts the case `parent` makes (a single number, or one per type for a multi-type model). The simulation calls it once per case, when the case's infection is decided, creates that many contacts, gives each an infection time from the `generation_time` of your model, and works out which are infected, in order of infection time.
 
-Return the number of contacts the case could infect if no control measures existed, without looking at whether the case is isolated or vaccinated. Interventions act afterwards, when the simulation decides which contacts are infected; that is the only place they affect transmission. The simulation also runs `initialise_individual!` on the new contacts and the interventions' hooks on each case's contacts, the clinical transitions and `resolve_individual!` on each new case, and keeps the running totals (`cumulative_cases`, `current_generation`, `extinct`, `max_infection_time`).
+Return the number of contacts the case could infect if no control measures existed, without looking at whether the case is isolated or vaccinated. Interventions act afterwards, when the simulation decides which contacts are infected; that is the only place they affect transmission. The simulation also runs `initialise_individual!` on the new contacts and the hooks of the interventions on the contacts of each case, the clinical transitions and `resolve_individual!` on each new case, and keeps the running totals (`cumulative_cases`, `current_generation`, `extinct`, `max_infection_time`).
 
 Because the count may read the case's state, a ring of contact tracing reaches a case's contacts only once the case's own infection is decided, unless the model declares [`EpiBranch.reads_settled_state`](@ref)`(::YourModel) = false`. Then a ring that reaches a person not yet infected draws their contacts at once and grows through them, as it does on a [`BranchingProcess`](@ref) with a `Distribution` of offspring.
 
@@ -140,13 +140,13 @@ A structure-driven model has contacts a count cannot describe: a contact network
 - `initialise_state` sets up the fixed population with [`EpiBranch.new_state`](@ref), [`EpiBranch.add_individuals!`](@ref) and [`EpiBranch.seed!`](@ref).
 - A ring of contact tracing grows past a person only once they settle as a case, unless the model declares `reads_settled_state(::YourModel) = false`. Then `contacts_of` is also asked about a traced person not yet settled, as though they were infected at time 0, and the ring grows through whoever it names. If the person settles as a case, those are the people they expose, each at the time given plus their infection time.
 
-`contacts_of` follows the same rule as `generate_offspring`: return every potential contact and let the interventions decide infection. If the model has its own probability of transmission per pair, do not filter on it in `contacts_of`. Return the contact and let the probability decide infection through [`EpiBranch.transmission_risks`](@ref)`(model)`, which returns a tuple of risks, each with a `competing_risk` method. The contact is then still created and passed to the interventions' hooks for its infector, where contact tracing and ring vaccination reach it, and the probability is weighed together with susceptibility, infectiousness and interventions. The bay above does this with `BedTransmission`.
+`contacts_of` follows the same rule as `generate_offspring`: return every potential contact and let the interventions decide infection. If the model has its own probability of transmission per pair, do not filter on it in `contacts_of`. Return the contact and let the probability decide infection through [`EpiBranch.transmission_risks`](@ref)`(model)`, which returns a tuple of risks, each with a `competing_risk` method. The contact is then still created and passed to the hooks of the interventions for its infector, where contact tracing and ring vaccination reach it. The probability is weighed together with susceptibility, infectiousness and interventions. The bay above does this with `BedTransmission`.
 
 ### A simulation loop of your own
 
 A model can run its own simulation loop, as the continuous-time household and network models do, with a race of its own. Such a model receives the other model parts as arguments. Define [`EpiBranch.simulate_once`](@ref)`(m::MyModel, sim_opts; interventions, attributes, progression, observation, recorder, rng)`, read the parts from the arguments, and work out anything you need there from `progression`, such as the start of the infectious period with [`EpiBranch.infectious_from`](@ref)`(progression)`. `simulate` calls it once, or again until the outcome matches a `condition`; the method itself takes no `condition`. A model with its own `simulate_once` also calls `EpiBranch.apply_observation!(observation, state, rng)` itself at the end of the run, as [`MixingProcess`](@ref) does.
 
-Run the continuous-time simulation with [`EpiBranch.sellke_race!`](@ref), passing it `sim_opts`: it applies the `max_time` limit, settles each case as it is infected (its clinical transitions and the interventions' `resolve_individual!`), and updates the running totals for you. For contact tracing and ring or group vaccination to act, the model also declares `EpiBranch.supplies_contacts(::MyModel) = true` and passes `sellke_race!` a `contacts` function naming each case's contacts. Without them those interventions have no effect, and `simulate` warns once per run, naming each such intervention and noting that its effect on a case itself still applies. [Routes for your own model](routes.md) covers a model that has several routes.
+Run the continuous-time simulation with [`EpiBranch.sellke_race!`](@ref), passing it `sim_opts`: it applies the `max_time` limit, settles each case as it is infected (its clinical transitions and the interventions' `resolve_individual!`), and updates the running totals for you. For contact tracing and ring or group vaccination to act, the model also declares `EpiBranch.supplies_contacts(::MyModel) = true` and passes `sellke_race!` a `contacts` function naming each case's contacts. Without them those interventions have no effect. `simulate` warns once per run, naming each such intervention and noting that its own effect on a case still applies. [Routes for your own model](routes.md) covers a model that has several routes.
 
 A model over a fixed population, with a window of infectiousness per host, subtypes [`EpiBranch.FixedPopulationProcess`](@ref), which supplies the defaults the built-in structures share:
 
@@ -203,14 +203,14 @@ infections = MyInfections([[2], [1, 3], [2, 4], [3]],
 pairwise_surv_loglik(Exponential(3.0), infections)
 ```
 
-[`compile_contact_pairs`](@ref) and [`pairwise_surv_loglik`](@ref) work on it with no further methods, including the per-pair, covariate and community-hazard terms. For a model of your own, `loglikelihood` needs one method passing on to them (a sketch, with `kernel` and `hazard`, the rate of the model's `IntroductionHazard`, as fields of the model):
+[`compile_contact_pairs`](@ref) and [`pairwise_surv_loglik`](@ref) work on it with no further methods, including the per-pair, covariate and community-hazard terms. For a model of your own, `loglikelihood` needs one method passing on to them (a sketch, with `kernel` and `hazard`, the rate of the `IntroductionHazard` of the model, as fields of the model):
 
 ```julia
 Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
     pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard)
 ```
 
-`HouseholdInfections` and `NetworkInfections` are the package's own layers. The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not who the possible infectors were or when they were infected. A kernel given as a function still receives a row index there. Use an `InfectionLayer` with a [`PairKernel`](@ref) instead, or supply the information yourself through a function of the row index.
+`HouseholdInfections` and `NetworkInfections` are the layers in the package itself. The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not the possible infectors or their infection times. A kernel given as a function still receives a row index there. Use an `InfectionLayer` with a [`PairKernel`](@ref) instead, or supply the information yourself through a function of the row index.
 
 `pairwise_surv_loglik` and `pairwise_surv_loglik_by_component` sum the same terms in different groupings: the first gives one total, the second one per connected component. A different grouping (by stratum, by spatial patch) is an [`EpiBranch.PairwiseReduction`](@ref) subtype with `EpiBranch.ngroups` and `EpiBranch.group` methods, run with [`EpiBranch.pairwise_reduce`](@ref)`(reduction, kernel, data, layout)`. Here the two groups sum to the total above:
 

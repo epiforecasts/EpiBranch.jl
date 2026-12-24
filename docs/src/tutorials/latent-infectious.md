@@ -22,7 +22,7 @@ timing = transmission_timing(contact_interval; contacts = contacts,
 model = ModelSpec(BranchingProcess(timing.window); progression = timing.progression)
 ```
 
-With `contacts`, a case makes that many contacts if it stayed infectious long enough, and any whose time falls after recovery is dropped. The reproduction number is therefore below `mean(contacts)`. [`implied_R`](@ref) gives the value it takes, the mean number of contacts times the probability that a contact interval falls before the infectious period:
+With `contacts`, a case makes that many contacts if it stayed infectious long enough; any whose time falls after recovery is dropped. The reproduction number is therefore below `mean(contacts)`. [`implied_R`](@ref) gives the value it takes, the mean number of contacts times the probability that a contact interval falls before the infectious period:
 
 ```@example latent
 implied_R(contacts, contact_interval, infectious)
@@ -30,7 +30,7 @@ implied_R(contacts, contact_interval, infectious)
 
 This is 2.17, against 2.5 contacts. The `offspring` form instead keeps the mean and dispersion of the number of secondary cases exactly as given, and conditions each contact time to fall inside the infectious period rather than dropping it (see [`transmission_timing`](@ref)).
 
-To check what a simulation produced, [`realised_generation_intervals`](@ref) returns the days from each infector's infection to the infection of each case it infected, for every case except the index cases. Compare their mean with the generation time put in, which is the latent period plus the contact interval. Compare the ratio of cases in successive generations with `implied_R`. Bounding the run by `max_generations` rather than `max_cases` leaves every case's contacts complete:
+To check a simulation, [`realised_generation_intervals`](@ref) returns the days from each infector's infection to the infection of each case it infected, for every case except the index cases. Compare their mean with the generation time put in, which is the latent period plus the contact interval. Compare the ratio of cases in successive generations with `implied_R`. Bounding the run by `max_generations` rather than `max_cases` leaves every case's contacts complete:
 
 ```@example latent
 state = simulate(model; n_initial = 100, max_cases = nothing,
@@ -44,7 +44,7 @@ println("Mean generation interval: ", round(mean(gi), digits = 1),
 println("Mean cases per case across generations: ", round(mean(ratios), digits = 2))
 ```
 
-The realised intervals are shorter than the 9.6 days put in, because recovery removes the contacts that would have come late in a long infectious period. The ratios scatter around `implied_R` rather than around 2.5; with a dispersion of 0.16 a few superspreading cases dominate each generation, and the ratios vary from run to run.
+The realised intervals are shorter than the 9.6 days put in, because recovery removes the contacts that would have come late in a long infectious period. The ratios scatter around `implied_R` rather than around 2.5; with a dispersion of 0.16 a few superspreading cases dominate each generation, so the ratios vary from run to run.
 
 ## Infectiousness windows
 
@@ -71,7 +71,7 @@ window = Infectiousness(contacts; from = :infectious, until = (:recovered,),
 by_hand = ModelSpec(BranchingProcess(window); progression = progression)
 ```
 
-The window opens when the case becomes infectious and closes at recovery. The end of the window is a risk like any intervention's, so isolation, tracing and vaccination combine with it. Isolation comes from the `Isolation` intervention, not from a state in `until`.
+The window opens when the case becomes infectious and closes at recovery. The end of the window is a risk, as for any intervention, so isolation, tracing and vaccination combine with it. Isolation comes from the `Isolation` intervention, not from a state in `until`.
 
 The default single window, with `from = :infection`, `until = ()` and a generation-time `kernel`, is the plain branching process.
 
@@ -80,7 +80,7 @@ The default single window, with `from = :infection`, `until = ()` and a generati
 
 ## Several windows
 
-A case can have several windows with different timing and ends. Here community transmission runs from becoming infectious until recovery or death, and a second source acts at the funeral of a case who dies. Each window has a `name`, so that an intervention can act on one and leave the other open:
+A case can have several windows with different timing and ends. Here community transmission runs from becoming infectious until recovery or death. A second source acts at the funeral of a case who dies. Each window has a `name`, so that an intervention can act on one and leave the other open:
 
 ```@example latent
 progression = [

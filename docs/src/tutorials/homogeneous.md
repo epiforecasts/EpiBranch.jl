@@ -215,7 +215,7 @@ Simulating every person is exact but its cost grows with the outbreak. [Daily co
 
 ## Mixing between groups
 
-`HomogeneousProcess` gives every pair of people the same contact rate. Age bands, income groups or spatial patches often contact each other at different rates, and [`MixingProcess`](@ref) lets the rate depend on the groups of the two people. It runs the same simulation, so interventions, natural history and line lists work as they do above. For a branching process with several types of case, see [Multi-type models](multi-type.md); for contact networks and households, see [Network models](networks.md) and [Household models](households.md).
+`HomogeneousProcess` gives every pair of people the same contact rate. Age bands, income groups or spatial patches often contact each other at different rates. [`MixingProcess`](@ref) lets the rate depend on the groups of the two people. It runs the same simulation, so interventions, natural history and line lists work as they do above. For a branching process with several types of case, see [Multi-type models](multi-type.md); for contact networks and households, see [Network models](networks.md) and [Household models](households.md).
 
 You give `MixingProcess` two things:
 

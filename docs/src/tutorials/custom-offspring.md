@@ -4,7 +4,7 @@ A function in place of the offspring distribution ([Change how many people each 
 
 ## Combining existing distributions
 
-Often an existing distribution will do. Distributions.jl combines distributions with `MixtureModel`, `truncated` and others, and [`BranchingProcess`](@ref) accepts the result. Here 40% of cases infect nobody and the rest follow a negative binomial (mean 3, dispersion 0.5); `NegativeBinomial(r, p)` is Distributions.jl's own parameterisation:
+Often an existing distribution will do. Distributions.jl combines distributions with `MixtureModel`, `truncated` and others, and [`BranchingProcess`](@ref) accepts the result. Here 40% of cases infect nobody and the rest follow a negative binomial (mean 3, dispersion 0.5); `NegativeBinomial(r, p)` is the parameterisation used by Distributions.jl:
 
 ```@example offspring
 using EpiBranch
@@ -55,7 +55,7 @@ A distribution with a known closed-form chain-size law, such as a Poisson (Borel
 
 ## Offspring specifications
 
-An offspring specification replaces what `BranchingProcess` draws for each case with something that is not a single distribution. [`ClusterMixed`](@ref)`(build, mixing)` is the built-in one: the offspring parameters vary from chain to chain, as when R differs between clusters. A specification needs:
+An offspring specification replaces the single distribution that `BranchingProcess` draws from for each case. [`ClusterMixed`](@ref)`(build, mixing)` is the built-in one: the offspring parameters vary from chain to chain, as when R differs between clusters. A specification needs:
 
 | For | Define | Required |
 |---|---|---|
@@ -65,7 +65,7 @@ An offspring specification replaces what `BranchingProcess` draws for each case 
 | Extinction | [`extinction_probability`](@ref)`(offspring)` | no |
 | Use without a generation time | a one-argument `BranchingProcess` constructor wrapping the type in an [`Infectiousness`](@ref) window | no |
 
-`BranchingProcess(offspring, generation_time)` already accepts any type. The method reads the case's own record, so a specification can depend on the case. Here the index case of each chain has a different offspring distribution from the cases it infects, and the closed-form chain size is the built-in [`IndexChainSize`](@ref):
+`BranchingProcess(offspring, generation_time)` already accepts any type. The method reads the case's own record, so a specification can depend on the case. Here the index case of each chain has a different offspring distribution from the cases it infects. The closed-form chain size is the built-in [`IndexChainSize`](@ref):
 
 ```@example offspring
 struct IndexBoost{I, L}
