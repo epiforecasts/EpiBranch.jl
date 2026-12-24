@@ -13,7 +13,7 @@ An intervention defines `EpiBranch.intervention_actions(iv, state, candidates)` 
 
 ## Schedules and capacity
 
-`Scheduled` checks the proposed action time. A condition function sees it as `state.max_infection_time`, with the current case count and generation. `CapacityConstrained` checks the same time against the budget of the period it falls in, so the budget counts doses by the day they are given, not the day they were admitted.
+`Scheduled` checks the proposed action time. A condition function sees it as `state.max_infection_time`, with the current case count and generation. `CapacityConstrained` checks the same time against the budget of the period it falls in.
 
 - **A resource of your own** needs `capacity_key` and `capacity_time_key`, and the flag is set only after successful delivery. An action on a person who already has the flag passes the check without another charge.
 - **A budget per group** needs no method: `PerGroup` as `budget_per_period` (or as the `capacity` of `HeldCapacity`) gives each group its own budget, with the same `period` and `unused_budget`.
@@ -81,13 +81,13 @@ Each of the three people is reminded on day 10 and followed up on day 17.
 
 By default actions run after a newly final case is traced, are offered to the people `action_candidates` chooses, and must work without the infection time of a contact whose infection is not yet final. That needs a model that names contacts (`EpiBranch.supplies_contacts(model) = true`), unless the intervention declares `EpiBranch.needs_contacts(iv) = false`, as group delivery does.
 
-`EpiBranch.acts_on_population(iv) = true` opts in to the other way: actions run once, before any case settles, for every member and for each contact a branching process creates, needing nothing about who infected whom. Mass vaccination declares this, which lets it reach every model. Scheduling and capacity work the same either way. On a household model a capacity limit puts every household on one clock, so a finite `period` is counted in calendar order across households.
+`EpiBranch.acts_on_population(iv) = true` opts in to the other way: actions run once, before any case settles, for every member and for each contact a branching process creates. Mass vaccination declares this. Scheduling and capacity work the same either way. On a household model a capacity limit puts every household on one clock, so a finite `period` is counted in calendar order across households.
 
 On continuous-time models, admission affects people whose infection is not yet final and the current case. Earlier cases are not revised, an action dated before the current simulation time has expired and is skipped, and selection and delay functions may use only what is known when the action is proposed.
 
 ## Revising doses
 
-Cases become final in order of infection, not of eligibility, so a case can be found eligible before the case that infected it. A group or ring dose for a person whose infection is not yet final therefore moves earlier when a later search finds an earlier trigger. The dose of a person whose infection is final, and a dose another vaccination gave, keep their date.
+A group or ring dose for a person whose infection is not yet final moves earlier when a later search finds an earlier trigger. The dose of a person whose infection is final, and a dose another vaccination gave, keep their date.
 
 - **`EpiBranch.may_revise(iv, prior_trigger, new_trigger)`** says whether a dose admitted under `prior_trigger` may move to `new_trigger`. The default is `false`; group and ring vaccination allow a genuine improvement.
 - **`EpiBranch.revisable_dose_action(v, ind, trigger, time)`** records a first dose and moves an existing one, following `EpiBranch.may_move_dose(v, recorded_time, new_time)`. That is `true` by default; group and ring vaccination move a dose only earlier.
