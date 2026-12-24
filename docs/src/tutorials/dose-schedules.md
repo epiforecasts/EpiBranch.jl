@@ -147,8 +147,8 @@ This is the baseline again, for the same reason: the prime protects from day
 !!! warning "Enter the protection each dose adds"
     Doses protect independently: an exposure is blocked unless every dose
     whose protection has started fails to block it. With protections `e1` and
-    `e2`, overall protection is `1 - (1 - e1) * (1 - e2)`. The boost's
-    `leaky_efficacy` is therefore the protection it adds among people the prime
+    `e2`, overall protection is `1 - (1 - e1) * (1 - e2)`. The
+    `leaky_efficacy` of the boost is therefore the protection it adds among people the prime
     left unprotected. For 60% protection after one dose and 80% after two,
     set the prime to 0.6 and the boost to `(0.8 - 0.6) / (1 - 0.6) = 0.5`,
     as above. Setting the boost to 0.8 would give 92% overall.
@@ -162,7 +162,7 @@ dose, and [`linelist`](@ref) has one date column per dose, such as
 Ring doses are given at the trace. A second dose sets `dose_delay`, the days
 from the trace to that dose, and names the dose it follows with
 `requires_dose`. Only contacts who have had the earlier dose by the time the
-later one is due receive it. The boost's `coverage` is then the share
+later one is due receive it. The `coverage` of the boost is then the share
 retained between doses. List each dose after the dose it requires; listing a
 boost before its prime is an error.
 
@@ -207,7 +207,7 @@ With three visits, each reaching a willing person with probability `c`, the
 probabilities that the first, second and third visit is the first to reach
 them are `c`, `(1-c)*c` and `(1-c)^2*c`. Their sum is the probability of
 ever being reached, and the coverage among willing people. Rescaled to sum to
-one, they give the distribution of the delay from the group's trigger to the
+one, they give the distribution of the delay from the trigger of the group to the
 visit that reaches them:
 
 ```@example vaccination

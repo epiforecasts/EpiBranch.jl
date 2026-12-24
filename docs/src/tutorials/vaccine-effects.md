@@ -119,7 +119,7 @@ end
 
 ## Variation between people
 
-`leaky_efficacy` takes a number, a `Distribution` or a function `(rng, ind) -> ...`, drawn once per person. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` takes the law of `1 - x`, which is `Beta(0.49, 0.27)`:
+`leaky_efficacy` takes a number, a `Distribution` or a function `(rng, ind) -> ...`, drawn once per person. A vaccine with per-exposure protection `1 - x`, where `x ~ Beta(0.27, 0.49)`, takes the law of `1 - x`, which is `Beta(0.49, 0.27)`:
 
 ```@example vaccination
 law = Beta(0.49, 0.27)
@@ -170,7 +170,7 @@ end
 
 ### Post-exposure prophylaxis
 
-There is no separate post-exposure prophylaxis (PEP) intervention: antivirals or antibiotics given to traced contacts are a `RingVaccination` dose with `delay_to_immunity = 0` (the default) and a `post_exposure_efficacy`. How much it achieves depends on speed, because protection has to start before symptom onset, and the incubation period here averages about five days:
+There is no separate post-exposure prophylaxis (PEP) intervention: antivirals or antibiotics given to traced contacts are a `RingVaccination` dose with `delay_to_immunity = 0` (the default) and a `post_exposure_efficacy`. Its effect depends on speed, because protection has to start before symptom onset, and the incubation period here averages about five days:
 
 ```@example vaccination
 for days in [0.0, 2.0, 5.0, 21.0]

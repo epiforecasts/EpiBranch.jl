@@ -138,7 +138,7 @@ println("Doses without a limit: $(count(is_vaccinated, individuals(state_uncappe
 println("Doses with at most 5 people admitted a day: $(count(is_vaccinated, individuals(state_capped)))")
 ```
 
-The simulation offers one case's traced contacts at a time, in the order it
+The simulation offers the traced contacts of one case at a time, in the order it
 settles cases, but checks each proposed dose against the allowance of the day
 it is actually dated, whatever day the case making the trace was infected. A
 dose for one day can be admitted before a case settled later asks for an

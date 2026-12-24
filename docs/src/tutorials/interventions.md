@@ -354,8 +354,8 @@ in this section go back to the 7-day isolation from the start of the page,
 and compare with its result.
 
 Whether a scheduled isolation or contact tracing reaches a case is checked
-against the action's own day, not the case's infection time, exactly as a
-scheduled [vaccination](mass-vaccination.md)'s dose is. With testing from day 10,
+against the action's own day, not the case's infection time, exactly as the dose of a
+scheduled [vaccination](mass-vaccination.md) is. With testing from day 10,
 someone whose isolation would fall on day 9 is never isolated, but someone
 infected on day 8, with symptom onset on day 9 and a 2-day delay putting
 their isolation on day 11, is isolated after all: the policy reaches them

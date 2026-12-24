@@ -163,7 +163,7 @@ sixth, past the bound, so the doses per case here are an underestimate. A
 wider ring reaches more people and uses more doses, but the extra doses
 protect only people still exposed after they are traced. Here every infected
 ring member with symptoms is isolated and starts a ring of their own. Their
-contacts are traced after that isolation, when the second ring's doses have
+contacts are traced after that isolation, when the doses of the second ring have
 nothing left to protect against. The second ring prevents infections when it passes
 through people who keep transmitting after they are traced, such as
 asymptomatic contacts under tracing without quarantine. Compare dose counts
