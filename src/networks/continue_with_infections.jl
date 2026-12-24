@@ -72,6 +72,11 @@ struct _TargetSet
     weights::Vector{Float64}
 end
 _pick_target(rng, target::Int) = target
+_target_share(target::Int, id) = target == id ? 1.0 : 0.0
+function _target_share(targets::_TargetSet, id)
+    k = findfirst(==(id), targets.ids)
+    return k === nothing ? 0.0 : targets.weights[k] / sum(targets.weights)
+end
 _pick_target(rng, targets::_TargetSet) = targets.ids[_pick(rng, targets.weights)]
 
 # Drop infectors whose window has closed by `t`.
@@ -248,7 +253,7 @@ _process(model::TransmissionModel) = model
 
 """
     continue_with_infections!(model, state::SimulationState, infections;
-                              max_time, group)
+                              max_time, group, given = [])
 
 Continue a paused network run to `max_time` with `infections[g]` people infected
 in each group `g` over the step. `group` maps an [`Individual`](@ref) at risk to
@@ -264,6 +269,13 @@ tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazar
 of the group's contacts over the step, and `level` the count divided by it (`NaN`
 if nothing was at risk). Both have an entry for every group with a contact at
 risk in the step, including one left out of `infections`.
+
+`given` holds infections to keep, as named tuples `(id, time)`, for the people of groups whose
+infections are not drawn. They are applied in order of time among the drawn ones, and the infector
+of each is drawn from the pending contacts of its person in proportion to their hazard at that
+time. The returned named tuple has a third entry, `weight`: the summed hazard on each given person
+at its time, in the order of `given`. It is 0, and the infection is not applied, where the person
+is already infected or no contact is infectious. A time outside the step throws an `ArgumentError`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
@@ -292,7 +304,7 @@ state = simulate(model; n_initial = 3, max_time = 4.0)
 Continue with the infections themselves, given as named tuples `(id, time, infector)`.
 They are applied in order of time, with the interventions due in between, and the same
 named tuple `(; level, hazard)` is returned, with the hazard of a group that has
-none of the given infections as well. An impossible infection (time outside the step, person
+none of the given infections as well (`weight` is empty). An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
 
@@ -303,10 +315,11 @@ given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 
 """
 function continue_with_infections!(
         model::Union{TransmissionModel, ModelSpec}, state::SimulationState,
-        infections::AbstractDict{<:Any, <:Integer}; max_time::Real, group
+        infections::AbstractDict{<:Any, <:Integer}; max_time::Real, group,
+        given::AbstractVector{<:NamedTuple{(:id, :time)}} = NamedTuple{(:id, :time), Tuple{Int, Float64}}[]
     )
     all(>=(0), values(infections)) || throw(ArgumentError("infections cannot be negative"))
-    return _continue_with!(model, state, infections, max_time, group)
+    return _continue_with!(model, state, infections, max_time, group, given)
 end
 
 function continue_with_infections!(
@@ -314,10 +327,10 @@ function continue_with_infections!(
         infections::AbstractVector{<:NamedTuple{(:id, :time, :infector)}};
         max_time::Real, group = Returns(:all)
     )
-    return _continue_with!(model, state, infections, max_time, group)
+    return _continue_with!(model, state, infections, max_time, group, NamedTuple{(:id, :time), Tuple{Int, Float64}}[])
 end
 
-function _continue_with!(model, state::SimulationState, infections, max_time, group)
+function _continue_with!(model, state::SimulationState, infections, max_time, group, held)
     process = _process(model)
     continuation = state.continuation
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
@@ -349,7 +362,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
         work.rng = state.rng
         try
             levels = _continue_step!(
-                model, process, work, infections, Float64(max_time), t0, group
+                model, process, work, infections, Float64(max_time), t0, group, held
             )
             break
         catch e
@@ -436,7 +449,7 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
-function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
+function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group, held)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
     from = something(process.from, infectious_from(state.transitions))
@@ -462,6 +475,20 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
+    for h in held
+        (h.id isa Integer && 1 <= h.id <= length(people)) || throw(
+            ArgumentError("given infection of person $(h.id) names an unknown person")
+        )
+        (t0 < h.time <= t1) || throw(
+            ArgumentError(
+                "the given infection of person $(h.id) at time $(h.time) is outside the " *
+                    "step ($t0, $t1]"
+            )
+        )
+    end
+    horder = sortperm([Float64(h.time) for h in held])
+    hnext = 1
+    weight = zeros(length(held))
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
@@ -480,11 +507,14 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
     next = 1
-    while given ? next <= length(order) : any(>(0), values(remaining))
+    while given ? next <= length(order) :
+        (any(>(0), values(remaining)) || hnext <= length(horder))
+        forced = nothing
         if given
             inf = infections[order[next]]
             next += 1
             infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
+            forced = inf.time
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -507,7 +537,23 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 end
                 gp.draw < tau && ((tau, winner) = (gp.draw, g))
             end
-            if winner === nothing
+            held_due = hnext <= length(horder) &&
+                (winner === nothing || Float64(held[horder[hnext]].time) <= tau)
+            if held_due
+                slot = horder[hnext]
+                hnext += 1
+                target = held[slot].id
+                tau = min(max(Float64(held[slot].time), nextfloat(t)), prevfloat(t1))
+                winner = group(_realised!(state, target))
+                forced = held[slot].time
+                is_infected(individuals(state)[target]) && continue
+                ps = haskey(store, winner) ? store[winner].pairs : _PendingPair[]
+                weights = [_pair_hazard(p, tau) * _target_share(p.target, target) for p in ps]
+                weight[slot] = sum(weights)
+                weight[slot] > 0 || continue
+                pick = ps[_pick(state.rng, weights)]
+                infector, open_t = pick.infector, pick.open
+            elseif winner === nothing
                 t == t0 && throw(
                     ArgumentError(
                         "no contact is pending that could cause an infection in " *
@@ -516,12 +562,14 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
                 throw(_StuckStep())
             end
-            tau = min(max(tau, nextfloat(t)), prevfloat(t1))
-            ps = store[winner].pairs
-            weights = [_pair_hazard(p, tau) for p in ps]
-            pick = ps[_pick(state.rng, weights)]
-            target = _pick_target(state.rng, pick.target)
-            infector, open_t = pick.infector, pick.open
+            if !held_due
+                tau = min(max(tau, nextfloat(t)), prevfloat(t1))
+                ps = store[winner].pairs
+                weights = [_pair_hazard(p, tau) for p in ps]
+                pick = ps[_pick(state.rng, weights)]
+                target = _pick_target(state.rng, pick.target)
+                infector, open_t = pick.infector, pick.open
+            end
         end
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
@@ -536,9 +584,9 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
             # hazards were listed. A block that cannot be listed is refused at listing.
-            given && throw(
+            forced === nothing || throw(
                 ArgumentError(
-                    "person $target cannot be infected by $infector at time $(infections[order[next - 1]].time)"
+                    "person $target cannot be infected by $infector at time $forced"
                 )
             )
             acting || throw(
@@ -554,7 +602,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             )
             push!(infectors, target)
-            given || (remaining[winner] -= 1)
+            forced === nothing && (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
         end
         if incremental
@@ -591,7 +639,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     level = Dict{Any, Float64}(
         g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard
     )
-    return (; level, hazard)
+    return (; level, hazard, weight)
 end
 
 # Keep one opening, the earliest, per open infector and route.

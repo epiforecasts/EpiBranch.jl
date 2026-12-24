@@ -81,7 +81,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         levels = continue_with_infections!(
             tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
         )
-        @test levels[:all] > 0
+        @test levels.level[:all] > 0
         route = state.continuation.rts[1][2]
         for ind in individuals(state)
             is_infected(ind) && ind.id ∉ before || continue
@@ -755,4 +755,58 @@ end
     n0 = count(is_infected, individuals(state))
     continue_with_infections!(model, state, Dict(1 => 40); max_time = 5.0, group = person -> 1)
     @test count(is_infected, individuals(state)) == n0 + 40
+end
+
+@testset "continue_with_infections! holds given infections while drawing counts" begin
+    n = 200
+    adjacency = [[mod1(i - 1, n), mod1(i + 1, n), mod1(i + 7, n), mod1(i - 7, n)] for i in 1:n]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    state = simulate(model; n_initial = 5, max_time = 4.0, rng = StableRNG(1))
+    group = ind -> ind.id <= 100 ? :first : :second
+    reference = copy(state)
+    simulate(model, reference; max_time = 5.0)
+    given = [
+        (id = ind.id, time = ind.infection_time)
+            for ind in individuals(reference) if 4.0 < ind.infection_time <= 5.0 && ind.id > 100
+    ]
+    @test !isempty(given)
+    out = continue_with_infections!(
+        model, copy(state), Dict(:first => 3); given, max_time = 5.0, group
+    )
+    @test length(out.weight) == length(given)
+    @test all(>=(0), out.weight)
+    work = copy(state)
+    before = copy(linelist(work).id)
+    out = continue_with_infections!(
+        model, work, Dict(:first => 3); given, max_time = 5.0, group
+    )
+    new = filter(ind -> is_infected(ind) && ind.id ∉ before, individuals(work))
+    @test count(ind -> group(ind) == :first, new) == 3
+    applied = [g for (g, w) in zip(given, out.weight) if w > 0]
+    @test Set(g.id for g in applied) == Set(ind.id for ind in new if group(ind) == :second)
+    for g in applied
+        ind = individuals(work)[g.id]
+        @test ind.infection_time ≈ g.time
+        parent = individuals(work)[ind.parent_id]
+        @test g.id in adjacency[parent.id]
+        @test parent.infection_time < g.time
+    end
+    @test out.hazard[:second] > 0
+    # No infectious contact: zero weight and no error.
+    infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
+    isolated = first(
+        i for i in 101:n if all(j -> j ∉ infected, adjacency[i]) && i ∉ infected
+    )
+    far = [(id = isolated, time = 4.5)]
+    out = continue_with_infections!(
+        model, copy(state), Dict(:first => 0); given = far, max_time = 5.0, group
+    )
+    @test out.weight == [0.0]
+    @test_throws ArgumentError continue_with_infections!(
+        model, copy(state), Dict(:first => 1); given = [(id = 150, time = 9.0)],
+        max_time = 5.0, group
+    )
 end
