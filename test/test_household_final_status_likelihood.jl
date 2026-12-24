@@ -106,6 +106,45 @@
         @test total ≈ 1.0
     end
 
+    @testset "random window: three people match the closed form" begin
+        rate_c, T, θ, k, mean_h = 0.08, 5.0, 1.5, 2.0, 4.0
+        process = HouseholdProcess(
+            [3], Exponential(mean_h); introductions = IntroductionHazard(rate = rate_c, until = T)
+        )
+        window = Gamma(k, θ)
+        p0 = exp(-rate_c * T)
+        q(m) = (1 + θ * m / mean_h)^-k
+        # Closed form for exactly two infected, where the pair's contacts on
+        # the third person and on each other share each member's window.
+        expected = p0 * q(1)^2 * (1 - p0^2 - 2p0 * (1 - p0) * q(2) / q(1))
+        pattern = HouseholdFinalStatuses([true, true, false])
+        @test exp(loglikelihood(pattern, process; window)) ≈ expected rtol = 1.0e-8
+    end
+
+    @testset "random window: shared escapes across households leave the sum unchanged" begin
+        intro = IntroductionHazard(rate = 0.1, until = 3.0)
+        window = Gamma(2.0, 1.5)
+        sizes = [2, 3, 4]
+        statuses = [true, false, true, true, false, true, false, true, false]
+        inf = [1.0, 0.5, 1.0, 2.0, 0.3, 1.0, 1.0, 0.7, 1.5]
+        sus = [1.0, 1.0, 0.4, 1.0, 1.5, 1.0, 0.8, 1.0, 1.0]
+        combined = loglikelihood(
+            HouseholdFinalStatuses(statuses), HouseholdProcess(sizes, Exponential(2.0); introductions = intro);
+            window, infectiousness = inf, susceptibility = sus
+        )
+        # each household in its own call, so it gets a fresh escape cache
+        stops = cumsum(sizes)
+        parts = map(eachindex(sizes)) do h
+            r = (stops[h] - sizes[h] + 1):stops[h]
+            loglikelihood(
+                HouseholdFinalStatuses(statuses[r]),
+                HouseholdProcess([sizes[h]], Exponential(2.0); introductions = intro);
+                window, infectiousness = inf[r], susceptibility = sus[r]
+            )
+        end
+        @test combined ≈ sum(parts)
+    end
+
     @testset "susceptibility and infectiousness shift the probability of spread" begin
         α, T, β, L = 0.1, 4.0, 0.5, 2.0
         process = HouseholdProcess(
