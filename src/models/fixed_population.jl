@@ -21,7 +21,7 @@ share:
   seed the chosen hosts with [`seed_initial_cases!`](@ref EpiBranch.seed_initial_cases!).
 
 A subtype with a field `window`, an [`InfectiousWindow`](@ref EpiBranch.InfectiousWindow),
-needs nothing else. One that names them differently, or builds its
+needs nothing else. One that names the field differently, or builds its
 window another way, extends `process_window`.
 """
 abstract type FixedPopulationProcess <: TransmissionModel end

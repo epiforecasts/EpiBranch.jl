@@ -242,9 +242,9 @@ supplies_contacts(::HomogeneousProcess) = true
 
 The state a case's infectious window opens at, derived from `progression`:
 `:infectious` when the progression produces it (a latent period), otherwise
-`:infection`. A model whose `from` field can override the derivation reads
-that first and falls back to this only when it is `nothing`, as
-`resolved_from(model, progression)`.
+`:infection`. A model whose window `from` can override the derivation uses
+`resolved_from(model, progression)`, which reads that first and falls back to
+this only when it is `nothing`.
 """
 function infectious_from(progression)
     return any(t -> :infectious in produced_states(t), progression) ? :infectious : :infection
