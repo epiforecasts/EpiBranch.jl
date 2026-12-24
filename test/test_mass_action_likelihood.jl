@@ -153,4 +153,16 @@ end
     layer = infections(simulate(NetworkProcess(adjacency, Exponential(2.0)); rng = StableRNG(2)), NetworkProcess(adjacency, Exponential(2.0)))
     @test_deprecated compile_household_pairs(layer)
     @test RoutedNetworkInfections === RoutedInfections
+
+    network = ModelSpec(NetworkProcess(adjacency, Exponential(2.0)))
+    household = ModelSpec(HouseholdProcess(fill(3, 4), Exponential(2.0)))
+    routed = ModelSpec(RoutedNetwork([RouteWindow(:community; kernel = Exponential(2.0), reach = adjacency)]))
+    same(a, b) = all(isequal(getfield(a, f), getfield(b, f)) for f in fieldnames(typeof(a)))
+    for (old, model) in (
+            (network_infections, network), (household_infections, household),
+            (routed_network_infections, routed),
+        )
+        run = simulate(model; rng = StableRNG(3))
+        @test same((@test_deprecated old(run, model)), infections(run, model))
+    end
 end
