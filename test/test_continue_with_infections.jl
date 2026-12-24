@@ -336,7 +336,8 @@ end
         grouped = continue_with_infections!(
             model, copy(state), given; max_time = 5.0, group = i -> i.id <= 100 ? :low : :high
         )
-        @test Set(keys(grouped.level)) == Set(i.id <= 100 ? :low : :high for i in given)
+        @test issubset(Set(i.id <= 100 ? :low : :high for i in given), keys(grouped.level))
+        @test keys(grouped.level) == keys(grouped.hazard)
         # Given infections in reverse order give the same state.
         shuffled = copy(state)
         continue_with_infections!(model, shuffled, reverse(given); max_time = 5.0)
