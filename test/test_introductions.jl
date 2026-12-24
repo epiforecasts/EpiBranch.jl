@@ -438,6 +438,51 @@ end
     @test_throws ArgumentError EpiBranch.community_introduction_law(by_person, 1)
 end
 
+@testset "Finite population on the individual path" begin
+    gt = Exponential(4.0)
+    model = BranchingProcess(Poisson(1.5), gt; population = Population(5))
+    @test_throws ArgumentError simulate(model; n_initial = 8, rng = StableRNG(1))
+    @test_throws ArgumentError simulate(
+        BranchingProcess(Poisson(1.5), gt; population = Population(5; immune = 5));
+        rng = StableRNG(1)
+    )
+    grouped = BranchingProcess(
+        [1.0 0.0; 0.0 1.0], R -> Poisson(R), gt; population = Population([5, 2])
+    )
+    @test_throws ArgumentError simulate(grouped; index_types = [2, 2, 2], rng = StableRNG(1))
+    @test simulate(grouped; index_types = [2, 2], rng = StableRNG(1)) isa EpiBranch.SimulationState
+
+    arrivals = BranchingProcess(
+        Poisson(0.0), gt; population = Population(5),
+        introductions = IntroducedCases(times = collect(1.0:10.0))
+    )
+    for seed in 1:20
+        state = simulate(arrivals; n_initial = 2, rng = StableRNG(seed))
+        @test state.cumulative_cases == 5
+        @test count(is_infected, individuals(state)) == 5
+    end
+
+    grouped_arrivals = BranchingProcess(
+        [0.0 0.0; 0.0 0.0], R -> Poisson(R), gt; population = Population([5, 2]),
+        introductions = IntroducedCases(times = collect(1.0:20.0))
+    )
+    for seed in 1:20
+        state = simulate(grouped_arrivals; index_types = [1], rng = StableRNG(seed))
+        types = [EpiBranch.individual_type(i) for i in individuals(state) if is_infected(i)]
+        @test count(==(1), types) <= 5
+        @test count(==(2), types) <= 2
+    end
+
+    thinned = BranchingProcess(
+        Poisson(3.0), gt; population = Population(30),
+        introductions = IntroducedCases(times = collect(1.0:40.0))
+    )
+    for seed in 1:20
+        state = simulate(thinned; rng = StableRNG(seed))
+        @test count(is_infected, individuals(state)) <= 30
+    end
+end
+
 @testset "A person-reading IntroductionHazard rate in the likelihoods" begin
     by_person(j, person) = person.state[:group] == 1 ? 0.02 : 0.08
     sir = [
