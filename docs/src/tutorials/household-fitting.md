@@ -30,9 +30,7 @@ nothing # hide
 The method is the pairwise survival likelihood of Kenah (2011). Each person is
 at risk from each infectious housemate for as long as that housemate is
 infectious. For each case, the likelihood counts the combined risk from all
-housemates who were infectious at the time they were infected. The simulation
-is the same model as the likelihood, and fitting a simulated outbreak should
-recover the values it was simulated with.
+housemates who were infectious at the time they were infected.
 
 [`household_infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
@@ -88,9 +86,7 @@ The estimate is close to the 4 days the outbreak was simulated with.
 The contact-interval distribution can also depend on who infects whom, for
 example adults transmitting faster than children, through a function
 `(infector, susceptible) -> Distribution` of the two people's numbers, as in
-[Households that differ in composition](@ref). The same
-function works for simulating and for fitting, and fitting a simulated
-outbreak recovers each of its parameters.
+[Households that differ in composition](@ref).
 [Covariates and time-varying transmission](@ref) covers contact intervals
 that also depend on the infector's infection date, on the calendar, or on
 events recorded during the outbreak.
@@ -123,15 +119,15 @@ quantile(mean_interval, [0.025, 0.5, 0.975])
 ```
 
 The posterior median is close to the true 4 days. 300 draws from one chain
-keep this example fast; for a real analysis, run several chains for longer and
-check convergence (for example the R-hat values in `summarize(chain)`).
+keep this example fast; for a real analysis, run several longer chains and
+check convergence (for example with `summarize(chain)`).
 
 ## Real data
 
 !!! warning "Infection times are not observed"
     In real data you do not see infection times. They have to be estimated
     together with the parameters, from symptom onsets and test results and the
-    delays in the disease timeline (data augmentation), with
+    delays in the disease timeline, with
     `pairwise_surv_loglik` giving the likelihood of each set of infection
     times. Unless you use `EarliestInfected()` (below), prepare the layout
     once with `compile_household_pairs`, outside the model, and reuse it: it
@@ -184,7 +180,7 @@ model with some community transmission and a model with none cannot be
 compared by letting the rate shrink towards zero. Fit the two
 separately and compare them.
 
-The two models treat index cases differently. With a rate of 0,
+With a rate of 0,
 index cases are taken as given and add nothing to the likelihood. With any
 positive rate, written α, the model has to explain the index
 cases as community introductions: an index case infected at time `t` adds
@@ -195,8 +191,7 @@ log-likelihood falls towards `-Inf`. The log-likelihood therefore jumps at α =
 cannot be read off near zero.
 
 !!! details "The log-likelihood near zero"
-    Away from that one point, the log-likelihood behaves regularly. Dropping
-    the terms that do not involve α, near zero it is `n_ext log(α) - α T`,
+    Dropping the terms that do not involve α, near zero the log-likelihood is `n_ext log(α) - α T`,
     where `n_ext` is the number of cases only the community can explain and
     `T` is the total time the population is exposed to the community. On the
     log(α) scale this is a straight line of slope `n_ext`. The slope stays

@@ -44,10 +44,10 @@ With 0.1 infecting community contacts per day, each infected person makes on
 average 0.6 over their 6 infectious days. Most of the household is infected,
 which makes R\* several times larger than that.
 
-The distribution itself is a `Distributions.jl` distribution, so it can be
-plotted, sampled, or used as the offspring distribution of a
-[`BranchingProcess`](@ref) to simulate chains of infected households. Here are
-the probabilities that an infected household infects 0, 1 or 2 others:
+The distribution is a `Distributions.jl` distribution, so it can serve as the
+offspring distribution of a [`BranchingProcess`](@ref) to simulate chains of
+infected households. Here are the probabilities that an infected household
+infects 0, 1 or 2 others:
 
 ```@example household_reproduction
 law = household_offspring_law(offspring)
@@ -57,8 +57,7 @@ law = household_offspring_law(offspring)
 !!! warning "The early phase of an epidemic only"
     R\* assumes that every community contact reaches a household with no
     infection yet. This holds while infected households are a small share of
-    the total. The supply of uninfected households never runs out. The model
-    therefore covers the early phase: R\*, and the probability that a single
+    the total. The model therefore covers the early phase: R\*, and the probability that a single
     introduction dies out. It cannot give the peak of the epidemic or its
     final size in the whole population, which need a finite number of
     households that can run out.
@@ -88,7 +87,7 @@ For each household type:
 - `means` is the mean number of other households that a household of that type
   infects.
 
-Here 400 households have two people and 200 have five, and the contact
+Here 400 households have two people and 200 have five, the contact
 interval is slower (Weibull scale 12 days, a mean of about 11 days), and not
 every housemate is infected. Two-person households are two thirds of the
 households but hold under half of the people. Community contacts reach them
@@ -134,9 +133,6 @@ exact distribution, which is not Poisson:
     poisson_approximation = extinction_probability(household_bp))
 ```
 
-Take R\* from either, and the extinction probability from
-[`household_offspring`](@ref).
-
 ## Households that differ in composition
 
 If transmission differs between people, two households of the same size need
@@ -148,7 +144,7 @@ contact-interval distributions are the same for every pair of members count as
 one type.
 
 In this example every third household transmits faster than the rest, giving
-two types of each size. First, record which household each person lives in:
+two types of each size. First, record each person's household:
 
 ```@example household_reproduction
 sizes = [fill(2, 400); fill(5, 200)]   # 400 two-person and 200 five-person households
@@ -187,8 +183,8 @@ typed = household_offspring(covariate; global_rate = 0.1, rng = StableRNG(8))
 (sizes = typed.sizes, mixing = typed.mixing, means = typed.means)
 ```
 
-Each size now appears twice, once for slow and once for fast households. The
-fast households infect more others.
+Each size now appears twice, once for slow and once for fast households, and
+the fast ones infect more others.
 
 ## Interventions and R\*
 
@@ -217,7 +213,7 @@ isolation here also stops transmission to housemates.
 [`ContactTracing`](@ref) (see [Isolation and contact tracing](interventions.md)) also works on
 a household model, where a case's contacts are their housemates. Each
 housemate is traced separately, with the same probability and delay as any
-other contact. Tracing does not reach a whole household at once.
+other contact.
 
 !!! warning "Limits on interventions in households"
     - Mass vaccination doses every household member before the race starts,
