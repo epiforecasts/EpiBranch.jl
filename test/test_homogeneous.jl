@@ -914,7 +914,7 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
             end
         )
         members = collect(1:N)
-        EpiBranch._sellke_race!(
+        race!(
             state, members, rng;
             seed! = (best, _, r) -> (best[randperm(r, N)[1:n_initial]] .= 0),
             targets = EpiBranch.MassAction(
