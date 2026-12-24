@@ -694,10 +694,11 @@ struct MyInfections{T <: Real} <: InfectionLayer
 end
 EpiBranch.contact_structure(d::MyInfections) = d.contacts
 
-# MyContactModel: your structure-driven model, with `kernel` and `hazard`
-# (the rate of its `IntroductionHazard`) fields
-Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
-    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard)
+# MyContactModel: your structure-driven model, with `contacts`, `kernel`, `hazard`
+# and `community_end` fields (the last two are the rate and the `until` of its
+# `IntroductionHazard`)
+Distributions.loglikelihood(d::MyInfections, m::MyContactModel; susceptibility = nothing) =
+    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard, susceptibility)
 ```
 
 `HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
@@ -709,16 +710,18 @@ Reading a simulated outbreak into the layer is one method of [`infections`](@ref
 function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
                               followup_end = Inf, host_times = ())
     columns = EpiBranch.infection_layer_columns(state, model)
-    community_end = Inf
-    return MyInfections{Float64}(model.process.contacts, columns..., community_end,
+    process = model.process
+    return MyInfections{Float64}(process.contacts, columns..., process.community_end,
         followup_end, EpiBranch.layer_host_times(state, model, host_times))
 end
 
 function Distributions.loglikelihood(d::MyInfections, model::ModelSpec{<:MyContactModel})
     EpiBranch.validate_infection_likelihood(model)
-    return loglikelihood(d, model.process)
+    return loglikelihood(d, model.process; susceptibility = model.interventions)
 end
 ```
+
+Passing the interventions as `susceptibility` lets the likelihood account for vaccination. A community hazard needs a finite `community_end`, or the likelihood of anyone never infected is zero.
 
 A bare process is read as a model with no interventions by a method the package already defines.
 
