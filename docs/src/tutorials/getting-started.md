@@ -316,7 +316,9 @@ discarding the rest, and returns that one.
     model, and changes that need no new code structure
   - [Writing an intervention](writing-interventions.md): control measures and
     clinical events of your own
-  - [New transmission structures](new-structures.md): contact structures,
-    routes and transmission models of your own
+  - [Writing a transmission model](writing-transmission-model.md): contact
+    structures and transmission models of your own
+  - [Routes for your own model](routes.md): several routes of transmission and
+    calendar schedules of your own
   - [Extension reference](extending-reference.md): the details an extension
     has to respect

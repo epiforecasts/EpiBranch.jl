@@ -28,9 +28,11 @@ users](../julia-for-r-users.md) covers what you need.
 | Treatment that ends infections early, vaccination aimed at a group, a measure limited by a start date or by capacity | an intervention type with further methods | [Writing an intervention](writing-interventions.md) |
 | A rule of your own for selecting cases for contact tracing | a small type and one `is_eligible` method | [Eligibility for contact tracing](@ref) |
 | A clinical event of your own (testing, treatment, loss to follow-up) | a clinical transition type | [Custom clinical transitions](@ref) |
-| A latent period, several routes of transmission (community, household, funeral), seasonal transmission | infectiousness windows and routes | [New transmission structures](new-structures.md) |
-| A contact structure the package lacks (a ward, a school, a network you build), or a closed population with structured mixing | a transmission model type | [New transmission structures](new-structures.md) |
-| A new way cases are observed, or new data to fit | an observation model or a likelihood method | [New transmission structures](new-structures.md) |
+| A latent period, or several sources of transmission (community, funeral) | infectiousness windows | [Latent and infectious periods](latent-infectious.md) |
+| Routes of transmission of your own, or a seasonal schedule of your own | route windows and a calendar method | [Routes for your own model](routes.md) |
+| A contact structure the package lacks (a ward, a school, a network you build) | a transmission model type | [Writing a transmission model](writing-transmission-model.md) |
+| An offspring distribution the built-in ones do not cover | a distribution, or an offspring specification | [Custom offspring distributions](custom-offspring.md) |
+| A new way cases are observed | an observation model | [Observation models](observation-models.md) |
 | A transmission model whose daily counts can be simulated without its people | a `count_rule` method | [A model that runs on counts](extending-reference.md#A-model-that-runs-on-counts) |
 | The per-person values the package reserves, which interventions can be fitted exactly, numerical caveats | nothing; look things up | [Extension reference](extending-reference.md) |
 
@@ -158,8 +160,8 @@ already passed 500 cases.
 !!! note "Closed-form results need a distribution"
     A function works for simulation only. Extinction probability, chain-size
     distributions and the other [analytical functions](analytical.md) need an
-    offspring distribution they can work with; see [Offspring distributions of
-    your own](@ref) for writing one.
+    offspring distribution they can use. [A distribution of your own](custom-offspring.md)
+    shows how to write one.
 
 ## Generation time that depends on the case
 
@@ -456,9 +458,9 @@ Exported names follow semantic versioning. Public but unexported engine helpers 
 - [Writing an intervention](writing-interventions.md): every hook an
   intervention can use, the order in which they are called, ending an infection
   early, scheduling, capacity limits, custom vaccinations.
-- [New transmission structures](new-structures.md): latent periods and
-  infectiousness windows, several routes of transmission, seasonal
-  transmission, new transmission models and observation models.
+- [Writing a transmission model](writing-transmission-model.md): a model with its own contact structure, and fitting it to infection times.
+- [Routes for your own model](routes.md): several routes of transmission and calendar schedules of your own.
+- [Custom offspring distributions](custom-offspring.md) and [Observation models](observation-models.md).
 - [Extension reference](extending-reference.md): reserved per-person values,
   which interventions the likelihoods can fit exactly, and details of the
   continuous-time models.

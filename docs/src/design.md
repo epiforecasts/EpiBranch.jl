@@ -58,7 +58,7 @@ a population in continuous time, working out when each person is infected from
 the contacts between pairs. A structure-driven model can also list the people
 each case exposes and when, and a person exposed by several cases is infected
 at most once, by the earliest exposure that gets through; the hospital bay in
-[New transmission structures](tutorials/new-structures.md) is an example.
+[Writing a transmission model](tutorials/writing-transmission-model.md) is an example.
 Either way the model only says who is in contact with whom.
 
 ### 2. When (the same for every model)
@@ -273,7 +273,7 @@ EpiBranch is one package. A transmission structure goes in core, under `src/`, w
 
 A feature that needs a package the core does not depend on goes in a package extension under `ext/`, loaded when that package is. Reading a Graphs.jl graph as the contact network of a `NetworkProcess` is one, and so are the plotting, file-reading and automatic-differentiation integrations. The extension holds only the code that touches the other package. What it extends stays defined in core.
 
-A structure that does not belong in EpiBranch at all can be written outside it, using only the public names. `test/testutils/outside_structure.jl` is a small structure that does this, and a test checks with ExplicitImports that it reaches EpiBranch only through public names, so the seams stay reachable. [New transmission structures](tutorials/new-structures.md) shows how to write one.
+A structure that does not belong in EpiBranch at all can be written outside it, using only the public names. `test/testutils/outside_structure.jl` is a small structure that does this. A test checks with ExplicitImports that it reaches EpiBranch only through public names, so the seams stay reachable. [Writing a transmission model](tutorials/writing-transmission-model.md) shows how to write one.
 
 ## One model for simulating and fitting
 

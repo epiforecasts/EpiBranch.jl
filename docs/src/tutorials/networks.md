@@ -512,6 +512,24 @@ The line list's `index` column is `true` for cases with no infector in the
 network: here, the community introductions. The other cases were infected
 along the network, by someone in their own household or a neighbouring one.
 
+## Choosing initial cases
+
+Network and household simulations accept the ids of the people to infect first through `initial_cases`. How to choose them is up to the calling code:
+
+```@example initial_cases
+using EpiBranch, Distributions, Random
+
+adjacency = [Int[] for _ in 1:5]
+process = NetworkProcess(adjacency, Exponential(2.0))
+chosen = [2, 4]
+state = simulate(ModelSpec(process); initial_cases = chosen, rng = Xoshiro(42))
+findall(is_infected, individuals(state))
+```
+
+With no contacts, only people 2 and 4 are infected. The same keyword works with `RoutedNetwork`, `HouseholdProcess` and repeated or parallel simulations. Ids refer to the whole population, across households. An empty vector starts with no infections. The vector is copied and checked for duplicates and for ids outside the population.
+
+Leaving out `initial_cases` keeps the default choice of index cases. A vector of ids replaces that rule and cannot be combined with `n_initial`, but it can be combined with an `IntroductionHazard`: the chosen cases are infected at time zero and the hazard acts on everyone else from the same moment, so an outbreak with known index cases can also receive background introductions. When the choice itself is random, make it in your own code with an explicit random number generator.
+
 ## Continuing with given infections
 
 To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step and the level of transmission the count implies: the count divided by that hazard. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.

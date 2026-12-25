@@ -17,7 +17,7 @@ delay, use a [`Reporting`](@ref) step in the model's `progression`.
 
 To write a new one, define [`observe`](@ref) (for the likelihood) and
 [`apply_observation!`](@ref EpiBranch.apply_observation!) (for simulation)
-for it; see "Adding an observation model" in the Extending
+for it; see "Observation models" in the Extending
 EpiBranch guide.
 """
 abstract type ObservationModel end
