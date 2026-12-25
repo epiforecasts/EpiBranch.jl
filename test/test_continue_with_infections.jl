@@ -90,23 +90,12 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         end
         @test state.continuation.max_time == 4.0
 
-        # Ring vaccination would miss infections passed in themselves, so they are refused.
-        ring = ModelSpec(
-            HomogeneousProcess(transmission_rate = 1.5, population_size = 200);
-            attributes = clinical_presentation(incubation_period = 2.0),
-            progression = recover(6.0),
-            interventions = [
-                RingVaccination(
-                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 1.0,
-                    delay_to_immunity = 0.0
-                ),
-            ]
-        )
-        state = simulate(ring; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        # Tracing would miss infections passed in themselves, so they are refused.
+        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
         infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
         target = findfirst(ind -> !is_infected(ind), individuals(state))
-        @test_throws "would miss these infections" continue_with_infections!(
-            ring, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
+        @test_throws "would not be traced" continue_with_infections!(
+            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
         )
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
         @test state.continuation.max_time == 3.0
@@ -541,23 +530,12 @@ end
             people = individuals(state)
             return all(id -> people[id].parent_id in people[id].state[:tracers], ids)
         end
-        for seed in 1:4, given in (false, true)
+        for seed in 1:4
             state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
             before = infected_ids(state)
-            if given
-                infector = minimum(before)
-                a, b, c = [id for id in 100:200 if id ∉ before][1:3]
-                infections = [
-                    (id = a, time = 3.0, infector = infector),
-                    (id = b, time = 3.5, infector = a),
-                    (id = c, time = 3.8, infector = infector),
-                ]
-                continue_with_infections!(traced, state, infections; max_time = 4.0)
-            else
-                continue_with_infections!(
-                    traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
-                )
-            end
+            continue_with_infections!(
+                traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
+            )
             during = infected_ids(state)
             new = collect(setdiff(during, before))
             @test !isempty(new)
