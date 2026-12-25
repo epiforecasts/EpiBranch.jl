@@ -594,7 +594,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         original.rts, c.members, c.contacts, c.introduction,
         original.watches, original.projections, c.max_generation, c.stopping_rules,
         c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
-        c.interventions, _StepMarker(unwrapped, infectors)
+        c.interventions, _StepMarker(unwrapped, infectors), c.introduced
     )
     # A group left out of the counts whose pending contacts all open after the
     # step was never at risk in it.

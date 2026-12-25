@@ -1801,7 +1801,8 @@ function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
         c.may_block,
         c.cut_by_max_time,
         c.interventions,
-        c.transmission
+        c.transmission,
+        Base.deepcopy_internal(c.introduced, seen)
     )
 end
 
