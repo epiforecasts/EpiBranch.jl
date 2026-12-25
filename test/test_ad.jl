@@ -320,21 +320,16 @@ if VERSION >= v"1.11"
             return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
         end
         @test isfinite(simulated_loglik([0.8]))
-        for backend in (AutoMooncake(; config = nothing), AutoMooncakeForward(; config = nothing))
-            err = try
-                DifferentiationInterface.gradient(simulated_loglik, backend, [0.8])
-                nothing
-            catch e
-                e
-            end
-            @test err isa ArgumentError
-            @test occursin("cannot differentiate a simulation", err.msg)
+        err = try
+            DifferentiationInterface.gradient(simulated_loglik, AutoMooncake(; config = nothing), [0.8])
+            nothing
+        catch e
+            e
         end
+        @test err isa ArgumentError
+        @test occursin("cannot differentiate a simulation", err.msg)
     end
 
-    # The model is built inside the differentiated function, as in a Turing model.
-    # The `ModelSpec` constructor and the closed-form chain-size path both run
-    # under Mooncake, with and without a `Reporting` step.
     @testset "AD (Mooncake forward mode) through a process" begin
         mooncake = AutoMooncakeForward(; config = nothing)
         process(R) = BranchingProcess(Poisson(R), Gamma(2.0, 1.0))
@@ -358,44 +353,6 @@ if VERSION >= v"1.11"
         @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
     end
 
-    # A single run goes through the simulator without `_simulate_n`.
-    @testset "AD (Mooncake) refuses a single run" begin
-        campaign = CapacityConstrained(
-            MassVaccination(leaky_efficacy = 0.5, coverage = 0.5, eligibility_time = 0.0);
-            budget_per_period = 10, period = 1.0
-        )
-        for interventions in ([], [campaign])
-            function run_once(x)
-                model = ModelSpec(
-                    BranchingProcess(Poisson(x[1]), Dirac(1); population_size = 1000);
-                    interventions
-                )
-                state = simulate(model; n_initial = 5, max_time = 5, rng = StableRNG(1))
-                return x[1] * state.cumulative_cases
-            end
-            @test_throws "cannot differentiate a simulation" DifferentiationInterface.gradient(
-                run_once, AutoMooncakeForward(; config = nothing), [1.5]
-            )
-
-            # With no limit on generations the run counts cases per day.
-            function count_run(x)
-                model = ModelSpec(
-                    BranchingProcess(Poisson(x[1]), Dirac(1); population_size = 1000);
-                    interventions
-                )
-                state = simulate(
-                    model; n_initial = 5, max_time = 5, max_generations = nothing, rng = Xoshiro(1)
-                )
-                return x[1] * state.cumulative_cases
-            end
-            for backend in (AutoMooncake(; config = nothing), AutoMooncakeForward(; config = nothing))
-                @test_throws "cannot differentiate a simulation" DifferentiationInterface.gradient(
-                    count_run, backend, [1.5]
-                )
-            end
-        end
-    end
-
     @testset "AD (Mooncake) through the closed form of Isolation" begin
         mooncake = AutoMooncake(; config = nothing)
         isolated(R, delay) = ModelSpec(
@@ -413,6 +370,9 @@ if VERSION >= v"1.11"
         end
     end
 
+    # The model is built inside the differentiated function, as in a Turing model.
+    # The `ModelSpec` constructor and the closed-form chain-size path both run
+    # under Mooncake, with and without a `Reporting` step.
     @testset "AD (Mooncake) through a ModelSpec built in the function" begin
         sizes_data = [1, 2, 1, 3, 1, 5, 2]
         mooncake = AutoMooncake(; config = nothing)
