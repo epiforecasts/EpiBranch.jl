@@ -1,6 +1,6 @@
 # Intervention hooks
 
-This page lists every hook an intervention can define, when the simulation calls it and what it receives and returns. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. A hook an `AbstractIntervention` does not define leaves the simulation unchanged.
+This page lists every hook an intervention can define, when the simulation calls it, and its arguments and return value. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. A hook an `AbstractIntervention` does not define leaves the simulation unchanged.
 
 ## Order of steps
 
@@ -18,7 +18,7 @@ case's infection time fixed
         -> the contact is infected only if no risk blocks it
 ```
 
-A branching process draws the case's contacts, each with a potential infection time, at step 3. A contact becomes an `Individual` when its infection is decided, or earlier when tracing or an intervention's actions reach it, and `initialise_individual!` runs then.
+A branching process draws the case's contacts, each with a potential infection time, at step 3. A contact becomes an `Individual` when its infection is decided, or earlier when tracing or the actions of an intervention reach it, and `initialise_individual!` runs then.
 
 From step 2 on, `state.max_infection_time` is the case's infection time and `state.cumulative_cases` counts the case and those settled before it. A [`Scheduled`](@ref) condition reads these for `start_after_cases`; `start_time` and `end_time` are checked against `isolation_time` or `intervention_time` instead.
 
