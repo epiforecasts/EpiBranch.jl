@@ -402,10 +402,6 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
-_can_contact(process, route::_RecordedContacts, from, to) =
-    _can_contact_mass_action(route.route, from, to)
-_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
-    _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
