@@ -129,7 +129,6 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
                 @test ind.state[:trace_time] ≈ ind.infection_time + 0.1
                 @test ind.state[:traced]
             end
-            # Contacts drawn past the pause were discarded.
             for contacts in values(route.kept), c in contacts
                 @test c[2] <= 2.0
             end

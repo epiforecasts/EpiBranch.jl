@@ -1,1 +1,1 @@
-`continue_with_infections!` on a mass-action model with contact tracing now traces each infection it places from the contact that happened, so its `trace_time` is no longer missing or taken from a contact the step discarded.
+`continue_with_infections!` on a mass-action model with contact tracing now traces each infection it places from the contact that happened.
