@@ -957,9 +957,22 @@ function _sellke_race_typed!(
         transmission = nothing, retransmit = false, rebuild = true
     )
     seeding = _resolve_seeding(seeding, resume)
+    routes = routes isa Tuple ? routes : Tuple(routes)
+    # The host state each route's kernel reads, as the keys it declares through
+    # `watched_records`. A route that declares nothing draws from hazards fixed
+    # for the run, so its contacts are never redrawn; the race watches the union
+    # of the keys the live routes declare, and a key belongs to the routes that
+    # declared it, which is how a record that moves reaches only the pairs whose
+    # own kernel reads it. It is built here, and passed on, because its type
+    # depends on whether anything is watched: `_start_run` is then compiled for
+    # each case, rather than building the race's named tuple without knowing it.
+    watching = merge(
+        _race_watch(state, members, routes),
+        (; route_names = map(r -> r.window.name, routes))
+    )
     run = _start_run(
         state, members, rng, typed_interventions, typed_transitions,
-        routes isa Tuple ? routes : Tuple(routes), seeding, interventions, contacts,
+        routes, seeding, watching, interventions, contacts,
         risks, max_time, max_generation, stopping_rules, recorder, resume,
         transmission, retransmit, rebuild
     )
@@ -1048,7 +1061,7 @@ end
 
 function _start_run(
         state, members, rng, typed_interventions, typed_transitions, routes, seeding,
-        interventions, contacts, risks, max_time, max_generation, stopping_rules,
+        watching, interventions, contacts, risks, max_time, max_generation, stopping_rules,
         recorder, resume, transmission, retransmit, rebuild
     )
     (; introduction, introduced) = seeding
@@ -1067,22 +1080,12 @@ function _start_run(
     pos = _member_positions(members)
     scope = _route_scope(rts, interventions, typed_interventions)
 
-    # The host state each route's kernel reads, as the keys it declares through
-    # `watched_records`. A route that declares nothing draws from hazards fixed
-    # for the run, so its contacts are never redrawn; the race watches the union
-    # of the keys the live routes declare, and a key belongs to the routes that
-    # declared it, which is how a record that moves reaches only the pairs whose
-    # own kernel reads it.
-    watching = merge(
-        _race_watch(state, members, routes),
-        (; route_names = Tuple(w.name for (w, _) in rts))
-    )
     plan = merge(
         _race_plan(
             state, members, rts, interventions, risks, seeding, max_time, watching.live,
             resume, retransmit
         ),
-        (; named = Bool[r.named for r in routes])
+        (; named = map(r -> r.named, routes))
     )
     # A resumed race keeps every one of these exactly as its last pop left
     # them, rather than starting them fresh: that is its leftover queue.
