@@ -104,8 +104,11 @@ function _refuse(message::AbstractString)
     throw(ArgumentError(message))
 end
 
-# Whether `f` has a method for `x` besides the generic iterating fallback.
-_has_own_method(f, x) = which(f, Tuple{typeof(x)}) !== which(f, Tuple{Any})
+# Whether `err` comes from the generic fallback of `mean`, `minimum` or `maximum`,
+# which iterates a distribution with no method of its own. The distribution can sit
+# inside another, such as a component of a mixture.
+_is_missing_method(err) =
+    err isa MethodError && err.f === iterate && first(err.args) isa Distribution
 
 function _closed_form_probe(f)
     return task_local_storage(_PROBE_KEY, true) do

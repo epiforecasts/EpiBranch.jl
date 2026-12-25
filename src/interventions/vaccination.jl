@@ -1524,8 +1524,12 @@ _delay_bounds(_) = nothing
 
 # `nothing` when the distribution defines no such bound.
 function _support_bound(f, d)
-    _has_own_method(f, d) || return nothing
-    bound = f(d)
+    bound = try
+        f(d)
+    catch err
+        _is_missing_method(err) || rethrow()
+        nothing
+    end
     return bound isa Real ? bound : nothing
 end
 

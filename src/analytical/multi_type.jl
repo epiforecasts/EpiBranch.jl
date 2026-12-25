@@ -25,7 +25,11 @@ _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n
 _law_mean(d::Union{Poisson, NegativeBinomial}) = mean(d)
 
 function _law_mean(d::DiscreteUnivariateDistribution)
-    _has_own_method(mean, d) && return mean(d)
+    try
+        return mean(d)
+    catch err
+        _is_missing_method(err) || rethrow()
+    end
     lo, hi = _series_range(d)
     return sum(x * pdf(d, x) for x in lo:hi)
 end
