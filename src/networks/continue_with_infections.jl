@@ -543,6 +543,13 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
+        # As in an uninterrupted race, the contact is recorded and traced before the
+        # case it infects settles, so the window of that case ends at its quarantine.
+        if route isa _RecordedContacts
+            contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+            push!(get!(route.kept, infector, valtype(route.kept)()), contact)
+            _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
+        end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild
@@ -565,13 +572,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
-            # Tracing and ring vaccination read the contacts a route recorded.
-            if route isa _RecordedContacts
-                parent = individuals(state)[target].parent_id
-                contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
-                push!(get!(route.kept, parent, valtype(route.kept)()), contact)
-                _trace_contacts_of!(state, all_ivs, positions, route, parent, (contact,))
-            end
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
