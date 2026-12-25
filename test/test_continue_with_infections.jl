@@ -90,12 +90,23 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         end
         @test state.continuation.max_time == 4.0
 
-        # Tracing would miss infections passed in themselves, so they are refused.
-        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        # Ring vaccination would miss infections passed in themselves, so they are refused.
+        ring = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 2.0),
+            progression = recover(6.0),
+            interventions = [
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 1.0,
+                    delay_to_immunity = 0.0
+                ),
+            ]
+        )
+        state = simulate(ring; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
         infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
         target = findfirst(ind -> !is_infected(ind), individuals(state))
-        @test_throws "would not be traced" continue_with_infections!(
-            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
+        @test_throws "would miss these infections" continue_with_infections!(
+            ring, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
         )
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
         @test state.continuation.max_time == 3.0
