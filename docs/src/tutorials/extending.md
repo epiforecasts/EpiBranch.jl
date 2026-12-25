@@ -25,7 +25,7 @@ users](../julia-for-r-users.md) covers what you need.
 | Population characteristics the built-in builders do not set (risk group, region, a household's reporting rate) | a function of the random number generator and the individual | [Population characteristics of your own](@ref) |
 | A rule of your own for when a simulation stops | a small type and one method | [Stopping rules](#Stopping-rules) |
 | A control measure that blocks some transmissions (a border closure, prophylaxis) | a type and a `competing_risk` method | [A custom intervention: closing a border](@ref) |
-| Treatment that ends infections early, vaccination aimed at a group, a measure limited by a start date or by capacity | an intervention type with further methods | [Writing an intervention](writing-interventions.md) |
+| Treatment that ends infections early, vaccination aimed at a group, a measure limited by a start date or by capacity | an intervention type with further methods | [Writing an intervention](writing-interventions.md), [scheduling and capacity](scheduling-and-capacity.md), [custom vaccination](custom-vaccination.md) |
 | A rule of your own for selecting cases for contact tracing | a small type and one `is_eligible` method | [Eligibility for contact tracing](@ref) |
 | A clinical event of your own (testing, treatment, loss to follow-up) | a clinical transition type | [Custom clinical transitions](@ref) |
 | A latent period, several routes of transmission (community, household, funeral), seasonal transmission | infectiousness windows and routes | [New transmission structures](new-structures.md) |
@@ -436,7 +436,7 @@ Your intervention combines with the built-in ones: pass
 `interventions = [Isolation(...), BorderClosure(10.0, 0.05)]` and both apply.
 The [analytical functions](analytical.md), such as `extinction_probability`,
 stop with an error on `closed_border`, because the closure has no exact effect
-on the offspring distribution for them to use; see [All hooks](@ref) for the
+on the offspring distribution for them to use; see [Intervention hooks](intervention-hooks.md) for the
 rare intervention that has one.
 
 !!! warning "Check that your intervention acts"
@@ -453,9 +453,13 @@ Exported names follow semantic versioning. Public but unexported engine helpers 
 
 ## Next steps
 
-- [Writing an intervention](writing-interventions.md): every hook an
-  intervention can use, the order in which they are called, ending an infection
-  early, scheduling, capacity limits, custom vaccinations.
+- [Writing an intervention](writing-interventions.md): a worked example, the
+  hooks most interventions need and recipes such as ending an infection early.
+  [Intervention hooks](intervention-hooks.md) lists every hook and the order
+  they are called in; [Scheduling and capacity
+  limits](scheduling-and-capacity.md), [Custom
+  vaccination](custom-vaccination.md) and [Custom clinical
+  transitions](custom-transitions.md) cover the rest.
 - [New transmission structures](new-structures.md): latent periods and
   infectiousness windows, several routes of transmission, seasonal
   transmission, new transmission models and observation models.

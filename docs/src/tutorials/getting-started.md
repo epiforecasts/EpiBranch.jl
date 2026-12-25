@@ -314,8 +314,10 @@ discarding the rest, and returns that one.
 - Extending EpiBranch:
   - [Extending EpiBranch](extending.md): which tool fits what you want to
     model, and changes that need no new code structure
-  - [Writing an intervention](writing-interventions.md): control measures and
-    clinical events of your own
+  - [Writing an intervention](writing-interventions.md): control measures of
+    your own, with [every hook](intervention-hooks.md), [schedules and
+    capacity limits](scheduling-and-capacity.md), [vaccinations](custom-vaccination.md)
+    and [clinical events](custom-transitions.md) in their own pages
   - [New transmission structures](new-structures.md): contact structures,
     routes and transmission models of your own
   - [Extension reference](extending-reference.md): the details an extension

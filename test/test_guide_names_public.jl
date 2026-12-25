@@ -5,7 +5,7 @@ using EpiBranch
 if VERSION >= v"1.11"
     @testset "names the extending guides point to are public" begin
         guides = joinpath(@__DIR__, "..", "docs", "src", "tutorials")
-        for file in ("extending.md", "extending-reference.md", "writing-interventions.md")
+        for file in ("extending.md", "extending-reference.md", "writing-interventions.md", "intervention-hooks.md", "scheduling-and-capacity.md", "custom-vaccination.md", "custom-transitions.md")
             text = read(joinpath(guides, file), String)
             names = unique(m.captures[1] for m in eachmatch(r"EpiBranch\.([A-Za-z][A-Za-z0-9_!]*)", text))
             names = filter(n -> !endswith(n, "_"), names)

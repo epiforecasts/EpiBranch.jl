@@ -183,8 +183,9 @@ proposes `InterventionAction` values (a person, a time and an effect), such as
 tracing a contact or vaccinating a ring, and the engine admits them through one
 protocol on every transmission model, so that capacity limits and scheduling
 apply to them in the same way as to the effects on the case itself. The protocol
-is described in [Writing an intervention](tutorials/writing-interventions.md)
-and [Extending EpiBranch](@ref).
+is described in [Scheduling and capacity
+limits](tutorials/scheduling-and-capacity.md), [Writing an
+intervention](tutorials/writing-interventions.md) and [Extending EpiBranch](@ref).
 
 Interventions are applied in the order they are listed. A policy that starts on
 a given date, or stops after a number of cases, is described by wrapping the
@@ -192,8 +193,9 @@ intervention in [`Scheduled`](@ref) instead of giving every intervention its
 own start date. `Scheduled` judges each action at its own date, not at the
 infection time of the case. With isolation starting on day 14, a case infected on
 day 8 whose isolation falls on day 15 is isolated, and an isolation dated
-before day 14 is undone. The hook contract and a worked example are in [Writing
-an intervention](tutorials/writing-interventions.md).
+before day 14 is undone. The hook contract is in [Intervention hooks](tutorials/intervention-hooks.md)
+and a worked example in [Writing an
+intervention](tutorials/writing-interventions.md).
 
 ### Multi-type branching processes
 
