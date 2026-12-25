@@ -359,6 +359,7 @@ function _check_onset_builders(builders)
         try
             _apply_attributes!(b, rng, probe)
         catch err
+            err isa InterruptException && rethrow()
             _refuse(
                 "The closed form could not check the model's " *
                     "attribute builders for an onset of their own: running them on " *

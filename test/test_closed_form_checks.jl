@@ -82,6 +82,12 @@ end
         )
         @test_throws InterruptException EpiBranch._has_closed_form_law(interrupted)
 
+        # The same while the check runs an attribute builder.
+        @test_throws InterruptException EpiBranch._reporting_closed_form_readable(
+            [Reporting(delay = 1.0, probability = 0.5, from = :onset_time)],
+            [clinical_presentation(incubation_period = (rng, ind) -> throw(InterruptException()))]
+        )
+
         counted = ModelSpec(
             BranchingProcess(Binomial(5, 0.3), DiscreteNonParametric([1, 2], [0.5, 0.5]); population_size = 1000);
             interventions = [_BadCampaign()]
