@@ -545,6 +545,21 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
+        # A window that never closes is resumed without being redrawn.
+        open_window = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.3, population_size = 200);
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        for seed in 1:4
+            state = simulate(open_window; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            simulate(open_window, state; max_time = 5.0)
+            later = collect(setdiff(infected_ids(state), before))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
     end
 
     @testset "other blocks are refused" begin
