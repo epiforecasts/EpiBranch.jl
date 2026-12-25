@@ -3,17 +3,17 @@ module EpiBranchMooncakeExt
 using EpiBranch: EpiBranch
 using Mooncake: Mooncake, CoDual
 
-# Zero adjoints for functions that Mooncake cannot differentiate and that
-# return results independent of the parameters.
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._resolved_key), Symbol}
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._reporting_closed_form_readable), Any, Any}
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch.has_single_type_law), Any}
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_closed_form_law), Any}
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_exact_chain_size), Any}
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._probing_closed_form)}
+# Zero derivatives, in forward and reverse mode, for functions that Mooncake cannot
+# differentiate and that return results independent of the parameters.
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._resolved_key), Symbol}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._reporting_closed_form_readable), Any, Any}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch.has_single_type_law), Any}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_closed_form_law), Any}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_exact_chain_size), Any}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._probing_closed_form)}
 
 for f in EpiBranch._MODEL_CHECKS
-    @eval Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof($f), Vararg{Any}}
+    @eval Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof($f), Vararg{Any}}
 end
 
 const _SimulateNCall = Tuple{
