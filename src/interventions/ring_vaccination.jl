@@ -524,7 +524,7 @@ function _delay_bounds(d::Distribution)
 end
 _delay_bounds(_) = nothing
 
-# `nothing` when the distribution defines no such bound.
+# Returns `nothing` when the distribution has no such bound.
 function _support_bound(f, d)
     bound = try
         f(d)
