@@ -35,6 +35,17 @@ struct _BareLaw <: Distributions.DiscreteUnivariateDistribution end
 struct _HalveR <: EpiBranch.AbstractIntervention end
 EpiBranch.analytic_offspring_effect(::_HalveR, offspring) = scale_distribution(offspring, 0.5)
 
+# An effect that is exact only when it is in place from the start.
+struct _PartialClosure <: EpiBranch.AbstractIntervention
+    from_start::Bool
+end
+EpiBranch.analytic_offspring_effect(iv::_PartialClosure, offspring) =
+    iv.from_start ? scale_distribution(offspring, 0.5) : nothing
+
+# The same, given the model as well, and failing for a reason of its own.
+struct _BadEffect <: EpiBranch.AbstractIntervention end
+EpiBranch.analytic_offspring_effect(::_BadEffect, offspring, spec) = throw(ArgumentError("unrelated"))
+
 @testset "Closed-form checks" begin
     @testset "An unrelated error reaches the user" begin
         @test_throws "unrelated" EpiBranch.has_single_type_law(_UnrelatedFailureModel())
@@ -46,6 +57,11 @@ EpiBranch.analytic_offspring_effect(::_HalveR, offspring) = scale_distribution(o
             interventions = [iso]
         )
         @test_throws "unrelated" EpiBranch._has_closed_form_law(spec)
+
+        own_error = ModelSpec(
+            BranchingProcess(Poisson(0.8), Gamma(2.0, 2.5)); interventions = [_BadEffect()]
+        )
+        @test_throws "unrelated" loglikelihood(ChainSizes([1, 2]), own_error)
 
         counted = ModelSpec(
             BranchingProcess(Binomial(5, 0.3), DiscreteNonParametric([1, 2], [0.5, 0.5]); population_size = 1000);
@@ -86,6 +102,18 @@ EpiBranch.analytic_offspring_effect(::_HalveR, offspring) = scale_distribution(o
         @test EpiBranch._has_closed_form_law(halved(Poisson(0.8)))
         @test !EpiBranch._has_closed_form_law(halved(Geometric(0.6)))
         @test_throws ArgumentError scale_distribution(Geometric(0.6), 0.5)
+
+        closure(from_start) = ModelSpec(
+            BranchingProcess(Poisson(0.8), Gamma(2.0, 2.5));
+            interventions = [_PartialClosure(from_start)]
+        )
+        sizes = ChainSizes([1, 2, 1, 3])
+        @test loglikelihood(sizes, closure(true)) ≈ loglikelihood(sizes, Poisson(0.4))
+        @test !EpiBranch._has_closed_form_law(closure(false))
+        @test isfinite(loglikelihood(sizes, closure(false)))
+        @test isfinite(loglikelihood(ChainLengths([1, 2, 1]), closure(false)))
+        @test chain_size_distribution(closure(false)) isa Distribution
+        @test_throws r"_PartialClosure.*returned `nothing`" extinction_probability(closure(false))
 
         # A generation-time function can need more than the check's probe case holds.
         needs_age(ind) = haskey(ind.state, :age) ? Gamma(2.0, 2.5) :

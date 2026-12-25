@@ -103,7 +103,7 @@ many people each case infects](@ref).
 | `standing_block(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false` |
 | `may_lapse(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false`. A wrapper that can lift a block, such as a seasonal closure, returns `true`; `Scheduled` does and the rest of the wrappers forward it |
 | `prevents_contact(iv)` | Every built-in model, when an infection the intervention blocks is decided: whether the contact is kept or dropped | Nothing | `Bool`: whether a contact this intervention blocks never happened, so is left out of [`contacts`](@ref) and out of the reach of tracing. Default `false`; [`Isolation`](@ref) and [`Quarantine`](@ref) default to `true` and take it as a keyword |
-| `analytic_offspring_effect(iv, offspring)`, `analytic_offspring_effect(iv, offspring, spec)` | When an analytical function such as [`extinction_probability`](@ref) is called on a `ModelSpec` holding the intervention | The offspring distribution without the intervention (the three-argument form also receives the `ModelSpec`, for an effect that needs more than the offspring law) | The offspring distribution a case has under the intervention. Without a method of either arity the function stops with an error |
+| `analytic_offspring_effect(iv, offspring)`, `analytic_offspring_effect(iv, offspring, spec)` | When an analytical function such as [`extinction_probability`](@ref) is called on a `ModelSpec` holding the intervention | The offspring distribution without the intervention (the three-argument form also receives the `ModelSpec`, for an effect that needs more than the offspring law) | The offspring distribution a case has under the intervention, or `nothing` if it has no closed form for these settings. With `nothing`, or without a method of either arity, the function stops with an error |
 | `analytic_asymptomatic_share(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`. Default `0.0`; an intervention for which `removes_onsets` is `true` (also inside a wrapper) is refused with an error. [`MassVaccination`](@ref) defines it |
 | `removes_onsets(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | `Bool`: whether the intervention can leave a case with no symptom onset. Default `false`; a vaccine answers `true` for a non-zero `symptomatic` entry in its `disease_efficacy`. The closed form refuses such an intervention unless it defines `analytic_asymptomatic_share` |
 | `required_transitions(iv)` | Once per intervention, when a `ModelSpec` is built | Nothing | A tuple of the transitions the `progression` must hold for the intervention to act: types such as `Testing`, or pairs such as `Testing => :pcr` for the step with that `name`. Default `()`; a model without one is an `ArgumentError`. [`Isolation`](@ref) combines the answer of its trigger with `Testing` when its `test_sensitivity` is a `Testing` step |
@@ -129,6 +129,25 @@ closed form). [`extinction_probability`](@ref),
 holds an intervention with no method of either arity, and their error points
 to simulating the model instead. The border closure from [Extending
 EpiBranch](@ref "A custom intervention: closing a border") is one of these.
+
+An effect can be exact for some settings only. Return `nothing` for the others:
+
+```julia
+struct PartialClosure <: EpiBranch.AbstractIntervention
+    from_start::Bool
+    reduction::Float64
+end
+
+function EpiBranch.analytic_offspring_effect(iv::PartialClosure, offspring)
+    iv.from_start || return nothing
+    return scale_distribution(offspring, 1 - iv.reduction)
+end
+```
+
+[`chain_size_distribution`](@ref) and the chain-size and chain-length
+likelihoods then simulate, and [`extinction_probability`](@ref) and the other
+analytical functions stop with an error that names the intervention. An error
+thrown by the method, an `ArgumentError` included, reaches the user.
 
 The [`AbstractIntervention`](@ref) docstring and the
 [Extension reference](@ref "Continuous-time models: further details") have the
