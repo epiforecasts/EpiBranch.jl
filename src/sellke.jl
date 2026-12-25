@@ -958,14 +958,14 @@ function _sellke_race_typed!(
     )
     seeding = _resolve_seeding(seeding, resume)
     routes = routes isa Tuple ? routes : Tuple(routes)
-    # The host state each route's kernel reads, as the keys it declares through
+    # Each route's kernel reads host state, declared as keys through
     # `watched_records`. A route that declares nothing draws from hazards fixed
-    # for the run, so its contacts are never redrawn; the race watches the union
-    # of the keys the live routes declare, and a key belongs to the routes that
-    # declared it, which is how a record that moves reaches only the pairs whose
-    # own kernel reads it. It is built here, and passed on, because its type
-    # depends on whether anything is watched: `_start_run` is then compiled for
-    # each case, rather than building the race's named tuple without knowing it.
+    # for the run, so its contacts are never redrawn. The race watches the union
+    # of the keys declared by the live routes. Each key belongs to the routes
+    # that declared it, so a record that moves reaches only the pairs whose own
+    # kernel reads it. The watch is built here and passed on because its type
+    # depends on whether anything is watched. That compiles `_start_run` once
+    # for each case instead of building the named tuple of the race untyped.
     watching = merge(
         _race_watch(state, members, routes),
         (; route_names = map(r -> r.window.name, routes))
