@@ -358,6 +358,27 @@ if VERSION >= v"1.11"
         @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
     end
 
+    # A single run goes through the simulator without `_simulate_n`.
+    @testset "AD (Mooncake forward mode) refuses a single run" begin
+        campaign = CapacityConstrained(
+            MassVaccination(leaky_efficacy = 0.5, coverage = 0.5, eligibility_time = 0.0);
+            budget_per_period = 10, period = 1.0
+        )
+        for interventions in ([], [campaign])
+            function run_once(x)
+                model = ModelSpec(
+                    BranchingProcess(Poisson(x[1]), Dirac(1); population_size = 1000);
+                    interventions
+                )
+                state = simulate(model; n_initial = 5, max_time = 5, rng = StableRNG(1))
+                return x[1] * state.cumulative_cases
+            end
+            @test_throws "cannot differentiate a simulation" DifferentiationInterface.gradient(
+                run_once, AutoMooncakeForward(; config = nothing), [1.5]
+            )
+        end
+    end
+
     @testset "AD (Mooncake) through the closed form of Isolation" begin
         mooncake = AutoMooncake(; config = nothing)
         isolated(R, delay) = ModelSpec(

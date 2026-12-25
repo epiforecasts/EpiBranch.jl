@@ -25,6 +25,10 @@ const _SimulateNCall = Tuple{
 Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode _SimulateNCall
 Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode _SimulateNCall
 
+# Every simulated run takes its workspace here, from task-local storage, where
+# forward mode would crash Julia.
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch._take_pooled!), Type}
+
 function _refuse_simulation()
     throw(
         ArgumentError(
@@ -37,6 +41,7 @@ function _refuse_simulation()
 end
 
 Mooncake.frule!!(::Dual{typeof(Core.kwcall)}, args::Vararg{Dual, 7}) = _refuse_simulation()
+Mooncake.frule!!(::Dual{typeof(EpiBranch._take_pooled!)}, ::Dual) = _refuse_simulation()
 Mooncake.rrule!!(::CoDual{typeof(Core.kwcall)}, args::Vararg{CoDual, 7}) = _refuse_simulation()
 
 end
