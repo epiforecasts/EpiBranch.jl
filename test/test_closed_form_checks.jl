@@ -46,6 +46,17 @@ EpiBranch.analytic_offspring_effect(iv::_PartialClosure, offspring) =
 struct _BadEffect <: EpiBranch.AbstractIntervention end
 EpiBranch.analytic_offspring_effect(::_BadEffect, offspring, spec) = throw(ArgumentError("unrelated"))
 
+# An effect that handles the refusal of `scale_distribution` itself.
+struct _HandlesRefusal <: EpiBranch.AbstractIntervention end
+function EpiBranch.analytic_offspring_effect(::_HandlesRefusal, offspring)
+    return try
+        scale_distribution(offspring, 0.5)
+    catch err
+        err isa ArgumentError || rethrow()
+        Poisson(0.5 * mean(offspring))
+    end
+end
+
 @testset "Closed-form checks" begin
     @testset "An unrelated error reaches the user" begin
         @test_throws "unrelated" EpiBranch.has_single_type_law(_UnrelatedFailureModel())
@@ -102,6 +113,12 @@ EpiBranch.analytic_offspring_effect(::_BadEffect, offspring, spec) = throw(Argum
         @test EpiBranch._has_closed_form_law(halved(Poisson(0.8)))
         @test !EpiBranch._has_closed_form_law(halved(Geometric(0.6)))
         @test_throws ArgumentError scale_distribution(Geometric(0.6), 0.5)
+
+        handled = ModelSpec(
+            BranchingProcess(Geometric(0.6), Gamma(2.0, 2.5)); interventions = [_HandlesRefusal()]
+        )
+        @test loglikelihood(ChainSizes([1, 2, 1, 3]), handled) ≈
+            loglikelihood(ChainSizes([1, 2, 1, 3]), Poisson(0.5 * mean(Geometric(0.6))))
 
         closure(from_start) = ModelSpec(
             BranchingProcess(Poisson(0.8), Gamma(2.0, 2.5));

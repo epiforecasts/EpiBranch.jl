@@ -93,17 +93,18 @@ function single_type_offspring(model::TransmissionModel)
     return off
 end
 
-# Closed-form checks run their code inside `_closed_form_probe`, where `_refuse`
-# throws `_NoClosedForm` instead of `ArgumentError`; any other error propagates.
-struct _NoClosedForm <: Exception end
-
+# `_refuse` throws an `ArgumentError` that says there is no closed form. While a
+# check runs its code inside `_closed_form_probe`, the error is also recorded, and
+# only a recorded error means "no". Any other error propagates. A caller that
+# handles the refusal sees the same `ArgumentError` inside a check as outside one.
 const _PROBE_KEY = :epibranch_closed_form_probe
 
-_probing_closed_form() = get(task_local_storage(), _PROBE_KEY, false)::Bool
+_probing_closed_form() = haskey(task_local_storage(), _PROBE_KEY)
 
 function _refuse(message::AbstractString)
-    _probing_closed_form() && throw(_NoClosedForm())
-    throw(ArgumentError(message))
+    err = ArgumentError(message)
+    _probing_closed_form() && push!(task_local_storage(_PROBE_KEY)::Vector{ArgumentError}, err)
+    throw(err)
 end
 
 # Whether `err` comes from the generic fallback of `mean`, `minimum` or `maximum`,
@@ -113,12 +114,13 @@ _is_missing_method(err) =
     err isa MethodError && err.f === iterate && first(err.args) isa Distribution
 
 function _closed_form_probe(f)
-    return task_local_storage(_PROBE_KEY, true) do
+    refusals = ArgumentError[]
+    return task_local_storage(_PROBE_KEY, refusals) do
         try
             f()
             true
         catch err
-            err isa _NoClosedForm || rethrow()
+            any(r -> r === err, refusals) || rethrow()
             false
         end
     end
