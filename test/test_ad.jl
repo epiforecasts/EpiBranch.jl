@@ -320,14 +320,16 @@ if VERSION >= v"1.11"
             return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
         end
         @test isfinite(simulated_loglik([0.8]))
-        err = try
-            DifferentiationInterface.gradient(simulated_loglik, AutoMooncake(; config = nothing), [0.8])
-            nothing
-        catch e
-            e
+        for backend in (AutoMooncake(; config = nothing), AutoMooncakeForward(; config = nothing))
+            err = try
+                DifferentiationInterface.gradient(simulated_loglik, backend, [0.8])
+                nothing
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            @test occursin("cannot differentiate a simulation", err.msg)
         end
-        @test err isa ArgumentError
-        @test occursin("cannot differentiate a simulation", err.msg)
     end
 
     # The model is built inside the differentiated function, as in a Turing model.
@@ -341,6 +343,19 @@ if VERSION >= v"1.11"
             g = DifferentiationInterface.gradient(f, mooncake, [0.6])
             @test g ≈ ForwardDiff.gradient(f, [0.6])
         end
+
+        # Reading the campaigns of a count-level model.
+        campaign = ModelSpec(
+            BranchingProcess(Poisson(1.5), Dirac(1); population_size = 1000);
+            interventions = [
+                CapacityConstrained(
+                    MassVaccination(leaky_efficacy = 0.5, coverage = 0.5, eligibility_time = 0.0);
+                    budget_per_period = 10, period = 1.0
+                ),
+            ]
+        )
+        n_campaigns(x) = x[1] * length(EpiBranch.count_rule(campaign).campaigns)
+        @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
     end
 
     @testset "AD (Mooncake) through the closed form of Isolation" begin

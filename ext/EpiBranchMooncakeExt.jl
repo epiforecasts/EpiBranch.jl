@@ -1,7 +1,7 @@
 module EpiBranchMooncakeExt
 
 using EpiBranch: EpiBranch
-using Mooncake: Mooncake, CoDual
+using Mooncake: Mooncake, CoDual, Dual
 
 # Zero derivatives, in forward and reverse mode, for functions that Mooncake cannot
 # differentiate and that return results independent of the parameters.
@@ -11,6 +11,7 @@ Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch.has_single_
 Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_closed_form_law), Any}
 Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_exact_chain_size), Any}
 Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._probing_closed_form)}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(EpiBranch._campaigns_readable), Any}
 
 for f in EpiBranch._MODEL_CHECKS
     @eval Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof($f), Vararg{Any}}
@@ -21,9 +22,10 @@ const _SimulateNCall = Tuple{
     EpiBranch.TransmissionModel, Int, EpiBranch.SimOpts,
 }
 
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode _SimulateNCall
 Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode _SimulateNCall
 
-function Mooncake.rrule!!(::CoDual{typeof(Core.kwcall)}, args::Vararg{CoDual, 7})
+function _refuse_simulation()
     throw(
         ArgumentError(
             "Mooncake cannot differentiate a simulation. A `loglikelihood` that has to " *
@@ -33,5 +35,8 @@ function Mooncake.rrule!!(::CoDual{typeof(Core.kwcall)}, args::Vararg{CoDual, 7}
         )
     )
 end
+
+Mooncake.frule!!(::Dual{typeof(Core.kwcall)}, args::Vararg{Dual, 7}) = _refuse_simulation()
+Mooncake.rrule!!(::CoDual{typeof(Core.kwcall)}, args::Vararg{CoDual, 7}) = _refuse_simulation()
 
 end
