@@ -10,6 +10,7 @@ Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._reporting_clo
 Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch.has_single_type_law), Any}
 Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_closed_form_law), Any}
 Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._has_exact_chain_size), Any}
+Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(EpiBranch._probing_closed_form)}
 
 for f in EpiBranch._MODEL_CHECKS
     @eval Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof($f), Vararg{Any}}

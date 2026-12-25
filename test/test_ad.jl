@@ -333,6 +333,23 @@ if VERSION >= v"1.11"
     # The model is built inside the differentiated function, as in a Turing model.
     # The `ModelSpec` constructor and the closed-form chain-size path both run
     # under Mooncake, with and without a `Reporting` step.
+    @testset "AD (Mooncake) through the closed form of Isolation" begin
+        mooncake = AutoMooncake(; config = nothing)
+        isolated(R, delay) = ModelSpec(
+            BranchingProcess(Poisson(R), Gamma(2.0, 2.5));
+            attributes = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2),
+            interventions = [Isolation(delay = delay, duration = Inf)]
+        )
+        for (f, x) in (
+                (θ -> loglikelihood(ChainSizes([1, 2, 1, 3]), isolated(θ[1], 1.0)), [0.6]),
+                (θ -> reproduction_number(isolated(θ[1], θ[2])), [0.6, 1.0]),
+            )
+            g = DifferentiationInterface.gradient(f, mooncake, x)
+            @test g ≈ ForwardDiff.gradient(f, x)
+            @test all(!iszero, g)
+        end
+    end
+
     @testset "AD (Mooncake) through a ModelSpec built in the function" begin
         sizes_data = [1, 2, 1, 3, 1, 5, 2]
         mooncake = AutoMooncake(; config = nothing)
