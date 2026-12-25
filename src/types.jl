@@ -99,8 +99,10 @@ struct _NoClosedForm <: Exception end
 
 const _PROBE_KEY = :epibranch_closed_form_probe
 
+_probing_closed_form() = get(task_local_storage(), _PROBE_KEY, false)::Bool
+
 function _refuse(message::AbstractString)
-    get(task_local_storage(), _PROBE_KEY, false) && throw(_NoClosedForm())
+    _probing_closed_form() && throw(_NoClosedForm())
     throw(ArgumentError(message))
 end
 

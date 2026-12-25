@@ -134,12 +134,23 @@ end
 # period is all this needs.
 function _isolation_gen_time_cdf(kernel, a)
     probe = Individual(; id = 1, infection_time = 0.0, state = Dict(:onset_time => a))
-    gt = get_generation_time(kernel, probe)
+    gt = _probing_closed_form() ? _probe_generation_time(kernel, probe) :
+        get_generation_time(kernel, probe)
     gt isa NoGenerationTime && _refuse(
         "Isolation's analytic effect needs a generation-time distribution; " *
             "this model has none."
     )
     return t -> _cdf_left(gt, t)
+end
+
+# The probe case holds only an onset, so a generation-time function can fail on it
+# and work on every simulated case. Simulation raises any error on a real case.
+@noinline function _probe_generation_time(kernel, probe)
+    return try
+        get_generation_time(kernel, probe)
+    catch err
+        _refuse("The generation time failed on a probe case: $(sprint(showerror, err))")
+    end
 end
 
 # P(G < t): differs from `cdf` only at point masses.

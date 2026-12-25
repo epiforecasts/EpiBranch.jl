@@ -16,11 +16,17 @@ EpiBranch._campaign(::_BadCampaign, args...; kwargs...) = throw(ArgumentError("u
 struct _BadOnset end
 EpiBranch.onset_law(::_BadOnset) = throw(ArgumentError("unrelated"))
 
-# A support bound and a mean that fail with a `MethodError` of their own.
+# Support bounds that fail with a `MethodError` of their own.
 struct _BuggyLaw <: Distributions.DiscreteUnivariateDistribution end
 Base.minimum(::_BuggyLaw) = sin("x")
 Base.maximum(::_BuggyLaw) = sin("x")
-Distributions.mean(::_BuggyLaw) = sin("x")
+
+# A law whose bounds work, so only its mean can raise the error.
+struct _BuggyMean <: Distributions.DiscreteUnivariateDistribution end
+Base.minimum(::_BuggyMean) = 0
+Base.maximum(::_BuggyMean) = 1
+Distributions.pdf(::_BuggyMean, x::Real) = 0.5
+Distributions.mean(::_BuggyMean) = sin("x")
 
 # A law with no `minimum`, `maximum` or `mean` of its own.
 struct _BareLaw <: Distributions.DiscreteUnivariateDistribution end
@@ -57,7 +63,7 @@ EpiBranch.analytic_offspring_effect(::_HalveR, offspring) = scale_distribution(o
         )
 
         @test_throws MethodError EpiBranch._support_bound(minimum, _BuggyLaw())
-        @test_throws MethodError EpiBranch._law_mean(_BuggyLaw())
+        @test_throws MethodError EpiBranch._law_mean(_BuggyMean())
     end
 
     @testset "Genuine refusals still fall back" begin
@@ -80,6 +86,20 @@ EpiBranch.analytic_offspring_effect(::_HalveR, offspring) = scale_distribution(o
         @test EpiBranch._has_closed_form_law(halved(Poisson(0.8)))
         @test !EpiBranch._has_closed_form_law(halved(Geometric(0.6)))
         @test_throws ArgumentError scale_distribution(Geometric(0.6), 0.5)
+
+        # A generation-time function can need more than the check's probe case holds.
+        needs_age(ind) = haskey(ind.state, :age) ? Gamma(2.0, 2.5) :
+            throw(ArgumentError("generation time needs :age"))
+        by_age = ModelSpec(
+            BranchingProcess(Poisson(0.5), needs_age);
+            attributes = [
+                clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+                demographics(),
+            ],
+            interventions = [Isolation(delay = 1.0, duration = Inf)]
+        )
+        @test !EpiBranch._has_closed_form_law(by_age)
+        @test isfinite(loglikelihood(ChainSizes([1, 2, 1, 3]), by_age))
         @test !EpiBranch._reporting_closed_form_readable(
             [Reporting(delay = 1.0, probability = 0.5, from = :hospitalised_time)],
             NoAttributes()
