@@ -365,6 +365,8 @@ what the follow-up found once the contact's own infection is known,
 """
 abstract type TraceAction end
 
+removes_source(::TraceAction) = true
+
 """
     apply_trace!(action, contact, state, trace_time, rng)
 
@@ -537,29 +539,43 @@ function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
 end
 
 """
-    FlagOnly(; follow_up = Inf)
+    FlagOnly(; follow_up = Inf, probability = 1.0, delay = 0.0)
 
 Record the contact as traced without quarantining them: they keep
 transmitting until they would be isolated as a case. If they develop
 symptoms, [`Isolation`](@ref) then isolates them at whichever comes first,
-their own self-reported isolation or the later of the trace time and their
-symptom onset. An asymptomatic contact is never isolated this way.
+their own self-reported isolation or `delay` days after the later of the trace
+time and their symptom onset. An asymptomatic contact is never isolated this
+way.
 
 `follow_up` is the number of days after the trace for which the contact is
 followed. A contact whose onset comes later is not isolated because of the
 trace; the trace stays on record ([`is_traced`](@ref), `:trace_time`).
+
+`probability` is the chance that a listed contact is followed at all, and
+`delay` the days from onset to isolation. Each is a number, a `Distribution`
+or a function `(rng, contact) -> value`, drawn once per trace. A contact who is
+not followed stays on record as traced.
 """
-struct FlagOnly{F <: Real} <: TraceAction
+struct FlagOnly{F <: Real, P, D} <: TraceAction
     follow_up::F
+    probability::P
+    delay::D
 end
-function FlagOnly(; follow_up::Real = Inf)
+function FlagOnly(; follow_up::Real = Inf, probability = 1.0, delay = 0.0)
     follow_up >= 0 || throw(ArgumentError("`follow_up` must not be negative, got $follow_up."))
-    return FlagOnly(follow_up)
+    return FlagOnly(follow_up, probability, delay)
 end
+
+_followed(p::Real, rng, contact) = p >= 1 || _draw_below(rng, p)
+_followed(p, rng, contact) = _draw_below(rng, sample_value(p, rng, contact))
+
 function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     is_asymptomatic(contact) && return nothing
+    _followed(fo.probability, rng, contact) || return nothing
+    delay = _removal_duration(fo.delay, rng, contact, "`FlagOnly`'s `delay`")
     # A continuous-time model traces a contact before the race has settled its
     # infection, so its onset is still unknown. Isolation holds the recorded
     # time back to the onset once it is known, and never isolates a contact
@@ -567,12 +583,14 @@ function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     # A contact reached by several infectors keeps its earliest trace.
     ind_onset = onset_time(contact)
     traced_iso = isnan(ind_onset) ? trace_time : max(ind_onset, trace_time)
-    flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up)
+    flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up, delay)
     return nothing
 end
+removes_source(::FlagOnly) = false
 
 """Mark the contact as traced and apply no quarantine or isolation flag."""
 struct RecordOnly <: TraceAction end
+removes_source(::RecordOnly) = false
 function apply_trace!(::RecordOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
@@ -724,6 +742,7 @@ function ContactTracing(;
 end
 
 required_fields(t::_Tracing) = required_fields(t.eligibility)
+trait_components(t::_Tracing) = (t.action,)
 # This is the time of the trace itself rather than the isolation time of the
 # contact. A `FlagOnly` trace never writes an isolation, and a `Quarantine`
 # trace can merge into an existing isolation that started at another time.
@@ -1249,7 +1268,7 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
-removes_source(st::SourceTracing) = !(st.action isa Union{FlagOnly, RecordOnly})
+removes_source(st::SourceTracing) = removes_source(st.action)
 
 # Both write `intervention_time` for the isolation they set. They ask for a
 # capacity key but write no `resolve_individual!` of their own.

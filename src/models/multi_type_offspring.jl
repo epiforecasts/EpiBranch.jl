@@ -127,13 +127,12 @@ function BranchingProcess(
         offspring_matrix::Matrix{Float64},
         dist_fn,
         gt;
-        population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels()
+        calendar = nothing, kwargs...
     )
     offspring = MultiTypeOffspring(offspring_matrix, dist_fn)
     return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt),);
-        n_types = _n_types(offspring), population, population_size, type_labels
+        (Infectiousness(offspring; kernel = gt, calendar),);
+        n_types = _n_types(offspring), kwargs...
     )
 end
 
@@ -176,14 +175,9 @@ model = BranchingProcess(
 """
 function BranchingProcess(
         contacts::AbstractMatrix{<:Real}, q::Union{Real, AbstractVector{<:Real}},
-        D::Real, dist_fn, gt;
-        population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels()
+        D::Real, dist_fn, gt; kwargs...
     )
-    return BranchingProcess(
-        FrequencyDependent(contacts), q, D, dist_fn, gt;
-        population, population_size, type_labels
-    )
+    return BranchingProcess(FrequencyDependent(contacts), q, D, dist_fn, gt; kwargs...)
 end
 
 """

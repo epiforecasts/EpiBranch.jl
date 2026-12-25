@@ -663,7 +663,7 @@ household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
 processes and for a model written against
 [`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
-pass a `contacts` function to `_sellke_race!`.
+pass a `contacts` function to [`sellke_race!`](@ref EpiBranch.sellke_race!).
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
@@ -741,7 +741,7 @@ function _walk_ring!(
     # Concrete element types keep the `trace_contacts!` calls below statically
     # dispatched; `Individual` alone is a `UnionAll`.
     frontier = typeof(infector)[infector]
-    hops = Dict{Int, Int}(infector.id => 0)
+    hops = nothing
     while !isempty(frontier)
         src = popfirst!(frontier)
         pending = typeof(infector)[]
@@ -788,7 +788,7 @@ function _walk_ring!(
         # marks contacts a generation step created, and the race has no
         # generations, so it is all false.
         is_new = falses(length(pending))
-        nhop = hops[src.id] + 1
+        nhop = (hops === nothing ? 0 : hops[src.id]) + 1
         for ind in pending
             ind.state[:_walk_hops] = nhop
         end
@@ -796,6 +796,7 @@ function _walk_ring!(
             for id in keep_active(iv, state, pending, is_new)
                 k = get(pos, id, 0)
                 k == 0 && continue
+                hops === nothing && (hops = Dict{Int, Int}(infector.id => 0))
                 haskey(hops, id) && continue
                 hops[id] = nhop
                 push!(frontier, individuals(state)[id])
@@ -859,8 +860,8 @@ function _sellke_race_typed!(
         introduction = nothing, watches = nothing, projections = nothing,
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing, arrivals = (), transmission = nothing, retransmit = false,
-        rebuild = true
+        seeded = nothing, arrivals = (), introduced = nothing, transmission = nothing,
+        retransmit = false, rebuild = true
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -1101,7 +1102,8 @@ function _sellke_race_typed!(
         # slot its position in `openings` implies.
         live && _watch_opening!(watch, 0, false)
     end
-    if resume === nothing && !isempty(arrivals)
+    due = introduced !== nothing && _arrivals_due(introduced, max_time)
+    if resume === nothing && (!isempty(arrivals) || (due && _queues_arrivals(members)))
         push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
         live && _watch_opening!(watch, 0, false)
     end
@@ -1162,6 +1164,12 @@ function _sellke_race_typed!(
                 resume_route!(route_targets, race, ri, resume.max_time, traits)
             end
         end
+        if introduced !== nothing
+            _resume_arrivals!(
+                members, race, rts,
+                _arrival_times(introduced, resume.max_time, max_time, rng), live
+            )
+        end
     end
 
     while !isempty(queue)
@@ -1177,7 +1185,8 @@ function _sellke_race_typed!(
             _enqueue!(queue, event)
             return _finish_race!(
                 rts, race, false, max_time, capped_generation, true,
-                contacts, introduction, watches, projections, max_generation, stopping_rules
+                contacts, introduction, watches, projections, max_generation, stopping_rules,
+                introduced
             )
         end
         # A deferred action's own event: no member settles from it, so it
@@ -1240,6 +1249,11 @@ function _sellke_race_typed!(
         # index case is put to no risk at all.
         source = infector_id == 0 ? ind : individuals(state)[infector_id]
         is_seeded = opening.route == _SEEDED_ROUTE
+        if infector_id == 0 && !reinfection && get(ind.state, :infection_route, nothing) === :arrival &&
+                susceptible_fraction(state, ind) <= 0
+            _discard_proposal!(members, best, j)
+            continue
+        end
         if checks && !is_seeded && (infector_id != 0 || introduction !== nothing)
             blocked, prevented, permanent, certain_release = _proposal_blocked(
                 state, source, ind, bt, risks,
@@ -1386,7 +1400,8 @@ function _sellke_race_typed!(
         _any_stop(stopping_rules, state) &&
             return _finish_race!(
             rts, race, false, bt, capped_generation, false,
-            contacts, introduction, watches, projections, max_generation, stopping_rules
+            contacts, introduction, watches, projections, max_generation, stopping_rules,
+            introduced
         )
         # A route that creates its contacts as it goes creates this case's now,
         # so that tracing and the interventions' actions can reach them.
@@ -1488,10 +1503,11 @@ function _sellke_race_typed!(
     end
     return _finish_race!(
         rts, race,
-        !capped_generation &&
+        !capped_generation && !due &&
             !any(((_, route_targets),) -> _pending_beyond(route_targets, race), rts),
         race.max_time, capped_generation, !capped_generation,
-        contacts, introduction, watches, projections, max_generation, stopping_rules
+        contacts, introduction, watches, projections, max_generation, stopping_rules,
+        introduced
     )
 end
 
@@ -1513,7 +1529,8 @@ end
 # of those calls.
 function _finish_race!(
         rts, race, extinct, stop_t, capped_generation, cut_by_max_time,
-        contacts, introduction, watches, projections, max_generation, stopping_rules
+        contacts, introduction, watches, projections, max_generation, stopping_rules,
+        introduced
     )
     for (_, route_targets) in rts
         _finish!(route_targets, race, stop_t, extinct, cut_by_max_time)
@@ -1544,12 +1561,26 @@ function _finish_race!(
             rts, race.members, contacts, introduction, watches,
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time, race.interventions, race.transmission
+            race.may_block, cut_by_max_time, race.interventions, race.transmission,
+            introduced
         )
     end
     return extinct
 end
 _finish!(route_targets, race, stop_t, extinct, cut_by_max_time) = nothing
+
+_queues_arrivals(members) = true
+function _resume_arrivals!(members, race, rts, times, live)
+    T = eltype(race.best)
+    if !isempty(times) && !any(o -> o.route == _ARRIVAL_ROUTE, race.openings)
+        push!(race.openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
+        live && _watch_opening!(race.watch, 0, false)
+    end
+    for t in times
+        _enqueue!(race.queue, _Event(T(t), 0, -1))
+    end
+    return nothing
+end
 
 # A fresh race starts these empty (sized to `m`, or to nothing where
 # `may_block` lets the race skip them); a resumed one keeps them exactly as
@@ -1741,6 +1772,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     cut_by_max_time::Bool
     interventions::Tuple
     transmission::Any
+    introduced::Any
 end
 
 # A copy shares the interventions and the transmission, because a continued run
@@ -2319,7 +2351,9 @@ rather than passed. Once the race ends, the aggregate bookkeeping of `state`
 per-individual state the race wrote directly, so a model with its own
 simulation loop need not do so. The remaining keywords are `seed!`, `targets`
 or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
-`introduction`, `arrivals`, `seeded`, `watches`, `projections`, `recorder`.
+`introduction`, `arrivals`, `introduced`, `seeded`, `watches`, `projections`,
+`recorder`. `introduced` is the [`IntroducedCases`](@ref) of the model. Without it, a
+continued race draws no further arrivals.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},

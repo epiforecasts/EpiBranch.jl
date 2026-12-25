@@ -162,6 +162,8 @@ end
 
 function prepare_community_hazard(m::RoutedMassActionHazard, data::RoutedInfections)
     r = _routed_mass_action_index(data, m.route)
+    _schedule_is_exact(data, nothing) ||
+        _refuse_mass_action(m.hazard, "an isolation that ends or leaks")
     return mass_action_schedule(
         m.hazard, data.infectious_time[r], data.removal_time[r]
     )

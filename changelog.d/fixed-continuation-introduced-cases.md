@@ -1,0 +1,1 @@
+`simulate(model, state; max_time)` now adds the `IntroducedCases` that fall between the pause and the new `max_time`, as a run straight through to it would. Before, a continued run had no arrival after the pause. A state paused with arrivals still due (`until` or a listed time beyond `max_time`) is no longer `extinct`.

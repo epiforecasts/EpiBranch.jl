@@ -134,7 +134,7 @@ using StableRNGs
     @testset "a case with no onset has none before `now`" begin
         inc = LogNormal(1.5, 0.5)
         now = 6.0
-        one_case = DataFrame(infection_time = [0.0])
+        one_case = DataFrame(infection_time = [0.0], onset_time = [missing])
         n = 2000
         draws(spec) = map(1:n) do s
             ind = state_from_cases(spec, one_case; now, rng = StableRNG(s)).individuals[1]
@@ -169,6 +169,25 @@ using StableRNGs
         @test isapprox(
             count(d -> d[1], mixed) / n, post; atol = 4 * sqrt(post * (1 - post) / n)
         )
+    end
+
+    @testset "without an onset_time column the incubation period is not conditioned" begin
+        inc = LogNormal(1.5, 0.5)
+        spec = ModelSpec(
+            model; attributes = clinical_presentation(incubation_period = inc)
+        )
+        cases = DataFrame(infection_time = [0.0])
+        n = 2000
+        incs = [
+            incubation_period(
+                state_from_cases(spec, cases; now = 6.0, rng = StableRNG(s)).individuals[1]
+            ) for s in 1:n
+        ]
+        for q in (0.25, 0.5, 0.75)
+            @test isapprox(
+                count(<=(quantile(inc, q)), incs) / n, q; atol = 4 * sqrt(q * (1 - q) / n)
+            )
+        end
     end
 
     @testset "a listed onset overrides the asymptomatic draw" begin

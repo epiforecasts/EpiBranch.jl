@@ -70,3 +70,15 @@ function _rand_multivariate_hypergeometric(rng::AbstractRNG, sizes, total::Int)
     end
     return drawn
 end
+
+function _check_probability(x::Real, name)
+    (x >= 0 && x <= 1) || throw(ArgumentError("`$name` must lie in [0, 1], got $x"))
+    return nothing
+end
+_check_probability(_, name) = nothing
+
+function _check_not_nan(x::Real, name)
+    isnan(x) && throw(ArgumentError("`$name` must not be NaN"))
+    return nothing
+end
+_check_not_nan(_, name) = nothing

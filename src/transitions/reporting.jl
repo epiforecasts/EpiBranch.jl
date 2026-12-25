@@ -50,6 +50,7 @@ end
 function Reporting(;
         delay = nothing, rate = nothing, probability = 1.0, from = :onset_time
     )
+    _check_probability(probability, "probability")
     return Reporting(_transition_delay(delay, rate, "Reporting"), probability, from)
 end
 

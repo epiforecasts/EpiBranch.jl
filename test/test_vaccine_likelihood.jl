@@ -239,14 +239,10 @@ end
         )
         @test_throws ArgumentError f([1.5])
         @test_throws ArgumentError ForwardDiff.gradient(f, [1.5])
-        for vaccine in (
-                VaccineEffect(leaky_efficacy = 1.5, leaky_waning = dt -> 1.0),
-                VaccineEffect(leaky_efficacy = -0.5),
-            )
-            @test_throws ArgumentError pairwise_surv_loglik(
-                k, escaped; susceptibility = vaccine
-            )
-        end
+        @test_throws ArgumentError VaccineEffect(
+            leaky_efficacy = 1.5, leaky_waning = dt -> 1.0
+        )
+        @test_throws ArgumentError VaccineEffect(leaky_efficacy = -0.5)
         waned(θ) = pairwise_surv_loglik(
             k, escaped;
             susceptibility = VaccineEffect(
@@ -750,4 +746,32 @@ end
             @test parts[2] ≈ pairwise_surv_loglik_by_component(k, two)[2]
         end
     end
+end
+
+@testset "waning vaccine with an open-ended hazard of finite total" begin
+    sir(ip) = [Transition(:recovered; from = :infection, delay = ip, terminal = true)]
+    mk(; kw...) = ModelSpec(
+        HomogeneousProcess(; transmission_rate = 3.0, population_size = 25, kw...);
+        progression = sir(Exponential(1.0)),
+        interventions = [
+            MassVaccination(
+                leaky_efficacy = 0.8, leaky_waning = dt -> exp(-dt / 2),
+                eligibility_time = 0.0, coverage = 0.5
+            ),
+        ]
+    )
+    m = mk()
+    d = mass_action_infections(simulate(m; rng = Xoshiro(1), n_initial = 1), m)
+    ll = loglikelihood(d, m)
+    @test isfinite(ll)
+    @test ll ≈ loglikelihood(d, mk(; calendar = Steps([1.0e4], [1.0, 1.0]))) atol = 0.05
+
+    k = ProfileKernel(0.6, Gamma(3.0, 1.0))
+    mod = EpiBranch.HazardScaling(0.0, dt -> 0.2 + 0.8 * exp(-dt / 2), Inf)
+    direct = first(
+        EpiBranch.quadgk(
+            s -> EpiBranch.hazard(k, s) * (0.2 + 0.8 * exp(-s / 2)), 0.0, Inf
+        )
+    )
+    @test EpiBranch._scaled_cumhazard(mod, k, 0.0, Inf) ≈ direct
 end

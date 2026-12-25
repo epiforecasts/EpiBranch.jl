@@ -48,7 +48,7 @@ end
         HomogeneousProcess(; transmission_rate = β, population_size = N); progression = prog
     )
     state = simulate(homog; n_initial = 3, rng = StableRNG(4))
-    data = mass_action_infections(state, homog)
+    data = infections(state, homog)
 
     @testset "the layer reads the simulation" begin
         @test data isa MassActionInfections
@@ -58,7 +58,7 @@ end
         infected = .!isnan.(data.infection_time)
         @test count(infected) == count(is_infected, individuals(state))
         @test all(data.group .== Ref(()))
-        @test mass_action_infections(state, homog.process).group == data.group
+        @test infections(state, homog.process).group == data.group
     end
 
     @testset "a homogeneous model matches the direct density" begin
@@ -97,7 +97,7 @@ end
             progression = prog
         )
         st = simulate(mixing; n_initial = 3, rng = StableRNG(7))
-        d = mass_action_infections(st, mixing)
+        d = infections(st, mixing)
         @test Set(d.group) == Set([(1,), (2,)])
         pair_rate(a, b) = mixing.process.rate(a, b)
         @test loglikelihood(d, mixing) ≈ _mass_action_reference(d, pair_rate)
@@ -141,5 +141,63 @@ end
             progression = prog, interventions = [_Unknown()]
         )
         @test_throws ArgumentError loglikelihood(data, refused)
+    end
+
+    @testset "isolation that ends or leaks and infectiousness efficacy match the pairwise route" begin
+        sir = [Transition(:recovered; from = :infection, delay = Exponential(3.0), terminal = true)]
+        attributes = clinical_presentation(incubation_period = Exponential(1.0))
+        effects = [
+            Isolation(delay = 0.5, duration = 1.0),
+            Isolation(delay = 0.5, duration = Inf, post_isolation_transmission = 0.4),
+            Isolation(delay = 0.5, duration = Inf),
+            MassVaccination(
+                leaky_efficacy = 0.0, infectiousness_efficacy = 0.5, eligibility_time = 0.0
+            ),
+        ]
+        for effect in effects
+            build(; kw...) = ModelSpec(
+                HomogeneousProcess(; transmission_rate = 1.5, population_size = 25, kw...);
+                attributes, progression = sir, interventions = [effect]
+            )
+            fast = build()
+            pairwise = build(; calendar = Steps([5.0], [1.0, 1.0]))
+            d = mass_action_infections(simulate(fast; rng = StableRNG(1), n_initial = 1), fast)
+            @test loglikelihood(d, fast) ≈ loglikelihood(d, pairwise)
+        end
+    end
+
+    @testset "MassActionHazard refuses what its schedule cannot count" begin
+        sir = [Transition(:recovered; from = :infection, delay = Exponential(3.0), terminal = true)]
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 1.5, population_size = 25);
+            attributes = clinical_presentation(incubation_period = Exponential(1.0)),
+            progression = sir, interventions = [Isolation(delay = 0.5, duration = 1.0)]
+        )
+        d = mass_action_infections(simulate(spec; rng = StableRNG(1), n_initial = 1), spec)
+        hazard = MassActionHazard(; transmission_rate = 1.5, population_size = 25)
+        @test_throws ArgumentError pairwise_surv_loglik(Exponential(1.0), d; external_hazard = hazard)
+    end
+end
+
+@testset "the deprecated names still work" begin
+    homog = ModelSpec(HomogeneousProcess(; transmission_rate = 1.0, population_size = 20))
+    state = simulate(homog; n_initial = 2, rng = StableRNG(1))
+    @test_deprecated mass_action_infections(state, homog)
+    @test (@test_deprecated mass_action_infections(state, homog)).group == infections(state, homog).group
+    adjacency = [[2], [1, 3], [2]]
+    layer = infections(simulate(NetworkProcess(adjacency, Exponential(2.0)); rng = StableRNG(2)), NetworkProcess(adjacency, Exponential(2.0)))
+    @test_deprecated compile_household_pairs(layer)
+    @test RoutedNetworkInfections === RoutedInfections
+
+    network = ModelSpec(NetworkProcess(adjacency, Exponential(2.0)))
+    household = ModelSpec(HouseholdProcess(fill(3, 4), Exponential(2.0)))
+    routed = ModelSpec(RoutedNetwork([RouteWindow(:community; kernel = Exponential(2.0), reach = adjacency)]))
+    same(a, b) = all(isequal(getfield(a, f), getfield(b, f)) for f in fieldnames(typeof(a)))
+    for (old, model) in (
+            (network_infections, network), (household_infections, household),
+            (routed_network_infections, routed),
+        )
+        run = simulate(model; rng = StableRNG(3))
+        @test same((@test_deprecated old(run, model)), infections(run, model))
     end
 end

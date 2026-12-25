@@ -129,11 +129,15 @@ end
 
 # `E[i, B + 1]`: the escape of the set `B` from infector `i`, for every set not
 # containing `i`.
-function _escape_table(kernels, mults, window, n::Int)
+# `cache` is keyed on the kernels and multipliers of the pairs in `B`.
+function _escape_table(kernels, mults, window, n::Int, cache::AbstractDict)
     E = ones(Float64, n, 1 << n)
     for i in 1:n, B in 1:((1 << n) - 1)
         (B >> (i - 1)) & 1 == 1 && continue
-        E[i, B + 1] = _set_escape(view(kernels, i, :), view(mults, i, :), B, window)
+        key = [(kernels[i, j], mults[i, j]) for j in 1:n if (B >> (j - 1)) & 1 == 1]
+        E[i, B + 1] = get!(cache, key) do
+            _set_escape(view(kernels, i, :), view(mults, i, :), B, window)
+        end
     end
     return E
 end
@@ -192,23 +196,17 @@ function _household_final_status_loglik(
         piProd[mask + 1] = piProd[(mask ⊻ lowbit) + 1] * pi_esc[trailing_zeros(mask) + 1]
     end
 
-    # `H[mask + 1]`: the probability that, confined to the people in `mask`
-    # alone, every one of them ends up infected, whether seeded by the
-    # community or by each other. Exactly one proper submask `c` of `mask` is
-    # the set actually reached that way, with the rest of `mask` escaping both
-    # the community and every contact from `c`, a partition of probability
-    # that fixes `H[mask]` from the `H[c]` of its own (already known) subsets.
-    H = Vector{Float64}(undef, full + 1)
-    H[1] = 1.0
-    for mask in 1:full
-        acc = 0.0
-        c = mask
+    # `f[A + 1]`: the probability that exactly `A` ends up infected (Ball 1986).
+    f = Vector{Float64}(undef, full + 1)
+    for A in 0:full
+        Ac = full ⊻ A
+        acc = piProd[Ac + 1] * _cross_escape(E, A, Ac)
+        c = A
         while c != 0
-            c = (c - 1) & mask
-            s = mask ⊻ c
-            acc += piProd[s + 1] * _cross_escape(E, c, s) * H[c + 1]
+            c = (c - 1) & A
+            acc -= f[c + 1] * _cross_escape(E, A ⊻ c, Ac)
         end
-        H[mask + 1] = max(0.0, 1.0 - acc)
+        f[A + 1] = max(0.0, acc)
     end
 
     infected_mask = _status_mask(statuses, true)
@@ -221,8 +219,7 @@ function _household_final_status_loglik(
     s = unknown_mask
     while true
         A = infected_mask | s
-        Ac = full ⊻ A
-        total += piProd[Ac + 1] * _cross_escape(E, A, Ac) * H[A + 1]
+        total += f[A + 1]
         s == 0 && break
         s = (s - 1) & unknown_mask
     end
@@ -276,11 +273,9 @@ A community contact reaches each susceptible independently over the hazard's `un
 and an infectious case's contact with each household-mate over the window
 either happens or not, independently of every other such contact (Ball 1986).
 Together these fix, for any subset of a household, the probability that it is
-exactly who ends up infected: the product of everyone outside the subset
-escaping the community, nobody in the subset ever reaching outside it, and the
-subset being fully reachable, by those within it, from whoever the community
-reaches directly. The last piece is itself a triangular recursion over the
-subset's own subsets, so computing it for a household of `n` costs about 3ⁿ;
+exactly who ends up infected. The probability that nobody outside a subset is
+infected from the community or by the subset splits over the subsets of that
+subset, a triangular system costing about 3ⁿ for a household of `n`;
 evaluating the likelihood of `data` sums the resulting probability over every subset consistent
 with what was observed, `2^k` of them for `k` members of unknown status.
 
@@ -317,6 +312,7 @@ function Distributions.loglikelihood(
     hazard = prepare_community_hazard(_external_hazard(model), data)
 
     ll = 0.0
+    escape_cache = Dict{Vector{Tuple{Any, Float64}}, Float64}()
     for mem in model.members
         m = length(mem)
         pi_esc = [
@@ -334,7 +330,7 @@ function Distributions.loglikelihood(
             mults[i, j] = _trait_value(infectiousness, mem[i]) *
                 _trait_value(susceptibility, mem[j])
         end
-        E = _escape_table(_narrow(kernels), mults, window, m)
+        E = _escape_table(_narrow(kernels), mults, window, m, escape_cache)
         ll += _household_final_status_loglik(E, pi_esc, view(statuses, mem))
     end
     return ll

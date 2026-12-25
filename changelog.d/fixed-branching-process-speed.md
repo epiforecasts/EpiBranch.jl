@@ -1,0 +1,1 @@
+A branching process no longer uses dynamic dispatch to call contact tracing and the actions of the interventions for every settled case, and a transition no longer uses it to look up the protection of a vaccine. A plain branching process took about 1.2 times as long per case as in v0.2.0. It now takes about as long as v0.2.0 did.

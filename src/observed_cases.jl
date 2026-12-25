@@ -162,7 +162,7 @@ function _read_observed_cases(cases::AbstractDataFrame, process::BranchingProces
     end
     type = _observed_types(cases, names_, process)
     window = _observed_windows(cases, names_, process, parent)
-    return (; inf, parent, onset, isolation, type, window)
+    return (; inf, parent, onset, isolation, type, window, has_onset = :onset_time in names_)
 end
 
 # The type of each case, from a `type` column of type numbers (or of the
@@ -326,10 +326,10 @@ function _initialise_observed(
             ind.state[:_named] = true
         end
         ind.generation = generation[i]
-        if !listed
-            draw_unlisted_onset!(ind, state, now_)
-        else
+        if listed
             ind.state[:incubation_period] = T(obs.onset[i] - obs.inf[i])
+        elseif obs.has_onset
+            draw_unlisted_onset!(ind, state, now_)
         end
         isfinite(obs.isolation[i]) &&
             set_isolated!(ind, obs.isolation[i]; release_time = Inf)
@@ -562,7 +562,8 @@ probability that an outbreak is over under interventions with no closed form.
   place of the drawn incubation period, so a model that times its contacts or
   interventions from onset uses the observed one. A case without one has its
   incubation period drawn conditioned on onset after `now`, or on being
-  asymptomatic where the model allows it.
+  asymptomatic where the model allows it. Without an `onset_time` column, no
+  case is conditioned this way.
 - `isolation_time`: when the case was isolated, `missing` if it has not been.
   The case infects no one from then on, so a case infected after the isolation
   time of its infector is an error.

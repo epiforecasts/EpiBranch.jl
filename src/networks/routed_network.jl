@@ -126,8 +126,9 @@ end
 
 function RoutedNetwork(
         windows::AbstractVector{<:RouteWindow};
-        from = nothing, introductions = nothing, n = nothing
+        from = nothing, introductions = nothing, n = nothing, kwargs...
     )
+    _reject_removed_keywords("RoutedNetwork", kwargs)
     isempty(windows) && throw(ArgumentError("RoutedNetwork needs at least one route"))
     for w in windows
         if proposes_own_contacts(w.reach)
@@ -295,6 +296,7 @@ function simulate_once(
         end,
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
+        introduced = _find_introduction(IntroducedCases, model),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng

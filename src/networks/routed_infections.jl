@@ -1,18 +1,6 @@
 # ── Reading a routed network outbreak back ───────────────────────────
 
-const RoutedNetworkInfections = RoutedInfections
-
-"""
-    routed_network_infections(state, model::ModelSpec{<:RoutedNetwork};
-                              community_end = _community_end(model.process), followup_end = Inf)
-        -> RoutedInfections
-    routed_network_infections(state, process::RoutedNetwork) -> RoutedInfections
-
-Collect the infection times of a routed-network outbreak simulated from
-`model`, with the infectious window of each route and any lapsing removal read
-back as the simulation closed them.
-"""
-function routed_network_infections(
+function infections(
         state::SimulationState,
         model::ModelSpec{<:RoutedNetwork}; community_end = _community_end(model.process),
         followup_end = Inf
@@ -61,15 +49,11 @@ function routed_network_infections(
     )
 end
 
-function routed_network_infections(state::SimulationState, process::RoutedNetwork; kwargs...)
-    return routed_network_infections(state, ModelSpec(process); kwargs...)
-end
-
 """
-    loglikelihood(data::RoutedNetworkInfections, model::RoutedNetwork;
+    loglikelihood(data::RoutedInfections, model::RoutedNetwork;
                   condition_on = RecruitedIndex(), susceptibility = nothing,
                   layout = nothing) -> Real
-    loglikelihood(data::RoutedNetworkInfections, model::ModelSpec{<:RoutedNetwork};
+    loglikelihood(data::RoutedInfections, model::ModelSpec{<:RoutedNetwork};
                   condition_on = RecruitedIndex(), layout = nothing) -> Real
 
 Log-likelihood of routed-network outbreak data under the route windows and
@@ -79,10 +63,13 @@ susceptibility)`, with the rate of the model's [`IntroductionHazard`](@ref) as
 `external_hazard`. For a `ModelSpec`, every intervention must declare [`infection_likelihood_compatible`](@ref) and `susceptibility` is the
 interventions of the model. `layout`, as for the household likelihood, is a layout
 built once with [`compile_contact_pairs`](@ref) and the `external_hazard` of the
-model; `condition_on` is then ignored.
+model; `condition_on` is then ignored. An intervention of a `ModelSpec` is refused
+if its [`risk_applies`](@ref EpiBranch.risk_applies) differs between the routes of
+the model. Any intervention wrapped in [`OnRoutes`](@ref) is refused as well, even
+one naming every route.
 """
 function Distributions.loglikelihood(
-        data::RoutedNetworkInfections, model::RoutedNetwork;
+        data::RoutedInfections, model::RoutedNetwork;
         condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
@@ -97,21 +84,31 @@ function Distributions.loglikelihood(
 end
 
 function Distributions.loglikelihood(
-        data::RoutedNetworkInfections,
+        data::RoutedInfections,
         model::ModelSpec{<:RoutedNetwork};
         condition_on::ConditionOn = RecruitedIndex(),
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
     validate_infection_likelihood(model)
-    any(iv -> any(w -> w isa OnRoutes, _wrapped_interventions(iv)), model.interventions) &&
-        throw(
-        ArgumentError(
-            "the routed-network likelihood cannot represent an intervention wrapped in " *
-                "`OnRoutes`: it records no removal stretch per route, so the fit would " *
-                "treat the intervention as if it never removed anyone. Use " *
-                "pairwise_surv_loglik with an explicit effective kernel instead."
+    for iv in model.interventions
+        any(w -> w isa OnRoutes, _wrapped_interventions(iv)) && throw(
+            ArgumentError(
+                "the routed-network likelihood cannot represent an intervention wrapped in " *
+                    "`OnRoutes`: it records no removal stretch per route, so the fit would " *
+                    "treat the intervention as if it never removed anyone. Use " *
+                    "pairwise_surv_loglik with an explicit effective kernel instead."
+            )
         )
-    )
+        answers = Bool[risk_applies(iv, w) for w in model.process.windows]
+        allequal(answers) && continue
+        throw(
+            ArgumentError(
+                "the routed-network likelihood cannot represent an intervention " *
+                    "whose `risk_applies` differs between routes ($(typeof(iv))). Use " *
+                    "pairwise_surv_loglik with an explicit effective kernel instead."
+            )
+        )
+    end
     return loglikelihood(
         data, model.process; condition_on, susceptibility = model.interventions, layout
     )

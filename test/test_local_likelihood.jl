@@ -43,7 +43,7 @@ end
             Transition(:recovered; from = :infectious, delay = 4.0, terminal = true),
         ]
     )
-    sim = network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
+    sim = infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
     data = NetworkInfections(
         sim.contacts, sim.infection_time, sim.infectious_time, sim.removal_time,
         sim.is_index; community_end = 40.0, host_times = sim.host_times, seeded = sim.seeded
@@ -106,7 +106,7 @@ end
             HouseholdProcess(fill(4, 100), Exponential(4.0));
             progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
         )
-        hdata = household_infections(simulate(hm; rng = StableRNG(3)), hm)
+        hdata = infections(simulate(hm; rng = StableRNG(3)), hm)
         layout = compile_contact_pairs(hdata)
         hinf = findall(!isnan, hdata.infection_time)
         for j in hinf[1:2:min(end, 20)]
@@ -127,7 +127,7 @@ end
                 progression = [Transition(:recovered; delay = 15.0, terminal = true)],
                 attributes = clinical, interventions = [ct, rv]
             )
-            vdata = network_infections(simulate(vm; n_initial = 3, rng = StableRNG(42)), vm)
+            vdata = infections(simulate(vm; n_initial = 3, rng = StableRNG(42)), vm)
             layout = compile_contact_pairs(vdata)
             effect = EpiBranch.vaccine_effect(rv)
             for j in findall(!isnan, vdata.infection_time)[1:3:min(end, 30)]
@@ -173,7 +173,7 @@ end
         HouseholdProcess(fill(4, 60), Exponential(4.0));
         progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
     )
-    hdata = household_infections(simulate(hm; rng = StableRNG(3)), hm; community_end = 30.0)
+    hdata = infections(simulate(hm; rng = StableRNG(3)), hm; community_end = 30.0)
     kernel = Exponential(4.0)
     hinf = findall(!isnan, hdata.infection_time)
 
@@ -223,7 +223,7 @@ end
             NetworkProcess(adj, Exponential(3.0));
             progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
         )
-        sim = network_infections(simulate(nm; n_initial = 3, rng = StableRNG(2)), nm)
+        sim = infections(simulate(nm; n_initial = 3, rng = StableRNG(2)), nm)
         ndata = NetworkInfections(
             sim.contacts, sim.infection_time, sim.infectious_time, sim.removal_time,
             sim.is_index; community_end = 40.0, host_times = sim.host_times, seeded = sim.seeded

@@ -248,6 +248,7 @@ function Testing(;
         assay::AbstractAssay, delay = nothing, rate = nothing, from = :onset_time,
         probability = 1.0, name::Symbol = :test, key::Symbol = :trajectory
     )
+    _check_probability(probability, "probability")
     return Testing(
         assay, _transition_delay(delay, rate, "Testing"), probability, from, name, key
     )

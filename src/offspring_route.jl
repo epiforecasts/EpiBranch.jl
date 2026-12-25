@@ -196,6 +196,26 @@ function _offspring_window(w::Infectiousness)
     )
 end
 
+_queues_arrivals(::_Tree) = false
+function _resume_arrivals!(tree::_Tree{T}, race, rts, times, live) where {T}
+    (; state) = race
+    n_types = last(first(rts)).n_types
+    for t in times
+        ind = only(
+            add_individuals!(
+                state, 1, race.interventions; n_types, infection_time = t
+            )
+        )
+        ind.state[:infection_route] = :arrival
+        _apply_population_actions!(state, race.interventions, (ind.id,))
+        k = _place!(tree, race, (; id = 0), zero(T), 0, 0, 0)
+        tree.ids[k] = ind.id
+        push!(tree.places, k)
+        _propose_member!(tree, race, k, 0, T(t))
+    end
+    return nothing
+end
+
 # A contact made by a branching process exists nowhere else, so no other case
 # can reach it: the route names no targets, and no pair kernel to redraw from.
 (::_Offspring)(infector_id, state) = ()
@@ -344,27 +364,36 @@ _limits_tracing(w::Infectiousness) = w.traceable < 1 || w.contacts_from !== :inf
 
 # A case's contacts for tracing, each with the time from which it can be sought;
 # the draw for whether a contact is named is fixed per contact.
+struct _OffspringContacts{W, I}
+    windows::W
+    interventions::I
+    limited::Bool
+end
+
 function _offspring_contacts(windows, interventions)
-    any(_limits_tracing, windows) || return (id, state) -> individuals(state)[id].secondary_case_ids
-    return function (id, state)
-        ind = individuals(state)[id]
-        T = typeof(ind.infection_time)
-        named = Tuple{Int, T}[]
-        for cid in ind.secondary_case_ids
-            contact = individuals(state)[cid]
-            route = get(contact.state, :_window, 0)
-            route == 0 && (push!(named, (cid, T(-Inf))); continue)
-            w = windows[route]
-            t = T(-Inf)
-            if w.contacts_from !== :infection
-                t = T(get(ind.state, _resolved_key(w.contacts_from), Inf))
-                isfinite(t) && window_close(ind, _offspring_window(w), interventions) > t || continue
-            end
-            get(contact.state, :_named, true) || continue
-            push!(named, (cid, t))
+    return _OffspringContacts(windows, interventions, any(_limits_tracing, windows))
+end
+
+function (c::_OffspringContacts)(id, state)
+    ind = individuals(state)[id]
+    c.limited || return ind.secondary_case_ids
+    T = typeof(ind.infection_time)
+    named = Tuple{Int, T}[]
+    for cid in ind.secondary_case_ids
+        contact = individuals(state)[cid]
+        route = get(contact.state, :_window, 0)
+        route == 0 && (push!(named, (cid, T(-Inf))); continue)
+        w = c.windows[route]
+        t = T(-Inf)
+        if w.contacts_from !== :infection
+            t = T(get(ind.state, _resolved_key(w.contacts_from), Inf))
+            isfinite(t) &&
+                window_close(ind, _offspring_window(w), c.interventions) > t || continue
         end
-        return named
+        get(contact.state, :_named, true) || continue
+        push!(named, (cid, t))
     end
+    return named
 end
 
 # Whether every window can draw `ind`'s contacts before it settles. A ring grows
@@ -641,7 +670,8 @@ function _simulate_offspring(
             best
         end, routes,
         interventions, contacts = _offspring_contacts(windows, interventions),
-        risks = transmission_risks(model), recorder
+        risks = transmission_risks(model), recorder,
+        introduced = _find_introduction(IntroducedCases, model)
     )
     # A race cut off rather than reaching extinction keeps `tree` as its
     # continuation's `members` (see `_RaceContinuation`); returning it to the

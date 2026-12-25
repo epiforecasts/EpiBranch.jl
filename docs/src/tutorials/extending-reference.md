@@ -71,7 +71,7 @@ underscore are internal.
 | `:traced` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:quarantined` | `Bool` | `false` | `ContactTracing`, `SourceTracing` | `trace_contacts!` |
 | `:_traced_isolation_time` | `Float64` | `Inf` | `ContactTracing`, or any intervention → `Isolation` | Internal hand-over, written by `flag_for_isolation!` and read by `traced_isolation_time`; may precede onset. `Isolation` holds it back to onset |
-| `:_traced_isolation_windows` | `Vector{Tuple{Float64, Float64}}` | none | `ContactTracing`, or any intervention → `Isolation` | Internal, the `(time, until)` of each flag, written by `flag_for_isolation!`; `traced_isolation_until` gives the latest `until` |
+| `:_traced_isolation_windows` | `Vector{Tuple{Float64, Float64, Float64}}` | none | `ContactTracing`, or any intervention → `Isolation` | Internal, the `(time, until, delay)` of each flag, written by `flag_for_isolation!`; `traced_isolation_until` gives the latest `until` |
 | `:trace_time` | `Float64` | — | `ContactTracing`, `SourceTracing` | `trace_contacts!`. The earlier of the trace times of the two tracers |
 | `:_contact_trace_time` | `Float64` | — | `ContactTracing` | `intervention_time`; internal. The time at which `ContactTracing` traced the person |
 | `:_source_trace_time` | `Float64` | — | `SourceTracing` | `intervention_time`; internal. The time at which `SourceTracing` traced the person |
@@ -552,7 +552,7 @@ EpiBranch.susceptibility_host_times(::Prophylaxis) = (:prophylaxis_time,)
 EpiBranch.infection_likelihood_compatible(::Prophylaxis) = true
 ```
 
-`household_infections` and `network_infections` then record
+`infections` then records
 `:prophylaxis_time` for every person, and `loglikelihood(data, spec)` evaluates
 the effect. The same object, or any other effect, can be passed to
 `pairwise_surv_loglik(kernel, data; susceptibility = effect)` directly, which
@@ -599,7 +599,7 @@ EpiBranch.binding_release(::Shielding) = true
 EpiBranch.infection_likelihood_compatible(::Shielding) = true
 ```
 
-`household_infections` and `network_infections` then record the key and merge
+`infections` then records the key and merge
 it with every other removal's stretches, and `loglikelihood(data, spec)` leaves
 out exactly the days the simulation blocked.
 
@@ -642,8 +642,7 @@ duration.
     A removal that declares `infection_likelihood_compatible` must name its key
     with `removal_gap_host_times`, or withdraw it on purpose with
     [`removal_gap_host_times_withdrawn`](@ref
-    EpiBranch.removal_gap_host_times_withdrawn). `household_infections` and
-    `network_infections` throw for a key that any recorded stretch releases
+    EpiBranch.removal_gap_host_times_withdrawn). `infections` throws for a key that any recorded stretch releases
     and that neither names, since that stretch would otherwise drop out of the
     infection layer with no sign that the fit now covers more exposure than
     the simulation gave it.
@@ -1139,6 +1138,11 @@ before.
 | A start date for an intervention | `Scheduled(iv; start_time = ...)`, with `intervention_time` and `reset!` for `iv` | After each hook |
 | A wrapper that restricts tracing | A type `<: EpiBranch.InterventionWrapper` with both `EpiBranch.trace_contacts!(w, state, infector, contacts)` and `EpiBranch.trace_contacts!(w, state, infector, contacts, not_before)`, passing on the contacts it accepts. The race calls the five-argument form, so a wrapper that defines only the four-argument one does not restrict tracing. Without them, a wrapper forwards both to the intervention it wraps | Once per case, as the case is settled |
 | A wrapper that restricts the actions admitted | A type `<: EpiBranch.InterventionWrapper` with `EpiBranch.admit_actions!(w, state, actions, admitter = w)`, passing the actions it accepts to `EpiBranch.admit_actions!(wrapped_intervention(w), state, accepted, admitter)`. Without it, a wrapper passes every action through to the intervention it wraps and keeps the schedule or budget inside it | When actions are admitted |
+| A trace action | A type `<: EpiBranch.TraceAction` with `EpiBranch.apply_trace!`; `EpiBranch.removes_source(::MyAction) = false` if it removes nobody, for `SourceTracing` | Per traced contact |
+| An isolation trigger | A type `<: IsolationTrigger` with `EpiBranch.isolation_reference_time`; `EpiBranch.required_fields` for the case fields it reads and `EpiBranch.required_transitions` for the steps of the progression that write them | Per case, when the isolation time is drawn |
+| An intervention that removes symptom onsets | `EpiBranch.removes_onsets(::MyIntervention) = true`, with `EpiBranch.analytic_asymptomatic_share` if its share is exact in closed form | When the closed form of `Isolation` is used |
+| An intervention that needs a step of the progression | `EpiBranch.required_transitions(::MyIntervention) = (Testing,)`, say | When a `ModelSpec` is built |
+| An intervention that holds a part with hooks of its own | `EpiBranch.trait_components(::MyIntervention)` returning the parts | When a `ModelSpec` is built |
 | A condition that starts a schedule | A type `<: AbstractTrigger` with `is_triggered!`; `trigger_can_lapse` and `required_transitions` if the defaults do not fit; `infection_threshold` only if the trigger depends on nothing but the cumulative number of infections | Each time the schedule is checked |
 | A capacity limit | `CapacityConstrained(iv; budget_per_period = ...)`, with `capacity_key` and `capacity_time_key` for `iv` (or for its `TraceAction`, for `ContactTracing`) | When actions are admitted, once per case; or, for an effect `iv` writes directly in `resolve_individual!`, right after that hook runs |
 | A capacity limit per group of the population, such as a district or centre | Nothing: `CapacityConstrained(iv; budget_per_period = PerGroup(...))` finds each person's group | When actions are admitted, once per case |

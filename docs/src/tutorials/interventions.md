@@ -161,6 +161,8 @@ happens to a traced contact:
   would isolate them sooner. Asymptomatic contacts are never isolated.
   `FlagOnly(follow_up = 21.0)` follows a contact for 21 days after the trace:
   one whose onset comes later is not isolated because of the trace.
+  `FlagOnly(probability = 0.8, delay = 2.0)` follows a listed contact with
+  that chance and isolates them 2 days after the later of onset and trace.
 - `action = RecordOnly()` only records the trace (`is_traced`, `trace_time`).
 
 Until the section on scheduled interventions, isolation and quarantine last

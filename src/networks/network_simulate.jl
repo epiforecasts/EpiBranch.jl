@@ -57,6 +57,7 @@ function simulate_once(
         end,
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
+        introduced = _find_introduction(IntroducedCases, model),
         seeded = sim_opts.initial_cases,
         targets = _network_targets(model, from),
         transmission = model.edge_kernel,

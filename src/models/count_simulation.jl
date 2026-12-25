@@ -263,7 +263,8 @@ path ([`EpiBranch.count_rule`](@ref)): the number of people infected on each
 day, rather than the people. It is an [`AbstractSimulationState`](@ref), so
 [`individuals`](@ref), [`linelist`](@ref), [`contacts`](@ref),
 [`chain_statistics`](@ref), [`weekly_incidence`](@ref) and the other tables
-read from it as from a [`SimulationState`](@ref).
+read from it as from a [`SimulationState`](@ref). `contacts` is the
+exception: it lists infections only.
 
 The people are built the first time they are asked for, from a random number
 stream the state holds, and are then kept. A seed gives the same line list
@@ -303,7 +304,8 @@ Fields:
 - `day`: the last day simulated.
 - `cumulative_cases`: the total number of cases.
 - `extinct`: whether transmission had died out. At a `max_time` cut, whether no
-  infection from the cases so far is still due.
+  infection from the cases so far can still be due. An extinct state gains no
+  cases when continued.
 """
 mutable struct CountSimulationState{M, L} <: AbstractSimulationState
     model::M
@@ -417,9 +419,13 @@ _reaches_cap(by_class, g) =
     g !== nothing && size(by_class, 2) > g && any(>(0), view(by_class, :, g + 1))
 
 # Whether the last cohorts that can still infect anyone are all empty.
-function _count_exhausted(s::CountSimulationState)
+_count_exhausted(s::CountSimulationState) = _count_exhausted(s, s.rule)
+
+# The `rule` field is abstractly typed. Reading it once in the caller and passing
+# it in keeps the loop below type-stable.
+function _count_exhausted(s::CountSimulationState, rules::CountRules)
     g = s.max_generation
-    for d in max(0, s.day - _max_lag(s.rule) + 1):(s.day)
+    for d in max(0, s.day - _max_lag(rules) + 1):(s.day)
         counts = _cohort_counts(s, d)
         for k in axes(counts, 2)
             _infects(g, k) && any(>(0), view(counts, :, k)) && return false
@@ -463,15 +469,8 @@ function _infections_due(s::CountSimulationState, ::OffspringCountRule)
     return due
 end
 
-# At a time cut a run is extinct if no infection from the cases so far is still
-# due, as for individuals. A due infection counts whether or not a susceptible
-# is left to take it, as for individuals. The draw uses a copy of the stream that
-# builds the people. The stream of the state, and any continuation, is unchanged.
-function _none_due(s::CountSimulationState)
-    due = _infections_due(s, first(s.rule.channels))
-    return due isa Integer ? due == 0 :
-        !(due > 0 && rand(copy(s.individual_stream), Poisson(due)) > 0)
-end
+# At a time cut a run is extinct only if no infection can still be due.
+_none_due(s::CountSimulationState) = !(_infections_due(s, first(s.rule.channels)) > 0)
 
 # Drop the cohorts that are beyond the support of the generation time.
 function _trim!(s::CountSimulationState)
@@ -488,8 +487,9 @@ end
 _count_R_at(rule::CountRule, t) = _renewal_R_at(rule.R, t)
 _count_R_at(::OffspringCountRule, t) = 1.0
 
-function _count_step!(s::CountSimulationState, given = nothing)
-    rules = s.rule
+_count_step!(s::CountSimulationState, given = nothing) = _count_step!(s, s.rule, given)
+
+function _count_step!(s::CountSimulationState, rules::CountRules, given)
     channels = rules.channels
     n_windows, n_types = size(channels)
     g = s.max_generation
@@ -521,11 +521,11 @@ function _count_step!(s::CountSimulationState, given = nothing)
     s.compact || push!(s.inflow, inflow)
     push!(s.counts, sum(by_class))
     push!(s.generation_counts, by_class)
-    _push_cohorts!(s, by_class)
+    _push_cohorts!(s, channels, by_class)
     s.cumulative_cases += sum(by_class)
     s.day = t
     s.capped |= _reaches_cap(by_class, g)
-    s.extinct = _count_extinct(s)
+    s.extinct = !s.capped && _count_exhausted(s, rules)
     return s.compact ? _trim!(s) : s
 end
 
@@ -745,8 +745,9 @@ function _deplete_sources!(s, ::OffspringCountRule, sources, inflow, by_class, :
 end
 
 # Draw the infectiousness of each cohort of a new day, one for each window.
-function _push_cohorts!(s::CountSimulationState, by_class)
-    channels = s.rule.channels
+_push_cohorts!(s::CountSimulationState, by_class) = _push_cohorts!(s, s.rule.channels, by_class)
+
+function _push_cohorts!(s::CountSimulationState, channels, by_class)
     n_windows, n_types = size(channels)
     total = zeros(n_windows, n_types, size(by_class, 2))
     members = [Float64[] for _ in total]

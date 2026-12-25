@@ -67,6 +67,8 @@ state.counts[1:10]
 first(linelist(state), 5)
 ```
 
+`contacts` of a count-level state lists infections only and omits contacts blocked by a finite population.
+
 ## Discretising the other delays
 
 The incubation period, the reporting delay and any other progression delay must be on whole time steps. Discretise each as the generation time above, keeping the mass on step 0:

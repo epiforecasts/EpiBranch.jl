@@ -233,6 +233,7 @@ function _continue_sellke!(
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
         contacts = continuation.contacts, risks,
         introduction = continuation.introduction,
+        introduced = continuation.introduced,
         watches = changed === nothing ? continuation.watches : changed.watches,
         projections = changed === nothing ? continuation.projections : changed.projections,
         transmission = changed === nothing ? continuation.transmission : changed.transmission,
@@ -1055,6 +1056,12 @@ function initialise_state(
         n_types = n_types(model), infection_time = 0, types = sim_opts.index_types
     )
     seed!(state, 1:(sim_opts.n_initial), interventions, transitions)
+    for id in 1:(sim_opts.n_initial)
+        # The seeds are already counted as cases, so leave out this one.
+        susceptible_fraction(state, individuals(state)[id], -1) > 0 || throw(
+            ArgumentError("initial cases cannot exceed the susceptible population of any type")
+        )
+    end
     for t in _import_times(model, sim_opts, rng)
         ind = only(
             add_individuals!(

@@ -300,7 +300,8 @@ end
     BranchingProcess(offspring, generation_time; n_types = 1, population = NoPopulation(),
                      introductions = nothing, calendar = nothing)
     BranchingProcess(offspring)
-    BranchingProcess(windows::Infectiousness...; n_types = 1, introductions = nothing)
+    BranchingProcess(windows::Infectiousness...; n_types = 1, population = NoPopulation(),
+                     introductions = nothing)
 
 A stochastic branching process: each case independently infects a random
 number of others, drawn from the offspring distribution `offspring`, and the
@@ -601,43 +602,16 @@ function Base.show(io::IO, m::BranchingProcess)
     end
 end
 
-# Single-type with a contact interval (one default window).
-function BranchingProcess(
-        offspring::Distribution, gt;
-        population = NoPopulation(), population_size = NoPopulation(),
-        introductions = nothing,
-        calendar = nothing
-    )
+# Single-type or multi-type with an offspring function and a contact interval.
+function BranchingProcess(offspring, gt; calendar = nothing, kwargs...)
     return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt, calendar),); population, population_size,
-        introductions
+        (Infectiousness(offspring; kernel = gt, calendar),); kwargs...
     )
 end
 
 # Single-type without a contact interval (pure chain statistics).
-function BranchingProcess(
-        offspring::Distribution;
-        population = NoPopulation(), population_size = NoPopulation(),
-        introductions = nothing,
-        calendar = nothing
-    )
-    return BranchingProcess(
-        (Infectiousness(offspring; calendar),); population, population_size, introductions
-    )
-end
-
-# Multi-type with an explicit offspring function.
-function BranchingProcess(
-        offspring, gt;
-        n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
-        type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        introductions = nothing,
-        calendar = nothing
-    )
-    return BranchingProcess(
-        (Infectiousness(offspring; kernel = gt, calendar),); n_types, population,
-        population_size, type_labels, introductions
-    )
+function BranchingProcess(offspring::Distribution; calendar = nothing, kwargs...)
+    return BranchingProcess((Infectiousness(offspring; calendar),); kwargs...)
 end
 
 # Explicit windows: pass `Infectiousness` windows directly.
@@ -645,8 +619,9 @@ function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        introductions = nothing
+        introductions = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),

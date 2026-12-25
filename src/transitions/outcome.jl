@@ -157,6 +157,7 @@ struct Death{D, P, F} <: AbstractClinicalTransition
 end
 
 function Death(; delay = nothing, rate = nothing, probability, from = :onset_time)
+    _check_probability(probability, "probability")
     return Death(_transition_delay(delay, rate, "Death"), probability, from)
 end
 

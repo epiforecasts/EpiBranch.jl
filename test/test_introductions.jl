@@ -382,6 +382,35 @@ end
     end
 end
 
+@testset "Removed introduction keywords name their replacement" begin
+    kernel = Exponential(3.0)
+    adjacency = [[2], [1, 3], [2]]
+    window = RouteWindow(:community; kernel, reach = adjacency)
+    builders = Dict(
+        "BranchingProcess" => kw -> BranchingProcess(Poisson(0.8), Gamma(2.0, 2.0); kw...),
+        "BranchingProcess (no interval)" => kw -> BranchingProcess(Poisson(0.8); kw...),
+        "NetworkProcess" => kw -> NetworkProcess(adjacency, kernel; kw...),
+        "HouseholdProcess" => kw -> HouseholdProcess(fill(4, 5), kernel; kw...),
+        "RoutedNetwork" => kw -> RoutedNetwork([window]; kw...),
+    )
+    arrivals = ("IntroducedCases", IntroducedCases(rate = 0.1, until = 20.0))
+    hazard = ("IntroductionHazard", IntroductionHazard(rate = 0.1, until = 20.0))
+    for (name, build) in builders, key in (:importations, :external_hazard, :community_end)
+        target, replacement = key === :importations || startswith(name, "BranchingProcess") ?
+            arrivals : hazard
+        err = try
+            build((; key => 1.0)); nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin(string(key), err.msg)
+        @test occursin(target, err.msg)
+        @test build((; introductions = replacement)) isa TransmissionModel
+    end
+    @test_throws ArgumentError BranchingProcess(Poisson(0.8); nonsense = 1)
+end
+
 @testset "An IntroductionHazard rate can read the person" begin
     spec(rate) = ModelSpec(
         HomogeneousProcess(;
@@ -409,6 +438,51 @@ end
     @test_throws ArgumentError EpiBranch.community_introduction_law(by_person, 1)
 end
 
+@testset "Finite population on the individual path" begin
+    gt = Exponential(4.0)
+    model = BranchingProcess(Poisson(1.5), gt; population = Population(5))
+    @test_throws ArgumentError simulate(model; n_initial = 8, rng = StableRNG(1))
+    @test_throws ArgumentError simulate(
+        BranchingProcess(Poisson(1.5), gt; population = Population(5; immune = 5));
+        rng = StableRNG(1)
+    )
+    grouped = BranchingProcess(
+        [1.0 0.0; 0.0 1.0], R -> Poisson(R), gt; population = Population([5, 2])
+    )
+    @test_throws ArgumentError simulate(grouped; index_types = [2, 2, 2], rng = StableRNG(1))
+    @test simulate(grouped; index_types = [2, 2], rng = StableRNG(1)) isa EpiBranch.SimulationState
+
+    arrivals = BranchingProcess(
+        Poisson(0.0), gt; population = Population(5),
+        introductions = IntroducedCases(times = collect(1.0:10.0))
+    )
+    for seed in 1:20
+        state = simulate(arrivals; n_initial = 2, rng = StableRNG(seed))
+        @test state.cumulative_cases == 5
+        @test count(is_infected, individuals(state)) == 5
+    end
+
+    grouped_arrivals = BranchingProcess(
+        [0.0 0.0; 0.0 0.0], R -> Poisson(R), gt; population = Population([5, 2]),
+        introductions = IntroducedCases(times = collect(1.0:20.0))
+    )
+    for seed in 1:20
+        state = simulate(grouped_arrivals; index_types = [1], rng = StableRNG(seed))
+        types = [EpiBranch.individual_type(i) for i in individuals(state) if is_infected(i)]
+        @test count(==(1), types) <= 5
+        @test count(==(2), types) <= 2
+    end
+
+    thinned = BranchingProcess(
+        Poisson(3.0), gt; population = Population(30),
+        introductions = IntroducedCases(times = collect(1.0:40.0))
+    )
+    for seed in 1:20
+        state = simulate(thinned; rng = StableRNG(seed))
+        @test count(is_infected, individuals(state)) <= 30
+    end
+end
+
 @testset "A person-reading IntroductionHazard rate in the likelihoods" begin
     by_person(j, person) = person.state[:group] == 1 ? 0.02 : 0.08
     sir = [
@@ -425,7 +499,7 @@ end
             );
             attributes = groups(2), progression = sir
         )
-        data = household_infections(
+        data = infections(
             simulate(model(by_person); rng = StableRNG(3)), model(by_person);
             host_times = (:group,)
         )
@@ -440,7 +514,7 @@ end
         @test loglikelihood(data, model(other)) != expected
 
         # Without the attribute recorded, the rate cannot read it.
-        bare = household_infections(simulate(model(by_person); rng = StableRNG(3)), model(by_person))
+        bare = infections(simulate(model(by_person); rng = StableRNG(3)), model(by_person))
         @test_throws Exception loglikelihood(bare, model(by_person))
     end
 
@@ -451,7 +525,7 @@ end
             NetworkProcess(adj, Exponential(3.0); introductions = IntroductionHazard(; rate, until = 30.0));
             attributes = groups(2), progression = sir
         )
-        data = network_infections(
+        data = infections(
             simulate(model(by_person); rng = StableRNG(4)), model(by_person);
             host_times = (:group,)
         )
@@ -473,5 +547,81 @@ end
         )
         @test loglikelihood(data, process(by_person); window = 4.0) ≈ expected
         @test_throws ArgumentError HouseholdFinalStatuses(status; host_times = (; group = [1, 2]))
+    end
+end
+
+@testset "Continuing a paused run keeps the arrivals still due" begin
+    sir = [Transition(:recovered; from = :infection, rate = 0.2, terminal = true)]
+    arrival_days(s) = sort(
+        [
+            i.infection_time for i in individuals(s)
+                if get(i.state, :infection_route, nothing) === :arrival
+        ]
+    )
+    arrival_times = [1.0, 5.0, 20.0, 25.0]
+    intro = IntroducedCases(times = arrival_times)
+    models = Dict(
+        :branching => BranchingProcess(Poisson(0.0), Exponential(1.0); introductions = intro),
+        :homogeneous => ModelSpec(
+            HomogeneousProcess(;
+                transmission_rate = 0.0, population_size = 50, introductions = intro
+            ); progression = sir
+        ),
+        :household => ModelSpec(
+            HouseholdProcess(fill(4, 20), Exponential(0.5); introductions = intro);
+            progression = sir
+        ),
+    )
+    @testset "$name" for (name, model) in models
+        kwargs = name === :branching ? (; n_initial = 1) : (; initial_cases = [1])
+        straight = simulate(model; kwargs..., max_time = 30.0, rng = StableRNG(1))
+        paused = simulate(model; kwargs..., max_time = 10.0, rng = StableRNG(1))
+        @test !paused.extinct
+        @test arrival_days(paused) == [1.0, 5.0]
+        simulate(model, paused; max_time = 30.0)
+        @test arrival_days(paused) == arrival_days(straight) == arrival_times
+        @test paused.cumulative_cases == straight.cumulative_cases
+        # Several pauses, one of them before any arrival.
+        steps = simulate(model; kwargs..., max_time = 0.5, rng = StableRNG(1))
+        for t in (3.0, 10.0, 22.0, 30.0)
+            simulate(model, steps; max_time = t)
+        end
+        @test arrival_days(steps) == arrival_times
+    end
+
+    @testset "A state with nothing due is extinct" begin
+        model = BranchingProcess(
+            Poisson(0.0), Exponential(1.0); introductions = IntroducedCases(times = [1.0, 5.0])
+        )
+        @test simulate(model; max_time = 10.0, rng = StableRNG(1)).extinct
+        until = BranchingProcess(
+            Poisson(0.0), Exponential(1.0);
+            introductions = IntroducedCases(rate = 0.5, until = 10.0)
+        )
+        @test simulate(until; max_time = 10.0, rng = StableRNG(1)).extinct
+        past = BranchingProcess(
+            Poisson(0.0), Exponential(1.0);
+            introductions = IntroducedCases(times = [25.0], until = 20.0)
+        )
+        @test simulate(past; max_time = 10.0, rng = StableRNG(1)).extinct
+    end
+
+    @testset "A rate continues at the same rate after the pause" begin
+        model = BranchingProcess(
+            Poisson(0.0), Exponential(1.0); introductions = IntroducedCases(rate = 0.5)
+        )
+        n = 2000
+        straight = mean(
+            simulate(model; max_time = 30.0, rng = StableRNG(i)).cumulative_cases
+                for i in 1:n
+        )
+        continued = mean(
+            begin
+                s = simulate(model; max_time = 10.0, rng = StableRNG(i))
+                simulate(model, s; max_time = 30.0).cumulative_cases
+            end for i in 1:n
+        )
+        @test straight ≈ 16.0 atol = 0.5
+        @test continued ≈ straight atol = 0.5
     end
 end

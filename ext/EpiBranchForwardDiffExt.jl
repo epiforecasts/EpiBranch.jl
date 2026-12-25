@@ -5,7 +5,7 @@ module EpiBranchForwardDiffExt
 # here, so users who only simulate do not need it.
 
 using EpiBranch: EpiBranch
-using Distributions: AffineDistribution, Beta, BetaPrime, Chi, Chisq, Erlang, FDist, Gamma,
+using Distributions: Distributions, AffineDistribution, Beta, BetaPrime, Chi, Chisq, Erlang, FDist, Gamma,
     InverseGamma, MixtureModel, components, params, partype, probs
 using ForwardDiff: ForwardDiff
 using QuadGK: quadgk
@@ -99,6 +99,79 @@ function _incomplete_cdf(profile, τ)
     integral = τ * first(quadgk(u -> EpiBranch.pdf(profile, τ * u), 0.0, 1.0; norm = _dual_norm))
     exact = EpiBranch.cdf(_plain_profile(profile), EpiBranch._plain(τ))
     return integral + (exact - EpiBranch._plain(integral))
+end
+
+# Ratio of the survival function to its plain value: the integral of the
+# density above `τ`, divided by that value. The derivatives come from the upper
+# tail directly. Taking them from one minus the cdf would pass the quadrature
+# error of the cdf on to a small survival function. The scaling keeps the
+# integrand finite where the survival function underflows. The value is one.
+function _tail_ratio(profile, τ, plain)
+    top = maximum(profile)
+    (τ <= 0 || τ >= top) && return one(EpiBranch.pdf(profile, τ) * τ)
+    if isfinite(top)
+        w = top - τ
+        integral = w * first(
+            quadgk(
+                u -> exp(EpiBranch.logpdf(profile, τ + w * u) - plain), 0.0, 1.0; norm = _dual_norm
+            )
+        )
+    else
+        integral = first(
+            quadgk(
+                s -> exp(EpiBranch.logpdf(profile, τ + s) - plain), 0.0, Inf; norm = _dual_norm
+            )
+        )
+    end
+    return one(integral) + (integral - EpiBranch._plain(integral))
+end
+
+# Values are the plain ones; only the derivatives come from `_tail_ratio`.
+function _incomplete_ccdf(profile, τ)
+    S = EpiBranch.ccdf(_plain_profile(profile), EpiBranch._plain(τ))
+    S == 0 && return _tail_ratio(profile, τ, 0.0) * S
+    return S * _tail_ratio(profile, τ, log(S))
+end
+
+function _incomplete_logccdf(profile, τ)
+    plain = EpiBranch.logccdf(_plain_profile(profile), EpiBranch._plain(τ))
+    R = _tail_ratio(profile, τ, plain)
+    plain == -Inf && return convert(typeof(R), -Inf)
+    return plain + log(R)
+end
+
+function _incomplete_logcdf(profile, τ)
+    c = _incomplete_cdf(profile, τ)
+    plain = EpiBranch.logcdf(_plain_profile(profile), EpiBranch._plain(τ))
+    plain == -Inf && return convert(typeof(c), -Inf)
+    return plain + (log(c) - EpiBranch._plain(log(c)))
+end
+
+# One method per family. Distributions defines these on each family, so a
+# method on their union would be ambiguous with them. Each method here names
+# the dual parameter types, which makes it more specific than a method on
+# `Gamma{<:Dual}` or `Dual` alone. EpiAwareADTools defines `logcdf` and
+# `logccdf` on those for `Gamma` and `Beta`. A method with the same signature
+# would overwrite theirs or be overwritten, depending on load order.
+for T in (Gamma, Erlang, InverseGamma, Chi, Chisq, Beta, BetaPrime, FDist),
+        (f, g) in (
+            (:cdf, :_incomplete_cdf), (:ccdf, :_incomplete_ccdf),
+            (:logcdf, :_incomplete_logcdf), (:logccdf, :_incomplete_logccdf),
+        )
+
+    @eval begin
+        function Distributions.$f(d::$T, τ::ForwardDiff.Dual{G, V, N}) where {G, V, N}
+            return $g(d, τ)
+        end
+        function Distributions.$f(d::$T{ForwardDiff.Dual{G, V, N}}, τ::Real) where {G, V, N}
+            return $g(d, τ)
+        end
+        function Distributions.$f(
+                d::$T{ForwardDiff.Dual{G, V, N}}, τ::ForwardDiff.Dual{H, W, M}
+            ) where {G, V, N, H, W, M}
+            return $g(d, τ)
+        end
+    end
 end
 
 # The quantile from the plain one, then Newton steps on the cdf in dual

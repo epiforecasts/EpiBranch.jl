@@ -4,4 +4,4 @@ test_continuous_vaccine_actions(
 )
 
 include(joinpath(@__DIR__, "testutils", "structured_likelihood.jl"))
-test_structured_composition(k -> NetworkProcess([[2], [1]], k), network_infections)
+test_structured_composition(k -> NetworkProcess([[2], [1]], k), infections)

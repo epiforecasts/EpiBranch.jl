@@ -1184,7 +1184,25 @@ end
         @test abs(mean(singles) - mean(many)) < 3.0
     end
 
-    @testset "extinction at a max_time cut agrees with individuals" begin
+    @testset "a state flagged extinct at a max_time cut gains no cases when continued" begin
+        model = BranchingProcess(
+            NegBin(0.9, 0.5), DiscreteNonParametric(1:4, [0.1, 0.4, 0.3, 0.2])
+        )
+        flagged = 0
+        for seed in 1:1000
+            s = simulate(
+                model; n_initial = 2, max_time = 6, max_generations = nothing,
+                rng = Xoshiro(seed)
+            )
+            s.extinct || continue
+            flagged += 1
+            before = s.cumulative_cases
+            @test simulate(model, s; max_time = 30).cumulative_cases == before
+        end
+        @test flagged > 0
+    end
+
+    @testset "extinction agrees with individuals once the run has ended" begin
         cut_gt = DiscreteNonParametric(1:6, [0.1, 0.2, 0.3, 0.2, 0.1, 0.1])
         runs = 4000
         count_run(model; n_initial, max_time, rng) = simulate(
@@ -1196,16 +1214,16 @@ end
         for law in (Poisson(1.5), NegBin(1.5, 0.5), Binomial(3, 0.5))
             model = BranchingProcess(law, cut_gt; population = Population(200))
             counts = [
-                count_run(model; n_initial = 1, max_time = 40, rng = Xoshiro(i)).extinct
+                count_run(model; n_initial = 1, max_time = 200, rng = Xoshiro(i)).extinct
                     for i in 1:runs
             ]
             individuals_ = [
-                individual_run(model; n_initial = 1, max_time = 40, rng = Xoshiro(10^6 + i)).extinct
+                individual_run(model; n_initial = 1, max_time = 200, rng = Xoshiro(10^6 + i)).extinct
                     for i in 1:runs
             ]
             p_counts, p_individuals = mean(counts), mean(individuals_)
             se = sqrt(p_counts * (1 - p_counts) / runs + p_individuals * (1 - p_individuals) / runs)
-            @test abs(p_counts - p_individuals) < 4 * se
+            @test abs(p_counts - p_individuals) <= 4 * se
         end
     end
 end
@@ -1402,4 +1420,18 @@ end
         @test state isa CountSimulationState
         @test_throws ArgumentError continue_with_infections!(counted, state, [2])
     end
+end
+
+@testset "A count-level run allocates little" begin
+    gt = DiscreteNonParametric(1:3, [0.3, 0.5, 0.2])
+    model = BranchingProcess(NegBin(1.1, 0.5), gt)
+    run(seed) = simulate(
+        model; n_initial = 4, max_time = 60, max_cases = nothing,
+        max_generations = nothing, rng = Xoshiro(seed)
+    )
+    batch() = for s in 1:100
+        run(s)
+    end
+    batch()
+    @test @allocated(batch()) / 100 < 40_000
 end

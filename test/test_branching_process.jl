@@ -346,3 +346,14 @@ end
     model = BranchingProcess(Poisson(1.0), Exponential(1.0))
     @test_throws ArgumentError EpiBranch.generate_offspring(model, nothing, nothing)
 end
+
+@testset "The contacts function of a branching process has one concrete type" begin
+    plain = (Infectiousness(NegBin(2.5, 0.16); kernel = LogNormal(1.6, 0.5)),)
+    limited = (
+        Infectiousness(NegBin(2.5, 0.16); kernel = LogNormal(1.6, 0.5), traceable = 0.5),
+    )
+    for windows in (plain, limited), interventions in ((), AbstractIntervention[])
+        sig = Tuple{typeof(windows), typeof(interventions)}
+        @test isconcretetype(only(Base.return_types(EpiBranch._offspring_contacts, sig)))
+    end
+end
