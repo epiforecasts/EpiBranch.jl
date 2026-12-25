@@ -359,7 +359,7 @@ if VERSION >= v"1.11"
     end
 
     # A single run goes through the simulator without `_simulate_n`.
-    @testset "AD (Mooncake forward mode) refuses a single run" begin
+    @testset "AD (Mooncake) refuses a single run" begin
         campaign = CapacityConstrained(
             MassVaccination(leaky_efficacy = 0.5, coverage = 0.5, eligibility_time = 0.0);
             budget_per_period = 10, period = 1.0
@@ -376,6 +376,23 @@ if VERSION >= v"1.11"
             @test_throws "cannot differentiate a simulation" DifferentiationInterface.gradient(
                 run_once, AutoMooncakeForward(; config = nothing), [1.5]
             )
+
+            # With no limit on generations the run counts cases per day.
+            function count_run(x)
+                model = ModelSpec(
+                    BranchingProcess(Poisson(x[1]), Dirac(1); population_size = 1000);
+                    interventions
+                )
+                state = simulate(
+                    model; n_initial = 5, max_time = 5, max_generations = nothing, rng = Xoshiro(1)
+                )
+                return x[1] * state.cumulative_cases
+            end
+            for backend in (AutoMooncake(; config = nothing), AutoMooncakeForward(; config = nothing))
+                @test_throws "cannot differentiate a simulation" DifferentiationInterface.gradient(
+                    count_run, backend, [1.5]
+                )
+            end
         end
     end
 
