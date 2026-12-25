@@ -114,6 +114,13 @@ end
 _is_missing_method(err) =
     err isa MethodError && any(a -> a isa Distribution, err.args)
 
+# Whether `err` says that a function has no method for a number type such as
+# `BigFloat` or a dual number. A `MethodError` on `Float64` or integer arguments
+# alone is a mistake in the code that made the call.
+_is_missing_number_method(err) =
+    err isa MethodError &&
+    any(a -> a isa Real && !(a isa Union{Integer, Float64}), err.args)
+
 function _closed_form_probe(f)
     refusals = ArgumentError[]
     return task_local_storage(_PROBE_KEY, refusals) do

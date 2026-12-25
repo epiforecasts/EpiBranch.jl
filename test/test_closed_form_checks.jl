@@ -28,6 +28,13 @@ Base.maximum(::_BuggyMean) = 1
 Distributions.pdf(::_BuggyMean, x::Real) = 0.5
 Distributions.mean(::_BuggyMean) = sin("x")
 
+# A mean that calls a function wrongly with ordinary numbers.
+struct _BuggyNumberMean <: Distributions.DiscreteUnivariateDistribution end
+Base.minimum(::_BuggyNumberMean) = 0
+Base.maximum(::_BuggyNumberMean) = 3
+Distributions.pdf(::_BuggyNumberMean, x::Real) = 0.25
+Distributions.mean(::_BuggyNumberMean) = sin(1.0, 2)
+
 # A law with no `minimum`, `maximum` or `mean` of its own.
 struct _BareLaw <: Distributions.DiscreteUnivariateDistribution end
 
@@ -111,6 +118,7 @@ EpiBranch.analytic_asymptomatic_share(::_UnknownShare) = nothing
 
         @test_throws MethodError EpiBranch._support_bound(minimum, _BuggyLaw())
         @test_throws MethodError EpiBranch._law_mean(_BuggyMean())
+        @test_throws MethodError EpiBranch._law_mean(_BuggyNumberMean())
     end
 
     @testset "Genuine refusals still fall back" begin
@@ -126,6 +134,10 @@ EpiBranch.analytic_asymptomatic_share(::_UnknownShare) = nothing
         @test reproduction_number(d + 1) ≈ EpiBranch._law_mean(d) + 1
         @test reproduction_number(MixtureModel([Dirac(0), d], [0.5, 0.5])) ≈ EpiBranch._law_mean(d) / 2
         @test EpiBranch._support_bound(minimum, _BareLaw() + 1) === nothing
+
+        # The mean of a censored Poisson needs a gamma cdf that has no `BigFloat` method.
+        @test reproduction_number(censored(Poisson(big"0.9"); upper = 3)) ≈
+            3 - sum((3 - x) * pdf(Poisson(0.9), x) for x in 0:2)
 
         # The mean of a censored law needs a `logpdf`, which this law does not have.
         inner = truncated(PoissonLognormal(-0.5, 0.5), 0, 8)

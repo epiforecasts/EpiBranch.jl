@@ -20,6 +20,8 @@ _total_count_laws(o::MultiTypeOffspring) = [_total_count_law(o, j) for j in 1:_n
 # on another, such as a truncated Poisson, can have no method for it, and the
 # generic fallback iterates the distribution and fails. Sum the series there, as
 # `_pgf` does for the same laws.
+# The same holds for a mean that calls a special function with no method for the
+# number type, such as the gamma cdf with `BigFloat` or `ForwardDiff` numbers.
 # The two families with a closed-form mean skip the `try` below, which Mooncake
 # cannot differentiate in reverse mode.
 _law_mean(d::Union{Poisson, NegativeBinomial}) = mean(d)
@@ -28,7 +30,7 @@ function _law_mean(d::DiscreteUnivariateDistribution)
     try
         return mean(d)
     catch err
-        _is_missing_method(err) || rethrow()
+        _is_missing_method(err) || _is_missing_number_method(err) || rethrow()
     end
     lo, hi = _series_range(d)
     return sum(x * pdf(d, x) for x in lo:hi)
