@@ -837,6 +837,8 @@ EpiBranch.is_ring_hop
 EpiBranch.traces_contacts
 EpiBranch.traces_source
 EpiBranch.removes_source
+EpiBranch.removes_onsets
+EpiBranch.trait_components
 EpiBranch.has_effect
 EpiBranch.time_aware
 EpiBranch.resolves_under_capacity

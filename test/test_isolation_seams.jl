@@ -786,3 +786,58 @@ end
     # A likelihood needs a number.
     @test_throws ArgumentError EpiBranch.removal_block_probability(beta)
 end
+
+# An isolation trigger written outside the package that reads a test result.
+struct _AnyPositiveTest <: EpiBranch.IsolationTrigger end
+function EpiBranch.isolation_reference_time(::_AnyPositiveTest, individual, state)
+    return get(individual.state, :test_result, false)::Bool ?
+        get(individual.state, :test_time, Inf) : Inf
+end
+EpiBranch.required_transitions(::_AnyPositiveTest) = (Testing,)
+
+@testset "Isolation triggers declare the transitions they need" begin
+    @test EpiBranch.required_transitions(AfterSymptomOnset()) == ()
+    @test EpiBranch.required_transitions(AfterPositiveTest()) == (Testing => :test,)
+    @test EpiBranch.required_transitions(AfterSymptomOnset() & AfterPositiveTest()) == (Testing => :test,)
+    # Either part of `|` can isolate alone, so only a shared need is a need.
+    @test EpiBranch.required_transitions(AfterSymptomOnset() | AfterPositiveTest()) == ()
+    @test EpiBranch.required_transitions(
+        AfterPositiveTest() | (AfterSymptomOnset() & AfterPositiveTest())
+    ) == (Testing => :test,)
+    @test EpiBranch.required_transitions(AfterSymptomOnset() & AfterSymptomOnset()) == ()
+    @test EpiBranch.required_transitions(_AnyPositiveTest() & AfterPositiveTest(name = :pcr)) ==
+        (Testing, Testing => :pcr)
+
+    iso(trigger) = Isolation(delay = 1.0, duration = Inf, trigger = trigger)
+    sensitive = Isolation(
+        delay = 1.0, duration = Inf,
+        test_sensitivity = Testing(assay = Assay(value = load -> 40.0, detect = 2.0), delay = 1.0)
+    )
+    @test EpiBranch.required_transitions(iso(AfterSymptomOnset())) == ()
+    @test EpiBranch.required_transitions(iso(_AnyPositiveTest())) == (Testing,)
+    @test EpiBranch.required_transitions(sensitive) == (Testing,)
+
+    model = BranchingProcess(NegBin(2.0, 0.5), Gamma(2.0, 2.5))
+    testing = Testing(assay = Assay(value = load -> 40.0, detect = 2.0), delay = 1.0)
+    @test_throws ArgumentError ModelSpec(model; interventions = [iso(_AnyPositiveTest())])
+    @test_throws ArgumentError ModelSpec(
+        model; interventions = [Scheduled(iso(_AnyPositiveTest() & AfterSymptomOnset()); start_time = 5.0)]
+    )
+    @test ModelSpec(
+        model; interventions = [iso(AfterSymptomOnset() | AfterPositiveTest())]
+    ) isa ModelSpec
+    @test ModelSpec(model; interventions = [iso(_AnyPositiveTest())], progression = [testing]) isa ModelSpec
+    @test ModelSpec(model; interventions = [iso(AfterSymptomOnset())]) isa ModelSpec
+end
+
+struct _OnsetFreeVaccine <: EpiBranch.AbstractIntervention end
+EpiBranch.removes_onsets(::_OnsetFreeVaccine) = true
+
+@testset "The closed form of Isolation refuses an intervention that removes onsets" begin
+    @test !EpiBranch.removes_onsets(Isolation(delay = 0.0, duration = Inf))
+    @test_throws ArgumentError EpiBranch.analytic_asymptomatic_share(_OnsetFreeVaccine())
+    @test_throws ArgumentError EpiBranch.analytic_asymptomatic_share(
+        Scheduled(_OnsetFreeVaccine(); start_time = 5.0)
+    )
+    @test EpiBranch.analytic_asymptomatic_share(Isolation(delay = 0.0, duration = Inf)) == 0.0
+end

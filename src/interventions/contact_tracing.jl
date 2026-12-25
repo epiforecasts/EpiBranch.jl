@@ -365,6 +365,8 @@ what the follow-up found once the contact's own infection is known,
 """
 abstract type TraceAction end
 
+removes_source(::TraceAction) = true
+
 """
     apply_trace!(action, contact, state, trace_time, rng)
 
@@ -570,9 +572,11 @@ function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     flag_for_isolation!(contact, traced_iso; until = trace_time + fo.follow_up)
     return nothing
 end
+removes_source(::FlagOnly) = false
 
 """Mark the contact as traced and apply no quarantine or isolation flag."""
 struct RecordOnly <: TraceAction end
+removes_source(::RecordOnly) = false
 function apply_trace!(::RecordOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
@@ -724,6 +728,7 @@ function ContactTracing(;
 end
 
 required_fields(t::_Tracing) = required_fields(t.eligibility)
+trait_components(t::_Tracing) = (t.action,)
 # This is the time of the trace itself rather than the isolation time of the
 # contact. A `FlagOnly` trace never writes an isolation, and a `Quarantine`
 # trace can merge into an existing isolation that started at another time.
@@ -1249,7 +1254,7 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
-removes_source(st::SourceTracing) = !(st.action isa Union{FlagOnly, RecordOnly})
+removes_source(st::SourceTracing) = removes_source(st.action)
 
 # Both write `intervention_time` for the isolation they set. They ask for a
 # capacity key but write no `resolve_individual!` of their own.

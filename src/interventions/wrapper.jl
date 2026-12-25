@@ -25,6 +25,7 @@ The intervention that `wrapper` wraps. The default returns the `intervention`
 field; a wrapper that stores it under another name defines a method.
 """
 wrapped_intervention(w::InterventionWrapper) = w.intervention
+trait_components(w::InterventionWrapper) = (wrapped_intervention(w),)
 
 initialise_individual!(w::InterventionWrapper, ind, state) = initialise_individual!(wrapped_intervention(w), ind, state)
 initialise_episode!(w::InterventionWrapper, ind, state) = initialise_episode!(wrapped_intervention(w), ind, state)
