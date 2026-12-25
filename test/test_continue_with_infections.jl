@@ -89,6 +89,21 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
         end
         @test state.continuation.max_time == 4.0
+
+        # Tracing would miss infections passed in themselves, so they are refused.
+        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        target = findfirst(ind -> !is_infected(ind), individuals(state))
+        @test_throws "would not be traced" continue_with_infections!(
+            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
+        )
+        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
+        @test state.continuation.max_time == 3.0
+        # A step in which nobody was infected leaves nothing to trace.
+        none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
+        continue_with_infections!(tracing, state, none; max_time = 3.4)
+        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
+        @test state.continuation.max_time == 3.4
     end
 
     @testset "the level is the count over the summed hazard" begin

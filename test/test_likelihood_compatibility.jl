@@ -299,6 +299,6 @@ EpiBranch.removal_block_probability(s::_LeakyShield) = s.block
             attributes = demographics(age_distribution = Uniform(0, 80))
         )
         state = simulate(spec; rng = Xoshiro(1))
-        @test isfinite(loglikelihood(household_infections(state, spec), spec))
+        @test isfinite(loglikelihood(infections(state, spec), spec))
     end
 end

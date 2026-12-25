@@ -663,7 +663,7 @@ household, network and mass-action (`HomogeneousProcess`, `MixingProcess`)
 processes and for a model written against
 [`generate_offspring`](@ref) or [`contacts_of`](@ref). A model with a simulation loop of its own
 answers `false` unless it declares otherwise, and one returning `true` must
-pass a `contacts` function to `_sellke_race!`.
+pass a `contacts` function to [`sellke_race!`](@ref EpiBranch.sellke_race!).
 """
 supplies_contacts(model::TransmissionModel) =
     !_has_own_method(simulate_once, typeof(model), TransmissionModel)
@@ -1249,6 +1249,11 @@ function _sellke_race_typed!(
         # index case is put to no risk at all.
         source = infector_id == 0 ? ind : individuals(state)[infector_id]
         is_seeded = opening.route == _SEEDED_ROUTE
+        if infector_id == 0 && !reinfection && get(ind.state, :infection_route, nothing) === :arrival &&
+                susceptible_fraction(state, ind) <= 0
+            _discard_proposal!(members, best, j)
+            continue
+        end
         if checks && !is_seeded && (infector_id != 0 || introduction !== nothing)
             blocked, prevented, permanent, certain_release = _proposal_blocked(
                 state, source, ind, bt, risks,

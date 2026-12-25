@@ -758,7 +758,7 @@ end
     )
     state = simulate(m; rng = StableRNG(11))
     @test count(is_vaccinated, individuals(state)) > 0
-    data = household_infections(state, m)
+    data = infections(state, m)
     explicit = pairwise_surv_loglik(
         process.kernel, data; external_hazard = EpiBranch._external_hazard(process),
         susceptibility = effect
