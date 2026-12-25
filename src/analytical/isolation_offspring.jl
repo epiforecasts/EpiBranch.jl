@@ -149,6 +149,7 @@ end
     return try
         get_generation_time(kernel, probe)
     catch err
+        err isa InterruptException && rethrow()
         _refuse("The generation time failed on a probe case: $(sprint(showerror, err))")
     end
 end

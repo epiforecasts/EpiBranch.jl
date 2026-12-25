@@ -74,6 +74,14 @@ end
         )
         @test_throws "unrelated" loglikelihood(ChainSizes([1, 2]), own_error)
 
+        # Ctrl-C while a generation-time function runs.
+        interrupted = ModelSpec(
+            BranchingProcess(Poisson(0.5), ind -> throw(InterruptException()));
+            attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+            interventions = [Isolation(delay = 1.0, duration = Inf)]
+        )
+        @test_throws InterruptException EpiBranch._has_closed_form_law(interrupted)
+
         counted = ModelSpec(
             BranchingProcess(Binomial(5, 0.3), DiscreteNonParametric([1, 2], [0.5, 0.5]); population_size = 1000);
             interventions = [_BadCampaign()]
