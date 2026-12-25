@@ -107,11 +107,12 @@ function _refuse(message::AbstractString)
     throw(err)
 end
 
-# Whether `err` comes from the generic fallback of `mean`, `minimum` or `maximum`,
-# which iterates a distribution with no method of its own. The distribution can sit
-# inside another, such as a component of a mixture.
+# Whether `err` says that a distribution lacks a method which `mean`, `minimum` or
+# `maximum` needs. The distribution can sit inside another, such as a component of
+# a mixture, and the method can be another one: the mean of a censored law calls
+# `logpdf` on the law inside.
 _is_missing_method(err) =
-    err isa MethodError && err.f === iterate && first(err.args) isa Distribution
+    err isa MethodError && any(a -> a isa Distribution, err.args)
 
 function _closed_form_probe(f)
     refusals = ArgumentError[]

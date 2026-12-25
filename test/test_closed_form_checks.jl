@@ -127,6 +127,11 @@ EpiBranch.analytic_asymptomatic_share(::_UnknownShare) = nothing
         @test reproduction_number(MixtureModel([Dirac(0), d], [0.5, 0.5])) ≈ EpiBranch._law_mean(d) / 2
         @test EpiBranch._support_bound(minimum, _BareLaw() + 1) === nothing
 
+        # The mean of a censored law needs a `logpdf`, which this law does not have.
+        inner = truncated(PoissonLognormal(-0.5, 0.5), 0, 8)
+        @test reproduction_number(censored(inner; upper = 3)) ≈
+            sum(min(x, 3) * pdf(inner, x) for x in 0:8)
+
         halved(offspring) = ModelSpec(
             BranchingProcess(offspring, Gamma(2.0, 2.5)); interventions = [_HalveR()]
         )
