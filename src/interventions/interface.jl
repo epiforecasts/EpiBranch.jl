@@ -401,8 +401,8 @@ Base.@propagate_inbounds function Base.getindex(r::_StretchRisks, i::Int)
 end
 
 """
-    analytic_offspring_effect(intervention, offspring) -> offspring
-    analytic_offspring_effect(intervention, offspring, spec) -> offspring
+    analytic_offspring_effect(intervention, offspring) -> offspring or nothing
+    analytic_offspring_effect(intervention, offspring, spec) -> offspring or nothing
 
 Return the offspring distribution a case draws from under `intervention`, given
 the one a bare process would use (a `Distribution` for a single-type process, a
@@ -423,6 +423,11 @@ intervention whose effect does not depend on the rest of the model need only
 define that one; [`Isolation`](@ref) defines the three-argument form, since its
 effect on R depends on how its timing overlaps the generation time.
 
+Return `nothing` where the effect has a closed form for some settings or
+offspring distributions but not for these. [`chain_size_distribution`](@ref) and
+the chain-size and chain-length likelihoods then simulate, and the functions
+listed below throw. An error thrown by the method reaches the user.
+
 An effect with no closed form at all, such as contact tracing's or ring and
 group vaccination's, has no method of either arity. The generic method throws
 an error, which makes [`extinction_probability`](@ref),
@@ -435,15 +440,17 @@ or a process that stores its own interventions, holding an intervention that
 has no method.
 """
 function analytic_offspring_effect(iv::AbstractIntervention, offspring)
-    throw(
-        ArgumentError(
-            "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
-                "(no `analytic_offspring_effect` method), so this analytical function " *
-                "cannot account for it. Compute the quantity from simulated outbreaks, " *
-                "simulate(spec, n), instead. For containment, " *
-                "containment_probability(spec, n) gives the simulated answer " *
-                "and probability_contain(R, k; ind_control, pop_control) an approximation."
-        )
+    return _refuse_effect(iv, "no `analytic_offspring_effect` method")
+end
+
+function _refuse_effect(iv, why)
+    return _refuse(
+        "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
+            "($why), so this analytical function " *
+            "cannot account for it. Compute the quantity from simulated outbreaks, " *
+            "simulate(spec, n), instead. For containment, " *
+            "containment_probability(spec, n) gives the simulated answer " *
+            "and probability_contain(R, k; ind_control, pop_control) an approximation."
     )
 end
 
@@ -452,14 +459,16 @@ function analytic_offspring_effect(iv::AbstractIntervention, offspring, spec)
 end
 
 """
-    analytic_asymptomatic_share(intervention) -> Real
+    analytic_asymptomatic_share(intervention) -> Real or nothing
 
 The share of cases that `intervention` makes asymptomatic, on top of
 `prob_asymptomatic`, in the closed form of [`Isolation`](@ref). A case with no
 onset time never self-reports, so this share lowers the isolated fraction.
 Define a method for an intervention that removes onsets (a vaccine with a
 `disease_efficacy = (symptomatic = ...)`, say) if its share of cases, not of the population, is exact
-in closed form.
+in closed form. Return `nothing` for settings where it is not: the likelihoods then
+simulate, and the functions with only an analytical answer throw. An error thrown by
+the method reaches the user.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
 throws an `ArgumentError` for one that [`removes_onsets`](@ref EpiBranch.removes_onsets),
@@ -469,12 +478,10 @@ for a campaign already complete before the simulation starts.
 """
 function analytic_asymptomatic_share(iv::AbstractIntervention)
     for w in _wrapped_interventions(iv)
-        removes_onsets(w) && throw(
-            ArgumentError(
-                "$(typeof(w)) removes symptom onsets but has no " *
-                    "`analytic_asymptomatic_share` method, so Isolation's analytic " *
-                    "effect cannot account for it; simulate instead."
-            )
+        removes_onsets(w) && _refuse(
+            "$(typeof(w)) removes symptom onsets but has no " *
+                "`analytic_asymptomatic_share` method, so Isolation's analytic " *
+                "effect cannot account for it; simulate instead."
         )
     end
     return 0.0
