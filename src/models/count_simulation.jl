@@ -136,6 +136,12 @@ _whole_step(d::DiscreteNonParametric) = all(isinteger, support(d))
 _whole_step(::DiscreteUnivariateDistribution) = true
 _whole_step(_) = false
 
+# Whether every intervention can be read as a count-level campaign. The AD
+# extensions treat the answer as inactive.
+@noinline _campaigns_readable(interventions) = _closed_form_probe() do
+    foreach(iv -> _campaign(iv, (0.0, Inf), nothing), interventions)
+end
+
 # A `ModelSpec` qualifies when the layers it adds do not act on transmission,
 # apart from vaccination campaigns on a finite population.
 function count_rule(spec::ModelSpec)
@@ -149,13 +155,11 @@ function count_rule(spec::ModelSpec)
     _count_sizes(population(spec.process)) === nothing && return nothing
     # Eligibility depends only on how the interventions are read. A budget that
     # does not fit the population is a configuration error and raises.
-    campaigns = try
-        [_campaign(iv, (0.0, Inf), nothing) for iv in spec.interventions]
-    catch err
-        err isa ArgumentError && return nothing
-        rethrow()
-    end
-    campaigns = [_by_type(c, population(spec.process)) for c in campaigns]
+    _campaigns_readable(spec.interventions) || return nothing
+    campaigns = [
+        _by_type(_campaign(iv, (0.0, Inf), nothing), population(spec.process))
+            for iv in spec.interventions
+    ]
     rules = _as_rules(rule)
     return CountRules(rules.channels, rules.allocation, campaigns)
 end
