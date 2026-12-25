@@ -459,14 +459,16 @@ function analytic_offspring_effect(iv::AbstractIntervention, offspring, spec)
 end
 
 """
-    analytic_asymptomatic_share(intervention) -> Real
+    analytic_asymptomatic_share(intervention) -> Real or nothing
 
 The share of cases that `intervention` makes asymptomatic, on top of
 `prob_asymptomatic`, in the closed form of [`Isolation`](@ref). A case with no
 onset time never self-reports, so this share lowers the isolated fraction.
 Define a method for an intervention that removes onsets (a vaccine with a
 `disease_efficacy = (symptomatic = ...)`, say) if its share of cases, not of the population, is exact
-in closed form.
+in closed form. Return `nothing` for settings where it is not: the likelihoods then
+simulate, and the functions with only an analytical answer throw. An error thrown by
+the method reaches the user.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
 throws an `ArgumentError` for one that [`removes_onsets`](@ref EpiBranch.removes_onsets),

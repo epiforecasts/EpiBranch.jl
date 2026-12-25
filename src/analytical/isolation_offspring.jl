@@ -53,12 +53,22 @@ end
 # non-zero share.
 function _asymptomatic_among_cases(prob_asymptomatic, ivs)
     pa = _closed_form_value(prob_asymptomatic)
-    shares = filter(!iszero, [analytic_asymptomatic_share(iv) for iv in ivs])
+    shares = filter(!iszero, [_declared_share(iv) for iv in ivs])
     length(shares) <= 1 || _refuse(
         "Isolation's analytic effect covers at most one intervention that makes " *
             "cases asymptomatic (`analytic_asymptomatic_share`); simulate instead."
     )
     return pa + (1.0 - pa) * sum(shares; init = 0.0)
+end
+
+function _declared_share(iv)
+    share = analytic_asymptomatic_share(iv)
+    share === nothing && _refuse(
+        "$(typeof(iv)) has no closed-form share of asymptomatic cases (its " *
+            "`analytic_asymptomatic_share` returned `nothing`), so Isolation's " *
+            "analytic effect cannot account for it; simulate instead."
+    )
+    return share
 end
 
 # `duration` enters the keep-probability nonlinearly (through F_g(T + D)), so

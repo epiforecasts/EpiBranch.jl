@@ -57,6 +57,12 @@ function EpiBranch.analytic_offspring_effect(::_HandlesRefusal, offspring)
     end
 end
 
+# A vaccine whose share of asymptomatic cases is not known in closed form.
+struct _UnknownShare <: EpiBranch.AbstractIntervention end
+EpiBranch.removes_onsets(::_UnknownShare) = true
+EpiBranch.analytic_offspring_effect(::_UnknownShare, offspring) = offspring
+EpiBranch.analytic_asymptomatic_share(::_UnknownShare) = nothing
+
 @testset "Closed-form checks" begin
     @testset "An unrelated error reaches the user" begin
         @test_throws "unrelated" EpiBranch.has_single_type_law(_UnrelatedFailureModel())
@@ -145,6 +151,15 @@ end
         @test isfinite(loglikelihood(ChainLengths([1, 2, 1]), closure(false)))
         @test chain_size_distribution(closure(false)) isa Distribution
         @test_throws r"_PartialClosure.*returned `nothing`" extinction_probability(closure(false))
+
+        unknown = ModelSpec(
+            BranchingProcess(Poisson(0.8), Gamma(2.0, 2.5));
+            attributes = clinical_presentation(incubation_period = LogNormal(1.0, 0.3)),
+            interventions = [Isolation(delay = 1.0, duration = Inf), _UnknownShare()]
+        )
+        @test !EpiBranch._has_closed_form_law(unknown)
+        @test isfinite(loglikelihood(sizes, unknown))
+        @test_throws r"_UnknownShare.*returned `nothing`" extinction_probability(unknown)
 
         # A generation-time function can need more than the check's probe case holds.
         needs_age(ind) = haskey(ind.state, :age) ? Gamma(2.0, 2.5) :
