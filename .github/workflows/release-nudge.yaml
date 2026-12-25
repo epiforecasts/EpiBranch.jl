@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   release-nudge:
-    uses: EpiAware/.github/.github/workflows/release-nudge.yml@b29a7aeab5f1b5f82202e21a9e26715b304ffffb
+    uses: EpiAware/.github/.github/workflows/release-nudge.yml@a35b8be1b7b2b2a4dc803348b89c854554b96364
     # Passed by name: `secrets: inherit` does not reach a reusable workflow
     # in another organisation, and the nudge then reports the key missing.
     secrets:
