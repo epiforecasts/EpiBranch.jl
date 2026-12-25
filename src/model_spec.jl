@@ -663,10 +663,14 @@ end
 # gives an intervention the model itself, for an effect that needs more than
 # the offspring law (Isolation's generation time and incubation period, say);
 # its default falls back to the two-argument one. An intervention with a
-# method of neither reaches the generic default, which throws.
+# method of neither reaches the generic default, which throws, and one that
+# returns `nothing` is refused the same way.
 function _offspring_through_interventions(model, offspring)
     for iv in interventions(model)
-        offspring = analytic_offspring_effect(iv, offspring, model)
+        changed = analytic_offspring_effect(iv, offspring, model)
+        changed === nothing &&
+            _refuse_effect(iv, "its `analytic_offspring_effect` returned `nothing` for this model")
+        offspring = changed
     end
     return offspring
 end
@@ -682,13 +686,9 @@ end
     has_single_type_law(proc) && offspring_law_unchanged(proc) &&
         offspring_law_unchanged(attributes(model)) &&
         all(offspring_law_unchanged, progression(model)) || return false
-    try
-        _offspring_through_interventions(model, single_type_offspring(proc))
-        return true
-    catch err
-        err isa ArgumentError && return false
-        rethrow()
-    end
+    return _closed_form_probe(
+        () -> _offspring_through_interventions(model, single_type_offspring(proc))
+    )
 end
 
 # The offspring law after the closed-form effect of the model's interventions.

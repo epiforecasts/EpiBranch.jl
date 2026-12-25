@@ -524,17 +524,13 @@ function _delay_bounds(d::Distribution)
 end
 _delay_bounds(_) = nothing
 
-# `minimum` and `maximum` are an optional part of the `Distribution` interface:
-# a distribution defining neither falls through to `Base.minimum`, which
-# tries to iterate it and throws a `MethodError`. Such a bound comes back as
-# `nothing` and the caller makes the cautious assumption. Any other error is
-# the distribution failing for its own reasons and is rethrown.
+# `nothing` when the distribution defines no such bound.
 function _support_bound(f, d)
     bound = try
         f(d)
     catch err
-        err isa MethodError || rethrow()
-        return nothing
+        _is_missing_method(err) || rethrow()
+        nothing
     end
     return bound isa Real ? bound : nothing
 end

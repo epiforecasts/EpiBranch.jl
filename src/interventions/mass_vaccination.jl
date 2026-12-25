@@ -240,16 +240,14 @@ function _mass_vaccination_block(mv::MassVaccination)
     e_t = mv.eligibility_time
     ready = e_t isa Real && delay_to_immunity(mv) isa Real && e_t + delay_to_immunity(mv) <= 0
     ready && leaky_waning(mv) === nothing && _never_ends(all_or_nothing_duration(mv)) &&
-        !_blocks_onward(mv) || throw(
-        ArgumentError(
-            "MassVaccination has no closed-form effect on the offspring " *
-                "distribution unless `eligibility_time` and `delay_to_immunity` are " *
-                "numbers with `eligibility_time + delay_to_immunity <= 0` (immunity " *
-                "already in place before the simulation starts), `leaky_waning` is " *
-                "`nothing`, `all_or_nothing_duration` is `Inf` and " *
-                "`infectiousness_efficacy` is 0. Compute the " *
-                "quantity from simulated outbreaks, simulate(spec, n), instead."
-        )
+        !_blocks_onward(mv) || _refuse(
+        "MassVaccination has no closed-form effect on the offspring " *
+            "distribution unless `eligibility_time` and `delay_to_immunity` are " *
+            "numbers with `eligibility_time + delay_to_immunity <= 0` (immunity " *
+            "already in place before the simulation starts), `leaky_waning` is " *
+            "`nothing`, `all_or_nothing_duration` is `Inf` and " *
+            "`infectiousness_efficacy` is 0. Compute the " *
+            "quantity from simulated outbreaks, simulate(spec, n), instead."
     )
     return _closed_form_value(mv.coverage) * _closed_form_value(all_or_nothing_efficacy(mv)) *
         _closed_form_value(leaky_efficacy(mv))
@@ -271,11 +269,9 @@ removes_onsets(v::AbstractVaccination) = !_no_symptom_efficacy(v)
 function _breakthrough_symptom_loss(mv::MassVaccination)
     c = _mass_vaccination_block(mv) # also checks the closed form applies
     se = _symptomatic_efficacy(mv)
-    se isa Real || se isa Distribution || throw(
-        ArgumentError(
-            "Isolation's analytic effect needs a number or a distribution for " *
-                "the `symptomatic` entry of `disease_efficacy`, not a function of the individual; simulate instead."
-        )
+    se isa Real || se isa Distribution || _refuse(
+        "Isolation's analytic effect needs a number or a distribution for " *
+            "the `symptomatic` entry of `disease_efficacy`, not a function of the individual; simulate instead."
     )
     vaccinated = _closed_form_value(mv.coverage) * _closed_form_value(all_or_nothing_efficacy(mv)) *
         (1 - _closed_form_value(leaky_efficacy(mv))) / (1 - c)
