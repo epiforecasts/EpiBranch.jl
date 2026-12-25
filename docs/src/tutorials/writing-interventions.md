@@ -134,18 +134,23 @@ An effect can be exact for some settings only. Return `nothing` for the others:
 
 ```julia
 struct PartialClosure <: EpiBranch.AbstractIntervention
-    from_start::Bool
+    start_time::Float64
     reduction::Float64
 end
 
+function EpiBranch.competing_risk(iv::PartialClosure, parent, contact, state)
+    return Risk(event_time = iv.start_time, block_probability = iv.reduction)
+end
+
 function EpiBranch.analytic_offspring_effect(iv::PartialClosure, offspring)
-    iv.from_start || return nothing
+    iv.start_time <= 0 || return nothing    # exact only if closed throughout
     return scale_distribution(offspring, 1 - iv.reduction)
 end
 ```
 
 [`chain_size_distribution`](@ref) and the chain-size and chain-length
-likelihoods then simulate, and [`extinction_probability`](@ref) and the other
+likelihoods then simulate, where the closure acts through its `competing_risk`
+method, and [`extinction_probability`](@ref) and the other
 analytical functions stop with an error that names the intervention. An error
 thrown by the method, an `ArgumentError` included, reaches the user.
 
