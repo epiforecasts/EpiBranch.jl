@@ -1,6 +1,6 @@
 # Intervention hooks
 
-This page lists every hook an intervention can define, when the simulation calls it and what it receives and returns. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. A hook an `AbstractIntervention` does not define leaves the simulation unchanged. The [words used here](@ref "Words used in these pages") are defined in [Extending EpiBranch](extending.md).
+This page lists every hook an intervention can define, when the simulation calls it and what it receives and returns. The [guide to writing an intervention](writing-interventions.md) starts from a worked example and the five hooks most interventions need. A hook an `AbstractIntervention` does not define leaves the simulation unchanged.
 
 ## Order of steps
 
@@ -18,7 +18,7 @@ case's infection time fixed
         -> the contact is infected only if no risk blocks it
 ```
 
-A branching process draws the case's contacts, each with a potential infection time, at step 3. A contact becomes an `Individual` when its infection is decided, or earlier when tracing or an intervention's actions reach it, and `initialise_individual!` runs then. The fixed-population models create everyone at the start.
+A branching process draws the case's contacts, each with a potential infection time, at step 3. A contact becomes an `Individual` when its infection is decided, or earlier when tracing or an intervention's actions reach it, and `initialise_individual!` runs then.
 
 From step 2 on, `state.max_infection_time` is the case's infection time and `state.cumulative_cases` counts the case and those settled before it. A [`Scheduled`](@ref) condition reads these for `start_after_cases`; `start_time` and `end_time` are checked against `isolation_time` or `intervention_time` instead.
 
@@ -65,13 +65,33 @@ These are traits with defaults. Most interventions never define them, and where 
 | `standing_block(iv)` | Whether a certain block ends a pair's contacts for good on a fixed-population model. | `false` |
 | `may_lapse(iv)` | Whether the intervention can lift a block, as a seasonal closure does. | `false`; `Scheduled` returns `true` and the other wrappers forward it |
 | `prevents_contact(iv)` | Whether a contact the intervention blocks never happened, so is left out of [`contacts`](@ref) and out of the reach of tracing. | `false`; [`Isolation`](@ref) and [`Quarantine`](@ref) default to `true` and take it as a keyword |
-| `analytic_offspring_effect(iv, offspring[, spec])` | The offspring distribution a case has under the intervention, for an analytical function such as [`extinction_probability`](@ref) called on a `ModelSpec` holding it. | No method: the function stops with an error |
-| `analytic_asymptomatic_share(iv)` | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`, when the closed form of [`Isolation`](@ref) is used. | `0.0`; an intervention for which `removes_onsets` is `true` is refused. [`MassVaccination`](@ref) defines it |
+| `analytic_offspring_effect(iv, offspring[, spec])` | The offspring distribution a case has under the intervention, or `nothing` if it has no closed form for these settings, for an analytical function such as [`extinction_probability`](@ref) called on a `ModelSpec` holding it. | No method, or `nothing`: the function stops with an error |
+| `analytic_asymptomatic_share(iv)` | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`, or `nothing` if it has no closed form for these settings, when the closed form of [`Isolation`](@ref) is used. | `0.0`; an intervention for which `removes_onsets` is `true` is refused. [`MassVaccination`](@ref) defines it |
 | `removes_onsets(iv)` | The closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention. | Whether the intervention can leave a case with no symptom onset. Default `false`; a vaccine with a non-zero `symptomatic` entry in `disease_efficacy` answers `true`. |
 | `required_transitions(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the transitions the `progression` must hold: types such as `Testing`, or pairs such as `Testing => :pcr`. Default `()`. |
 | `trait_components(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the parts whose own hooks answer the inferred traits (`traces_contacts` and the others). Default `()`; a wrapper returns what it wraps and `ContactTracing` and `SourceTracing` their action. |
 
-`analytic_offspring_effect` is for the rare intervention with an exact closed-form effect on the offspring distribution. One that cuts the R of every case by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`, which its method returns. It may return a `Poisson`, a negative binomial or a [`GeneratingFunctionOffspring`](@ref). [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing and ring and group vaccination have none. The [analytical functions](analytical.md) stop with an error for an intervention with no method. The border closure from [Extending EpiBranch](@ref "A custom intervention: closing a border") is one of these.
+`analytic_offspring_effect` is for the rare intervention with an exact closed-form effect on the offspring distribution. One that cuts the R of every case by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`, which its method returns. [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing, ring vaccination and group vaccination have none, nor has the border closure from [Extending EpiBranch](@ref "A custom intervention: closing a border").
+
+An effect can be exact for some settings only; return `nothing` for the others:
+
+```julia
+struct PartialClosure <: EpiBranch.AbstractIntervention
+    start_time::Float64
+    reduction::Float64
+end
+
+function EpiBranch.competing_risk(iv::PartialClosure, parent, contact, state)
+    return Risk(event_time = iv.start_time, block_probability = iv.reduction)
+end
+
+function EpiBranch.analytic_offspring_effect(iv::PartialClosure, offspring)
+    iv.start_time <= 0 || return nothing
+    return scale_distribution(offspring, 1 - iv.reduction)
+end
+```
+
+[`chain_size_distribution`](@ref) and the chain-size and chain-length likelihoods then simulate, using `competing_risk`. [`extinction_probability`](@ref) and the other analytical functions stop with an error naming the intervention.
 
 The [`AbstractIntervention`](@ref) docstring and the [Extension reference](@ref "Continuous-time models: further details") have the remaining details for the continuous-time models.
 
@@ -96,11 +116,10 @@ An intervention can rely on the following:
 - `resolve_individual!` runs on a case before it infects anyone, so a risk can read what it wrote on the infector.
 - A case's `trace_contacts!`, `intervention_actions` and `keep_active` run before any of its contacts is known to be infected, so a risk can read what they wrote on the contact (for example `:vaccination_time`).
 - `keep_active` runs before its contacts are known to be infected, so choose by what tracing wrote, as `ContactTracing` does, not by `:infected`. A contact it keeps that is then infected goes on as a case anyway.
-- The transmission time a `Risk` is compared with is the potential infection time drawn for that pair.
 
 ## The hooks in the built-in interventions
 
-These simplified versions of the package source show one hook each. They call internal functions and do not run alone. The full source is in `src/interventions/`.
+These simplified versions of the source show one hook each. They call internal functions and do not run alone.
 
 `initialise_individual!`: `ContactTracing` sets the two values it keeps on every new person.
 
@@ -117,14 +136,11 @@ end
 ```julia
 function resolve_individual!(iso::Isolation, individual, state)
     onset = onset_time(individual)
-    # Self-isolation after a positive test.
     test_time = if is_test_positive(individual)
         onset + sample_value(iso.delay, state.rng, individual)
     else
         Inf
     end
-    # A contact traced before its onset was known has only the bare trace
-    # time, so hold it back to the onset.
     traced_time = max(EpiBranch.traced_isolation_time(individual), onset)
     start = min(test_time, traced_time)
     isfinite(start) || return nothing
@@ -153,9 +169,9 @@ function trace_contacts!(ct::ContactTracing, state, infector, contacts)
 end
 ```
 
-The last call tells a `CapacityConstrained` sharing the action's resource that it was used. A tracing rule is a subtype of `TraceRate` with a method of [`traces`](@ref EpiBranch.traces) that returns zero for a contact not traced and nonzero for one that is; a `Bool` still works.
+A tracing rule is a subtype of `TraceRate` with a method of [`traces`](@ref EpiBranch.traces) that returns zero for a contact not traced and nonzero for one that is; a `Bool` still works.
 
-A tracer of another shape works with the built-in ones through three public functions:
+A tracer of another shape works with the built-in ones through three functions:
 
 - To have a [`CapacityConstrained`](@ref) or [`HeldCapacity`](@ref) ration what it does, collect the follow-up actions in a vector of [`EpiBranch.InterventionAction`](@ref) and end `trace_contacts!` with [`EpiBranch.admit_trace_actions!`](@ref)`(tracer, state, actions)`.
 - A ring of contact tracing that passes through an already-infected neighbour calls every intervention's `trace_contacts!` from that neighbour, where [`EpiBranch.is_ring_hop`](@ref)`(infector)` is `true`. A tracer that starts a trace from each eligible case reads it to trace from the neighbour as a ring member only.

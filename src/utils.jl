@@ -18,11 +18,9 @@ scale_distribution(d::NegativeBinomial, factor::Real) =
     NegativeBinomial(d.r, d.r / (d.r + mean(d) * factor))
 
 function scale_distribution(d::Distribution, ::Real)
-    throw(
-        ArgumentError(
-            "scale_distribution is not defined for $(typeof(d)); only Poisson and " *
-                "NegativeBinomial offspring distributions can be scaled."
-        )
+    return _refuse(
+        "scale_distribution is not defined for $(typeof(d)); only Poisson and " *
+            "NegativeBinomial offspring distributions can be scaled."
     )
 end
 
