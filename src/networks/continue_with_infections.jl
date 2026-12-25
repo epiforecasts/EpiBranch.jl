@@ -223,6 +223,24 @@ end
 _pending_pairs(process, route::_RecordedContacts, args...) =
     _pending_pairs(process, route.route, args...)
 
+# A case's contacts are traced when it settles, with the whole of its window drawn, so a
+# contact after the pause was traced at a time the step then discards. The trace of `target`
+# is redone from the contact that happened, `time` after the infector opened.
+function _retrace_contact!(route::_RecordedContacts, state, ivs, infector, target, time, pos)
+    tracers = filter(traces_contacts, ivs)
+    isempty(tracers) && return nothing
+    source = individuals(state)[infector]
+    person = _realised!(state, target)
+    offered = get(source.state, :_trace_offered, nothing)
+    offered === nothing || filter!(o -> o[2] != target, offered)
+    for iv in tracers
+        reset!(iv, person)
+    end
+    contacts = (id, _) -> id == infector ? ((target, time),) : get(route.kept, id, ())
+    _walk_ring!(state, source, ivs, contacts, pos)
+    return nothing
+end
+
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
@@ -473,6 +491,12 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
+    if route isa _RecordedContacts
+        for contacts in values(route.kept)
+            filter!(c -> c[2] <= t0, contacts)
+        end
+    end
+    pos = _member_positions(1:length(people))
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
@@ -537,6 +561,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
+        route isa _RecordedContacts &&
+            _retrace_contact!(route, state, ivs, infector, target, event_time, pos)
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild
