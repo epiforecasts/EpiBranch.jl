@@ -1948,11 +1948,16 @@ function _RaceBuffers{T}() where {T}
 end
 
 function Base.deepcopy_internal(b::_RaceBuffers, seen::IdDict)
-    fields = map(fieldnames(typeof(b))) do name
-        value = getfield(b, name)
-        name === :openings ? copy(value) : Base.deepcopy_internal(value, seen)
-    end
-    return typeof(b)(fields...)
+    return typeof(b)(
+        Base.deepcopy_internal(b.queue, seen),
+        Base.deepcopy_internal(b.best, seen),
+        Base.deepcopy_internal(b.processed, seen),
+        Base.deepcopy_internal(b.represents, seen),
+        Base.deepcopy_internal(b.head, seen),
+        copy(b.openings),
+        Base.deepcopy_internal(b.proposals, seen),
+        Base.deepcopy_internal(b.pending_actions, seen)
+    )
 end
 
 _take_buffers(::Type{T}) where {T} = _take_pooled!(_RaceBuffers{T})
@@ -2001,23 +2006,29 @@ end
 # together so that they see the same route state.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     stateless = all(r -> r.targets isa Function, c.routes)
-    fields = map(fieldnames(typeof(c))) do name
-        value = getfield(c, name)
-        if name in (:interventions, :transmission) || (name === :contacts && stateless)
-            value
-        elseif name === :routes
-            map(value) do route
-                route.targets isa Function ? route : RaceRoute(
-                        Base.deepcopy_internal(route.window, seen),
-                        Base.deepcopy_internal(route.targets, seen),
-                        Base.deepcopy_internal(route.kernel, seen), route.named
-                    )
-            end
-        else
-            Base.deepcopy_internal(value, seen)
-        end
+    routes = map(c.routes) do route
+        route.targets isa Function ? route : RaceRoute(
+                Base.deepcopy_internal(route.window, seen),
+                Base.deepcopy_internal(route.targets, seen),
+                Base.deepcopy_internal(route.kernel, seen), route.named
+            )
     end
-    return typeof(c)(fields...)
+    return typeof(c)(
+        routes,
+        Base.deepcopy_internal(c.members, seen),
+        stateless ? c.contacts : Base.deepcopy_internal(c.contacts, seen),
+        Base.deepcopy_internal(c.introduction, seen),
+        c.max_generation,
+        Base.deepcopy_internal(c.stopping_rules, seen),
+        c.capped_generation,
+        c.max_time,
+        Base.deepcopy_internal(c.buffers, seen),
+        c.may_block,
+        c.cut_by_max_time,
+        c.interventions,
+        c.transmission,
+        Base.deepcopy_internal(c.introduced, seen)
+    )
 end
 
 # One of this task's spare objects of type `B`, or a new one. Each race takes
