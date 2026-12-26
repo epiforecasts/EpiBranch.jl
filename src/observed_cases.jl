@@ -366,13 +366,13 @@ function _initialise_observed(
         map(w -> Float64(w.traceable), windows)
     )
     routes = ntuple(
-        k -> (_offspring_window(windows[k]), _Offspring(windows[k], k, tree, nt)),
+        k -> RaceRoute(_offspring_window(windows[k]), _Offspring(windows[k], k, tree, nt)),
         length(windows)
     )
     ivs = isempty(interventions) ? () : interventions
     extinct = _sellke_race!(
         state, tree, rng;
-        seed! = (best, _, _) -> copyto!(best, T.(obs.inf)), routes,
+        seeding = RaceSeeding((best, _, _) -> copyto!(best, T.(obs.inf))), routes,
         interventions = ivs,
         contacts = _offspring_contacts(windows, ivs),
         risks = transmission_risks(process), recorder, max_time = T(now_)

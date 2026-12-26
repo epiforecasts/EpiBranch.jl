@@ -43,23 +43,28 @@ function simulate_once(
     check_finite_community_end(_external_hazard(model), Tobs)
     sellke_race!(
         state, 1:n, rng, sim_opts;
-        from = from, until = model.until, interventions = interventions,
-        risks = transmission_risks(model),
-        watches = (watched_records(model.edge_kernel),),
-        projections = (kernel_projection(model.edge_kernel),), recorder = recorder,
-        seed! = (best, members, r) -> begin
-            _seed_network!(
-                best, members, state, _external_hazard(model), n_initial, Tobs, r;
-                initial_cases = sim_opts.initial_cases,
-                n_initial_given = sim_opts.n_initial_given
-            )
-            seed_observed_cases!(best, sim_opts)
-        end,
-        introduction = _race_introduction(model),
-        arrivals = introduction_arrivals(model, sim_opts, rng),
-        introduced = _find_introduction(IntroducedCases, model),
-        seeded = sim_opts.initial_cases,
-        targets = _network_targets(model, from),
+        interventions = interventions, risks = transmission_risks(model),
+        recorder = recorder,
+        seeding = RaceSeeding(
+            (best, members, r) -> begin
+                _seed_network!(
+                    best, members, state, _external_hazard(model), n_initial, Tobs, r;
+                    initial_cases = sim_opts.initial_cases,
+                    n_initial_given = sim_opts.n_initial_given
+                )
+                seed_observed_cases!(best, sim_opts)
+            end;
+            introduction = _race_introduction(model),
+            arrivals = introduction_arrivals(model, sim_opts, rng),
+            introduced = _find_introduction(IntroducedCases, model),
+            seeded = sim_opts.initial_cases
+        ),
+        routes = (
+            RaceRoute(
+                _network_targets(model, from); from, until = model.until,
+                kernel = model.edge_kernel
+            ),
+        ),
         transmission = model.edge_kernel,
         # Infected neighbours stay in `targets`: `HostImmunity` holds them back
         # until `susceptible_again_time`, after which they can be reinfected.
@@ -83,13 +88,11 @@ end
 function continuation_transmission(model::NetworkProcess, state, continuation)
     model.edge_kernel === continuation.transmission && return nothing
     from = something(model.from, infectious_from(state.transitions))
-    window = continuation.rts[1][1]
-    return (;
-        routes = ((window, _network_targets(model, from)),),
-        watches = (watched_records(model.edge_kernel),),
-        projections = (kernel_projection(model.edge_kernel),),
-        transmission = model.edge_kernel,
+    old = continuation.routes[1]
+    route = RaceRoute(
+        old.window, _network_targets(model, from), model.edge_kernel, old.named
     )
+    return (; routes = (route,), transmission = model.edge_kernel)
 end
 
 # Seed the candidate table over all nodes: `n_initial` distinct random nodes at

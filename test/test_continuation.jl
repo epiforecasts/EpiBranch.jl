@@ -69,11 +69,15 @@ function EpiBranch.simulate_once(
     members = collect(1:N)
     EpiBranch.sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, _, _) -> (best[1:(sim_opts.n_initial)] .= 0),
-        targets = _UnresumableMassAction(
-            EpiBranch.MassAction(state, members; rate = (_, _) -> β / N)
+        seeding = EpiBranch.RaceSeeding((best, _, _) -> (best[1:(sim_opts.n_initial)] .= 0)),
+        routes = (
+            EpiBranch.RaceRoute(
+                _UnresumableMassAction(
+                    EpiBranch.MassAction(state, members; rate = (_, _) -> β / N)
+                ); from = EpiBranch.infectious_from(progression), until = ()
+            ),
         ),
-        from = EpiBranch.infectious_from(progression), until = (), interventions,
+        interventions,
         risks = EpiBranch.transmission_risks(model), recorder
     )
     EpiBranch.apply_observation!(observation, state, rng)
@@ -154,9 +158,13 @@ function EpiBranch.simulate_once(
     model.route[] = route
     EpiBranch.sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, _, _) -> (best[1:(sim_opts.n_initial)] .= 0),
-        targets = route,
-        from = EpiBranch.infectious_from(progression), until = (), interventions,
+        seeding = EpiBranch.RaceSeeding((best, _, _) -> (best[1:(sim_opts.n_initial)] .= 0)),
+        routes = (
+            EpiBranch.RaceRoute(
+                route; from = EpiBranch.infectious_from(progression), until = ()
+            ),
+        ),
+        interventions,
         risks = EpiBranch.transmission_risks(model), recorder
     )
     EpiBranch.apply_observation!(observation, state, rng)
@@ -178,6 +186,32 @@ end
         @test all(
             isequal(a.infection_time, b.infection_time) for
                 (a, b) in zip(individuals(continued), individuals(direct))
+        )
+    end
+
+    @testset "a continued run names no route where the first call named none" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.4, population_size = 200);
+            progression = [Transition(:recovered; rate = 0.2, terminal = true)]
+        )
+        state = simulate(model; max_time = 2.0, n_initial = 5, rng = StableRNG(1))
+        n_before = state.cumulative_cases
+        continued = simulate(model, state; max_time = 30.0)
+        @test continued.cumulative_cases > n_before
+        @test !any(haskey(ind.state, :infection_route) for ind in individuals(continued))
+    end
+
+    @testset "a resumed race refuses a seeding of its own" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.4, population_size = 200);
+            progression = [Transition(:recovered; rate = 0.2, terminal = true)]
+        )
+        state = simulate(model; max_time = 2.0, n_initial = 5, rng = StableRNG(1))
+        paused = state.continuation
+        @test_throws ArgumentError EpiBranch._sellke_race!(
+            state, paused.members, StableRNG(1); routes = paused.routes,
+            seeding = EpiBranch.RaceSeeding((best, _, _) -> nothing),
+            max_time = 5.0, resume = paused
         )
     end
 
@@ -637,8 +671,8 @@ EpiBranch.initialise_individual!(p::CountingProbe, individual, state) = (p.seen 
         copied = copy(state)
         deep = deepcopy(state)
         @test copied.continuation.contacts === state.continuation.contacts
-        @test copied.continuation.rts[1][2] === state.continuation.rts[1][2]
-        @test copied.continuation.rts[1][1].reach === state.continuation.rts[1][1].reach
+        @test copied.continuation.routes[1].targets === state.continuation.routes[1].targets
+        @test copied.continuation.routes[1].window.reach === state.continuation.routes[1].window.reach
         simulate(net, copied; max_time = 40.0)
         simulate(net, deep; max_time = 40.0)
         @test copied.cumulative_cases > state.cumulative_cases

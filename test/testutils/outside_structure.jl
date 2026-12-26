@@ -3,7 +3,8 @@
 
 import EpiBranch: FixedPopulationProcess, population_size, new_state,
     apply_observation!, simulate_once, SimOpts, infectious_from,
-    lazily_populate!, sellke_race!, transmission_risks, seed_candidates!,
+    lazily_populate!, sellke_race!, RaceRoute, RaceSeeding, transmission_risks,
+    seed_candidates!,
     supplies_contacts, supports_initial_cases, process_window
 
 struct RingProcess{K <: ContinuousUnivariateDistribution} <: FixedPopulationProcess
@@ -39,12 +40,18 @@ function simulate_once(
     lazily_populate!(state, model.n, interventions)
     sellke_race!(
         state, collect(1:(model.n)), rng, sim_opts;
-        from = from, until = (:recovered, :died, :isolated),
         interventions = interventions, risks = transmission_risks(model),
         recorder = recorder,
-        seed! = (best, members, r) -> _seed_ring!(best, members, state, sim_opts, r),
-        seeded = sim_opts.initial_cases,
-        targets = (inf, st) -> ((nb, model.kernel) for nb in _ring_neighbours(model, inf)),
+        seeding = RaceSeeding(
+            (best, members, r) -> _seed_ring!(best, members, state, sim_opts, r);
+            seeded = sim_opts.initial_cases
+        ),
+        routes = (
+            RaceRoute(
+                (inf, st) -> ((nb, model.kernel) for nb in _ring_neighbours(model, inf));
+                from, until = (:recovered, :died, :isolated)
+            ),
+        ),
         contacts = (inf, st) -> collect(_ring_neighbours(model, inf))
     )
     apply_observation!(observation, state, rng)

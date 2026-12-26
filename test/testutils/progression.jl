@@ -60,10 +60,25 @@ end
 # Run the Sellke race over `members` (a vector of ids, or a count `n` for
 # `1:n`), with the cases in `seed` (an id or ids) infected at time zero. This is
 # the set-up shared by the hand-built race tests. Tests that seed the race
-# differently pass `seed!`, which replaces `seed`. Other keywords go to the race.
-function race!(state, members, rng; seed = 1, seed! = nothing, kwargs...)
+# differently pass `seed!`, which replaces `seed`. A single route is given as
+# `targets` with `from`, `until` and `kernel`, or several as `routes`, pairs of
+# a window and its targets. The seeding keywords `introduction`, `arrivals`,
+# `seeded` and `introduced` are collected into a `RaceSeeding`. Other keywords go
+# to the race.
+function race!(
+        state, members, rng; seed = 1, seed! = nothing, targets = nothing,
+        from = nothing, until = nothing, kernel = nothing, routes = nothing,
+        introduction = nothing, arrivals = (), seeded = nothing, introduced = nothing,
+        kwargs...
+    )
     ids = members isa Integer ? collect(1:members) : members
-    seeded = seed! === nothing ?
+    seeder = seed! === nothing ?
         (best, _, _) -> (best[collect(seed)] .= 0.0) : seed!
-    return EpiBranch._sellke_race!(state, ids, rng; seed! = seeded, kwargs...)
+    seeding = EpiBranch.RaceSeeding(seeder; introduction, arrivals, seeded, introduced)
+    race_routes = routes === nothing ?
+        (EpiBranch.RaceRoute(targets; from, until, kernel),) :
+        Tuple(r isa EpiBranch.RaceRoute ? r : EpiBranch.RaceRoute(r...) for r in routes)
+    return EpiBranch._sellke_race!(
+        state, ids, rng; seeding, routes = race_routes, kwargs...
+    )
 end

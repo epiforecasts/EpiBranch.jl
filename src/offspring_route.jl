@@ -657,21 +657,25 @@ function _simulate_offspring(
         map(_limits_tracing, windows), map(w -> Float64(w.traceable), windows)
     )
     routes = ntuple(
-        i -> (_offspring_window(windows[i]), _Offspring(windows[i], i, tree, n_types(model))),
+        i -> RaceRoute(
+            _offspring_window(windows[i]), _Offspring(windows[i], i, tree, n_types(model))
+        ),
         length(windows)
     )
     sellke_race!(
         state, tree, rng, sim_opts;
-        seed! = (best, _, _) -> begin
-            fill!(best, zero(T))
-            for k in (sim_opts.n_initial + 1):length(best)
-                best[k] = individuals(state)[k].infection_time
-            end
-            best
-        end, routes,
-        interventions, contacts = _offspring_contacts(windows, interventions),
-        risks = transmission_risks(model), recorder,
-        introduced = _find_introduction(IntroducedCases, model)
+        seeding = RaceSeeding(
+            (best, _, _) -> begin
+                fill!(best, zero(T))
+                for k in (sim_opts.n_initial + 1):length(best)
+                    best[k] = individuals(state)[k].infection_time
+                end
+                best
+            end;
+            introduced = _find_introduction(IntroducedCases, model)
+        ),
+        routes, interventions, contacts = _offspring_contacts(windows, interventions),
+        risks = transmission_risks(model), recorder
     )
     # A race cut off rather than reaching extinction keeps `tree` as its
     # continuation's `members` (see `_RaceContinuation`); returning it to the

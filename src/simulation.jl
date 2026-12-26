@@ -199,15 +199,12 @@ function simulate(
     )
 end
 
-# A named tuple of `routes`, `watches`, `projections` and `transmission` where
-# the transmission of the model differs from that of the paused run, else `nothing`.
+# A named tuple of `routes` and `transmission` where the transmission of the
+# model differs from that of the paused run, else `nothing`.
 function continuation_transmission(process, state, continuation)
     marker = continuation.transmission
     marker isa _StepMarker || return nothing
-    return (;
-        routes = continuation.rts, watches = continuation.watches,
-        projections = continuation.projections, transmission = marker.transmission,
-    )
+    return (; routes = continuation.routes, transmission = marker.transmission)
 end
 
 # Shared by both `simulate` continuation methods (a bare process and a
@@ -229,13 +226,9 @@ function _continue_sellke!(
     changed = continuation_transmission(process, state, continuation)
     extinct = _sellke_race!(
         state, continuation.members, rng;
-        routes = changed === nothing ? continuation.rts : changed.routes,
+        routes = changed === nothing ? continuation.routes : changed.routes,
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
         contacts = continuation.contacts, risks,
-        introduction = continuation.introduction,
-        introduced = continuation.introduced,
-        watches = changed === nothing ? continuation.watches : changed.watches,
-        projections = changed === nothing ? continuation.projections : changed.projections,
         transmission = changed === nothing ? continuation.transmission : changed.transmission,
         retransmit = changed !== nothing, rebuild, max_time,
         max_generation = continuation.max_generation,

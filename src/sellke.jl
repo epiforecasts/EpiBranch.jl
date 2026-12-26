@@ -829,7 +829,104 @@ function _allows_reinfection(state)
 end
 
 """
-    _sellke_race!(state, members, rng; kwargs...)
+    RaceRoute(window, targets[, kernel])
+    RaceRoute(targets; from = nothing, until = nothing, kernel = nothing)
+
+One transmission route of [`sellke_race!`](@ref EpiBranch.sellke_race!): the
+[`RouteWindow`](@ref) it opens and closes on, and `targets(infective_id, state)`,
+which yields `(target_id, kernel)` for the contacts an infective can reach, each
+with its pairwise contact-interval kernel.
+
+The host records the race watches for the route, and the projection it checks them
+against, come from `kernel` ([`watched_records`](@ref EpiBranch.watched_records)
+and [`kernel_projection`](@ref EpiBranch.kernel_projection)), which defaults to
+`window.kernel`. A route whose kernel is a plain distribution or function watches
+nothing.
+
+The second form is the shorthand for a model with one route and no route
+structure of its own. It builds the window, which opts into intervention removal,
+from `from` (default `:infection`) and `until` (default `()`). A case infected
+along it has no `:infection_route`.
+"""
+struct RaceRoute{W <: RouteWindow, R, K}
+    window::W
+    targets::R
+    kernel::K
+    named::Bool
+end
+function RaceRoute(window::RouteWindow, targets, kernel = window.kernel)
+    return RaceRoute(window, targets, kernel, true)
+end
+function RaceRoute(
+        targets; from::Union{Symbol, Nothing} = nothing,
+        until::Union{Tuple, Nothing} = nothing, kernel = nothing
+    )
+    return RaceRoute(shorthand_window(from, until), targets, kernel, false)
+end
+
+"""
+    RaceSeeding(seed!; introduction = nothing, arrivals = (), seeded = nothing,
+                introduced = nothing)
+
+How a [`sellke_race!`](@ref EpiBranch.sellke_race!) starts.
+
+- `seed!(best, members, rng)` fills the candidate infection times `best` (indexed
+  `1:length(members)`) with the exogenous introductions or the seed.
+- `introduction`, when given, is the `(kernel, until)` of the community hazard
+  the model seeded its members from: the contact-interval distribution of an
+  introduction from outside the population (a rate, a distribution, or a vector or
+  function of the host id, as an [`IntroductionHazard`](@ref)'s `rate` takes them),
+  and the time the introduction window closes. It marks a seeded time as a
+  community introduction rather than an index case. The risks that act on the
+  person (the protection of a vaccine, the model's own) are resolved against it,
+  and the same hazard draws the next introduction after a blocked one.
+  Isolation and quarantine stand in for removing an infector, and the source of
+  an introduction is outside the population, so they are not. Without it the
+  seeds are index cases, which are put to no risk at all.
+- `seeded` lists the ids of chosen initial cases. They are infected at the seed
+  whatever the risks, and recorded with `:seeded` set, even when `introduction` is
+  given. Left out of `seeded`, they would be recorded as community introductions.
+- `arrivals`, a vector of days, are introduced cases: each infects a member
+  chosen at random from those not yet infected on its day.
+- `introduced` is the [`IntroducedCases`](@ref) of the model. Without it, a
+  continued race draws no further arrivals.
+
+The `:infection_route` is `:external` for a community introduction and
+`:arrival` for an arrival.
+"""
+struct RaceSeeding{F, I, A, S, D}
+    seed!::F
+    introduction::I
+    arrivals::A
+    seeded::S
+    introduced::D
+end
+function RaceSeeding(
+        seed!; introduction = nothing, arrivals = (), seeded = nothing,
+        introduced = nothing
+    )
+    return RaceSeeding(seed!, introduction, arrivals, seeded, introduced)
+end
+
+# A resumed race takes its seeding from the one it paused: nothing is seeded
+# again, and a continued race draws arrivals from the same `introduced`.
+function _resolve_seeding(seeding, ::Nothing)
+    seeding === nothing && throw(
+        ArgumentError("_sellke_race! needs `seeding` unless it is resuming a cut race")
+    )
+    return seeding
+end
+function _resolve_seeding(seeding, resume)
+    seeding === nothing || throw(
+        ArgumentError("a resumed race takes its seeding from the race it continues")
+    )
+    return RaceSeeding(
+        nothing; introduction = resume.introduction, introduced = resume.introduced
+    )
+end
+
+"""
+    _sellke_race!(state, members, rng; routes, seeding, kwargs...)
 
 The race behind [`sellke_race!`](@ref EpiBranch.sellke_race!), which documents
 its keywords. It does not resolve `max_time`, `max_generation` or
@@ -854,41 +951,121 @@ end
 function _sellke_race_typed!(
         state::SimulationState, members::AbstractVector{Int},
         rng::AbstractRNG, typed_interventions::Tuple, typed_transitions::Tuple;
-        seed! = nothing, targets = nothing,
-        from::Union{Symbol, Nothing} = nothing, until::Union{Tuple, Nothing} = nothing,
-        routes = nothing, interventions = (), contacts = nothing, risks = (),
-        introduction = nothing, watches = nothing, projections = nothing,
+        routes, seeding = nothing, interventions = (), contacts = nothing, risks = (),
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
-        seeded = nothing, arrivals = (), introduced = nothing, transmission = nothing,
-        retransmit = false, rebuild = true
+        transmission = nothing, retransmit = false, rebuild = true
     )
-    # A model either passes `routes`, a collection of `(RouteWindow, targets)`
-    # pairs, or the single-route shorthand `from`/`until`/`targets`. The
-    # shorthand's one window opts into intervention removal, which is what a
-    # model with no route structure of its own means by isolation. Passing both
-    # is an error, because a routed model's windows would silently drop the
-    # shorthand's censoring, including intervention removal.
-    if routes === nothing
-        targets === nothing && throw(
-            ArgumentError(
-                "_sellke_race! needs either `routes` or the `targets` shorthand"
-            )
-        )
-        rts = ((shorthand_window(from, until), targets),)
-    else
-        (targets === nothing && from === nothing && until === nothing) ||
-            throw(
-            ArgumentError(
-                "_sellke_race! takes either `routes` or `from`/`until`/`targets`, " *
-                    "not both; list the censoring states in each route's `until`"
-            )
-        )
-        rts = routes
+    seeding = _resolve_seeding(seeding, resume)
+    routes = routes isa Tuple ? routes : Tuple(routes)
+    # Each route's kernel reads host state, declared as keys through
+    # `watched_records`. A route that declares nothing draws from hazards fixed
+    # for the run, so its contacts are never redrawn. The race watches the union
+    # of the keys declared by the live routes. Each key belongs to the routes
+    # that declared it, so a record that moves reaches only the pairs whose own
+    # kernel reads it. The watch is built here and passed on because its type
+    # depends on whether anything is watched. That compiles `_start_run` once
+    # for each case instead of building the named tuple of the race untyped.
+    watching = merge(
+        _race_watch(state, members, routes),
+        (; route_names = map(r -> r.window.name, routes))
+    )
+    run = _start_run(
+        state, members, rng, typed_interventions, typed_transitions,
+        routes, seeding, watching, interventions, contacts,
+        risks, max_time, max_generation, stopping_rules, recorder, resume,
+        transmission, retransmit, rebuild
+    )
+    return _run_race!(run, seeding, resume, interventions)
+end
+
+# Takes the run as an argument so the loop is compiled for its concrete type.
+function _run_race!(run, seeding, resume, interventions)
+    _open_race!(run, seeding, resume, interventions)
+    queue = run.race.queue
+    while !isempty(queue)
+        event = _dequeue!(queue)
+        event.time > run.race.max_time && return _cut_race!(run, event)
+        if event.member == 0
+            _run_deferred!(run, event)
+            continue
+        end
+        candidate = _pop_candidate!(run, event)
+        candidate === nothing && continue
+        _put_to_risks!(run, candidate) && continue
+        _admit_candidate!(run, candidate)
+        _record_route!(run, candidate)
+        _settle_candidate!(run, candidate) &&
+            return _finish_race!(run, false, candidate.time, false)
+        _trace_and_act!(run, candidate)
+        _propose_onward!(run, candidate)
     end
-    resume === nothing && seed! === nothing && throw(
-        ArgumentError("_sellke_race! needs `seed!` unless it is resuming a cut race")
+    scalars = run.scalars
+    return _finish_race!(
+        run,
+        !scalars.capped_generation && !run.plan.due &&
+            !any(((_, route_targets),) -> _pending_beyond(route_targets, run.race), run.rts),
+        run.race.max_time, !scalars.capped_generation
     )
+end
+
+# What a run changes as it goes, shared by the stage functions.
+mutable struct _RunScalars{T}
+    # Proposals a redraw has unlinked, which stay in `proposals` and the heap
+    # until they are compacted away.
+    orphans::Int
+    # The clock of the last pop, each pop at it as how many openings existed
+    # then and the member position popped, and the largest such position. The
+    # heap orders ties by position, so a pop at `clock` resolves every contact
+    # at `clock` to that position or below from the openings existing then.
+    clock::T
+    passed::Int
+    # Whether `max_generation` has suppressed a case's own transmission, so
+    # the run finishing with no candidates left is reported as cut off rather
+    # than as having reached extinction on its own. A resumed race inherits
+    # this from the run it continues.
+    capped_generation::Bool
+    # Whether any per-individual trait is set. Both are constants of the two
+    # people, so a race where none is set can leave the target's record alone
+    # when it draws — a saving worth having on a dense graph, where that record
+    # is a pointer chase per proposal, and on a lazily populated model, where
+    # reading it would otherwise realise a node merely proposed a contact (see
+    # `EpiBranch.lazily_populate!`).
+    traits::Bool
+end
+
+# The state of one race. `race` is what the routes' and interventions' hooks
+# are called with; the other fields hold the rest.
+struct _Run{Race, Wt, Pl, Sc, Cc, Sk, Pa, Rt, Rs, Ct, Rk, Rec, SR, TIv, TTr, In, Id, Sca}
+    race::Race
+    watching::Wt
+    plan::Pl
+    scope::Sc
+    case_contacts::Cc
+    action_sink::Sk
+    pending_actions::Pa
+    rts::Rt
+    routes::Rs
+    contacts::Ct
+    risks::Rk
+    recorder::Rec
+    stopping_rules::SR
+    interventions::TIv
+    transitions::TTr
+    introduction::In
+    introduced::Id
+    max_generation::Int
+    pops::Vector{Tuple{Int, Int}}
+    scalars::Sca
+end
+
+function _start_run(
+        state, members, rng, typed_interventions, typed_transitions, routes, seeding,
+        watching, interventions, contacts, risks, max_time, max_generation, stopping_rules,
+        recorder, resume, transmission, retransmit, rebuild
+    )
+    (; introduction, introduced) = seeding
+    rts = map(r -> (r.window, r.targets), routes)
     m = length(members)
     # Candidate times share the state's timing type (a dual under automatic
     # differentiation), so a gradient with respect to a transmission parameter
@@ -901,76 +1078,132 @@ function _sellke_race_typed!(
     processed = resume === nothing ? fill!(resize!(buffers.processed, m), false) :
         buffers.processed
     pos = _member_positions(members)
-    # A route an intervention does not apply to, by `risk_applies`, is neither
-    # cut by that intervention's removal nor blocked by the per-contact risks
-    # that stand in for one: a household route runs on through an isolation
-    # scoped away from it, and blocking every proposal it makes would cut it
-    # just as surely. This also lets several interventions share a window
-    # removed by interventions while each still only closes the
-    # routes it names, as an `OnRoutes`-wrapped one does. A vaccine's
-    # protection is no removal, and a vaccinated person is protected at home
-    # too, so risks scoped to every route still apply. The model's own risks
-    # and the per-individual multipliers always apply, since they belong to
-    # the people and the edge.
-    introduction_interventions = filter(iv -> risk_applies(iv, nothing), interventions)
-    route_interventions = [
-        filter(iv -> risk_applies(iv, w), interventions)
-            for (w, _) in rts
-    ]
-    route_applies = [Bool[risk_applies(iv, w) for iv in typed_interventions] for (w, _) in rts]
-    close_keys = map(
-        ((w, _),) -> Symbol[_time_keys(w.until)...], rts
+    scope = _route_scope(rts, interventions, typed_interventions)
+
+    plan = merge(
+        _race_plan(
+            state, members, rts, interventions, risks, seeding, max_time, watching.live,
+            resume, retransmit
+        ),
+        (; named = map(r -> r.named, routes))
     )
-    removable = map(((w, _),) -> removed_by_interventions(w), rts)
+    # A resumed race keeps every one of these exactly as its last pop left
+    # them, rather than starting them fresh: that is its leftover queue.
+    openings, proposals, head, represents, queue =
+        _race_queue_buffers(resume, buffers, plan.may_block, m)
+    if plan.redraws && rebuild
+        _reset_proposals!(
+            queue, proposals, head, best, represents, processed, openings, resume.may_block
+        )
+    end
+    # An admitted action's effect is deferred onto this same queue, as an
+    # event naming no member (`0`, which no case position ever is) and
+    # indexing `pending_actions` instead of a proposal. `_apply_case_actions!`
+    # installs this sink in `state.scratch` for the span of its own call, the
+    # only place `acting` is ever offered a case to act on; a dose given
+    # upfront to the whole population, or to a contact as it is created,
+    # therefore still runs the moment it is admitted. An action timed in a
+    # type other than the race's own, such as a dose delay differentiated by
+    # a parameter the race's own candidate times do not include, cannot
+    # share this queue and runs there and then instead. A `claim!`-only
+    # effect, such as a dose's, never needed deferring in the first place,
+    # so this restriction never touches it.
+    pending_actions = resume === nothing ? empty!(buffers.pending_actions) :
+        buffers.pending_actions
+    action_sink = (action, admitter) -> begin
+        if action.time isa T
+            push!(pending_actions, (_DeferredAction(action), admitter))
+            _enqueue!(queue, _Event(action.time, 0, length(pending_actions)))
+        else
+            _fire_action!(admitter, state, action)
+        end
+        return nothing
+    end
+    race = (;
+        queue, proposals, head, best, represents, processed, pos, state, rng, members,
+        openings, watching.watch, watching.snapshot, watching.watched_keys,
+        plan.may_block, max_time, plan.reinfects, watching.route_projections,
+        watching.full_snapshot, interventions = typed_interventions,
+        plan.creating, buffers, transmission,
+    )
+    # What tracing and the interventions' actions read as a case's contacts. A
+    # route that creates contacts as it goes creates a ring member's when the
+    # ring reaches it.
+    case_contacts = _case_contacts(contacts, rts, race, max_generation)
+    scalars = _RunScalars{T}(
+        0, T(-Inf), 0, resume === nothing ? false : resume.capped_generation,
+        plan.traits
+    )
+    return _Run(
+        race, watching, plan, scope, case_contacts, action_sink, pending_actions, rts,
+        routes, contacts, risks, recorder, stopping_rules, typed_interventions,
+        typed_transitions, introduction, introduced, max_generation,
+        Tuple{Int, Int}[], scalars
+    )
+end
 
-    # The host state each route's kernel reads, as the keys it declares through
-    # `watched_records`. A route that declares nothing draws from hazards fixed
-    # for the run, so its contacts are never redrawn; the race watches the union
-    # of the keys the live routes declare, and a key belongs to the routes that
-    # declared it, which is how a record that moves reaches only the pairs whose
-    # own kernel reads it.
-    (;
-        watch, snapshot, watched_keys, key_routes, route_projections,
-        full_snapshot, live_route, live,
-    ) = _race_watch(state, members, rts, watches, projections)
-    route_names = Tuple(w.name for (w, _) in rts)
+# A route an intervention does not apply to, by `risk_applies`, is neither
+# cut by that intervention's removal nor blocked by the per-contact risks
+# that stand in for one: a household route runs on through an isolation
+# scoped away from it, and blocking every proposal it makes would cut it
+# just as surely. This also lets several interventions share a window
+# removed by interventions while each still only closes the
+# routes it names, as an `OnRoutes`-wrapped one does. A vaccine's
+# protection is no removal, and a vaccinated person is protected at home
+# too, so risks scoped to every route still apply. The model's own risks
+# and the per-individual multipliers always apply, since they belong to
+# the people and the edge.
+function _route_scope(rts, interventions, typed_interventions)
+    return (;
+        introduction_interventions = filter(iv -> risk_applies(iv, nothing), interventions),
+        route_interventions = [
+            filter(iv -> risk_applies(iv, w), interventions) for (w, _) in rts
+        ],
+        route_applies = [
+            Bool[risk_applies(iv, w) for iv in typed_interventions] for (w, _) in rts
+        ],
+        close_keys = map(((w, _),) -> Symbol[_time_keys(w.until)...], rts),
+        removable = map(((w, _),) -> removed_by_interventions(w), rts),
+    )
+end
 
-    # A popped entry is final unless the risks block it: every other pending
-    # proposal is at a later time, a blocked pair's next contact is later again,
-    # and a proposal still to be made opens no earlier than the infection time of
-    # a case that has not settled. So the risks are resolved on the pop rather
-    # than when the infector settled, against the state as it stands at the
-    # candidate time — which is what a contact traced, and dosed, in between
-    # depends on.
-    #
-    # A member whose earliest contact is blocked falls back on its other
-    # proposals, so when something can block, every proposal is kept: `proposals`
-    # says which opening each was made from, when its next contact falls, and
-    # which proposal to the same member comes next in the list `head` starts.
-    # Only the member's earliest is in the heap, named by `represents`, and when
-    # a contact is blocked the next earliest takes its place.
-    #
-    # Nothing can block unless the model or an intervention says so — the two
-    # per-individual traits are in the draw, not here — and then no member ever
-    # falls back, so the lists are not built at all and a heap entry names its
-    # opening directly.
-    # Whether any per-individual trait is set. Both are constants of the two
-    # people, so a race where none is set can leave the target's record alone
-    # when it draws — a saving worth having on a dense graph, where that record
-    # is a pointer chase per proposal, and on a lazily populated model, where
-    # reading it would otherwise realise a node merely proposed a contact (see
-    # `EpiBranch.lazily_populate!`). Susceptibility and infectiousness are set
-    # only by `state.attributes`, never by an intervention (one changes
-    # transmission through the risks it declares instead), so whether either
-    # can depart from 1 is a static fact about the model, not the population:
-    # `offspring_law_unchanged` already answers `false` for exactly the
-    # attributes that can set them away from their neutral value.
+# The choices that fix how a race keeps its proposals, and what it offers
+# interventions. A popped entry is final unless the risks block it: every other
+# pending proposal is at a later time, a blocked pair's next contact is later
+# again, and a proposal still to be made opens no earlier than the infection
+# time of a case that has not settled. So the risks are resolved on the pop
+# rather than when the infector settled, against the state as it stands at the
+# candidate time — which is what a contact traced, and dosed, in between
+# depends on.
+#
+# A member whose earliest contact is blocked falls back on its other
+# proposals, so when something can block, every proposal is kept: `proposals`
+# says which opening each was made from, when its next contact falls, and
+# which proposal to the same member comes next in the list `head` starts.
+# Only the member's earliest is in the heap, named by `represents`, and when
+# a contact is blocked the next earliest takes its place.
+#
+# Nothing can block unless the model or an intervention says so — the two
+# per-individual traits are in the draw, not here — and then no member ever
+# falls back, so the lists are not built at all and a heap entry names its
+# opening directly.
+function _race_plan(
+        state, members, rts, interventions, risks, seeding, max_time, live, resume,
+        retransmit
+    )
+    (; introduction, introduced) = seeding
+    # Susceptibility and infectiousness are set only by `state.attributes`,
+    # never by an intervention (one changes transmission through the risks it
+    # declares instead), so whether either can depart from 1 is a static fact
+    # about the model, not the population: `offspring_law_unchanged` already
+    # answers `false` for exactly the attributes that can set them away from
+    # their neutral value.
     traits = !offspring_law_unchanged(state.attributes)
     # A settled member only ever becomes a target again by going through the
-    # same blocked-contact redraw every other risk uses (see `reinfects`
-    # below), which needs every proposal kept rather than just each member's
-    # earliest. Only members that can be reached more than once can be
-    # reinfected: a contact created as it is proposed has a single infector.
+    # same blocked-contact redraw every other risk uses, which needs every
+    # proposal kept rather than just each member's earliest. Only members that
+    # can be reached more than once can be reinfected: a contact created as it
+    # is proposed has a single infector.
     reinfects = _proposal_fallback(members) && _allows_reinfection(state)
     # Lists retain alternatives after a block. A live kernel can redraw a
     # contact, and an introduction can recur even for single-exposure members.
@@ -1011,57 +1244,36 @@ function _sellke_race_typed!(
                 "it was started with"
         )
     )
-    # Whether each of the two `_open_routes!` passes below has a route to
-    # open. A model with only one kind of route (every benchmarked model so
-    # far) then skips the pass that would open none of them, rather than
-    # walking every route only to find none match it.
-    self_proposing = any(((_, rt),) -> proposes_own_contacts(rt), rts)
-    listed_routes = any(((_, rt),) -> !proposes_own_contacts(rt), rts)
-    tracing = any(traces_contacts, interventions)
-    tracing_source = any(traces_source, interventions)
-    # Whether `_apply_case_actions!` is worth calling on a model that
-    # names no contacts: an intervention declaring `needs_contacts = false`
-    # (`GroupVaccination`) still has candidates to offer it there.
     acting = filter(proposes_actions, interventions)
-    # Those a person a route creates as it goes is offered on creation.
-    creating = filter(iv -> !acts_on_population(iv) && !needs_contacts(iv), acting)
-    contactless_actions = any(iv -> !needs_contacts(iv), acting)
-    # A resumed race keeps every one of these exactly as its last pop left
-    # them, rather than starting them fresh: that is its leftover queue.
-    # Pulled out into its own function rather than left as an inline branch:
-    # inlined, it measurably slowed every case the race settles, resumed or
-    # not.
-    openings, proposals, head, represents, queue =
-        _race_queue_buffers(resume, buffers, may_block, m)
-    if redraws && rebuild
-        _reset_proposals!(
-            queue, proposals, head, best, represents, processed, openings, resume.may_block
-        )
-    end
-    # An admitted action's effect is deferred onto this same queue, as an
-    # event naming no member (`0`, which no case position ever is) and
-    # indexing `pending_actions` instead of a proposal. `_apply_case_actions!`
-    # installs this sink in `state.scratch` for the span of its own call, the
-    # only place `acting` is ever offered a case to act on; a dose given
-    # upfront to the whole population, or to a contact as it is created,
-    # therefore still runs the moment it is admitted. An action timed in a
-    # type other than the race's own, such as a dose delay differentiated by
-    # a parameter the race's own candidate times do not include, cannot
-    # share this queue and runs there and then instead. A `claim!`-only
-    # effect, such as a dose's, never needed deferring in the first place,
-    # so this restriction never touches it.
-    pending_actions = resume === nothing ? empty!(buffers.pending_actions) :
-        buffers.pending_actions
-    action_sink = (action, admitter) -> begin
-        if action.time isa T
-            push!(pending_actions, (_DeferredAction(action), admitter))
-            _enqueue!(queue, _Event(action.time, 0, length(pending_actions)))
-        else
-            _fire_action!(admitter, state, action)
-        end
-        return nothing
-    end
+    return (;
+        traits, reinfects, blockers, checks, redraws, may_block,
+        # Whether each of the two `_open_routes!` passes has a route to open. A
+        # model with only one kind of route (every benchmarked model so far)
+        # then skips the pass that would open none of them, rather than walking
+        # every route only to find none match it.
+        self_proposing = any(((_, rt),) -> proposes_own_contacts(rt), rts),
+        listed_routes = any(((_, rt),) -> !proposes_own_contacts(rt), rts),
+        tracing = any(traces_contacts, interventions),
+        tracing_source = any(traces_source, interventions),
+        # Whether `_apply_case_actions!` is worth calling on a model that
+        # names no contacts: an intervention declaring `needs_contacts = false`
+        # (`GroupVaccination`) still has candidates to offer it there.
+        acting,
+        # Those a person a route creates as it goes is offered on creation.
+        creating = filter(iv -> !acts_on_population(iv) && !needs_contacts(iv), acting),
+        contactless_actions = any(iv -> !needs_contacts(iv), acting),
+        due = introduced !== nothing && _arrivals_due(introduced, max_time),
+    )
+end
 
+# What happens before the first pop: interventions added on continuation are
+# set up, the seeds and arrivals are put on the queue, and a resumed race
+# redraws what its routes owe.
+function _open_race!(run, seeding, resume, interventions)
+    (; state, members, rng, best, openings, queue, max_time) = run.race
+    (; arrivals, seeded, introduced) = seeding
+    live = run.watching.live
+    T = eltype(best)
     # Set up interventions added on continuation on the existing people.
     if resume !== nothing
         added = Tuple(filter(iv -> !(iv in resume.interventions), interventions))
@@ -1077,74 +1289,45 @@ function _sellke_race_typed!(
                 )
             )
             _apply_population_actions!(
-                state, added, _population_members(members), action_sink
+                state, added, _population_members(members), run.action_sink
             )
         end
-    end
-    # An intervention declaring `acts_on_population` needs no case settled to
-    # propose its actions, so it is offered every member before the race
-    # starts rather than case by case as the race goes; a resumed race already
-    # did this on its first call. It runs after the setup of the queue, which
-    # the offers of a budgeted campaign use.
-    if resume === nothing
+    else
+        # An intervention declaring `acts_on_population` needs no case settled
+        # to propose its actions, so it is offered every member before the race
+        # starts rather than case by case as the race goes; a resumed race
+        # already did this on its first call. It runs after the setup of the
+        # queue, which the offers of a budgeted campaign use.
         _apply_population_actions!(
-            state, interventions, _population_members(members), action_sink
+            state, interventions, _population_members(members), run.action_sink
         )
-        seed!(best, members, rng)
+        seeding.seed!(best, members, rng)
+        # The seeds' own opening: no infector, so nothing about it is ever read.
+        push!(openings, _RouteOpening(0, 0, zero(T), T(Inf)))
+        # The chosen initial cases' opening, which the risk check skips: they are
+        # infected at the seed whatever the risks.
+        if seeded !== nothing
+            push!(openings, _RouteOpening(0, _SEEDED_ROUTE, zero(T), T(Inf)))
+            # Like the seeds' own opening, it is never watched, but it takes the
+            # slot its position in `openings` implies.
+            live && _watch_opening!(run.race.watch, 0, false)
+        end
+        if !isempty(arrivals) || (run.plan.due && _queues_arrivals(members))
+            push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
+            live && _watch_opening!(run.race.watch, 0, false)
+        end
     end
-    # The seeds' own opening: no infector, so nothing about it is ever read.
-    resume === nothing && push!(openings, _RouteOpening(0, 0, zero(T), T(Inf)))
-    # The chosen initial cases' opening, which the risk check skips: they are
-    # infected at the seed whatever the risks.
-    if resume === nothing && seeded !== nothing
-        push!(openings, _RouteOpening(0, _SEEDED_ROUTE, zero(T), T(Inf)))
-        # Like the seeds' own opening, it is never watched, but it takes the
-        # slot its position in `openings` implies.
-        live && _watch_opening!(watch, 0, false)
-    end
-    due = introduced !== nothing && _arrivals_due(introduced, max_time)
-    if resume === nothing && (!isempty(arrivals) || (due && _queues_arrivals(members)))
-        push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
-        live && _watch_opening!(watch, 0, false)
-    end
-    seeded_ids = seeded === nothing ? nothing : Set{Int}(seeded)
-    # Proposals a redraw has unlinked, which stay in `proposals` and the heap
-    # until they are compacted away.
-    orphans = 0
-    # The clock of the last pop, each pop at it as how many openings existed
-    # then and the member position popped, and the largest such position. The
-    # heap orders ties by position, so a pop at `clock` resolves every contact
-    # at `clock` to that position or below from the openings existing then.
-    clock = T(-Inf)
-    pops = Tuple{Int, Int}[]
-    passed = 0
-    # Whether `max_generation` has suppressed a case's own transmission, so
-    # the run finishing with no candidates left is reported as cut off rather
-    # than as having reached extinction on its own. A resumed race inherits
-    # this from the run it continues.
-    capped_generation = resume === nothing ? false : resume.capped_generation
-    # What a route needs to propose from an opening (see `_propose_along!`).
-    # Every field is bound once and only mutated in place.
-    race = (;
-        queue, proposals, head, best, represents, processed, pos, state, rng, members,
-        openings, watch, snapshot, watched_keys, may_block, max_time, reinfects,
-        route_projections, full_snapshot, interventions = typed_interventions,
-        creating, buffers, transmission,
-    )
-    # What tracing and the interventions' actions read as a case's contacts. A
-    # route that creates contacts as it goes creates a ring member's when the
-    # ring reaches it.
-    case_contacts = _case_contacts(contacts, rts, race, max_generation)
     if resume === nothing
+        seeded_ids = seeded === nothing ? nothing : Set{Int}(seeded)
         for t in arrivals
             _enqueue!(queue, _Event(T(t), 0, -1))
         end
-        for k in 1:m
+        for k in 1:length(members)
             best[k] < Inf || continue
             seeded_time = best[k]
             best[k] = T(Inf)
             _propose!(
-                race, k, seeded_ids !== nothing && members[k] in seeded_ids ? 2 : 1,
+                run.race, k, seeded_ids !== nothing && members[k] in seeded_ids ? 2 : 1,
                 seeded_time
             )
         end
@@ -1157,358 +1340,409 @@ function _sellke_race_typed!(
         # kernel behind mass action is memoryless, so that redraw over the
         # extended window is the same draw as sampling the whole window at
         # once would have been.
-        for (ri, (_, route_targets)) in enumerate(rts)
-            if redraws
-                _redraw_route!(route_targets, race, ri, resume.max_time, traits)
+        for (ri, (_, route_targets)) in enumerate(run.rts)
+            if run.plan.redraws
+                _redraw_route!(route_targets, run.race, ri, resume.max_time, run.plan.traits)
             else
-                resume_route!(route_targets, race, ri, resume.max_time, traits)
+                resume_route!(route_targets, run.race, ri, resume.max_time, run.plan.traits)
             end
         end
         if introduced !== nothing
             _resume_arrivals!(
-                members, race, rts,
+                members, run.race, run.rts,
                 _arrival_times(introduced, resume.max_time, max_time, rng), live
             )
         end
     end
+    return nothing
+end
 
-    while !isempty(queue)
-        event = _dequeue!(queue)
-        bt, j, p = event.time, event.member, event.ref
-        # Pops come in increasing time, so every later infection also falls
-        # after `max_time`: those individuals stay uninfected, and the race
-        # was cut off rather than reaching extinction on its own. The pop
-        # above took this event out of the queue to read its time; put it
-        # back before leaving, so a continuation (`simulate`'s continuation
-        # method) pops the very same event first rather than losing it.
-        if bt > max_time
-            _enqueue!(queue, event)
-            return _finish_race!(
-                rts, race, false, max_time, capped_generation, true,
-                contacts, introduction, watches, projections, max_generation, stopping_rules,
-                introduced
-            )
-        end
-        # A deferred action's own event: no member settles from it, so it
-        # skips the pop bookkeeping below, which is about resolving a case.
-        # Running it may admit further actions of its own (an effect's
-        # return); those belong on this same queue too, so the sink is
-        # reinstalled for the span of executing it.
-        if j == 0 && p < 0
-            _arrive!(race, bt)
-            continue
-        end
-        if j == 0
-            action, admitter = pending_actions[p]
-            _with_action_sink(state, action_sink) do
-                _fire_action!(admitter, state, action)
-            end
-            live && (
-                orphans = _redraw_if_moved!(
-                    orphans, 0, bt, queue, proposals, head, best, represents,
-                    snapshot, watched_keys, key_routes, state, members, watch,
-                    openings, processed, full_snapshot, route_projections,
-                    route_names, pos, rts, pops, passed, rng, reinfects
-                )
-            )
-            continue
-        end
-        # Only a redraw of a live kernel reads which pops happened at this clock.
-        if live
-            if bt != clock
-                clock = bt
-                empty!(pops)
-                passed = 0
-            end
-            push!(pops, (length(openings), j))
-            passed = max(passed, j)
-        end
-        may_block && (proposals[p] = _dequeue(proposals[p]))
-        _stale_proposal(members, processed, represents, j, p) && continue
-        opening = _event_opening(members, event, openings, proposals, may_block)
-        infector_id = opening.infector
+# The pop was taken off the queue to read its time; it goes back so a
+# continuation pops it first.
+function _cut_race!(run, event)
+    _enqueue!(run.race.queue, event)
+    return _finish_race!(run, false, run.race.max_time, true)
+end
 
-        ind = _member!(members, race, j)
-        # Set once the progression can reach `:susceptible_again`: `ind` has
-        # already settled an earlier episode, so this candidate is a
-        # reinfection if `HostImmunity` lets it through below, rather than a
-        # first infection. `_proposal_blocked` resolves a risk against `ind`
-        # as the candidate it is testing, leaving `ind.infection_time` at `bt`
-        # once it decides not to block; the prior episode's own time is saved
-        # here so it survives that to reach `InfectionEpisode` below.
-        reinfection = processed[j]
-        prior_infection_time = reinfection ? ind.infection_time : zero(T)
-        # A seeded time is a community introduction when the model gave the race
-        # an `introduction`, and an index case otherwise. An introduction is put
-        # to the risks that act on the person introduced (susceptibility, a
-        # vaccine's protection, the model's own) but not to isolation or
-        # quarantine, which stand in for removing an infector that is outside
-        # the population here. The person stands in for the infector those
-        # risks read. A risk of your own that reads the infector should
-        # therefore return nothing when the two are the same individual. An
-        # index case is put to no risk at all.
-        source = infector_id == 0 ? ind : individuals(state)[infector_id]
-        is_seeded = opening.route == _SEEDED_ROUTE
-        if infector_id == 0 && !reinfection && get(ind.state, :infection_route, nothing) === :arrival &&
-                susceptible_fraction(state, ind) <= 0
-            _discard_proposal!(members, best, j)
-            continue
-        end
-        if checks && !is_seeded && (infector_id != 0 || introduction !== nothing)
-            blocked, prevented, permanent, certain_release = _proposal_blocked(
-                state, source, ind, bt, risks,
-                opening.route <= 0 ? introduction_interventions :
-                    route_interventions[opening.route],
-                opening.route <= 0 ? _sellke_builtin_risk_blocks :
-                    _on_route((_, rt) -> _route_builtin_blocks(rt), rts, opening.route)
-            )
-            if blocked
-                # The contact did not transmit. The pair goes on meeting unless
-                # the block is `permanent`; `recorder` sees every blocked
-                # proposal, and a permanent one keeps drawing only if it says
-                # the pair's draws still matter (see the `_sellke_race!`
-                # docstring).
-                # A block that stops the meeting leaves no contact to record, to
-                # keep drawing for or to list on the infector.
-                prevented && opening.route > 0 && _on_route(
-                    (_, rt) -> _withdraw_contact!(rt, race, source, ind), rts, opening.route
-                )
-                keeps_drawing = !prevented && _logs_blocked(members, source, ind) &&
-                    records_contacts(recorder, source, ind, state, bt)
-                if !blockers
-                    _discard_proposal!(members, best, j)
-                    continue
-                end
-                if permanent && !keeps_drawing
-                    proposals[p] = _at(proposals[p], T(Inf))
-                else
-                    if opening.route <= 0
-                        source_ext, close_t = introduction
-                        kernel = community_introduction_law(source_ext, members[j], ind)
-                        open_t = zero(T)
-                        mult = ind.susceptibility
-                    else
-                        # Which route's targets to ask is known only at run time,
-                        # so the routes are walked rather than indexed: indexing a
-                        # tuple of routes with a running value would put the whole
-                        # tuple on the heap, once per race.
-                        kernel = _route_pair_kernel(
-                            rts, opening.route, infector_id,
-                            members[j], state
-                        )
-                        open_t = opening.open_t
-                        close_t = opening.close_t
-                        mult = source.infectiousness * ind.susceptibility
-                    end
-                    nxt = open_t + _next_contact(
-                        stream(rng, (infector_id, members[j]), (:contact, opening.route)),
-                        kernel, mult, bt - open_t, close_t - open_t,
-                        certain_release === nothing ? nothing :
-                            certain_release - open_t
-                    )
-                    proposals[p] = _at(proposals[p], nxt < close_t ? nxt : T(Inf))
-                end
-                _requeue!(queue, proposals, head, best, represents, j)
-                continue
-            end
-        end
-        processed[j] = true
-        _settled_proposal!(members, j)
-        if reinfects
-            # Anyone else still meeting `ind` — a household-mate whose own
-            # proposal to them lost this race — gets a chance to redraw
-            # towards `ind`'s next `susceptible_again_time` rather than being
-            # abandoned: the entry this candidate used is retired, and the
-            # chain's next earliest, if any, takes its place in the heap.
-            proposals[p] = _at(proposals[p], T(Inf))
-            _requeue!(queue, proposals, head, best, represents, j)
-            # The community hazard made its one introduction attempt at the
-            # seed, before anyone was settled; a settled member needs a fresh
-            # one armed for them, on the same memoryless schedule, to be
-            # reachable again after this episode.
-            if introduction !== nothing
-                source_ext, close_t = introduction
-                kernel = community_introduction_law(source_ext, members[j], ind)
-                nxt = _next_contact(rng, kernel, ind.susceptibility, bt, close_t)
-                nxt < close_t &&
-                    _propose!(queue, proposals, head, best, represents, j, 1, nxt, true)
-            end
-        end
-        if reinfection
-            ind.infection_time = prior_infection_time
-            close_episode!(ind, InfectionEpisode(ind))
-            # `ind` is the case being processed again, so `is_settled` must
-            # go back to false until this new episode's own call to
-            # `_apply_case_actions!` below marks it settled afresh.
-            ind.state[:_settled] = false
-        end
-
-        ind.infection_time = bt
-        ind.state[:infected] = true
-        ind.state[:index] = infector_id == 0
-        if infector_id != 0
-            infector = individuals(state)[infector_id]
-            ind.parent_id = infector.id
-            ind.generation = infector.generation + 1
-            ind.chain_id = infector.chain_id
-            # This pair may have been logged earlier from a non-permanent
-            # block that `recorder` was asked to keep drawing; it infected
-            # after all, so that logged exposure is retracted.
-            _retract_contact!(recorder, infector, ind, state)
-            # Only a model with named routes reports one. The single-window
-            # shorthand has one window covering the whole model, so its name
-            # identifies the model, where `:infection_route` is meant to
-            # identify the setting a case was infected in.
-            _on_route(
-                (w, rt) -> _record_infection!(rt, infector, ind, w, routes !== nothing),
-                rts, opening.route
-            )
-        elseif is_seeded
-            ind.state[:seeded] = true
-        elseif opening.route == _ARRIVAL_ROUTE
-            ind.state[:infection_route] = :arrival
-        elseif introduction !== nothing
-            ind.state[:infection_route] = :external
-        end
-        # The infection time is now fixed, so an intervention whose effect
-        # depends on the exposure the race chose can settle it (see
-        # `on_infection_settled!`), before the onset derived from it or any
-        # transition reads it.
-        _each(typed_interventions) do iv
-            on_infection_settled!(iv, ind, state, rng)
-            return nothing
-        end
-        # A pre-created node has no infection time, and so no onset, until now.
-        # Derive the onset from the infection time before transitions and
-        # interventions, such as onset-triggered isolation, read it.
-        _set_onset_from_incubation!(ind)
-        # Cases are popped in increasing infection time: this case's infection
-        # time is the clock, and it is the next case in sequence, unless it is
-        # a reinfection of someone already counted: `cumulative_cases` counts
-        # people, not episodes, as the post-loop reconcile
-        # (`_reconcile_sellke_bookkeeping!`) does, so a reinfection leaves the
-        # count unchanged.
-        _settle_case!(
-            state, ind, typed_interventions, typed_transitions,
-            reinfection ? state.cumulative_cases : state.cumulative_cases + 1
-        )
-        # `_settle_case!` has just brought `state.cumulative_cases`,
-        # `max_infection_time` and `current_generation` up to this case, which
-        # is what a rule not already captured by `max_time`/`max_generation`
-        # reads; ending here rather than after this case transmits matches
-        # `MaxCases` stopping at the first `n` infections in time.
-        _any_stop(stopping_rules, state) &&
-            return _finish_race!(
-            rts, race, false, bt, capped_generation, false,
-            contacts, introduction, watches, projections, max_generation, stopping_rules,
-            introduced
-        )
-        # A route that creates its contacts as it goes creates this case's now,
-        # so that tracing and the interventions' actions can reach them.
-        # Unrolled over `rts` rather than looped over (see `_mint_all!`), for
-        # the reason given there.
-        _mint_all!(rts, race, ind, max_generation)
-        # `state.attributes` is not the only way a person's susceptibility or
-        # infectiousness can leave its neutral value of 1: an intervention's
-        # own `resolve_individual!`/`on_infection_settled!` can set either
-        # field directly too (`transmission_traits`'s own docstring
-        # recommends exactly this for rules it doesn't cover). `ind` has
-        # just resolved its own, so folding it in here, rather than scanning
-        # every member for it upfront, catches the change before this case's
-        # own contacts are proposed below, at the cost of one comparison per
-        # settled case rather than one per member of the population.
-        traits |= ind.susceptibility != 1 || ind.infectiousness != 1
-        # A route that proposes its own contacts (`proposes_own_contacts`) has
-        # nothing for tracing to read until it opens. It therefore opens here,
-        # before tracing, rather than with the rest below, so tracing reads
-        # back the same proposals this case's own transmission will use. Such
-        # a route never watches host records (`_propose_along!` refuses a live
-        # one), so opening it ahead of this case's own actions does not take
-        # from the later routes below anything they still need from those
-        # records. A model with no such route (`self_proposing`, computed
-        # once above) skips this pass outright, rather than walking every
-        # route only to find none of them match it.
-        open_ctx = (;
-            race, ind, members, openings, j, max_generation, close_keys,
-            removable, watch, live, live_route, route_projections,
-            full_snapshot, traits, interventions = typed_interventions, route_applies,
-        )
-        self_proposing && (
-            capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
-        )
-        # `traced` is assigned once, from the `let`: the closure below captures
-        # it, and reassigning a captured variable boxes it on every settled case.
-        traced = let traced = _trace_from!(
-                state, ind, typed_interventions, case_contacts, pos, tracing
-            )
-            found = _trace_source!(state, ind, typed_interventions, tracing_source)
-            # An infector isolated by being traced back becomes eligible for
-            # forward tracing under a rule such as `OnIsolation()` only now. The
-            # walk made when it settled could not see that.
-            if found !== nothing
-                retraced = _trace_from!(
-                    state, found, typed_interventions, case_contacts, pos, tracing
-                )
-                # The action pass picks its candidates from the traced set,
-                # which must therefore include contacts reached from the infector.
-                if retraced !== nothing
-                    traced = traced === nothing ? retraced : union!(traced, retraced)
-                end
-            end
-            traced
-        end
-        # A model with nothing in `acting` never calls `admit_actions!`
-        # inside `_apply_case_actions!`. Installing the sink anyway, a
-        # `Dict{Any, Any}` write and delete per settled case, would cost
-        # every case for a feature it never uses.
-        if contacts !== nothing || contactless_actions
-            if isempty(acting)
-                _apply_case_actions!(
-                    state, ind, acting, members, processed, case_contacts, pos, traced
-                )
-            else
-                _with_action_sink(state, action_sink) do
-                    _apply_case_actions!(
-                        state, ind, acting, members, processed, case_contacts, pos, traced
-                    )
-                end
-            end
-        end
-
-        # Only a live kernel whose host records actually moved needs its pending
-        # contacts redrawn. Resolving a case usually leaves every record alone —
-        # a policy applies to one case out of hundreds — and then the contacts
-        # already drawn still come from the hazards in force, so the race takes
-        # the ordinary path. Either way this case's own openings are drawn
-        # inline below, from the records as they now stand.
-        live && (
-            orphans = _redraw_if_moved!(
-                orphans, j, bt, queue, proposals, head, best, represents,
-                snapshot, watched_keys, key_routes, state, members, watch,
-                openings, processed, full_snapshot, route_projections,
-                route_names, pos, rts, pops, passed, rng, reinfects
-            )
-        )
-
-        # Each route opens and closes on its own states, so a case can still be
-        # transmitting on one while another has been cut. A route whose `from`
-        # state was never reached contributes nothing, which is how a survivor
-        # never materialises funeral contacts. Unrolled over `rts` rather than
-        # looped over (see `_open_routes!`), for the reason given there. Skipped
-        # when every route proposes its own contacts (`listed_routes`), for the
-        # reason given above the early pass.
-        listed_routes && (
-            capped_generation = _open_routes!(rts, open_ctx, capped_generation, false)
-        )
+# Runs a deferred action's event under the action sink.
+function _run_deferred!(run, event)
+    (; state) = run.race
+    if event.ref < 0
+        _arrive!(run.race, event.time)
+        return nothing
     end
-    return _finish_race!(
-        rts, race,
-        !capped_generation && !due &&
-            !any(((_, route_targets),) -> _pending_beyond(route_targets, race), rts),
-        race.max_time, capped_generation, !capped_generation,
-        contacts, introduction, watches, projections, max_generation, stopping_rules,
-        introduced
+    action, admitter = run.pending_actions[event.ref]
+    _with_action_sink(state, run.action_sink) do
+        _fire_action!(admitter, state, action)
+    end
+    run.watching.live && _redraw_moved_hosts!(run, 0, event.time)
+    return nothing
+end
+
+# The candidate a pop resolves: the member, the opening it came from, and
+# whether it settled an earlier episode already.
+struct _Candidate{B, T, I}
+    time::B
+    member::Int
+    ref::Int
+    opening::_RouteOpening{T}
+    ind::I
+    # Set once the progression can reach `:susceptible_again`: `ind` has
+    # already settled an earlier episode, so this candidate is a reinfection if
+    # `HostImmunity` lets it through, rather than a first infection.
+    # `_proposal_blocked` resolves a risk against `ind` as the candidate it is
+    # testing, leaving `ind.infection_time` at `time` once it decides not to
+    # block; the prior episode's own time is saved here so it survives that to
+    # reach `InfectionEpisode`.
+    reinfection::Bool
+    prior_infection_time::T
+end
+
+# Pop bookkeeping for the pop of `event`, or `nothing` when its proposal has
+# been superseded.
+function _pop_candidate!(run, event)
+    (; members, processed, represents, proposals, openings, may_block, best) = run.race
+    bt, j, p = event.time, event.member, event.ref
+    # Only a redraw of a live kernel reads which pops happened at this clock.
+    if run.watching.live
+        scalars = run.scalars
+        if bt != scalars.clock
+            scalars.clock = bt
+            empty!(run.pops)
+            scalars.passed = 0
+        end
+        push!(run.pops, (length(openings), j))
+        scalars.passed = max(scalars.passed, j)
+    end
+    may_block && (proposals[p] = _dequeue(proposals[p]))
+    _stale_proposal(members, processed, represents, j, p) && return nothing
+    opening = _event_opening(members, event, openings, proposals, may_block)
+    ind = _member!(members, run.race, j)
+    reinfection = processed[j]
+    return _Candidate(
+        bt, j, p, opening, ind, reinfection,
+        reinfection ? ind.infection_time : zero(eltype(best))
     )
+end
+
+# Whether the risks block the candidate. A seeded time is a community
+# introduction when the model gave the race an `introduction`, and an index case
+# otherwise. An introduction is put to the risks that act on the person
+# introduced (susceptibility, a vaccine's protection, the model's own) but not
+# to isolation or quarantine, which stand in for removing an infector that is
+# outside the population here. The person stands in for the infector those risks
+# read. A risk of your own that reads the infector should therefore return
+# nothing when the two are the same individual. An index case is put to no risk
+# at all.
+function _put_to_risks!(run, cand)
+    (; state, rng, members, proposals, head, best, represents, queue) = run.race
+    (; opening, ind, time, member, ref) = cand
+    infector_id = opening.infector
+    introduction = run.introduction
+    if infector_id == 0 && !cand.reinfection &&
+            get(ind.state, :infection_route, nothing) === :arrival &&
+            susceptible_fraction(state, ind) <= 0
+        _discard_proposal!(members, best, member)
+        return true
+    end
+    run.plan.checks && opening.route != _SEEDED_ROUTE &&
+        (infector_id != 0 || introduction !== nothing) || return false
+    T = eltype(best)
+    rts = run.rts
+    source = infector_id == 0 ? ind : individuals(state)[infector_id]
+    blocked, prevented, permanent, certain_release = _proposal_blocked(
+        state, source, ind, time, run.risks,
+        opening.route <= 0 ? run.scope.introduction_interventions :
+            run.scope.route_interventions[opening.route],
+        opening.route <= 0 ? _sellke_builtin_risk_blocks :
+            _on_route((_, rt) -> _route_builtin_blocks(rt), rts, opening.route)
+    )
+    blocked || return false
+    # The contact did not transmit. The pair goes on meeting unless the block is
+    # `permanent`; `recorder` sees every blocked proposal, and a permanent one
+    # keeps drawing only if it says the pair's draws still matter (see the
+    # `sellke_race!` docstring). A block that stops the meeting leaves no contact
+    # to record, to keep drawing for or to list on the infector.
+    prevented && opening.route > 0 && _on_route(
+        (_, rt) -> _withdraw_contact!(rt, run.race, source, ind), rts, opening.route
+    )
+    keeps_drawing = !prevented && _logs_blocked(members, source, ind) &&
+        records_contacts(run.recorder, source, ind, state, time)
+    if !run.plan.blockers
+        _discard_proposal!(members, best, member)
+        return true
+    end
+    if permanent && !keeps_drawing
+        proposals[ref] = _at(proposals[ref], T(Inf))
+    else
+        if opening.route <= 0
+            source_ext, close_t = introduction
+            kernel = community_introduction_law(source_ext, members[member], ind)
+            open_t = zero(T)
+            mult = ind.susceptibility
+        else
+            # Which route's targets to ask is known only at run time, so the
+            # routes are walked rather than indexed: indexing a tuple of routes
+            # with a running value would put the whole tuple on the heap, once
+            # per race.
+            kernel = _route_pair_kernel(
+                rts, opening.route, infector_id, members[member], state
+            )
+            open_t = opening.open_t
+            close_t = opening.close_t
+            mult = source.infectiousness * ind.susceptibility
+        end
+        nxt = open_t + _next_contact(
+            stream(rng, (infector_id, members[member]), (:contact, opening.route)),
+            kernel, mult, time - open_t, close_t - open_t,
+            certain_release === nothing ? nothing : certain_release - open_t
+        )
+        proposals[ref] = _at(proposals[ref], nxt < close_t ? nxt : T(Inf))
+    end
+    _requeue!(queue, proposals, head, best, represents, member)
+    return true
+end
+
+# The candidate is let through: the member settles, and where the progression
+# lets them be reached again, their other proposals are kept alive.
+function _admit_candidate!(run, cand)
+    (; members, processed, proposals, head, best, represents, queue, reinfects, rng) =
+        run.race
+    (; ind, time, member, ref) = cand
+    processed[member] = true
+    _settled_proposal!(members, member)
+    if reinfects
+        T = eltype(best)
+        # Anyone else still meeting `ind` — a household-mate whose own proposal
+        # to them lost this race — gets a chance to redraw towards `ind`'s next
+        # `susceptible_again_time` rather than being abandoned: the entry this
+        # candidate used is retired, and the chain's next earliest, if any,
+        # takes its place in the heap.
+        proposals[ref] = _at(proposals[ref], T(Inf))
+        _requeue!(queue, proposals, head, best, represents, member)
+        # The community hazard made its one introduction attempt at the seed,
+        # before anyone was settled; a settled member needs a fresh one armed for
+        # them, on the same memoryless schedule, to be reachable again after this
+        # episode.
+        if run.introduction !== nothing
+            source_ext, close_t = run.introduction
+            kernel = community_introduction_law(source_ext, members[member], ind)
+            nxt = _next_contact(rng, kernel, ind.susceptibility, time, close_t)
+            nxt < close_t &&
+                _propose!(queue, proposals, head, best, represents, member, 1, nxt, true)
+        end
+    end
+    if cand.reinfection
+        ind.infection_time = cand.prior_infection_time
+        close_episode!(ind, InfectionEpisode(ind))
+        # `ind` is the case being processed again, so `is_settled` must go back
+        # to false until this new episode's own call to `_apply_case_actions!`
+        # marks it settled afresh.
+        ind.state[:_settled] = false
+    end
+    return nothing
+end
+
+# Write the infection, and the route it came by, on the case.
+function _record_route!(run, cand)
+    (; state, rng) = run.race
+    (; ind, time, opening) = cand
+    infector_id = opening.infector
+    ind.infection_time = time
+    ind.state[:infected] = true
+    ind.state[:index] = infector_id == 0
+    if infector_id != 0
+        infector = individuals(state)[infector_id]
+        ind.parent_id = infector.id
+        ind.generation = infector.generation + 1
+        ind.chain_id = infector.chain_id
+        # This pair may have been logged earlier from a non-permanent block that
+        # `recorder` was asked to keep drawing; it infected after all, so that
+        # logged exposure is retracted.
+        _retract_contact!(run.recorder, infector, ind, state)
+        # Only a model with named routes reports one. The single-window shorthand
+        # has one window covering the whole model, so its name identifies the
+        # model, where `:infection_route` is meant to identify the setting a case
+        # was infected in.
+        named = run.plan.named[opening.route]
+        _on_route(
+            (w, rt) -> _record_infection!(rt, infector, ind, w, named),
+            run.rts, opening.route
+        )
+    elseif opening.route == _SEEDED_ROUTE
+        ind.state[:seeded] = true
+    elseif opening.route == _ARRIVAL_ROUTE
+        ind.state[:infection_route] = :arrival
+    elseif run.introduction !== nothing
+        ind.state[:infection_route] = :external
+    end
+    # The infection time is now fixed, so an intervention whose effect depends
+    # on the exposure the race chose can settle it (see
+    # `on_infection_settled!`), before the onset derived from it or any
+    # transition reads it.
+    _each(run.interventions) do iv
+        on_infection_settled!(iv, ind, state, rng)
+        return nothing
+    end
+    # A pre-created node has no infection time, and so no onset, until now.
+    # Derive the onset from the infection time before transitions and
+    # interventions, such as onset-triggered isolation, read it.
+    _set_onset_from_incubation!(ind)
+    return nothing
+end
+
+# Settle the case, and report whether a stopping rule ends the race there.
+# Cases are popped in increasing infection time: this case's infection time is
+# the clock, and it is the next case in sequence, unless it is a reinfection of
+# someone already counted: `cumulative_cases` counts people, not episodes, as the
+# post-loop reconcile (`_reconcile_sellke_bookkeeping!`) does, so a reinfection
+# leaves the count unchanged.
+function _settle_candidate!(run, cand)
+    (; state) = run.race
+    _settle_case!(
+        state, cand.ind, run.interventions, run.transitions,
+        cand.reinfection ? state.cumulative_cases : state.cumulative_cases + 1
+    )
+    # `_settle_case!` has just brought `state.cumulative_cases`,
+    # `max_infection_time` and `current_generation` up to this case, which is
+    # what a rule not already captured by `max_time`/`max_generation` reads;
+    # ending here rather than after this case transmits matches `MaxCases`
+    # stopping at the first `n` infections in time.
+    return _any_stop(run.stopping_rules, state)
+end
+
+# What `_open_routes!` reads of the case being settled.
+function _open_context(run, cand)
+    race = run.race
+    (; members, openings, watch) = race
+    (; live, live_route, route_projections, full_snapshot) = run.watching
+    (; close_keys, removable, route_applies) = run.scope
+    return (;
+        race, ind = cand.ind, members, openings, j = cand.member,
+        max_generation = run.max_generation, close_keys, removable, watch, live,
+        live_route, route_projections, full_snapshot, traits = run.scalars.traits,
+        interventions = run.interventions, route_applies,
+    )
+end
+
+# Trace the case's contacts and apply the interventions' actions, then redraw
+# the contacts of any kernel whose host records moved.
+function _trace_and_act!(run, cand)
+    (; state, members, processed, pos) = run.race
+    (; plan, scalars, rts) = run
+    ind = cand.ind
+    # A route that creates its contacts as it goes creates this case's now, so
+    # that tracing and the interventions' actions can reach them. Unrolled over
+    # `rts` rather than looped over (see `_mint_all!`), for the reason given
+    # there.
+    _mint_all!(rts, run.race, ind, run.max_generation)
+    # `state.attributes` is not the only way a person's susceptibility or
+    # infectiousness can leave its neutral value of 1: an intervention's own
+    # `resolve_individual!`/`on_infection_settled!` can set either field
+    # directly too (`transmission_traits`'s own docstring recommends exactly
+    # this for rules it doesn't cover). `ind` has just resolved its own, so
+    # folding it in here, rather than scanning every member for it upfront,
+    # catches the change before this case's own contacts are proposed, at the
+    # cost of one comparison per settled case rather than one per member of the
+    # population.
+    scalars.traits |= ind.susceptibility != 1 || ind.infectiousness != 1
+    # A route that proposes its own contacts (`proposes_own_contacts`) has
+    # nothing for tracing to read until it opens. It therefore opens here, before
+    # tracing, rather than with the rest in `_propose_onward!`, so tracing reads
+    # back the same proposals this case's own transmission will use. Such a route
+    # never watches host records (`_propose_along!` refuses a live one), so
+    # opening it ahead of this case's own actions does not take from the later
+    # routes anything they still need from those records. A model with no such
+    # route (`self_proposing`, computed once) skips this pass outright, rather
+    # than walking every route only to find none of them match it.
+    plan.self_proposing && (
+        scalars.capped_generation = _open_routes!(
+            rts, _open_context(run, cand), scalars.capped_generation, true
+        )
+    )
+    # `traced` is assigned once, from the `let`: the closure below captures it,
+    # and reassigning a captured variable boxes it on every settled case.
+    traced = let traced = _trace_from!(
+            state, ind, run.interventions, run.case_contacts, pos, plan.tracing
+        )
+        found = _trace_source!(state, ind, run.interventions, plan.tracing_source)
+        # An infector isolated by being traced back becomes eligible for forward
+        # tracing under a rule such as `OnIsolation()` only now. The walk made
+        # when it settled could not see that.
+        if found !== nothing
+            retraced = _trace_from!(
+                state, found, run.interventions, run.case_contacts, pos, plan.tracing
+            )
+            # The action pass picks its candidates from the traced set, which
+            # must therefore include contacts reached from the infector.
+            if retraced !== nothing
+                traced = traced === nothing ? retraced : union!(traced, retraced)
+            end
+        end
+        traced
+    end
+    # A model with nothing in `acting` never calls `admit_actions!` inside
+    # `_apply_case_actions!`. Installing the sink anyway, a `Dict{Any, Any}`
+    # write and delete per settled case, would cost every case for a feature it
+    # never uses.
+    if run.contacts !== nothing || plan.contactless_actions
+        if isempty(plan.acting)
+            _apply_case_actions!(
+                state, ind, plan.acting, members, processed, run.case_contacts, pos,
+                traced
+            )
+        else
+            _with_action_sink(state, run.action_sink) do
+                _apply_case_actions!(
+                    state, ind, plan.acting, members, processed, run.case_contacts,
+                    pos, traced
+                )
+            end
+        end
+    end
+    # Only a live kernel whose host records actually moved needs its pending
+    # contacts redrawn. Resolving a case usually leaves every record alone — a
+    # policy applies to one case out of hundreds — and then the contacts already
+    # drawn still come from the hazards in force, so the race takes the ordinary
+    # path. Either way this case's own openings are drawn inline in
+    # `_propose_onward!`, from the records as they now stand.
+    run.watching.live && _redraw_moved_hosts!(run, cand.member, cand.time)
+    return nothing
+end
+
+# Each route opens and closes on its own states, so a case can still be
+# transmitting on one while another has been cut. A route whose `from` state was
+# never reached contributes nothing, which is how a survivor never materialises
+# funeral contacts. Unrolled over `rts` rather than looped over (see
+# `_open_routes!`), for the reason given there. Skipped when every route proposes
+# its own contacts (`listed_routes`), for the reason given in `_trace_and_act!`.
+function _propose_onward!(run, cand)
+    scalars = run.scalars
+    run.plan.listed_routes && (
+        scalars.capped_generation = _open_routes!(
+            run.rts, _open_context(run, cand), scalars.capped_generation, false
+        )
+    )
+    return nothing
+end
+
+# Redraw the pending contacts of every live kernel a host record has moved
+# under, as of the settling of `case` (0 for a deferred action) at `now`.
+function _redraw_moved_hosts!(run, case, now)
+    (;
+        queue, proposals, head, best, represents, state, members, watch, openings,
+        processed, snapshot, watched_keys, full_snapshot, route_projections, pos, rng,
+        reinfects,
+    ) = run.race
+    (; key_routes, route_names) = run.watching
+    scalars = run.scalars
+    scalars.orphans = _redraw_if_moved!(
+        scalars.orphans, case, now, queue, proposals, head, best, represents,
+        snapshot, watched_keys, key_routes, state, members, watch,
+        openings, processed, full_snapshot, route_projections,
+        route_names, pos, run.rts, run.pops, scalars.passed, rng, reinfects
+    )
+    return nothing
 end
 
 # Let each route tidy up what the race left undecided when it ended at
@@ -1521,17 +1755,12 @@ end
 # popping on would let through more. Each of those clears the continuation
 # and returns the buffers to the pool.
 #
-# `contacts`/`introduction`/`watches`/`projections`/`max_generation`/
-# `stopping_rules` are only needed for the `_RaceContinuation` built below, so
-# they are threaded through as plain arguments rather than stored on `race`
-# itself: `race` is passed to every route and intervention hook in the race's
-# hot loop, and keeping these fields on it there measurably slowed every one
-# of those calls.
-function _finish_race!(
-        rts, race, extinct, stop_t, capped_generation, cut_by_max_time,
-        contacts, introduction, watches, projections, max_generation, stopping_rules,
-        introduced
-    )
+# What the `_RaceContinuation` built below needs beyond `race` lives on `run`
+# rather than on `race` itself: `race` is passed to every route and intervention
+# hook in the race's hot loop, and keeping more fields on it there measurably
+# slowed every one of those calls.
+function _finish_race!(run, extinct, stop_t, cut_by_max_time)
+    (; race, rts) = run
     for (_, route_targets) in rts
         _finish!(route_targets, race, stop_t, extinct, cut_by_max_time)
     end
@@ -1558,11 +1787,11 @@ function _finish_race!(
         # timing type to match `race.buffers`, so the two share one type
         # parameter in `_RaceContinuation`.
         race.state.continuation = _RaceContinuation(
-            rts, race.members, contacts, introduction, watches,
-            projections, max_generation, stopping_rules,
-            capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
-            race.may_block, cut_by_max_time, race.interventions, race.transmission,
-            introduced
+            run.routes, race.members, run.contacts, run.introduction,
+            run.max_generation, run.stopping_rules,
+            run.scalars.capped_generation, convert(_timetype(race.state), stop_t),
+            race.buffers, race.may_block, cut_by_max_time, race.interventions,
+            race.transmission, run.introduced
         )
     end
     return extinct
@@ -1744,8 +1973,8 @@ A race cut off by `max_time`, a stopping rule or `max_generation`, kept on
 [`SimulationState`](@ref)'s `continuation` field so [`simulate`](@ref)'s
 continuation method can resume where it stopped: the routes it was running,
 with whatever bookkeeping a route keeps on itself (such as `MassAction`'s
-cut group pairs), the members it raced over, its `contacts`/`introduction`/
-`watches`/`projections`, the case and generation caps besides `max_time`
+cut group pairs), the members it raced over, its `contacts` and
+`introduction`, the case and generation caps besides `max_time`
 itself, and the buffers its queue and every other pending proposal live in.
 `transmission` is what the transmission of the model was built from. `may_block`
 is kept too, because it sized those buffers: a continuation call
@@ -1756,13 +1985,11 @@ rather than indexing buffers sized for the old value. `cut_by_max_time` is
 [`simulate`](@ref)'s continuation method leaves such a race alone rather
 than popping its leftover queue further.
 """
-struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContinuation
-    rts::RT
+struct _RaceContinuation{T <: Real, RT, M, C, I, SR} <: AbstractRaceContinuation
+    routes::RT
     members::M
     contacts::C
     introduction::I
-    watches::W
-    projections::J
     max_generation::Int
     stopping_rules::SR
     capped_generation::Bool
@@ -1781,18 +2008,19 @@ end
 # every route is a function. Otherwise routes and `contacts` are copied
 # together so that they see the same route state.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
-    stateless = all(r -> r[2] isa Function, c.rts)
-    rts = map(c.rts) do (window, route)
-        route isa Function ? (window, route) :
-            (Base.deepcopy_internal(window, seen), Base.deepcopy_internal(route, seen))
+    stateless = all(r -> r.targets isa Function, c.routes)
+    routes = map(c.routes) do route
+        route.targets isa Function ? route : RaceRoute(
+                Base.deepcopy_internal(route.window, seen),
+                Base.deepcopy_internal(route.targets, seen),
+                Base.deepcopy_internal(route.kernel, seen), route.named
+            )
     end
     return typeof(c)(
-        rts,
+        routes,
         Base.deepcopy_internal(c.members, seen),
         stateless ? c.contacts : Base.deepcopy_internal(c.contacts, seen),
         Base.deepcopy_internal(c.introduction, seen),
-        Base.deepcopy_internal(c.watches, seen),
-        Base.deepcopy_internal(c.projections, seen),
         c.max_generation,
         Base.deepcopy_internal(c.stopping_rules, seen),
         c.capped_generation,
@@ -2245,18 +2473,20 @@ function _propose_member!(members, race, k, opening_id, t)
 end
 
 """
-    sellke_race!(state, members, rng, sim_opts; kwargs...) -> state
+    sellke_race!(state, members, rng, sim_opts; routes, seeding, interventions = (),
+                 contacts = nothing, risks = (), recorder = NoContactRecorder(),
+                 transmission = nothing) -> state
 
 Run the Sellke/Dijkstra continuous-time competing-risks race over the individuals
-`members` (global ids) and return `state`. `seed!(best, members, rng)` fills the candidate infection
-times `best` (indexed `1:length(members)`) with exogenous introductions or a seed.
-`targets(infective_id, state)` yields `(target_id, kernel)` for the contacts an
-infective can reach, each with its pairwise contact-interval kernel. Members are
-processed in increasing infection time (each pop is final); on processing, the
+`members` (global ids) and return `state`. `seeding` is a [`RaceSeeding`](@ref
+EpiBranch.RaceSeeding), which says how the race starts, and `routes` a tuple of
+[`RaceRoute`](@ref EpiBranch.RaceRoute), which say how infection spreads. Members
+are processed in increasing infection time (each pop is final); on processing, the
 case's natural history is stamped and it exposes still-susceptible targets with a
-`from`-timed contact interval accepted inside its infectious window. Each case's
-`interventions` are resolved after its natural history, and any that remove it
-from transmission (isolation, quarantine on being traced) shorten that window.
+contact interval, drawn from the kernel of each route it can reach, accepted inside
+the route's infectious window. Each case's `interventions` are resolved after its
+natural history, and any that remove it from transmission (isolation, quarantine
+on being traced) shorten that window.
 
 Each proposed infection is then put to the composed competing risks — the
 model's own `risks` (what [`transmission_risks`](@ref) reports) and the
@@ -2274,53 +2504,26 @@ EpiBranch.records_contacts)) says the pair's draws still matter; the pair
 remains in each other's contacts for tracing and ring construction either
 way, which read that relationship rather than the proposals.
 
-A model with several transmission routes passes `routes`, a collection of
-`(RouteWindow, targets)` pairs, in place of `from`/`until`/`targets`. Each route
-opens and closes on its own window, and the interventions'
+Each route opens and closes on its own window, and the interventions'
 removals and removal risks such as isolation can cut any of them;
 [`risk_applies`](@ref) decides which interventions reach each one by
 its `name`, so a measure can close one route and leave another open. A case
-infected along one of these routes has the route's `name` in its
-`:infection_route`, which `linelist` reports. The single-window shorthand has
-no named route and writes nothing.
+infected along a route built from a window has the window's `name` in its
+`:infection_route`, which `linelist` reports. The kernel of a route must be a
+**non-negative** distribution: the "each pop is final" invariant relies on a
+candidate time `open_t + dt` never preceding the infector's own window-open
+(`dt ≥ 0`). A kernel with support on the negatives would break the
+shortest-path race with no error.
 
-`watches` names the host records each route's kernel reads, one tuple of
-`individual.state` keys per route in route order, as
+The host records a route's kernel reads are watched, as
 [`watched_records`](@ref EpiBranch.watched_records) reports them. A route that
 watches nothing draws from hazards fixed for the run and its contacts are never
-redrawn; `nothing`, the default, is a model with no such kernel at all.
-
-`projections` names each route's projection in the same order, as
-[`kernel_projection`](@ref EpiBranch.kernel_projection) reports it, or
-`nothing` for a route with no live kernel. A route with a projection is
-tracked even when it watches nothing: after a case's interventions resolve,
-the race re-projects every host a pending or future draw still reads and
-compares the result against what it read last, throwing when it has changed
-without any of the route's declared `watches` moving — the declaration is
-checked rather than trusted. `nothing`, the default, is a model with no such
-kernel at all.
-
-`introduction`, when given, is the `(kernel, until)` of the community hazard the
-model seeded its members from: the contact-interval distribution of an
-introduction from outside the population, and the time the introduction window
-closes. The kernel can also differ between people, as a vector indexed by
-host id or a function of the host id, each giving a rate or a distribution,
-as an [`IntroductionHazard`](@ref)'s `rate` takes them. It says that a seeded time is a community
-introduction rather than an index case, so the risks that act on the person are resolved against it — a
-vaccinated person is protected from the community as from a neighbour — and a
-blocked introduction is followed by the next one from the same hazard. The risks
-of isolation and quarantine are not: they
-stand in for removing an infector, and the source of an introduction is outside
-the population. Omit `introduction` for a model whose seeds are index cases, which
-are put to no risk at all. `arrivals`, a vector of days, are introduced cases:
-each infects a member chosen at random from those not yet infected on its day.
-`seeded`, the ids of chosen initial cases, are
-seeded as index cases even when `introduction` is given: infected at the seed
-whatever the risks, and recorded with `:seeded` set rather than as
-introductions. A model that gives `introduction` and also seeds chosen initial
-cases must pass them as `seeded`: left out, they are recorded as community
-introductions and put to the risks. The `:infection_route` is `:external` for a community
-introduction and `:arrival` for an arrival.
+redrawn. A route whose kernel has a [`kernel_projection`](@ref
+EpiBranch.kernel_projection) is tracked even when it watches nothing: after a
+case's interventions resolve, the race re-projects every host a pending or future
+draw still reads and compares the result against what it read last, throwing when
+it has changed without any of the route's declared records moving — the
+declaration is checked rather than trusted.
 
 A `progression` whose transitions can reach `:susceptible_again` (see
 [`susceptible_again_time`](@ref)) lets a settled member become a target once
@@ -2332,48 +2535,35 @@ on [`Individual.episodes`](@ref Individual) via [`close_episode!`](@ref). A
 progression that never sets `susceptible_again_time` costs nothing extra: no
 settled member is ever offered again.
 
-`max_time` ends the race at that time: individuals whose infection would fall
-later are left uninfected, and the state is exactly the state of the full
-run restricted to infections up to `max_time`. The exception is a mass-action route
-(`MassAction`) whose infectious window never closes, which samples its contacts
-only up to `max_time`: there the cut run is a draw of the same process rather
-than the same draw. Returns `true` when the race ran
-until no candidate infection remained (the population reached extinction) and
-`false` when it was cut off at `max_time` with candidates still pending.
-
-`max_generation` drops a settled case's own proposals once its generation
-reaches it, leaving every case beyond that depth undrawn; everything at or
-within the bound still runs to its own extinction or `max_time`.
-`stopping_rules` is polled with [`should_stop`](@ref) once a case settles, for
-whatever a caller's `max_time`/`max_generation` do not already cover (see
-[`honoured_without_should_stop`](@ref EpiBranch.honoured_without_should_stop));
-the race ends there too, also returning `false`.
+The race ends at the earliest `time_bound` of `sim_opts.stopping_rules`:
+individuals whose infection would fall later are left uninfected, and the state is
+exactly the state of the full run restricted to infections up to that time. The
+exception is a mass-action route (`MassAction`) whose infectious window never
+closes, which samples its contacts only up to it: there the cut run is a draw of
+the same process rather than the same draw. The generation bound drops a settled
+case's own proposals once its generation reaches it, leaving every case beyond
+that depth undrawn. The rules that neither bound covers (see
+[`honoured_without_should_stop`](@ref EpiBranch.honoured_without_should_stop)) are
+polled with [`should_stop`](@ref) once a case settles, and the race ends there too.
+Once the race ends, the aggregate bookkeeping of `state` (`cumulative_cases`,
+`max_infection_time`, `extinct`) is reconciled from the per-individual state the
+race wrote directly, so a model with its own simulation loop need not do so.
 
 `contacts(infective_id, state)` yields the ids of everyone that case was in
 contact with, whether or not transmission followed, which is what contact
-tracing acts on; it is therefore usually wider than `targets`, which yields only
-those still susceptible. Omit it when the model has no interventions that trace.
-A model whose contacts can come about later than the case's infection, such as
-at a funeral, yields `(id, time)` pairs instead, where `time` is when that
+tracing acts on; it is therefore usually wider than the targets of a route, which
+yield only those still susceptible. Omit it when the model has no interventions
+that trace. A model whose contacts can come about later than the case's infection,
+such as at a funeral, yields `(id, time)` pairs instead, where `time` is when that
 person became a contact (`-Inf` for a standing relationship); it reaches the
-interventions as `trace_contacts!`'s `not_before`. A model that passes `routes`
-builds `contacts` with [`route_contacts`](@ref EpiBranch.route_contacts), which applies
-the `traceable` and `contacts_from` of each route; a hand-written `contacts` ignores both.
+interventions as `trace_contacts!`'s `not_before`. A model whose routes are built
+from windows builds `contacts` with [`route_contacts`](@ref EpiBranch.route_contacts),
+which applies the `traceable` and `contacts_from` of each route; a hand-written
+`contacts` ignores both.
 
-The contact-interval `kernel` must be a **non-negative** distribution: the
-"each pop is final" invariant relies on a candidate time `open_t + dt` never
-preceding the infector's own window-open (`dt ≥ 0`). A kernel with support on
-the negatives would break the shortest-path race with no error.
-
-`max_time`, `max_generation` and `stopping_rules` are resolved from `sim_opts`
-rather than passed. Once the race ends, the aggregate bookkeeping of `state`
-(`cumulative_cases`, `max_infection_time`, `extinct`) is reconciled from the
-per-individual state the race wrote directly, so a model with its own
-simulation loop need not do so. The remaining keywords are `seed!`, `targets`
-or `routes`, `from`, `until`, `interventions`, `contacts`, `risks`,
-`introduction`, `arrivals`, `introduced`, `seeded`, `watches`, `projections`,
-`recorder`. `introduced` is the [`IntroducedCases`](@ref) of the model. Without it, a
-continued race draws no further arrivals.
+`transmission` is what the model's transmission was built from. A continuation
+compares the one of the model it is given with it to see whether the pending
+contacts need redrawing.
 """
 function sellke_race!(
         state::SimulationState, members::AbstractVector{Int},
@@ -2407,8 +2597,18 @@ function _refresh_host!(snapshot, watched_keys, ind::Individual, k)
     return nothing
 end
 
-# A race with fixed kernels has no host records to watch. Dispatching on
-# absent declarations keeps the unused watch buffers and snapshots out of setup.
+# The host records each route's kernel declares, with the projection it reads
+# them through. A race whose kernels declare none has no host records to watch.
+function _race_watch(state, members, routes)
+    watches = map(r -> watched_records(r.kernel), routes)
+    projections = map(r -> kernel_projection(r.kernel), routes)
+    all(isempty, watches) && all(isnothing, projections) &&
+        return _race_watch(state, members, routes, nothing, nothing)
+    return _race_watch(state, members, routes, watches, projections)
+end
+
+# Dispatching on absent declarations keeps the unused watch buffers and
+# snapshots out of setup.
 function _race_watch(state, members, rts, ::Nothing, ::Nothing)
     return (;
         watch = nothing, snapshot = nothing, watched_keys = (), key_routes = (),
@@ -2419,13 +2619,13 @@ end
 
 function _race_watch(state, members, rts, watches, projections)
     m = length(members)
-    route_keys = _route_watch_keys(watches, length(rts))
+    route_keys = _route_watch_keys(watches)
     watched_keys = _watched_union(route_keys)
     # A route with a live projection is tracked even when it watches nothing:
     # declaring no key is a claim that nothing can move its hazard, and the
     # race holds the kernel to that claim (`_check_undeclared_read!`) rather
     # than drawing from it unchecked.
-    route_projections = _route_projections(projections, length(rts))
+    route_projections = collect(projections)
     live_route = Bool[
         !isempty(route_keys[ri]) || route_projections[ri] !== nothing
             for ri in eachindex(route_keys)
@@ -2460,17 +2660,9 @@ function _race_watch(state, members, rts, watches, projections)
     )
 end
 
-# The keys each route's kernel declares. A model gives one tuple per route, in
-# route order; `nothing` is a model with no live kernel at all.
-function _route_watch_keys(watches, nroutes::Int)
-    watches === nothing && return [() for _ in 1:nroutes]
+# The keys each route's kernel declares, one tuple per route in route order.
+function _route_watch_keys(watches)
     keys = [Tuple(w) for w in watches]
-    length(keys) == nroutes || throw(
-        ArgumentError(
-            "`watches` must name the watched records of each of the $nroutes " *
-                "routes (got $(length(keys)))"
-        )
-    )
     for ks in keys
         all(k -> k isa Symbol, ks) || throw(
             ArgumentError("`watches` must name `individual.state` keys as `Symbol`s")
@@ -2485,22 +2677,6 @@ function _watched_union(route_keys)
         key in declared || push!(declared, key)
     end
     return declared
-end
-
-# The projection each route's kernel reads through, one per route in route
-# order, or `nothing` for a route with no live kernel. Mirrors
-# `_route_watch_keys`, since the race checks a kernel's `watches` against what
-# its own projection actually reads.
-function _route_projections(projections, nroutes::Int)
-    projections === nothing && return fill(nothing, nroutes)
-    projs = collect(projections)
-    length(projs) == nroutes || throw(
-        ArgumentError(
-            "`projections` must name the projection of each of the $nroutes " *
-                "routes (got $(length(projs)))"
-        )
-    )
-    return projs
 end
 
 # The hosts whose records a pending or future draw of a live kernel reads: the

@@ -17,9 +17,10 @@ struct _StuckStep <: Exception end
 const _MAX_STEP_ATTEMPTS = 200
 
 function continuation_transmission(f::_ForcedStep, state, continuation)
+    old = continuation.routes[1]
     return (;
-        routes = ((continuation.rts[1][1], f.route),),
-        watches = nothing, projections = nothing, transmission = _StepMarker(nothing),
+        routes = (RaceRoute(old.window, f.route, nothing, old.named),),
+        transmission = _StepMarker(nothing),
     )
 end
 
@@ -325,7 +326,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
     (continuation === nothing || !continuation.cut_by_max_time) && throw(
         ArgumentError("state has no pending contacts to continue: it was not paused by `max_time`")
     )
-    (process isa NetworkProcess || resumable_route(continuation.rts[1][2])) || throw(
+    (process isa NetworkProcess || resumable_route(continuation.routes[1].targets)) || throw(
         ArgumentError(
             "continue_with_infections! on a SimulationState is available for a " *
                 "NetworkProcess or a model of mass-action mixing, got $(typeof(process))"
@@ -440,7 +441,7 @@ end
 
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
-    w, route = original.rts[1]
+    w, route = original.routes[1].window, original.routes[1].targets
     from = something(process.from, infectious_from(state.transitions))
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
@@ -595,8 +596,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     _compact_openings!(c.buffers.openings, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
-        original.rts, c.members, c.contacts, c.introduction,
-        original.watches, original.projections, c.max_generation, c.stopping_rules,
+        original.routes, c.members, c.contacts, c.introduction,
+        c.max_generation, c.stopping_rules,
         c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
         c.interventions, _StepMarker(unwrapped, infectors), c.introduced
     )

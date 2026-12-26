@@ -189,49 +189,28 @@ meaning.
 
 ### Reading routes in your own model
 
-A model of your own that has routes passes them to the continuous-time
-simulation as `(window, targets)` pairs in place of a single
-`from`/`until`/`targets`, turning each route's `reach` into a function giving
-`(target_id, kernel)` pairs. Passing both `routes` and the single-window form is
-an error, because the routes would silently drop the single window's ends. A
-model that passes no routes gets one window, ended by intervention removal.
+A model of your own passes its routes to the continuous-time simulation as a tuple of [`EpiBranch.RaceRoute`](@ref), each a window and the `targets` function giving `(target_id, kernel)` pairs, built from the route's `reach`. A model with one route and no route structure of its own builds it with the shorthand `RaceRoute(targets; from, until, kernel)`, whose window is ended by intervention removal.
 
-The model also passes `watches`: one tuple of
-[`watched_records`](@ref EpiBranch.watched_records) per route, in route order,
-taken from each route's own kernel, and `projections`, each route kernel's
-`EpiBranch.kernel_projection`, which lets the
-simulation check that a kernel's rates move only when a record it watches does:
+The race takes the host records a route watches from the `kernel` of the route, through [`watched_records`](@ref EpiBranch.watched_records). `EpiBranch.kernel_projection` lets the simulation check that the rates of a kernel move only when a record it watches does. A [`EpiBranch.RaceSeeding`](@ref) sets how the race starts:
 
 ```julia
 EpiBranch.sellke_race!(
     state, members, rng, sim_opts;
-    routes = routes, interventions = interventions, seed!,
-    watches = Tuple(EpiBranch.watched_records(w.kernel) for (w, _) in routes),
-    projections = Tuple(EpiBranch.kernel_projection(w.kernel) for (w, _) in routes),
+    routes = Tuple(EpiBranch.RaceRoute(w, targets) for (w, targets) in routes),
+    seeding = EpiBranch.RaceSeeding(seed!; introduction, arrivals, seeded, introduced),
+    interventions = interventions,
 )
 ```
 
-A model with one kernel passes a tuple with one entry for each, matching the
-single-window form:
-
-```julia
-watches = (EpiBranch.watched_records(model.edge_kernel),)
-projections = (EpiBranch.kernel_projection(model.edge_kernel),)
-```
+`RaceRoute(window, targets)` takes `window.kernel` as the route's kernel. A route whose `window` does not carry the kernel passes it as a third argument, `RaceRoute(window, targets, kernel)`.
 
 A kernel type of your own must define `EpiBranch.watched_records`, returning `()` if it reads no host record. Any other kernel type, meaning one that is not a distribution, a function of two person numbers or a `PairKernel`, is refused until it does. `kernel_projection` is optional and only lets the simulation check the declaration.
 
 If a kernel distribution of your own can return `Inf` for a pair with no contact, make its own `rand` handle that case. [`serial_interval`](@ref) truncates only a `HazardKernel` (with `truncated(kernel, 0.0, Inf)`, which `HazardKernel` samples by inversion). It draws from any other kernel directly, so it never uses a `rand` method for `Truncated{<:MyKernel}`.
 
-The other keywords, including `introduction` and `seeded` (needed when a model
-seeds chosen initial cases alongside community introductions), are described in
-the [`EpiBranch.sellke_race!`](@ref) docstring.
+The other keywords are described in the [`EpiBranch.sellke_race!`](@ref) docstring, and the seeding ones, including `introduction` and `seeded` (needed when a model seeds chosen initial cases alongside community introductions), in [`EpiBranch.RaceSeeding`](@ref).
 
-Without `watches`, every route's rates are treated as fixed for the whole run.
-A kernel that reads per-person records then keeps contacts drawn before a
-record changed, without any warning if `projections` is left out too; with
-`projections`, the simulation stops with an error when a record the kernel
-reads changes without being declared.
+The race treats the rates of a route whose kernel declares no watched records as fixed for the whole run. A kernel that reads per-person records then keeps the contacts drawn before a record changed, with no warning if it has no projection either. With a projection, the simulation stops with an error when a record the kernel reads changes without being declared.
 
 ### A route that finds its own contacts
 
@@ -758,7 +737,7 @@ A sampler that moves one person's infection time at a time evaluates only the te
 
 These `EpiBranch` names are public but not exported (call them qualified, or import them). The network and household models use them, and a structure written outside the package can use the same ones: the test structure in `test/testutils/outside_structure.jl` reaches EpiBranch only through public names.
 
-A structure takes its infections from outside as an `introductions` field, an [`IntroducedCases`](@ref), an [`IntroductionHazard`](@ref) or a tuple of both, and declares `EpiBranch.introductions(::MyModel)` to return it. Its constructor passes the keyword through [`validate_introductions`](@ref EpiBranch.validate_introductions)`(introductions, n)`, which checks the forms and that a hazard covers `n` people. [`introduction_arrivals`](@ref EpiBranch.introduction_arrivals)`(model, sim_opts, rng)` gives the days on which introduced cases arrive; pass them to `sellke_race!` as `arrivals`, and the race infects a host still susceptible on each day. After the index cases and the hazard have seeded the race, [`seed_observed_cases!`](@ref EpiBranch.seed_observed_cases!)`(best, sim_opts)` adds the hosts of observed cases. The community hazard of an `IntroductionHazard` is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
+A structure takes its infections from outside as an `introductions` field, an [`IntroducedCases`](@ref), an [`IntroductionHazard`](@ref) or a tuple of both, and declares `EpiBranch.introductions(::MyModel)` to return it. Its constructor passes the keyword through [`validate_introductions`](@ref EpiBranch.validate_introductions)`(introductions, n)`, which checks the forms and that a hazard covers `n` people. [`introduction_arrivals`](@ref EpiBranch.introduction_arrivals)`(model, sim_opts, rng)` gives the days on which introduced cases arrive; pass them to `RaceSeeding` as `arrivals`, and the race infects a host still susceptible on each day. After the index cases and the hazard have seeded the race, [`seed_observed_cases!`](@ref EpiBranch.seed_observed_cases!)`(best, sim_opts)` adds the hosts of observed cases. The community hazard of an `IntroductionHazard` is a rate, a distribution, a calendar schedule, a per-person vector, or a function of the person's number. The protocol that reads it:
 
 | Name | What it does |
 |---|---|

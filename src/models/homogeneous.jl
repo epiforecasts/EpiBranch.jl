@@ -212,18 +212,19 @@ function _simulate_mass_action(
     route = any(_reads_contacts, interventions) ? _RecordedContacts(mass_action) : mass_action
     sellke_race!(
         state, members, rng, sim_opts;
-        seed! = (best, m, r) -> begin
-            seed_candidates!(best, m, state, hazard, until, r, chosen) do b, _, rr
-                b[_distinct_draw(rr, N, n_initial)] .= 0
-            end
-            seed_observed_cases!(best, sim_opts)
-        end,
-        introduction = _race_introduction(model),
-        arrivals = introduction_arrivals(model, sim_opts, rng), seeded = chosen,
-        introduced = _find_introduction(IntroducedCases, model),
-        targets = route,
-        contacts = _recorded_contacts(route),
-        from = from, until = model.until, interventions,
+        seeding = RaceSeeding(
+            (best, m, r) -> begin
+                seed_candidates!(best, m, state, hazard, until, r, chosen) do b, _, rr
+                    b[_distinct_draw(rr, N, n_initial)] .= 0
+                end
+                seed_observed_cases!(best, sim_opts)
+            end;
+            introduction = _race_introduction(model),
+            arrivals = introduction_arrivals(model, sim_opts, rng), seeded = chosen,
+            introduced = _find_introduction(IntroducedCases, model)
+        ),
+        routes = (RaceRoute(route; from, until = model.until),),
+        contacts = _recorded_contacts(route), interventions,
         risks = transmission_risks(model), recorder
     )
 

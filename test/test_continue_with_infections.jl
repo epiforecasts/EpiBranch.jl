@@ -82,7 +82,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
         )
         @test levels.level[:all] > 0
-        route = state.continuation.rts[1][2]
+        route = state.continuation.routes[1].targets
         for ind in individuals(state)
             is_infected(ind) && ind.id ∉ before || continue
             kept = get(route.kept, ind.parent_id, ())
@@ -563,7 +563,7 @@ end
             @test length(placed) == 4
             simulate(quarantined, state; max_time = 5.0)
             people = individuals(state)
-            kept = state.continuation.rts[1][2].kept
+            kept = state.continuation.routes[1].targets.kept
             @test all(placed) do id
                 all(c -> c[2] <= people[id].state[:trace_time], get(kept, id, ()))
             end
