@@ -1,0 +1,1 @@
+The inference tutorial says to declare as `const` any global that a function differentiated with Enzyme forward mode reads, because Enzyme returns a wrong gradient for non-constant globals. A test compares Enzyme forward mode with ForwardDiff through `Isolation` with `const` globals.
