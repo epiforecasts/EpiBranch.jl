@@ -563,7 +563,7 @@ end
             @test from_infector(state, later)
         end
         # A contact of the pair drawn earlier than the given time has been traced at its own
-        # time, so the infection is refused unless it is given at or before that time.
+        # time. The infection is refused unless it is given at or before that time.
         stale = ModelSpec(
             HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
             attributes = clinical_presentation(incubation_period = 1.0),
