@@ -1126,6 +1126,30 @@ A draw that does not belong to one person or pair, such as an offspring count
 or which node a community hazard reaches first, reads `rng` directly as
 before.
 
+## A calendar of your own
+
+A `calendar` can be any type with a [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method, which gives the multiplier on a day.
+One that declares itself smooth through [`calendar_shape`](@ref EpiBranch.calendar_shape) is integrated by quadrature instead of segment by segment, as `Seasonal` is.
+This schedule has two peaks a year instead of one:
+
+```math
+\text{multiplier on day } t = 1 + \text{amplitude} \cos\left(4\pi \frac{t - \text{first\_peak}}{365}\right)
+```
+
+```julia
+struct TwoPeakSeasonal{T <: Real}
+    amplitude::T
+    first_peak::Float64
+end
+function EpiBranch.calendar_multiplier(s::TwoPeakSeasonal, t)
+    return 1 + s.amplitude * cos(4π * (t - s.first_peak) / 365)
+end
+EpiBranch.calendar_shape(::TwoPeakSeasonal) = EpiBranch.SmoothCalendar()
+```
+
+With a unit-rate profile, `Exponential(1.0)`, the multiplier is the pair's hazard on the calendar, so any calendar-time hazard can be written as a schedule.
+The schedule then goes in `PairKernel(context -> Exponential(1.0); calendar = TwoPeakSeasonal(0.5, 30.0))`, as in [Covariates and time-varying transmission](covariate-transmission.md).
+
 ## All extension points
 
 | To add | You write | Used |
