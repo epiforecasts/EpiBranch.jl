@@ -15,6 +15,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-2842-3406"
     affiliation: "London School of Hygiene & Tropical Medicine"
 version: 0.2.0
+date-released: "2026-12-07"
 license: MIT
 repository-code: "https://github.com/epiforecasts/EpiBranch.jl"
 url: "https://github.com/epiforecasts/EpiBranch.jl"
