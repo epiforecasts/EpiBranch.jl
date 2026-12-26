@@ -74,6 +74,15 @@ _nonzero(t) = false
 _poison(x::AbstractFloat) = oftype(x, NaN)
 _poison(t::Tangent) = Tangent(map(_poison, t.fields))
 _poison(t::Union{Tuple, NamedTuple}) = map(_poison, t)
+# Mutable tangents and arrays are shared with the caller, so they are poisoned in place.
+function _poison(t::MutableTangent)
+    t.fields = map(_poison, t.fields)
+    return t
+end
+function _poison(t::AbstractArray)
+    map!(_poison, t, t)
+    return t
+end
 _poison(t) = t
 
 Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch._count_advance!), Any, Any}

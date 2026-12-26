@@ -416,6 +416,13 @@ if VERSION >= v"1.11"
         @test all(isnan, ext._poison((1.0, 2.0)))
         @test ext._poison(Tg((a = 1.0,))).fields.a |> isnan
         @test ext._poison(:symbol) === :symbol
+        v = [1.0, 2.0]
+        @test ext._poison(v) === v && all(isnan, v)
+        vt = [Tg((a = 1.0,)), Tg((a = 2.0,))]
+        @test all(x -> isnan(x.fields.a), ext._poison(vt))
+        mt = ext.Mooncake.MutableTangent((a = 1.0, b = [3.0]))
+        @test ext._poison(mt) === mt
+        @test isnan(mt.fields.a) && all(isnan, mt.fields.b)
     end
 
     @testset "AD (Mooncake) through the closed form of Isolation" begin
