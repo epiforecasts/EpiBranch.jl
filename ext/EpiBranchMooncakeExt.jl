@@ -57,8 +57,8 @@ for f in (:_take_pooled!, :_return_pooled!)
 end
 
 # A count-level run draws its counts as integers, which drop the derivative.
-# Forward mode refuses a run whose state carries a parameter. Reverse mode
-# cannot tell on the way forward whether one does, so the run sets the adjoint
+# Forward mode refuses a run whose state depends on a parameter. Reverse mode
+# cannot tell on the way forward whether it does, so the run sets the adjoint
 # of what it was built from to NaN: a gradient that depends on the run is NaN
 # rather than a silent zero, and one that does not is unchanged.
 const _COUNT_MESSAGE = "Mooncake cannot differentiate a count-level simulation whose model " *

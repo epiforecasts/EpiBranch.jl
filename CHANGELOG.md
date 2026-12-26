@@ -9,7 +9,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Fixed
 
-- Mooncake forward mode raises an error on a simulation that follows each person, instead of crashing Julia, and on a count-level simulation whose model depends on a parameter, instead of returning a zero gradient. In reverse mode such a count-level simulation gives a NaN gradient.
+- Mooncake forward mode raises an error on a simulation that follows each person, instead of crashing Julia, and on a count-level simulation with a parameter-dependent model, instead of returning a zero gradient. In reverse mode such a count-level simulation gives a NaN gradient.
 
 <!-- releases go below this line -->
 
