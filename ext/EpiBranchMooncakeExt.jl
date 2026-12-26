@@ -92,14 +92,16 @@ function Mooncake.frule!!(::Dual{typeof(EpiBranch._count_advance!)}, s::Dual, ma
 end
 
 Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof(EpiBranch._count_advance!), Any, Any}
+struct _CountPullback{T}
+    t::T
+end
+function (p::_CountPullback)(::NoRData)
+    p.t.fields = merge(p.t.fields, map(_poison, NamedTuple{(:model, :layers, :rule)}(p.t.fields)))
+    return NoRData(), NoRData(), NoRData()
+end
 function Mooncake.rrule!!(::CoDual{typeof(EpiBranch._count_advance!)}, s::CoDual, max_time::CoDual)
     EpiBranch._count_advance!(primal(s), primal(max_time))
-    function count_advance_pullback(::NoRData)
-        t = tangent(s)
-        t.fields = merge(t.fields, map(_poison, NamedTuple{(:model, :layers, :rule)}(t.fields)))
-        return NoRData(), NoRData(), NoRData()
-    end
-    return s, count_advance_pullback
+    return s, _CountPullback(tangent(s))
 end
 
 end
