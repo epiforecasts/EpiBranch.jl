@@ -294,13 +294,19 @@ on_infection_settled!(::AbstractIntervention, individual, state, rng) = nothing
 """
     on_late_trace!(intervention, individual, state)
 
-Continuous-time models only: called when tracing reaches a person whose own
-infection is already settled, which happens when they were infected before the
-case whose contact they are. What `resolve_individual!` worked out for them
-came before the trace, so an intervention that acts on what a trace records
-acts on it here. [`Isolation`](@ref) moves the isolation of a person flagged
-with [`flag_for_isolation!`](@ref) to the flagged time where that is earlier.
-A person traced before they settle is not passed here. Default: does nothing.
+Continuous-time models only: called for each contact a case offers to tracing
+whose own infection is already settled, which happens when they were infected
+before that case. It is also called for the infector a case is traced back to.
+The trace may not have reached the person, and a later case can offer them
+again: a method reads what tracing has recorded on the person.
+
+`resolve_individual!` ran for the person before the trace. An intervention
+that acts on what a trace records acts on it here. [`Isolation`](@ref) moves
+the isolation of a person flagged with [`flag_for_isolation!`](@ref) to the
+flagged time where that is earlier and not yet past. A person traced before
+they settle is not passed here. An intervention that moves an effect here also
+defines [`standing_effect`](@ref EpiBranch.standing_effect). Default: does
+nothing.
 """
 on_late_trace!(::AbstractIntervention, individual, state) = nothing
 
