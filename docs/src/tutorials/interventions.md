@@ -7,11 +7,10 @@ compares the probability that each scenario is contained. Vaccination is on
 the next page, [Vaccination](vaccination.md).
 
 Each case infects its secondary cases at times drawn from the generation time
-distribution, counted from the case's own infection: infectiousness starts at
-infection, with no separate latent period. Isolation stops transmission from
-the moment a case is isolated. A secondary case is infected only if their
-infection would have happened before their infector was isolated: whichever
-happens first decides. Isolation follows symptom onset, and how much it
+distribution, counted from the case's own infection (see
+[How it works](../how-it-works.md)). Infectiousness starts at infection, with
+no separate latent period, and isolation stops transmission from the moment a
+case is isolated. Isolation follows symptom onset, and how much it
 prevents depends on how the incubation period compares with the generation
 time. With a plain generation-time distribution, as used on this page, each generation time is drawn independently of the case's incubation period. The share of transmission before onset is then `P(G < incubation)` for independent draws of the two. A short incubation period relative to the generation time leaves most transmission after onset, where isolation can stop it; a long one leaves most of it before onset, when isolation cannot act. To link the timing of transmission to each case's own onset instead, use [`incubation_linked_generation_time`](@ref). More generally, `generation_time` can be any `ind -> Distribution`. Such a function can place a custom infectiousness profile relative to each case's onset, for example `ind -> truncated(incubation_period(ind) + profile, 0, Inf)`. `clinical_presentation` draws an incubation period for asymptomatic cases too, as the time onset would have happened, so `incubation_period(ind)` is defined for them.
 

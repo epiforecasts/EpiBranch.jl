@@ -17,6 +17,7 @@ makedocs(;
     ),
     pages = [
         "Home" => "index.md",
+        "How it works" => "how-it-works.md",
         "Installation" => "installation.md",
         "Julia for R users" => "julia-for-r-users.md",
         "Coming from R packages" => "from-r-packages.md",

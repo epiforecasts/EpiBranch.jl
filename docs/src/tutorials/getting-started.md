@@ -44,10 +44,11 @@ gt = LogNormal(1.6, 0.5)
 To start from a mean `m` and standard deviation `s` in days, use
 `σ = sqrt(log(1 + s^2 / m^2))` and `μ = log(m) - σ^2 / 2`.
 
-This is already a complete model. You can add three more parts to it with a
-[`ModelSpec`](@ref), as the sections below do: characteristics of the people
-(such as their incubation period), interventions (such as isolation), and how
-cases are observed or reported. Only the transmission part is required.
+This is already a complete model. You can add more parts to it with a
+[`ModelSpec`](@ref), as the sections below do: `attributes` (such as the
+incubation period), `progression`, `interventions` (such as isolation) and
+observation. Only the transmission model is required. [How it works](../how-it-works.md)
+shows the parts in a diagram.
 
 ## Simulating one outbreak
 
@@ -156,12 +157,11 @@ calculated under [Exact results](@ref) below.
 ## Potential and actual secondary cases
 
 The number drawn from the offspring distribution is the number of *potential*
-secondary cases: the people a case would infect if nothing intervened. Without
+secondary cases (see [How it works](../how-it-works.md)). Without
 interventions all of them are infected, and the mean of `NegBin(2.5, 0.16)` is
-R. Isolation and quarantine prevent some of these infections. Fewer people are
-then infected than were drawn, and the reproduction number realised under
-control is below 2.5. The people whose infection was prevented stay in
-the results as contacts who were not infected. They keep the time at which
+R. Isolation and quarantine prevent some of these infections, so the
+reproduction number realised under control is below 2.5. The people whose
+infection was prevented stay in the results as contacts who were not infected. They keep the time at which
 they would have been infected, which tells them apart from the contacts whose
 infection was still undecided when the run reached the cap:
 
