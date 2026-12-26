@@ -888,7 +888,6 @@ end
     )
     group_of(ind) = ind.id <= 10 ? :a : :b
     state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(2))
-    uninfected(g) = count(ind -> !is_infected(ind) && group_of(ind) == g, individuals(state))
     cases = state.cumulative_cases
     err = try
         continue_with_infections!(
