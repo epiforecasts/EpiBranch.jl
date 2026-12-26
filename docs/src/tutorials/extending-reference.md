@@ -1042,11 +1042,12 @@ first dose and moves an existing one. The move follows
 `EpiBranch.may_move_dose(v, recorded_time, new_time)`, which is `true` by
 default, so the dose goes to the new date whether earlier or later. Group and
 ring vaccination define it to move a dose only earlier.
-`EpiBranch.is_settled(state, ind)` says whether a person's fate is already
-fixed: `true` once a continuous-time model has finished its own round of
-proposals for `ind`, so nothing later can move it, and `false` for a person
-whose infection is not yet final (and for the case being made final, during
-its own round).
+`EpiBranch.is_settled(state, ind)` says whether a person's infection is final
+for this run: `true` once a continuous-time model has finished its own round of
+proposals for `ind`, and `false` for a person whose infection is not yet final
+(and for the case being made final, during its own round). A trace that reaches
+a settled person later is passed on through `EpiBranch.on_late_trace!`, which
+can still move what an intervention did to them.
 
 ## Rules as types with parameters
 
