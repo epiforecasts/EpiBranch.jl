@@ -90,16 +90,9 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         end
         @test state.continuation.max_time == 4.0
 
-        # Tracing would miss infections passed in themselves, so they are refused.
+        # A step in which nobody was infected leaves nothing to trace.
         state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
         infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
-        target = findfirst(ind -> !is_infected(ind), individuals(state))
-        @test_throws "would not be traced" continue_with_infections!(
-            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
-        )
-        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
-        @test state.continuation.max_time == 3.0
-        # A step in which nobody was infected leaves nothing to trace.
         none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
         continue_with_infections!(tracing, state, none; max_time = 3.4)
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
@@ -545,6 +538,61 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
+        # Infections given as `(id, time, infector)` are traced from their infectors,
+        # whether the infector was infected before the pause or in the step.
+        for seed in 1:4
+            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            people = individuals(state)
+            rng = StableRNG(seed)
+            targets = collect(Iterators.take(
+                (ind.id for ind in people if !is_infected(ind)), 6
+            ))
+            old = rand(rng, collect(before), 3)
+            given = [
+                (id = targets[k], time = 2.0 + 0.1k, infector = old[k]) for k in 1:3
+            ]
+            # The first target also infects the fourth, from within the step.
+            push!(given, (id = targets[4], time = 2.5, infector = targets[1]))
+            continue_with_infections!(traced, state, given; max_time = 3.0)
+            @test infected_ids(state) == union(before, targets[1:4])
+            @test from_infector(state, targets[1:4])
+            simulate(traced, state; max_time = 6.0)
+            later = collect(setdiff(infected_ids(state), before, targets[1:4]))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+        # A contact of the pair drawn earlier than the given time has been traced at its own
+        # time, so the infection is refused unless it is given at or before that time.
+        stale = ModelSpec(
+            HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 1.0),
+            progression = recover(8.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
+            ]
+        )
+        state = simulate(stale; n_initial = 3, max_time = 2.0, rng = StableRNG(4))
+        people = individuals(state)
+        kept = state.continuation.rts[1][2].kept
+        infector, target, drawn = first(
+            (a, b, t) for (a, cs) in kept for (b, t) in cs
+                if 2.0 < t < 3.0 && is_infected(people[a]) && !is_infected(people[b])
+        )
+        before = infected_ids(state)
+        @test_throws "tracing has followed that contact" continue_with_infections!(
+            stale, state, [(id = target, time = drawn + 0.3, infector = infector)];
+            max_time = 3.5
+        )
+        @test infected_ids(state) == before
+        @test state.continuation.max_time == 2.0
+        continue_with_infections!(
+            stale, state, [(id = target, time = drawn, infector = infector)];
+            max_time = 3.5
+        )
+        @test target in infected_ids(state)
+        simulate(stale, state; max_time = 8.0)
+        @test individuals(state)[target].state[:trace_time] >= drawn
         # A case quarantined in the step has no contacts after its quarantine starts.
         quarantined = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
