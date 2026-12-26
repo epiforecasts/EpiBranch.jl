@@ -509,7 +509,8 @@ function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
     # trace that changes nothing.
     isfinite(trace_time) || return nothing
     release_time = trace_time + _removal_duration(
-        q.duration, rng, contact, "`Quarantine`'s `duration`"
+        q.duration, stream(rng, contact.id, :quarantine_duration), contact,
+        "`Quarantine`'s `duration`"
     )
     record_removal!(contact, trace_time, release_time; key = QUARANTINE_STRETCHES_KEY)
     # This trace's own entry, read back merged with whatever isolation already
@@ -574,8 +575,9 @@ function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     is_asymptomatic(contact) && return nothing
-    _followed(fo.probability, rng, contact) || return nothing
-    delay = _removal_duration(fo.delay, rng, contact, "`FlagOnly`'s `delay`")
+    follow_rng = stream(rng, contact.id, :follow_up)
+    _followed(fo.probability, follow_rng, contact) || return nothing
+    delay = _removal_duration(fo.delay, follow_rng, contact, "`FlagOnly`'s `delay`")
     # A continuous-time model traces a contact before the race has settled its
     # infection, so its onset is still unknown. Isolation holds the recorded
     # time back to the onset once it is known, and never isolates a contact
@@ -960,7 +962,9 @@ function _trace_attempt!(
     )
     trace_rng = stream(rng, (infector.id, ind.id), :traced)
     iszero(traces(ct.trace_rate, infector, ind, state, trace_rng)) && return nothing
-    trace_delay = _sample_time(ct.delay, rng, infector)
+    trace_delay = _sample_time(
+        ct.delay, stream(rng, (infector.id, ind.id), :trace_delay), infector
+    )
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
     trace_time = max(base, not_before) + trace_delay
