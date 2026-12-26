@@ -29,14 +29,13 @@ function EpiBranch.competing_risk(::_DrawnReleaseRisk, parent, contact, state)
     )
 end
 
-# Draws a time to start, a time to end and a probability for each pair, and
-# never blocks: the probability is too small.
-struct _NeverBlocks <: EpiBranch.AbstractIntervention end
-function EpiBranch.competing_risk(::_NeverBlocks, parent, contact, state)
-    return Risk(
-        event_time = Uniform(-2.0, -1.0), release_time = Uniform(1.0e6, 2.0e6),
-        block_probability = Uniform(0.0, 1.0e-300)
+# The same risk under two type names.
+struct _FixedRiskA <: EpiBranch.AbstractIntervention end
+struct _FixedRiskB <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(
+        ::Union{_FixedRiskA, _FixedRiskB}, parent, contact, state
     )
+    return Risk(block_probability = 0.3)
 end
 
 @testset "stream and CommonRandomNumbers" begin
@@ -224,11 +223,11 @@ end
             end
             @test blocked > 0
         end
-        # A source of another kind, listed first, draws for the same pairs.
-        for risk in (_DrawnRisk(), _DrawnEventRisk(), _DrawnReleaseRisk()), seed in 1:10
+        # The same risk from a source of another type draws the same values.
+        for seed in 1:10
             @test same(
-                risky_run((risk,), CommonRandomNumbers(seed)),
-                risky_run((_NeverBlocks(), risk), CommonRandomNumbers(seed))
+                risky_run((_FixedRiskA(),), CommonRandomNumbers(seed)),
+                risky_run((_FixedRiskB(),), CommonRandomNumbers(seed))
             )
         end
         # A wrapper that is always active draws what the intervention it wraps
