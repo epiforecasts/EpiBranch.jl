@@ -402,12 +402,25 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
+_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
+_can_contact(process, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
+# The earliest contact of the pair drawn between the pause and the given time.
+_stale_contact(route, infector, target, t0, time) = nothing
+function _stale_contact(route::_RecordedContacts, infector, target, t0, time)
+    times = [
+        c[2] for c in get(route.kept, infector, ()) if c[1] == target && t0 < c[2] < time
+    ]
+    return isempty(times) ? nothing : minimum(times)
+end
+
 # Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1)
+function _check_given(inf, process, route, state, w, ivs, t, t1, t0)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
         throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
@@ -426,6 +439,14 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     )
     _can_contact(process, route, inf.infector, inf.id) || throw(
         ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
+    )
+    stale = _stale_contact(route, inf.infector, inf.id, t0, time)
+    stale === nothing || throw(
+        ArgumentError(
+            "person $(inf.infector) was drawn to contact person $(inf.id) at time " *
+                "$(Float64(stale)), and tracing has followed that contact: give the " *
+                "infection at or before it, not at time $time"
+        )
     )
     ind = people[inf.infector]
     open_t = Float64(window_open(ind, w))
@@ -452,15 +473,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    # The contacts recorded before the pause run past it and have already been
-    # traced, so a given infection could keep the trace time of one of those.
-    given && !isempty(infections) && route isa _RecordedContacts && throw(
-        ArgumentError(
-            "infections cannot be given as `(id, time, infector)` on a mass-action model " *
-                "whose interventions read contacts, such as contact tracing or ring " *
-                "vaccination: they would not be traced from their infectors"
-        )
-    )
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
@@ -497,7 +509,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         if given
             inf = infections[order[next]]
             next += 1
-            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
+            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1, t0)
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
