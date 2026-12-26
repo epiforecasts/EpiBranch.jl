@@ -239,6 +239,7 @@ end
         )
         lost = 0
         moved = 0
+        later = 0
         beyond = 0
         for seed in 1:60
             before, after = IsolationStartProbe(), IsolationStartProbe()
@@ -254,12 +255,50 @@ end
             state = simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
             lost += count(isfinite.(before.starts) .& .!isfinite.(after.starts))
             moved += count(after.starts .< before.starts)
+            later += count(after.starts .> before.starts)
             beyond += refused(rationed, state)
         end
         @test lost == 0
+        @test later == 0
         @test (moved > 0) == moves
         @test beyond == 0
     end
+end
+
+# Records a person's own isolation, start and release, at each late trace.
+struct IsolationSpanProbe{I} <: EpiBranch.AbstractIntervention
+    isolation::I
+    spans::Vector{Tuple{Float64, Float64}}
+end
+IsolationSpanProbe(isolation) = IsolationSpanProbe(isolation, Tuple{Float64, Float64}[])
+function EpiBranch.on_late_trace!(probe::IsolationSpanProbe, individual, state)
+    standing = EpiBranch.standing_effect(probe.isolation, individual)
+    push!(probe.spans, standing === nothing ? (Inf, Inf) : (standing[3], standing[4]))
+    return nothing
+end
+
+@testset "An isolation a late trace moves keeps the duration it was given" begin
+    tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
+    moved = 0
+    for seed in 1:40
+        isolation = Isolation(delay = 3.0, duration = (rng, person) -> 1 + 4 * rand(rng))
+        before, after = IsolationSpanProbe(isolation), IsolationSpanProbe(isolation)
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+            attributes = clinical_presentation(incubation_period = 0.2),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [tracing, before, isolation, after]
+        )
+        simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+        for (was, is) in zip(before.spans, after.spans)
+            is[1] < was[1] || continue
+            moved += 1
+            @test is[2] - is[1] ≈ was[2] - was[1]
+        end
+    end
+    @test moved > 0
 end
 
 # Sets an effect when a case settles and has a late trace to act on, but does
