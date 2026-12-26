@@ -292,6 +292,52 @@ passed in, not from `state`. Default: does nothing.
 on_infection_settled!(::AbstractIntervention, individual, state, rng) = nothing
 
 """
+    on_late_trace!(intervention, individual, state)
+
+Continuous-time models only: called for each contact a case offers to tracing
+whose own infection is already settled, which happens when they were infected
+before that case. It is also called for the infector a case is traced back to,
+and for the case itself when that infector's contacts are then traced.
+The trace may not have reached the person, and a later case can offer them
+again: a method reads what tracing has recorded on the person.
+
+`resolve_individual!` ran for the person before the trace. An intervention
+that acts on what a trace records acts on it here. [`Isolation`](@ref) moves
+the isolation of a person flagged with [`flag_for_isolation!`](@ref) to the
+flagged time where that is earlier and not yet past. A person traced before
+their own `resolve_individual!` runs is not passed here. An intervention that moves an effect here also
+defines [`standing_effect`](@ref EpiBranch.standing_effect). Default: does
+nothing.
+"""
+on_late_trace!(::AbstractIntervention, individual, state) = nothing
+
+"""
+    standing_effect(intervention, individual)
+
+The effect `intervention` has in force on `individual` that
+[`on_late_trace!`](@ref) may move, as a value
+[`reinstate_effect!`](@ref EpiBranch.reinstate_effect!) can put back, or
+`nothing` when there is none. [`Scheduled`](@ref) and the capacity wrappers
+read it before a late trace. When the schedule or the budget refuses the
+moved effect they undo it with [`reset!`](@ref EpiBranch.reset!) and put this
+one back, so that the trace does not cost the person what they had.
+
+An intervention whose `on_late_trace!` moves an effect defines this and
+`reinstate_effect!`. Without them these wrappers pass no late trace on for a
+person whose effect already stands. Default: `nothing`.
+"""
+standing_effect(::AbstractIntervention, individual) = nothing
+
+"""
+    reinstate_effect!(intervention, individual, state, effect)
+
+Put `effect` back on `individual`, as
+[`standing_effect`](@ref EpiBranch.standing_effect) returned it. Called only
+when no effect of `intervention` stands on the person. Default: does nothing.
+"""
+reinstate_effect!(::AbstractIntervention, individual, state, effect) = nothing
+
+"""
     reset!(intervention, individual)
 
 Undo this intervention's effect on a person. [`Scheduled`](@ref) calls it

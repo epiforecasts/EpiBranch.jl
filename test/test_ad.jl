@@ -1022,3 +1022,22 @@ end
     )
     @test ForwardDiff.derivative(routed, 3.0) ≈ ForwardDiff.derivative(network, 3.0)
 end
+
+@testset "a flag for isolation keeps a value the individual's time type cannot hold" begin
+    # A dual number on a `Float64` individual, as a closure that captures one
+    # hands to `FlagOnly`. Writing the flag does not convert it.
+    person = Individual(id = 1)
+    dual = ForwardDiff.Dual(4.0, 1.0)
+    EpiBranch.flag_for_isolation!(person, 5.0; until = 9.0)
+    EpiBranch.flag_for_isolation!(person, 4.0; delay = dual)
+    @test EpiBranch.traced_isolation_time(person) == 4.0
+    @test person.state[:_traced_isolation_windows] ==
+        [(5.0, 9.0, 0.0), (4.0, Inf, dual)]
+
+    # Flags the type can hold are stored in it, whatever they were given as.
+    plain = Individual(id = 2)
+    EpiBranch.flag_for_isolation!(plain, 3; until = 8, delay = 1 // 2)
+    @test plain.state[:_traced_isolation_windows] isa Vector{NTuple{3, Float64}}
+    @test EpiBranch._traced_isolation_at(plain, 2.0) == 3.5
+    @test EpiBranch.traced_isolation_until(plain) == 8.0
+end

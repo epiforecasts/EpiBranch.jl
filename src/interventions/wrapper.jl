@@ -80,6 +80,28 @@ removes_source(w::InterventionWrapper) = removes_source(wrapped_intervention(w))
 function on_infection_settled!(w::InterventionWrapper, ind, state, rng)
     return on_infection_settled!(wrapped_intervention(w), ind, state, rng)
 end
+function on_late_trace!(w::InterventionWrapper, ind, state)
+    return on_late_trace!(wrapped_intervention(w), ind, state)
+end
+standing_effect(w::InterventionWrapper, ind) = standing_effect(wrapped_intervention(w), ind)
+function reinstate_effect!(w::InterventionWrapper, ind, state, effect)
+    return reinstate_effect!(wrapped_intervention(w), ind, state, effect)
+end
+
+# A late trace under a wrapper that may refuse what the trace moves the
+# wrapped intervention's effect to. `refuse!` undoes the effect where the
+# wrapper does not admit it, and what stood before is then put back. An effect
+# the wrapped intervention cannot hand over to be put back is left alone.
+function _late_trace_or_keep!(forward, refuse!, w::InterventionWrapper, ind, state)
+    inner = wrapped_intervention(w)
+    standing = standing_effect(inner, ind)
+    standing === nothing && isfinite(intervention_time(inner, ind)) && return nothing
+    forward()
+    refuse!()
+    standing === nothing && return nothing
+    isfinite(intervention_time(inner, ind)) || reinstate_effect!(w, ind, state, standing)
+    return nothing
+end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end
