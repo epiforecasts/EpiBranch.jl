@@ -402,6 +402,8 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
+_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
 _can_contact(process, route::_RecordedContacts, from, to) =
     _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =

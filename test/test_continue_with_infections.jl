@@ -545,9 +545,11 @@ end
             before = infected_ids(state)
             people = individuals(state)
             rng = StableRNG(seed)
-            targets = collect(Iterators.take(
-                (ind.id for ind in people if !is_infected(ind)), 6
-            ))
+            targets = collect(
+                Iterators.take(
+                    (ind.id for ind in people if !is_infected(ind)), 6
+                )
+            )
             old = rand(rng, collect(before), 3)
             given = [
                 (id = targets[k], time = 2.0 + 0.1k, infector = old[k]) for k in 1:3
