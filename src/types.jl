@@ -83,18 +83,55 @@ function, so a new transmission model that defines it can use all of them:
 [`chain_size_distribution`](@ref).
 """
 function single_type_offspring(model::TransmissionModel)
-    hasproperty(model, :offspring) || throw(
-        ArgumentError(
-            "$(typeof(model)) has no `offspring` field — did you forget to specialise single_type_offspring for it?"
-        )
+    hasproperty(model, :offspring) || _refuse(
+        "$(typeof(model)) has no `offspring` field — did you forget to specialise single_type_offspring for it?"
     )
     off = model.offspring
-    off isa Function && throw(
-        ArgumentError(
-            "This function only works with single-type models (not multi-type function offspring)"
-        )
+    off isa Function && _refuse(
+        "This function only works with single-type models (not multi-type function offspring)"
     )
     return off
+end
+
+# `_refuse` throws an `ArgumentError` that says there is no closed form. While a
+# check runs its code inside `_closed_form_probe`, the error is also recorded, and
+# only a recorded error means "no". Any other error propagates. A caller that
+# handles the refusal sees the same `ArgumentError` inside a check as outside one.
+const _PROBE_KEY = :epibranch_closed_form_probe
+
+_probing_closed_form() = haskey(task_local_storage(), _PROBE_KEY)
+
+function _refuse(message::AbstractString)
+    err = ArgumentError(message)
+    _probing_closed_form() && push!(task_local_storage(_PROBE_KEY)::Vector{ArgumentError}, err)
+    throw(err)
+end
+
+# Whether `err` says that a distribution lacks a method which `mean`, `minimum` or
+# `maximum` needs. The distribution can sit inside another, such as a component of
+# a mixture, and the method can be another one: the mean of a censored law calls
+# `logpdf` on the law inside.
+_is_missing_method(err) =
+    err isa MethodError && any(a -> a isa Distribution, err.args)
+
+# Whether `err` says that a function has no method for a number type such as
+# `BigFloat` or a dual number. A `MethodError` on `Float64` or integer arguments
+# alone is a mistake in the code that made the call.
+_is_missing_number_method(err) =
+    err isa MethodError &&
+    any(a -> a isa Real && !(a isa Union{Integer, Float64}), err.args)
+
+function _closed_form_probe(f)
+    refusals = ArgumentError[]
+    return task_local_storage(_PROBE_KEY, refusals) do
+        try
+            f()
+            true
+        catch err
+            any(r -> r === err, refusals) || rethrow()
+            false
+        end
+    end
 end
 
 """
@@ -102,17 +139,17 @@ end
 
 Whether `single_type_offspring(model)` returns an offspring specification
 with a closed-form `chain_size_distribution` method, rather than
-`single_type_offspring` throwing or the offspring having no such method.
+`single_type_offspring` refusing or the offspring having no such method.
 `chain_size_distribution` and `loglikelihood(::ChainSizes, model)` check
 this before taking the analytical fast path, rather than each catching the
 errors `single_type_offspring` and `chain_size_distribution` throw for a
 multi-type/multi-window model or an offspring with no closed form.
 
 The default calls `single_type_offspring` and conservatively reports `false`
-(fall back to simulation) for anything it throws an `ArgumentError` or
-`MethodError` over, and likewise checks whether `chain_size_distribution`
-has a method for the result, so a custom `TransmissionModel` need not
-specialise this to get correct, if not always fastest, behaviour.
+(fall back to simulation) where it refuses, and likewise checks whether
+`chain_size_distribution` has a method for the result, so a custom
+`TransmissionModel` need not specialise this to get correct, if not always
+fastest, behaviour. Any other error from `single_type_offspring` propagates.
 
 This `hasmethod` check is on the offspring's type, not the particular
 instance: a [`GeneratingFunctionOffspring`](@ref) has the method whether or
@@ -121,13 +158,9 @@ still throw for one built from a bare generating function. The analytical
 fast paths check for a missing pmf before constructing the law.
 """
 @noinline function has_single_type_law(model::TransmissionModel)
-    try
-        off = single_type_offspring(model)
-        return hasmethod(chain_size_distribution, Tuple{typeof(off)})
-    catch e
-        (e isa ArgumentError || e isa MethodError) && return false
-        rethrow()
-    end
+    off = nothing
+    _closed_form_probe(() -> off = single_type_offspring(model)) || return false
+    return hasmethod(chain_size_distribution, Tuple{typeof(off)})
 end
 
 """

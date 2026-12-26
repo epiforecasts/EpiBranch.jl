@@ -517,6 +517,74 @@ end
         @test maximum(carried) > 40
     end
 
+    @testset "tracing at probability 1 reaches every infection from its infector" begin
+        traced = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        function from_infector(state, ids)
+            people = individuals(state)
+            return all(id -> people[id].parent_id in people[id].state[:tracers], ids)
+        end
+        for seed in 1:4
+            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            continue_with_infections!(
+                traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
+            )
+            during = infected_ids(state)
+            new = collect(setdiff(during, before))
+            @test !isempty(new)
+            @test from_infector(state, new)
+            simulate(traced, state; max_time = 7.0)
+            later = collect(setdiff(infected_ids(state), during))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+        # A case quarantined in the step has no contacts after its quarantine starts.
+        quarantined = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
+            ]
+        )
+        for seed in 1:4
+            state = simulate(quarantined; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            continue_with_infections!(
+                quarantined, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            )
+            placed = setdiff(infected_ids(state), before)
+            @test length(placed) == 4
+            simulate(quarantined, state; max_time = 5.0)
+            people = individuals(state)
+            kept = state.continuation.rts[1][2].kept
+            @test all(placed) do id
+                all(c -> c[2] <= people[id].state[:trace_time], get(kept, id, ()))
+            end
+        end
+        # A window that never closes is resumed without being redrawn.
+        open_window = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.3, population_size = 200);
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        for seed in 1:4
+            state = simulate(open_window; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            simulate(open_window, state; max_time = 5.0)
+            later = collect(setdiff(infected_ids(state), before))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+    end
+
     @testset "other blocks are refused" begin
         partial = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);

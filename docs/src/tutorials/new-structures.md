@@ -517,12 +517,12 @@ define one method:
 If a model only sometimes has a closed-form law (a multi-type or
 multi-window model, say, or a single-type offspring with no closed-form
 `chain_size_distribution` method), the default
-[`has_single_type_law`](@ref EpiBranch.has_single_type_law) already handles
-this: it calls `single_type_offspring` and reports `false` when that throws
-or when the result has no `chain_size_distribution` method, so
-`chain_size_distribution` and `loglikelihood(ChainSizes, model)` fall back
-to simulation. Specialise it only if there is a cheaper way to know,
-without calling `single_type_offspring`, that no law is available.
+[`has_single_type_law`](@ref EpiBranch.has_single_type_law) reports `false`
+when the result of `single_type_offspring` has no `chain_size_distribution`
+method, and `chain_size_distribution` and `loglikelihood(ChainSizes, model)`
+then fall back to simulation. An error thrown by your own
+`single_type_offspring` method reaches the user. If the method cannot return a
+law for some models, specialise `has_single_type_law` to return `false` for them.
 
 For **likelihoods** of data that do not go through the offspring
 distribution, define methods of `loglikelihood` directly.
