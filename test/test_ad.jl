@@ -829,7 +829,7 @@ if VERSION >= v"1.11"
     end
 end
 
-# Enzyme forward mode is wrong for non-constant globals; these are `const`.
+# Enzyme forward mode gives a wrong gradient for non-constant globals, so these are `const`.
 const ENZYME_FWD_CP = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2)
 const ENZYME_FWD_DURATION = Inf
 if VERSION >= v"1.11"
