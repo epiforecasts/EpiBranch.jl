@@ -138,8 +138,8 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
             kernel = Exponential(3.0)
         )
         @test w.name === :community
-        @test w.from === :infectious
-        @test w.until == (:recovered,)
+        @test w.window.from === :infectious
+        @test w.window.until == (:recovered,)
         @test w.reach === :community          # defaults to the route name
         @test w.contacts_from === :infection  # standing relationships by default
         @test !occursin("contacts_from", repr(w))
@@ -155,9 +155,9 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         # defaults: start derived from the progression, never censored, reach
         # follows the name
         d = RouteWindow(:household; kernel = Exponential(1.0), reach = [[2], [1]])
-        @test d.from === nothing
+        @test d.window.from === nothing
         @test occursin("from=nothing", repr(d))
-        @test d.until == ()
+        @test d.window.until == ()
         @test d.reach == [[2], [1]]
 
         # every route is removed by interventions; only `OnRoutes` narrows that
@@ -191,7 +191,7 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         @test_throws ArgumentError RouteWindow(:a; kernel = nothing, traceable = NaN)
         # the positional form validates too, so no construction path skips it
         @test_throws ArgumentError RouteWindow(
-            :a, nothing, (), nothing, :a,
+            :a, EpiBranch.InfectiousWindow(nothing, ()), nothing, :a,
             :infection, 2.0
         )
     end

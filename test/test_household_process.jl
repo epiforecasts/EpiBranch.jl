@@ -80,7 +80,7 @@ struct _MaskLessRule <: ConditionOn end
         @test length(m.household_of) == 9
         @test m.members[1] == [1, 2, 3]
         @test m.members[3] == [8, 9]
-        @test m.from === nothing              # window start derived from the progression
+        @test m.window.from === nothing              # window start derived from the progression
         @test isempty(introductions(m))
 
         @test household_members(m) == m.members

@@ -130,12 +130,11 @@ model = ModelSpec(HouseholdProcess([3, 4, 2], Weibull(1.5, 3.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct HouseholdProcess{K, I <: Tuple} <: FixedPopulationProcess
+struct HouseholdProcess{K, I <: Tuple, N} <: FixedPopulationProcess
     household_of::Vector{Int}        # household_of[i] = household id of individual i
     members::Vector{Vector{Int}}     # members[h] = individual ids in household h
     kernel::K                        # within-household contact interval (required)
-    from::Union{Symbol, Nothing}     # infectious-window start; nothing → derive from progression
-    until::Tuple                     # removal states that close the infectious window
+    window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
 end
 
@@ -164,7 +163,7 @@ function HouseholdProcess(
     end
 
     return HouseholdProcess(
-        household_of, members, _with_calendar(kernel, calendar), from, Tuple(until), intros
+        household_of, members, _with_calendar(kernel, calendar), InfectiousWindow(from, until), intros
     )
 end
 
@@ -197,7 +196,7 @@ supplies_contacts(::HouseholdProcess) = true
 function Base.show(io::IO, m::HouseholdProcess)
     n = length(m.household_of)
     nh = length(m.members)
-    from = m.from === nothing ? "" : ", from=:$(m.from)"
+    from = m.window.from === nothing ? "" : ", from=:$(m.window.from)"
     return print(
         io, "HouseholdProcess($nh households, $n individuals, ",
         "kernel=$(m.kernel isa Distribution ? nameof(typeof(m.kernel)) : "Function")",
