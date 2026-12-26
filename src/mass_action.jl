@@ -296,7 +296,8 @@ function resume_route!(m::MassAction, race, ri, old_max_time, traits, proposer =
             members, buffers.openings, infector_id, ri, old_max_time, T(Inf)
         )
         _propose_along!(
-            proposer, race, infector_id, opening_id, old_max_time, T(Inf), traits, false, ri
+            proposer, race, infector_id, opening_id, old_max_time, T(Inf), traits, false, ri,
+            true
         )
     end
     return nothing

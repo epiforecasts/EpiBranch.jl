@@ -1654,7 +1654,7 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         if proposes_own_contacts(route_targets)
             _propose_along!(
                 route_targets, race, infector_id, opening_id, open_t,
-                opening.close_t, traits, false, ri
+                opening.close_t, traits, false, ri, true
             )
         else
             _propose_after!(
@@ -2128,6 +2128,20 @@ function _pending_beyond(route_targets, race)
     return pending_beyond(route_targets, race.state, race.reinfects)
 end
 
+# Trace the contacts in `fresh` from their infector. They were drawn after the infector settled.
+function _trace_contacts_of!(state, interventions, pos, route, infector_id, fresh)
+    recorded = _recorded_contacts(route)
+    recorded === nothing && return nothing
+    any(traces_contacts, interventions) || return nothing
+    drawn = collect(fresh)
+    isempty(drawn) && return nothing
+    _walk_ring!(
+        state, individuals(state)[infector_id], interventions,
+        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos
+    )
+    return nothing
+end
+
 # Propose the infections one case's window on one route leads to. The default
 # asks the route for every susceptible target and its pair kernel, and draws one
 # contact per pair, keeping those inside the window. A route that finds its own
@@ -2137,7 +2151,8 @@ end
 # the processed/reinfects bookkeeping that every other route gets through
 # `_propose!` below.
 function _propose_along!(
-        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri
+        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri,
+        retrace = false
     ) where {R}
     if proposes_own_contacts(route_targets)
         live && throw(
@@ -2149,9 +2164,13 @@ function _propose_along!(
         window = close_t - open_t
         capped = !isfinite(window) && isfinite(race.max_time)
         capped && (close_t = nextfloat(race.max_time))
-        for (target_id, t) in propose_along(
-                route_targets, infector_id, race.state, open_t, close_t, capped, traits
-            )
+        proposed = propose_along(
+            route_targets, infector_id, race.state, open_t, close_t, capped, traits
+        )
+        retrace && _trace_contacts_of!(
+            race.state, race.interventions, race.pos, route_targets, infector_id, proposed
+        )
+        for (target_id, t) in proposed
             _propose_contact!(race, target_id, infector_id, opening_id, t)
         end
         return nothing

@@ -445,13 +445,15 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
+    all_ivs = Tuple(interventions(model))
+    positions = _member_positions(original.members)
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    # Tracing walks the contacts a route recorded as their infector settles, so
-    # it would miss an infection given afterwards.
+    # The contacts recorded before the pause run past it and have already been
+    # traced, so a given infection could keep the trace time of one of those.
     given && !isempty(infections) && route isa _RecordedContacts && throw(
         ArgumentError(
             "infections cannot be given as `(id, time, infector)` on a mass-action model " *
@@ -478,7 +480,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             filter!(c -> c[2] <= t0, contacts)
         end
     end
-    pos = _member_positions(1:length(people))
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
@@ -551,8 +552,13 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             for iv in Iterators.filter(traces_contacts, ivs)
                 reset!(iv, person)
             end
-            contacts = (id, _) -> id == infector ? ((target, event_time),) : get(route.kept, id, ())
-            _walk_ring!(state, source, ivs, contacts, pos)
+        end
+        # As in an uninterrupted race, the contact is recorded and traced before the
+        # case it infects settles, so the window of that case ends at its quarantine.
+        if route isa _RecordedContacts
+            contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+            push!(get!(route.kept, infector, valtype(route.kept)()), contact)
+            _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
         end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
@@ -576,11 +582,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                 )
             )
         else
-            # Tracing and ring vaccination read the contacts a route recorded.
-            route isa _RecordedContacts && push!(
-                get!(route.kept, individuals(state)[target].parent_id, valtype(route.kept)()),
-                (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
-            )
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
