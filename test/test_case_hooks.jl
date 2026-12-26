@@ -333,8 +333,10 @@ end
     cases = count(is_infected, individuals(state))
     @test cases > 200
     # Each proposal draws a duration: one when the case settles, and one for
-    # each flag that asks for an earlier time than any before it.
-    @test draws[] < 3 * cases
+    # each flag that asks for an earlier time than any before it, which is rare
+    # here. A flag proposed again without asking for an earlier time adds ten
+    # draws or more.
+    @test draws[] <= cases + 5
 end
 
 # Watches, ahead of the isolation, for a late flag that can still be met: one
