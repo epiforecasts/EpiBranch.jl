@@ -1,12 +1,17 @@
 name: Cache Cleanup
 
-# Every pull request saves Julia caches of its own, 0.5 to 1.7 GB per Julia
-# version. Open pull requests together exceed the repository's 10 GB cache
-# limit, and GitHub then evicts main's caches too, so jobs on main and on new
-# pull requests rebuild every dependency. This deletes a pull request's caches
-# once it is closed or merged.
+# The repository has 10 GB for caches, and GitHub evicts the least recently
+# used once it is full. Main's Julia caches are what every new pull request
+# starts from, so CI runs on pull requests only restore them and save none
+# (see `CI.yml`). That relies on an internal input of julia-actions/cache, so
+# this deletes any cache a pull request's CI run saved all the same, as soon
+# as the run finishes, and a pull request's remaining caches once it is closed
+# or merged.
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   pull_request:
     types: [closed]
 
@@ -14,7 +19,24 @@ permissions:
   actions: write
 
 jobs:
+  run-caches:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The Julia cache names end in the id of the run that saved them.
+      - name: Delete the caches the pull request's run saved
+        run: |
+          gh cache list --limit 100 --json id,key,ref \
+            --jq ".[] | select(.ref | startswith(\"refs/pull/\")) | select(.key | contains(\";run_id=$RUN;\")) | .id" |
+            xargs -r -n1 gh cache delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+
   cache-cleanup:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
