@@ -819,7 +819,7 @@ EpiBranch.state_pair_kernel
 EpiBranch.merge_stretches
 ```
 
-#### Community introductions
+#### Introductions from outside the model
 
 ```@docs
 EpiBranch.community_hazard_active
