@@ -685,6 +685,43 @@ end
                 @test isequal(outcome(branch), outcome(whole))
             end
         end
+        # So does one with a random trace delay, quarantine or follow-up, and one
+        # whose outbreak has ended by the pause with contacts still to trace.
+        symptomatic = OnSymptomOnset()
+        tracers = (
+            ContactTracing(
+                symptomatic, 0.7, Exponential(1.0), Quarantine(duration = Gamma(4.0, 2.0))
+            ),
+            ContactTracing(
+                symptomatic, 0.7, Exponential(1.0),
+                FlagOnly(probability = 0.6, delay = Exponential(1.0), follow_up = 21.0)
+            ),
+            ContactTracing(
+                probability = 0.7, delay = 1.0, action = Quarantine(duration = 14.0)
+            ),
+        )
+        ended = 0
+        for tracer in tracers
+            isolating = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.5, population_size = 200);
+                attributes = clinical_presentation(incubation_period = 1.0),
+                progression = recover(6.0),
+                interventions = [tracer, Isolation(delay = 1.0, duration = Inf)]
+            )
+            for seed in 1:20
+                whole = simulate(
+                    isolating; n_initial = 3, max_time = 8.0, rng = CommonRandomNumbers(seed)
+                )
+                state = simulate(
+                    isolating; n_initial = 3, max_time = 3.0, rng = CommonRandomNumbers(seed)
+                )
+                ended += state.extinct
+                simulate(isolating, state; max_time = 8.0)
+                @test isequal(outcome(state), outcome(whole))
+                @test state.extinct == whole.extinct
+            end
+        end
+        @test ended > 0
     end
 
     @testset "other blocks are refused" begin

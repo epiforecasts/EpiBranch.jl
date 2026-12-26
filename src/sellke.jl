@@ -1536,7 +1536,10 @@ function _finish_race!(
     for (_, route_targets) in rts
         _finish!(route_targets, race, stop_t, extinct, cut_by_max_time)
     end
-    if extinct || !cut_by_max_time
+    # An outbreak that has ended can still hold contacts after `stop_t` for a
+    # continued race to trace, so its queue is kept for that.
+    waiting = any(((_, route_targets),) -> _holds_later_contacts(route_targets), rts)
+    if !cut_by_max_time || (extinct && !waiting)
         race.state.continuation = nothing
         _return_buffers!(race.buffers)
     else
@@ -2137,10 +2140,12 @@ end
 # race. `_reach_later_contacts!` offers to tracing the contacts an earlier race
 # left after its own limit that this one reaches, and returns each infector
 # with those contacts and the people traced from them. `_drop_later_contacts!`
-# forgets those left when the contacts after the pause are drawn again.
+# forgets those left when the contacts after the pause are drawn again, and
+# `_holds_later_contacts` says whether any are left.
 _record_contacts!(route, infector_id, proposed, max_time) = proposed
 _reach_later_contacts!(route, race) = ()
 _drop_later_contacts!(route) = nothing
+_holds_later_contacts(route) = false
 
 # Offer the contacts this race reaches of cases an earlier one settled to
 # tracing and to the interventions' actions, as when a case settles.

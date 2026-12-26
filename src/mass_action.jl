@@ -230,6 +230,7 @@ function _reach_later_contacts!(r::_RecordedContacts, race)
 end
 
 _drop_later_contacts!(r::_RecordedContacts) = empty!(r.later)
+_holds_later_contacts(r::_RecordedContacts) = !isempty(r.later)
 
 # Source of a case's contacts for the race: nothing for a route that keeps none.
 _recorded_contacts(::Any) = nothing
