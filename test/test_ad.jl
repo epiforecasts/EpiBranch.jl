@@ -250,7 +250,7 @@ if VERSION >= v"1.11"
         simulated(R) = loglikelihood(
             ChainLengths(lengths_data),
             ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical);
-            n_sim = 20, rng = StableRNG(1)
+            n_runs = 20, rng = StableRNG(1)
         )
         @test_throws "estimated by simulation" DifferentiationInterface.gradient(
             simulated, enzyme_activity, [0.5]
@@ -277,7 +277,7 @@ if VERSION >= v"1.11"
                 BranchingProcess(Poisson(R[1]));
                 progression = [Reporting(delay = Dirac(0.0), probability = ind -> 0.7, from = :infection)]
             );
-            n_sim = 10
+            n_runs = 10
         )
         # Enzyme refuses it, with its own activity error before the clear one
         # now that the closed-form check no longer reads the process.
@@ -317,7 +317,7 @@ if VERSION >= v"1.11"
                 BranchingProcess(Poisson(x[1]), Exponential(5.0));
                 interventions = [iso, tracing], attributes = clinical
             )
-            return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
+            return loglikelihood(data, model; max_cases = 50, n_runs = 20, rng = StableRNG(1))
         end
         @test isfinite(simulated_loglik([0.8]))
         err = try
@@ -823,7 +823,7 @@ if VERSION >= v"1.11"
         simulated(R) = loglikelihood(
             ChainSizes(sizes_data),
             ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso]);
-            n_sim = 20, rng = StableRNG(1)
+            n_runs = 20, rng = StableRNG(1)
         )
         @test_throws ArgumentError DifferentiationInterface.gradient(simulated, enzyme, [0.5])
     end

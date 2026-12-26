@@ -172,7 +172,7 @@ function SimOpts(;
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing} = _DEFAULT_MAX_CASES,
+        max_cases::Union{Int, Nothing, NoCases} = _DEFAULT_MAX_CASES,
         max_generations::Union{Int, Nothing} = _DEFAULT_MAX_GENERATIONS,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -222,7 +222,7 @@ function SimOpts(;
         return SimOpts(count, n_initial !== nothing, ids, types, rules, times)
     end
     rules = AbstractStoppingRule[Extinction()]
-    max_cases !== nothing && push!(rules, MaxCases(max_cases))
+    max_cases isa Int && push!(rules, MaxCases(max_cases))
     max_generations !== nothing && push!(rules, MaxGenerations(max_generations))
     max_time !== nothing && push!(rules, MaxTime(Float64(max_time)))
     return SimOpts(count, n_initial !== nothing, ids, types, rules, times)
