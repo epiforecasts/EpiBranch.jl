@@ -601,9 +601,8 @@ function on_late_trace!(iso::Isolation, individual, state)
         return nothing
     end
     reset!(iso, individual)
+    # A wrapper that refuses the earlier time puts back what stood.
     _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
-    haskey(individual.state, :_isolation_handle) ||
-        reinstate_effect!(iso, individual, state, standing)
     return nothing
 end
 
