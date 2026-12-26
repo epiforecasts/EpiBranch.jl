@@ -439,7 +439,7 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
-# An upper bound on the uninfected people outside `at_risk` that infections in the step could expose.
+# An upper bound on the number of uninfected people outside `at_risk` exposed by infections in the step.
 function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
     seen = copy(at_risk)
     frontier = collect(at_risk)
