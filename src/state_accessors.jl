@@ -125,16 +125,25 @@ function flag_for_isolation!(
         ind::Individual{T}, time::Real; until::Real = Inf, delay::Real = 0.0
     ) where {T}
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    windows = get!(() -> Tuple{T, T, T}[], ind.state, :_traced_isolation_windows)
-    push!(windows::Vector{Tuple{T, T, T}}, (T(time), T(until), T(delay)))
+    windows = _isolation_flags(ind)
+    # Flags are kept in the individual's own time type, so that reading them
+    # needs no dispatch on each one. A value that type cannot hold, such as a
+    # dual number on a `Float64` individual, is kept as it is.
+    fits = promote_type(typeof(time), typeof(until), typeof(delay), T) === T
+    if windows === nothing
+        windows = fits ? Tuple{T, T, T}[] : Tuple{Real, Real, Real}[]
+        ind.state[:_traced_isolation_windows] = windows
+    elseif !fits && windows isa Vector{Tuple{T, T, T}}
+        windows = convert(Vector{Tuple{Real, Real, Real}}, windows)
+        ind.state[:_traced_isolation_windows] = windows
+    end
+    push!(windows, (time, until, delay))
     return nothing
 end
 
-# A person's flags as stored, in the individual's own time type so that
-# reading them needs no dispatch on each one.
 function _isolation_flags(ind::Individual{T}) where {T}
     return get(ind.state, :_traced_isolation_windows, nothing)::Union{
-        Nothing, Vector{Tuple{T, T, T}},
+        Nothing, Vector{Tuple{T, T, T}}, Vector{Tuple{Real, Real, Real}},
     }
 end
 
@@ -147,7 +156,7 @@ for `individual`, or `Inf` if there is none.
 function traced_isolation_until(ind::Individual{T}) where {T}
     windows = _isolation_flags(ind)
     windows === nothing && return T(Inf)
-    return maximum(w -> w[2], windows)
+    return T(maximum(w -> w[2], windows))
 end
 
 # The time a person with this onset is isolated through their flags: the
@@ -156,6 +165,9 @@ end
 function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
     windows = _isolation_flags(ind)
     windows === nothing && return T(max(traced_isolation_time(ind), onset))
+    return _earliest_flag(windows, onset, T)
+end
+function _earliest_flag(windows, onset, ::Type{T}) where {T}
     best = T(Inf)
     for (time, until, delay) in windows
         onset <= until && (best = min(best, T(max(time, onset) + delay)))
