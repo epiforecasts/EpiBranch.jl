@@ -1498,9 +1498,15 @@ interventions share this single risk-evaluation path."""
 function _risk_blocks(source, parent, contact, state, transmission_time)
     risks = _iter_risks(competing_risk(source, parent, contact, state))
     return _risks_block(
-        risks, parent, contact, state, transmission_time, nameof(typeof(source))
+        risks, parent, contact, state, transmission_time, _risk_source_name(source)
     )
 end
+
+# The name a source's risks are keyed by. A wrapper answers with the risks of
+# the intervention it wraps and takes its name, so an intervention draws the
+# same values with or without a schedule or a budget around it.
+_risk_source_name(source) = nameof(typeof(source))
+_risk_source_name(w::InterventionWrapper) = _risk_source_name(wrapped_intervention(w))
 
 # Where a risk's time or probability is drawn from. A number draws nothing,
 # and asks for no stream of its own.

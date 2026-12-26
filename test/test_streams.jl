@@ -29,10 +29,14 @@ function EpiBranch.competing_risk(::_DrawnReleaseRisk, parent, contact, state)
     )
 end
 
-# Draws a probability for each pair, too small ever to block.
+# Draws a time to start, a time to end and a probability for each pair, and
+# never blocks: the probability is too small.
 struct _NeverBlocks <: EpiBranch.AbstractIntervention end
 function EpiBranch.competing_risk(::_NeverBlocks, parent, contact, state)
-    return Risk(block_probability = Uniform(0.0, 1.0e-300))
+    return Risk(
+        event_time = Uniform(-2.0, -1.0), release_time = Uniform(1.0e6, 2.0e6),
+        block_probability = Uniform(0.0, 1.0e-300)
+    )
 end
 
 @testset "stream and CommonRandomNumbers" begin
@@ -221,10 +225,23 @@ end
             @test blocked > 0
         end
         # A source of another kind, listed first, draws for the same pairs.
+        for risk in (_DrawnRisk(), _DrawnEventRisk(), _DrawnReleaseRisk()), seed in 1:10
+            @test same(
+                risky_run((risk,), CommonRandomNumbers(seed)),
+                risky_run((_NeverBlocks(), risk), CommonRandomNumbers(seed))
+            )
+        end
+        # A wrapper that is always active draws what the intervention it wraps
+        # would.
+        leaky = Isolation(
+            delay = Exponential(2.0), duration = Inf, post_isolation_transmission = 0.4
+        )
         for seed in 1:10
             @test same(
-                risky_run((_DrawnRisk(),), CommonRandomNumbers(seed)),
-                risky_run((_NeverBlocks(), _DrawnRisk()), CommonRandomNumbers(seed))
+                risky_run((leaky,), CommonRandomNumbers(seed)),
+                risky_run(
+                    (Scheduled(leaky; start_time = -1.0),), CommonRandomNumbers(seed)
+                )
             )
         end
     end
