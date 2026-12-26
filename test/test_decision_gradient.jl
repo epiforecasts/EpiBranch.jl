@@ -294,6 +294,45 @@ end
         @test_throws ArgumentError decision_gradient(
             fixed_delay, [2.0], _infected; n_runs = 5, seed, n_initial = 1
         )
+        isolated = [
+            Isolation(delay = Exponential(4.0), duration = Inf),
+        ]
+        fixed_places = (
+            θ -> ModelSpec(
+                NetworkProcess(adj, Exponential(1.0)); progression = _recovery(θ[1])
+            ),
+            θ -> ModelSpec(
+                NetworkProcess(adj, Exponential(1.0)); progression = _recovery(Dirac(θ[1]))
+            ),
+            θ -> ModelSpec(
+                NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
+                attributes = clinical_presentation(incubation_period = Dirac(θ[1])),
+                interventions = [Isolation(delay = 0.0, duration = Inf)]
+            ),
+            θ -> ModelSpec(
+                NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
+                attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+                interventions = [
+                    isolated...,
+                    ContactTracing(OnSymptomOnset(), 0.8, θ[1], Quarantine(duration = 20.0)),
+                ]
+            ),
+            θ -> ModelSpec(
+                NetworkProcess(adj, Exponential(1.0)); progression = _recovery(6.0),
+                attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+                interventions = [
+                    isolated...,
+                    ContactTracing(
+                        OnSymptomOnset(), 0.8, Dirac(0.0), Quarantine(duration = θ[1])
+                    ),
+                ]
+            ),
+        )
+        for build in fixed_places
+            @test_throws ArgumentError decision_gradient(
+                build, [2.0], _infected; n_runs = 20, seed, n_initial = 1, max_cases = 12
+            )
+        end
     end
 
     @testset "a parameter in the law of a delay, with the outcome against a finite difference" begin
@@ -629,6 +668,54 @@ end
                 @test (outcome === contained ? 1 : -1) * r.gradient[1] > 0
                 @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
             end
+        end
+    end
+
+    @testset "the standard error grows with outbreak size, against a finite difference" begin
+        ring(n) = [
+            sort(unique([mod1(i - 2, n), mod1(i - 1, n), mod1(i + 1, n), mod1(i + 2, n), mod1(i + 7, n)]))
+                for i in 1:n
+        ]
+        vaccinated(n) = θ -> ModelSpec(
+            NetworkProcess(ring(n), Exponential(3.0)); progression = _recovery(4.0),
+            interventions = [MassVaccination(leaky_efficacy = θ[1], eligibility_time = 0.0)]
+        )
+        traced(n) = θ -> ModelSpec(
+            NetworkProcess(ring(n), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [
+                Isolation(delay = Exponential(4.0), duration = Inf),
+                ContactTracing(OnSymptomOnset(), θ[1], Dirac(0.0), Quarantine(duration = 20.0)),
+            ]
+        )
+        isolated(n) = θ -> ModelSpec(
+            NetworkProcess(ring(n), Exponential(1.0)); progression = _recovery(6.0),
+            attributes = clinical_presentation(incubation_period = Dirac(0.0)),
+            interventions = [Isolation(delay = Exponential(θ[1]), duration = Inf)]
+        )
+        n_runs = 1500
+        for (make, θ, h, with_containment) in (
+                (vaccinated, [0.75], 0.05, true), (traced, [0.5], 0.05, false),
+                (isolated, [2.0], 0.2, false),
+            )
+            spread = Float64[]
+            for n in (40, 160)
+                cap = n ÷ 4
+                contained(state) = containment_probability([state]; max_cases = cap).proportion
+                outcomes = with_containment ? (contained, _infected) : (_infected,)
+                fds = _fd_mean(
+                    make(n), θ, outcomes, 1, h; n_runs = 3000, seed = 500,
+                    n_initial = 1, max_cases = cap
+                )
+                for (outcome, fd) in zip(outcomes, fds)
+                    r = decision_gradient(
+                        make(n), θ, outcome; n_runs, seed, n_initial = 1, max_cases = cap
+                    )
+                    @test abs(r.gradient[1] - fd) < 4 * r.stderr[1] + 0.05 * abs(fd)
+                    outcome === _infected && push!(spread, r.stderr[1] * sqrt(n_runs))
+                end
+            end
+            @test spread[2] > 1.5 * spread[1]
         end
     end
 
