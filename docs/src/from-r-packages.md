@@ -160,7 +160,7 @@ vaccinated_state = simulate(vaccinated_spec; n_initial = 5, max_cases = 500, rng
 vaccinated_state.cumulative_cases
 ```
 
-The first suits a constant, unmodelled level of immunity. The second records who was vaccinated and lets you vary efficacy and timing, as in the [vaccination tutorial](tutorials/vaccination.md). In both, contacts who are protected appear in [`contacts`](@ref) with `infected = false`.
+The first suits a constant, unmodelled level of immunity. The second records who was vaccinated and lets you vary efficacy and timing, as in the [vaccine effects tutorial](tutorials/vaccine-effects.md). In both, contacts who are protected appear in [`contacts`](@ref) with `infected = false`.
 
 ### Contacts that are not always infected (simulist `prob_infection`)
 

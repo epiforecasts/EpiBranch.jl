@@ -1170,7 +1170,7 @@ The effect on infectiousness has its own method, [`EpiBranch.infectiousness_scal
 
 ### Protection that varies between people
 
-The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. A vaccine whose per-exposure protection is `1 - x` with `x ~ Beta(0.27, 0.49)` is `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccination.md) simulates it. It can then be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, since it has no law to integrate.
+The built-in effect takes a `Distribution` for `leaky_efficacy` and for `all_or_nothing_duration`, drawn once per person, and the likelihood integrates over it. For a vaccine with per-exposure protection `1 - x`, where `x ~ Beta(0.27, 0.49)`, use `leaky_efficacy = Beta(0.49, 0.27)`, the law of `1 - x`, which is a number between 0 and 1 for each person. The [vaccination tutorial](vaccine-effects.md) simulates it. It can then be fitted: [`pairwise_surv_loglik`](@ref) and `loglikelihood(data, model)` integrate over the Beta law by quadrature, and ForwardDiff differentiates the result in its parameters. A function `(rng, ind) -> ...` can be simulated but not fitted, because it has no law to integrate.
 
 ## Intervention actions
 

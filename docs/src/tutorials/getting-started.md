@@ -294,8 +294,13 @@ discarding the rest, and returns that one.
 - Interventions:
   - [Isolation and contact tracing](interventions.md): isolating cases and
     tracing and quarantining their contacts
-  - [Vaccination](vaccination.md): ring, mass and group vaccination, and
-    protecting contacts already exposed
+  - [Ring vaccination](ring-vaccination.md): vaccinating traced contacts
+  - [Mass and group vaccination](mass-vaccination.md): campaigns, dose
+    budgets and which models support them
+  - [Vaccine effects](vaccine-effects.md): what a dose does, and protecting
+    contacts already exposed
+  - [Dose schedules and refusal](dose-schedules.md): multi-dose schedules,
+    repeat visits and clustered refusal
 - [Clinical transitions](transitions.md): clinical progression from symptom
   onset to reporting, admission, and recovery or death
 - Transmission models:
