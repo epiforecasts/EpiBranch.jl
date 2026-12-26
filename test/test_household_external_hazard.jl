@@ -58,7 +58,7 @@
             b = simulate(per_person; rng = StableRNG(3))
             @test [i.infection_time for i in individuals(a)] ==
                 [i.infection_time for i in individuals(b)]
-            data = household_infections(a, shared)
+            data = infections(a, shared)
             @test loglikelihood(data, per_person) ≈ loglikelihood(data, shared)
         end
     end
@@ -72,8 +72,8 @@
             );
             progression = sir
         )
-        data = household_infections(simulate(model; rng = StableRNG(11)), model)
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        data = infections(simulate(model; rng = StableRNG(11)), model)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
         per_arm = [
             pairwise_surv_loglik_by_component(
                 Exponential(3.0), data, layout; external_hazard = a
@@ -100,7 +100,7 @@
         state = simulate(model; rng = StableRNG(5))
         @test any(is_infected, individuals(state)[1:4])
         @test !any(is_infected, individuals(state)[5:end])
-        data = household_infections(state, model)
+        data = infections(state, model)
         @test isfinite(loglikelihood(data, model))
     end
 
@@ -119,8 +119,8 @@
             );
             progression = sir
         )
-        data = household_infections(simulate(model; rng = StableRNG(17)), model)
-        layout = compile_household_pairs(data; external_hazard = 0.1)
+        data = infections(simulate(model; rng = StableRNG(17)), model)
+        layout = compile_contact_pairs(data; external_hazard = 0.1)
         g(θ) = pairwise_surv_loglik(
             Exponential(exp(θ[1])), data, layout; external_hazard = hazard(θ)
         )
@@ -173,7 +173,7 @@ end
             );
             progression = sir
         )
-        data = household_infections(simulate(shared; rng = StableRNG(7)), shared)
+        data = infections(simulate(shared; rng = StableRNG(7)), shared)
         @test loglikelihood(data, scheduled) ≈ loglikelihood(data, shared)
     end
 
@@ -189,7 +189,7 @@ end
         )
         state = simulate(model; rng = StableRNG(1))
         @test any(is_infected, individuals(state))
-        data = household_infections(state, model)
+        data = infections(state, model)
         @test isfinite(loglikelihood(data, model))
     end
 
@@ -205,8 +205,8 @@ end
                 );
                 progression = sir
             )
-            data = household_infections(simulate(model; rng = StableRNG(13)), model)
-            layout = compile_household_pairs(data; external_hazard = 0.1)
+            data = infections(simulate(model; rng = StableRNG(13)), model)
+            layout = compile_contact_pairs(data; external_hazard = 0.1)
             per_schedule = [
                 pairwise_surv_loglik_by_component(
                     Exponential(3.0), data, layout; external_hazard = s
@@ -226,7 +226,7 @@ end
         # households {1, 2} and {3}: 1 and 3 are simultaneous community index
         # cases, conditioned on; 1 is infectious over (0, 3] and 2 is never
         # infected, exposed to both the household kernel and the wider
-        # community's mass action. compile_household_pairs must build a layout
+        # community's mass action. compile_contact_pairs must build a layout
         # with explain_index = false for this source, because it has nothing
         # infectious before the first case to explain one, or loglikelihood
         # throws on every call.

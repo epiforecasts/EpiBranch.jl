@@ -260,9 +260,10 @@ stayed at their values after the previous infection. The draw is therefore an
 approximation to the natural process conditioned on the counts when the hazards
 rise a lot within the step (a person infected early adds contacts that make a
 later infection more likely), and it is closest for short steps. Returns a named
-tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazard
-of the group's contacts over the step, and `level` the count divided by it (`NaN`
-if nothing was at risk). Both have an entry for every group with a contact at
+tuple `(; level, hazard, at_risk)` of dictionaries by group: `hazard` is the summed hazard
+of the group's contacts over the step, `level` the count divided by it (`NaN`
+if nothing was at risk), and `at_risk` the number of people with a contact at risk
+in the step when it starts. All three have an entry for every group with a contact at
 risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
@@ -291,10 +292,12 @@ state = simulate(model; n_initial = 3, max_time = 4.0)
 
 Continue with the infections themselves, given as named tuples `(id, time, infector)`.
 They are applied in order of time, with the interventions due in between, and the same
-named tuple `(; level, hazard)` is returned, with the hazard of a group that has
+named tuple `(; level, hazard, at_risk)` is returned, with the hazard of a group that has
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
+On a mass-action model they cannot be given this way with an intervention that reads
+contacts, such as contact tracing or ring vaccination.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -436,6 +439,37 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
+# An upper bound on the number of uninfected people outside `at_risk` exposed by infections in the step.
+function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
+    seen = copy(at_risk)
+    frontier = collect(at_risk)
+    while !isempty(frontier)
+        v = pop!(frontier)
+        for u in _contacts(process.adjacency, v)
+            (u in seen || is_infected(peek[u])) && continue
+            push!(seen, u)
+            push!(frontier, u)
+        end
+    end
+    return length(seen) - length(at_risk)
+end
+
+function _people_exposed_later(process, route, peek, at_risk)
+    route = route isa _RecordedContacts ? route.route : route
+    reached = Set(route.group_of[v] for v in at_risk)
+    frontier = collect(reached)
+    while !isempty(frontier)
+        a = pop!(frontier)
+        for b in eachindex(route.groups)
+            (b in reached || route.rate[a, b] <= 0) && continue
+            push!(reached, b)
+            push!(frontier, b)
+        end
+    end
+    total = sum(count(id -> !is_infected(peek[id]), route.groups[b]) for b in reached; init = 0)
+    return max(total - length(at_risk), 0)
+end
+
 function _continue_step!(
         model, process::FixedPopulationProcess, state::SimulationState, infections, t1,
         t0, group
@@ -446,11 +480,22 @@ function _continue_step!(
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
+    all_ivs = Tuple(interventions(model))
+    positions = _member_positions(original.members)
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
+    # The contacts recorded before the pause run past it and have already been
+    # traced, so a given infection could keep the trace time of one of those.
+    given && !isempty(infections) && route isa _RecordedContacts && throw(
+        ArgumentError(
+            "infections cannot be given as `(id, time, infector)` on a mass-action model " *
+                "whose interventions read contacts, such as contact tracing or ring " *
+                "vaccination: they would not be traced from their infectors"
+        )
+    )
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
@@ -482,6 +527,28 @@ function _continue_step!(
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
+    at_risk = Dict{Any, Set{Int}}()
+    for gp in values(store), p in gp.pairs
+        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t0) || continue
+        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
+        union!(get!(() -> Set{Int}(), at_risk, p.group), ids)
+    end
+    if !given
+        short = [g for (g, r) in counts if r > length(get(at_risk, g, Set{Int}()))]
+        if !isempty(short)
+            all_ids = union!(Set{Int}(), values(at_risk)...)
+            extra = _people_exposed_later(process, route, people, all_ids)
+            for g in short
+                available = length(get(at_risk, g, Set{Int}())) + extra
+                counts[g] > available && throw(
+                    ArgumentError(
+                        "$(counts[g]) infections were asked in group $(repr(g)), but at most " *
+                            "$available people there can be reached in the step"
+                    )
+                )
+            end
+        end
+    end
     next = 1
     while given ? next <= length(order) : any(>(0), values(remaining))
         if given
@@ -529,6 +596,13 @@ function _continue_step!(
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
+        # As in an uninterrupted race, the contact is recorded and traced before the
+        # case it infects settles, so the window of that case ends at its quarantine.
+        if route isa _RecordedContacts
+            contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
+            push!(get!(route.kept, infector, valtype(route.kept)()), contact)
+            _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
+        end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild
@@ -551,11 +625,6 @@ function _continue_step!(
                 )
             )
         else
-            # Tracing and ring vaccination read the contacts a route recorded.
-            route isa _RecordedContacts && push!(
-                get!(route.kept, individuals(state)[target].parent_id, valtype(route.kept)()),
-                (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
-            )
             push!(infectors, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
@@ -583,10 +652,10 @@ function _continue_step!(
     _compact_openings!(c.buffers.openings, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
-        map(fieldnames(_RaceContinuation)) do name
-            name in (:rts, :watches, :projections) ? getfield(original, name) :
-                name === :transmission ? _StepMarker(unwrapped, infectors) : getfield(c, name)
-        end...
+        original.rts, c.members, c.contacts, c.introduction,
+        original.watches, original.projections, c.max_generation, c.stopping_rules,
+        c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
+        c.interventions, _StepMarker(unwrapped, infectors), c.introduced
     )
     # A group left out of the counts whose pending contacts all open after the
     # step was never at risk in it.
@@ -594,7 +663,8 @@ function _continue_step!(
     level = Dict{Any, Float64}(
         g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard
     )
-    return (; level, hazard)
+    at_risk = Dict{Any, Int}(g => length(get(at_risk, g, ())) for g in keys(hazard))
+    return (; level, hazard, at_risk)
 end
 
 # Keep one opening, the earliest, per open infector and route.

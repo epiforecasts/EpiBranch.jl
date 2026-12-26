@@ -81,7 +81,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         levels = continue_with_infections!(
             tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
         )
-        @test levels[:all] > 0
+        @test levels.level[:all] > 0
         route = state.continuation.rts[1][2]
         for ind in individuals(state)
             is_infected(ind) && ind.id ∉ before || continue
@@ -89,6 +89,21 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
         end
         @test state.continuation.max_time == 4.0
+
+        # Tracing would miss infections passed in themselves, so they are refused.
+        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        target = findfirst(ind -> !is_infected(ind), individuals(state))
+        @test_throws "would not be traced" continue_with_infections!(
+            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
+        )
+        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
+        @test state.continuation.max_time == 3.0
+        # A step in which nobody was infected leaves nothing to trace.
+        none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
+        continue_with_infections!(tracing, state, none; max_time = 3.4)
+        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
+        @test state.continuation.max_time == 3.4
     end
 
     @testset "the level is the count over the summed hazard" begin
@@ -502,6 +517,74 @@ end
         @test maximum(carried) > 40
     end
 
+    @testset "tracing at probability 1 reaches every infection from its infector" begin
+        traced = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        function from_infector(state, ids)
+            people = individuals(state)
+            return all(id -> people[id].parent_id in people[id].state[:tracers], ids)
+        end
+        for seed in 1:4
+            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            continue_with_infections!(
+                traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
+            )
+            during = infected_ids(state)
+            new = collect(setdiff(during, before))
+            @test !isempty(new)
+            @test from_infector(state, new)
+            simulate(traced, state; max_time = 7.0)
+            later = collect(setdiff(infected_ids(state), during))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+        # A case quarantined in the step has no contacts after its quarantine starts.
+        quarantined = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
+            ]
+        )
+        for seed in 1:4
+            state = simulate(quarantined; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            continue_with_infections!(
+                quarantined, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            )
+            placed = setdiff(infected_ids(state), before)
+            @test length(placed) == 4
+            simulate(quarantined, state; max_time = 5.0)
+            people = individuals(state)
+            kept = state.continuation.rts[1][2].kept
+            @test all(placed) do id
+                all(c -> c[2] <= people[id].state[:trace_time], get(kept, id, ()))
+            end
+        end
+        # A window that never closes is resumed without being redrawn.
+        open_window = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.3, population_size = 200);
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        for seed in 1:4
+            state = simulate(open_window; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            simulate(open_window, state; max_time = 5.0)
+            later = collect(setdiff(infected_ids(state), before))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+    end
+
     @testset "other blocks are refused" begin
         partial = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
@@ -755,4 +838,72 @@ end
     n0 = count(is_infected, individuals(state))
     continue_with_infections!(model, state, Dict(1 => 40); max_time = 5.0, group = person -> 1)
     @test count(is_infected, individuals(state)) == n0 + 40
+end
+
+@testset "continue_with_infections! refuses a count above the people at risk at once" begin
+    n = 2000
+    adjacency = [i == 1 ? collect(2:6) : (i <= 6 ? [1] : Int[]) for i in 1:n]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 30.0, terminal = true)]
+    )
+    paused() = simulate(model; initial_cases = [1], max_time = 1.0, rng = StableRNG(1))
+    state = paused()
+    open = 5 - (state.cumulative_cases - 1)
+    @test_throws ArgumentError continue_with_infections!(
+        model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
+    )
+    err = try
+        continue_with_infections!(
+            model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
+        )
+    catch e
+        e
+    end
+    @test occursin("at most $open", err.msg)
+    @test state.cumulative_cases == paused().cumulative_cases
+
+    result = continue_with_infections!(
+        model, state, Dict(:all => open); max_time = 2.0, group = Returns(:all)
+    )
+    @test result.at_risk == Dict(:all => open)
+    @test keys(result.at_risk) == keys(result.hazard)
+
+    chain = [i == 1 ? [2] : (i == 2 ? [1, 3] : (i == 3 ? [2] : Int[])) for i in 1:n]
+    chained = ModelSpec(
+        NetworkProcess(chain, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 30.0, terminal = true)]
+    )
+    cstate = simulate(chained; initial_cases = [1], max_time = 1.0, rng = StableRNG(3))
+    result = continue_with_infections!(
+        chained, cstate, Dict(:all => 2); max_time = 40.0, group = Returns(:all)
+    )
+    @test result.at_risk == Dict(:all => 1)
+end
+
+@testset "continue_with_infections! refuses a count above the people at risk under mass action" begin
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.6, population_size = 30);
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    group_of(ind) = ind.id <= 10 ? :a : :b
+    state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(2))
+    cases = state.cumulative_cases
+    err = try
+        continue_with_infections!(
+            model, state, Dict(:a => 11); max_time = 2.0, group = group_of
+        )
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("group :a", err.msg)
+    @test state.cumulative_cases == cases
+
+    result = continue_with_infections!(
+        model, state, Dict(:a => 2, :b => 2); max_time = 2.0, group = group_of
+    )
+    @test result.at_risk[:a] <= 10
+    @test result.at_risk[:b] <= 20
+    @test keys(result.at_risk) == keys(result.hazard)
 end

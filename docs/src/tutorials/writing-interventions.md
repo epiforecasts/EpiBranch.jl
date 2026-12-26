@@ -86,7 +86,7 @@ many people each case infects](@ref).
 | `competing_risk(iv, parent, contact, state)` | Per infector–contact pair, after the infector's own hooks, when the simulation reaches each potential infection, in order of infection time | The infector and one contact | `nothing`, one [`Risk`](@ref), or a collection of them (a tuple, or any indexable iterable such as a vector) for an intervention that blocks transmission in more than one way |
 | `traces_contacts(iv)` | Whenever a model decides whether to collect a case's contacts at all | Nothing | `true` if this intervention traces. The default is `true` for a type with a `trace_contacts!` method of its own; you need not write it |
 | `traces_source(iv)` | Whenever the simulation decides whether to make the second, backward `trace_contacts!` call | Nothing | `true` if this intervention traces a case back to its own infector. Default `false`; [`SourceTracing`](@ref) declares it, since this is not inferred the way `traces_contacts` is |
-| `removes_source(iv)` | After the backward `trace_contacts!` call, when the simulation decides whether to trace forward again from the infector | Nothing | `Bool`: whether the backward call can remove the infector, so that a rule such as `OnIsolation()` now makes it eligible to trace forward. Default `true`; declare `false` if it never removes the infector. [`SourceTracing`](@ref) answers `false` for a `FlagOnly` or `RecordOnly` action. A wrapper asks the intervention it wraps |
+| `removes_source(iv)` | After the backward `trace_contacts!` call, when the simulation decides whether to trace forward again from the infector | Nothing | `Bool`: whether the backward call can remove the infector, so that a rule such as `OnIsolation()` now makes it eligible to trace forward. Default `true`; declare `false` if it never removes the infector. [`SourceTracing`](@ref) asks its action, and `removes_source(::MyAction) = false` says an action of your own removes nobody, as `FlagOnly` and `RecordOnly` do. A wrapper asks the intervention it wraps |
 | `gates_on_population_clock(iv)` | When a household branching process (`household_offspring`) is built | Nothing | `Bool`: whether the intervention's effect depends on the population's clock or case count, as [`Scheduled`](@ref), [`CapacityConstrained`](@ref) and [`HeldCapacity`](@ref) do. A model with no such clock refuses an intervention that answers `true`. Default `true`; declare `false` for a type that uses neither. A wrapper asks the intervention it wraps |
 | `action_candidates(iv, state, current, traced, is_pending, members, contacts)` | Once per case, for an intervention with an `intervention_actions` method, to choose its candidates | The settled case, the people tracing reached from it (or `nothing`), `is_pending(id)` to ask whether a person is not yet settled, the ids of everyone in the run and the model's contacts | A vector of candidates. The default is the case and the contacts it can still reach; [`GroupVaccination`](@ref) defines its own method that offers the members of the group of the case, and [`RingVaccination`](@ref) also offers the contacts tracing reached that have already settled. An intervention that can reach anyone not yet settled iterates over `members`, which costs time proportional to the size of the run for each case |
 | `acts_on_population(iv)` | Once, before the simulation processes any case, and for each contact a branching process creates | Nothing | `Bool`: whether this intervention's actions belong to the whole population rather than a case's contacts or group, so `intervention_actions` is called once, upfront, with every member. Default `false`; [`MassVaccination`](@ref) declares it |
@@ -103,8 +103,11 @@ many people each case infects](@ref).
 | `standing_block(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false` |
 | `may_lapse(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false`. A wrapper that can lift a block, such as a seasonal closure, returns `true`; `Scheduled` does and the rest of the wrappers forward it |
 | `prevents_contact(iv)` | Every built-in model, when an infection the intervention blocks is decided: whether the contact is kept or dropped | Nothing | `Bool`: whether a contact this intervention blocks never happened, so is left out of [`contacts`](@ref) and out of the reach of tracing. Default `false`; [`Isolation`](@ref) and [`Quarantine`](@ref) default to `true` and take it as a keyword |
-| `analytic_offspring_effect(iv, offspring)`, `analytic_offspring_effect(iv, offspring, spec)` | When an analytical function such as [`extinction_probability`](@ref) is called on a `ModelSpec` holding the intervention | The offspring distribution without the intervention (the three-argument form also receives the `ModelSpec`, for an effect that needs more than the offspring law) | The offspring distribution a case has under the intervention. Without a method of either arity the function stops with an error |
-| `analytic_asymptomatic_share(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`. Default `0.0`; a vaccine with a non-zero `symptomatic` entry in its `disease_efficacy` (also inside a wrapper) is refused with an error. [`MassVaccination`](@ref) defines it |
+| `analytic_offspring_effect(iv, offspring)`, `analytic_offspring_effect(iv, offspring, spec)` | When an analytical function such as [`extinction_probability`](@ref) is called on a `ModelSpec` holding the intervention | The offspring distribution without the intervention (the three-argument form also receives the `ModelSpec`, for an effect that needs more than the offspring law) | The offspring distribution a case has under the intervention, or `nothing` if it has no closed form for these settings. With `nothing`, or without a method of either arity, the function stops with an error |
+| `analytic_asymptomatic_share(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | The share of cases the intervention makes asymptomatic, on top of `prob_asymptomatic`, or `nothing` if it has no closed form for these settings. Default `0.0`; an intervention for which `removes_onsets` is `true` (also inside a wrapper) is refused with an error. [`MassVaccination`](@ref) defines it |
+| `removes_onsets(iv)` | When the closed form of [`Isolation`](@ref) is used on a `ModelSpec` holding the intervention | Nothing | `Bool`: whether the intervention can leave a case with no symptom onset. Default `false`; a vaccine answers `true` for a non-zero `symptomatic` entry in its `disease_efficacy`. The closed form refuses such an intervention unless it defines `analytic_asymptomatic_share` |
+| `required_transitions(iv)` | Once per intervention, when a `ModelSpec` is built | Nothing | A tuple of the transitions the `progression` must hold for the intervention to act: types such as `Testing`, or pairs such as `Testing => :pcr` for the step with that `name`. Default `()`; a model without one is an `ArgumentError`. [`Isolation`](@ref) combines the answer of its trigger with `Testing` when its `test_sensitivity` is a `Testing` step |
+| `trait_components(iv)` | Once per intervention, when a `ModelSpec` is built | Nothing | A tuple of the parts whose own hooks answer the inferred traits (`traces_contacts` and the others) for the intervention. Default `()`; a wrapper returns what it wraps and `ContactTracing` and `SourceTracing` their action. Define it for an intervention that holds a `TraceAction` or another part of its own |
 
 `analytic_offspring_effect` is for the rare intervention whose effect on the
 offspring distribution is exact in closed form. One that cuts every case's R
@@ -126,6 +129,30 @@ closed form). [`extinction_probability`](@ref),
 holds an intervention with no method of either arity, and their error points
 to simulating the model instead. The border closure from [Extending
 EpiBranch](@ref "A custom intervention: closing a border") is one of these.
+
+An effect can be exact for some settings only. Return `nothing` for the others:
+
+```julia
+struct PartialClosure <: EpiBranch.AbstractIntervention
+    start_time::Float64
+    reduction::Float64
+end
+
+function EpiBranch.competing_risk(iv::PartialClosure, parent, contact, state)
+    return Risk(event_time = iv.start_time, block_probability = iv.reduction)
+end
+
+function EpiBranch.analytic_offspring_effect(iv::PartialClosure, offspring)
+    iv.start_time <= 0 || return nothing    # exact only if closed throughout
+    return scale_distribution(offspring, 1 - iv.reduction)
+end
+```
+
+[`chain_size_distribution`](@ref) and the chain-size and chain-length
+likelihoods then simulate, where the closure acts through its `competing_risk`
+method, and [`extinction_probability`](@ref) and the other
+analytical functions stop with an error that names the intervention. An error
+thrown by the method, an `ArgumentError` included, reaches the user.
 
 The [`AbstractIntervention`](@ref) docstring and the
 [Extension reference](@ref "Continuous-time models: further details") have the
@@ -1129,7 +1156,7 @@ household_model(effect) = ModelSpec(
 )
 outbreak = household_model(titre)
 state = simulate(outbreak; rng = StableRNG(1))
-data = household_infections(state, outbreak)
+data = infections(state, outbreak)
 no_protection = TitreEffect(LogNormal(-20.0, 0.5), 30.0, 1.0)
 (
     simulated = round(loglikelihood(data, outbreak), digits = 1),

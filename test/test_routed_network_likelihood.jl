@@ -26,7 +26,7 @@ function _routed_adjacency(nh, hs, k = 2)
 end
 
 @testset "RoutedNetwork likelihood" begin
-    @testset "routed_network_infections reads one window per route" begin
+    @testset "infections reads one window per route" begin
         hh, comm = _routed_adjacency(20, 4)
         windows = [
             RouteWindow(:household; until = (:recovered,), kernel = Weibull(1.5, 4.0), reach = hh),
@@ -34,9 +34,9 @@ end
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
         state = simulate(m; n_initial = 2, rng = StableRNG(1))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
 
-        @test data isa RoutedNetworkInfections
+        @test data isa RoutedInfections
         @test data isa InfectionLayer
         @test length(data) == 80
         @test data.route_names == [:household, :community]
@@ -60,7 +60,7 @@ end
         ]
         process = RoutedNetwork(windows)
         m = ModelSpec(process; progression = _sir(8.0))
-        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
 
         direct = pairwise_surv_loglik(windows, data)
         @test isfinite(direct)
@@ -87,7 +87,7 @@ end
         ]
         process = RoutedNetwork(windows)
         m = ModelSpec(process; progression = _sir(8.0))
-        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(11)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(11)), m)
 
         direct = pairwise_surv_loglik(windows, data)
         @test isfinite(direct)
@@ -101,7 +101,7 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
-        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
         cut = [
             RouteWindow(
                 :household; until = (:recovered,),
@@ -130,7 +130,7 @@ end
         b = simulate(per_node; rng = StableRNG(4))
         @test [i.infection_time for i in individuals(a)] ==
             [i.infection_time for i in individuals(b)]
-        data = routed_network_infections(a, shared)
+        data = infections(a, shared)
         @test loglikelihood(data, per_node) ≈ loglikelihood(data, shared)
         # a node without a community hazard has no external term
         silent = [0.0; fill(0.01, 119)]
@@ -153,7 +153,7 @@ end
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
         state = simulate(m; n_initial = 5, rng = StableRNG(3))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
         @test count(!isnan, data.infection_time) > 300
 
         g(θ) = pairwise_surv_loglik(
@@ -192,7 +192,7 @@ end
             interventions = [iso], attributes = clinical
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(4))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
         @test haskey(data.host_times, EpiBranch.REMOVAL_STRETCHES_KEY)
         @test any(!ismissing, data.host_times[EpiBranch.REMOVAL_STRETCHES_KEY])
         # a lapsing isolation never permanently closes a window; the stretch it
@@ -234,7 +234,7 @@ end
                 RoutedNetwork(windows); progression = _sir(10.0),
                 interventions = [OnRoutes(iso, (:community,))], attributes = clinical
             )
-            data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
+            data = infections(simulate(m; n_initial = 3, rng = StableRNG(4)), m)
             @test_throws ArgumentError loglikelihood(data, m)
         end
     end
@@ -304,11 +304,11 @@ end
             interventions = [iso], attributes = clinical
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(4))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
         @test haskey(data.host_times, LEAKY)
         @test any(!ismissing, data.host_times[LEAKY])
 
-        stripped = RoutedNetworkInfections(
+        stripped = RoutedInfections(
             data.route_names, data.contacts, data.infectious_time, data.removal_time,
             data.infection_time, data.is_index;
             community_end = data.community_end, followup_end = data.followup_end,
@@ -328,18 +328,18 @@ end
         hh, comm = _routed_adjacency(5, 4)
         n = length(hh)
         ok = [[0.0 for _ in 1:n], [0.0 for _ in 1:n]]
-        @test_throws ArgumentError RoutedNetworkInfections(
+        @test_throws ArgumentError RoutedInfections(
             [:household], [hh, comm], ok, ok, ok[1], falses(n)
         )
-        @test_throws ArgumentError RoutedNetworkInfections(
+        @test_throws ArgumentError RoutedInfections(
             [:household, :community], [hh, comm], ok, ok, [0.0], falses(n)
         )
-        @test_throws ArgumentError RoutedNetworkInfections(
+        @test_throws ArgumentError RoutedInfections(
             [:household, :community], [hh, hh[1:(end - 1)]], ok, ok, ok[1], falses(n)
         )
         out_of_range = [copy(c) for c in hh]
         push!(out_of_range[1], n + 1)
-        @test_throws ArgumentError RoutedNetworkInfections(
+        @test_throws ArgumentError RoutedInfections(
             [:household, :community], [out_of_range, comm], ok, ok, ok[1], falses(n)
         )
     end
@@ -355,7 +355,7 @@ end
             RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
-        make_data(t2) = RoutedNetworkInfections(
+        make_data(t2) = RoutedInfections(
             [:household, :community], [empty_contacts, empty_contacts],
             [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
             [0.0, t2], [true, false]; community_end = 5.0
@@ -392,8 +392,8 @@ end
             [[0.0, NaN], [0.0, NaN]], [[3.0, Inf], [3.0, Inf]],
             [0.0, 3.0], [true, false],
         )
-        plain = RoutedNetworkInfections(args...; community_end = 5.0)
-        seeded = RoutedNetworkInfections(args...; community_end = 5.0, seeded = [false, true])
+        plain = RoutedInfections(args...; community_end = 5.0)
+        seeded = RoutedInfections(args...; community_end = 5.0, seeded = [false, true])
         @test !any(EpiBranch.seeded_hosts(plain))
         @test EpiBranch.seeded_hosts(seeded) == [false, true]
         hazard = RoutedMassActionHazard(
@@ -402,7 +402,7 @@ end
         # a seeded host is taken as given and adds no term
         @test pairwise_surv_loglik(windows, seeded; external_hazard = hazard) >
             pairwise_surv_loglik(windows, plain; external_hazard = hazard)
-        @test_throws ArgumentError RoutedNetworkInfections(args...; seeded = [true])
+        @test_throws ArgumentError RoutedInfections(args...; seeded = [true])
     end
 
     @testset "RoutedMassActionHazard rejected as a process's own external_hazard" begin
@@ -426,9 +426,9 @@ end
         @test_throws ArgumentError simulate(m; rng = StableRNG(1))
     end
 
-    @testset "routed_network_infections rejects a route that proposes its own contacts" begin
+    @testset "infections rejects a route that proposes its own contacts" begin
         # a route for which `reach` proposes its own contacts has nothing for
-        # `routed_network_infections` to read as a fixed adjacency list;
+        # `infections` to read as a fixed adjacency list;
         # caught here with a clear message rather than left to fail inside
         # `_route_kernel` once the likelihood tries to call a `nothing` kernel.
         n = 10
@@ -440,7 +440,7 @@ end
         ]
         m = ModelSpec(RoutedNetwork(windows; n = n); progression = _sir(8.0))
         state = simulate(m; n_initial = 2, rng = StableRNG(1))
-        @test_throws ArgumentError routed_network_infections(state, m)
+        @test_throws ArgumentError infections(state, m)
     end
 
     @testset "RoutedMassActionHazard reads only its own route's windows" begin
@@ -455,7 +455,7 @@ end
             RouteWindow(:household; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(1.0), reach = empty_contacts),
         ]
-        data = RoutedNetworkInfections(
+        data = RoutedInfections(
             [:household, :community], [empty_contacts, empty_contacts],
             [[0.0, NaN], [0.0, NaN]], [[10.0, Inf], [1.0, Inf]],
             [0.0, 5.0], [true, false]; community_end = 10.0
@@ -486,7 +486,7 @@ end
                 interventions = [ct, rv]
             )
             state = simulate(m; n_initial = 2, rng = StableRNG(5))
-            data = routed_network_infections(state, m)
+            data = infections(state, m)
             @test any(!ismissing, data.host_times.immunity_time)
 
             explicit = pairwise_surv_loglik(
@@ -508,7 +508,7 @@ end
                 interventions = [ct, rv]
             )
             state = simulate(m; n_initial = 2, rng = StableRNG(6))
-            data = routed_network_infections(state, m)
+            data = infections(state, m)
             explicit = pairwise_surv_loglik(
                 windows, data; susceptibility = EpiBranch.vaccine_effect(rv)
             )
@@ -517,7 +517,7 @@ end
         end
 
         @testset "a single route matches NetworkProcess with the same vaccination" begin
-            # A single-route `RoutedNetworkInfections` has exactly the columns
+            # A single-route `RoutedInfections` has exactly the columns
             # a `NetworkInfections` over the same adjacency does, so the two
             # likelihoods must agree on the same recorded outbreak and vaccine
             # effect, regardless of how each simulator arrived at it.
@@ -529,7 +529,7 @@ end
                 progression = _sir(8.0), attributes = clinical, interventions = [ct, rv]
             )
             state = simulate(routed_m; n_initial = 2, rng = StableRNG(7))
-            routed_data = routed_network_infections(state, routed_m)
+            routed_data = infections(state, routed_m)
 
             plain_m = ModelSpec(
                 NetworkProcess(adj, k; until = (:recovered,));
@@ -551,7 +551,7 @@ end
                 interventions = [ct, rv]
             )
             state = simulate(m; n_initial = 2, rng = StableRNG(8))
-            data = routed_network_infections(state, m)
+            data = infections(state, m)
             @test_throws ArgumentError loglikelihood(data, m)
         end
 
@@ -568,7 +568,7 @@ end
                 interventions = [ct, rv]
             )
             state = simulate(m; n_initial = 5, rng = StableRNG(9))
-            data = routed_network_infections(state, m)
+            data = infections(state, m)
             @test any(!ismissing, data.host_times.immunity_time)
 
             logit(p) = log(p / (1 - p))
@@ -606,7 +606,7 @@ end
                 interventions = [ct, rv, iso]
             )
             state = simulate(m; n_initial = 5, rng = StableRNG(10))
-            data = routed_network_infections(state, m)
+            data = infections(state, m)
             @test any(!ismissing, data.host_times.immunity_time)
             @test haskey(data.host_times, EpiBranch.REMOVAL_STRETCHES_KEY)
 
@@ -626,7 +626,7 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(exp(θ[2])), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows([log(3.0), log(10.0)])); progression = _sir(8.0))
-        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(6)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(6)), m)
 
         f(θ) = pairwise_surv_loglik(windows(θ), data)
         x = [log(3.0), log(10.0)]
@@ -653,7 +653,7 @@ end
             attributes = clinical, interventions = [ct, rv]
         )
         state = simulate(m; n_initial = 3, rng = StableRNG(6))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
         @test any(!ismissing, data.host_times.immunity_time)
 
         f(θ) = pairwise_surv_loglik(
@@ -690,7 +690,7 @@ end
             progression = _sir(10.0), attributes = clinical, interventions = [ct, rv, iso]
         )
         state = simulate(m; n_initial = 5, rng = StableRNG(10))
-        data = routed_network_infections(state, m)
+        data = infections(state, m)
         @test any(!ismissing, data.host_times.immunity_time)
 
         f(θ) = pairwise_surv_loglik(
@@ -712,7 +712,7 @@ end
         # must be the zero vector, not whatever host 2's discarded survival
         # term would otherwise leave behind in the shared running total.
         reach = [[2], Int[]]
-        data = RoutedNetworkInfections(
+        data = RoutedInfections(
             [:community], [reach], [[0.0, 0.0]], [[2.0, Inf]],
             [0.0, 5.0], [true, false]
         )
@@ -730,7 +730,7 @@ end
             RouteWindow(:community; until = (:recovered,), kernel = Exponential(10.0), reach = comm),
         ]
         m = ModelSpec(RoutedNetwork(windows); progression = _sir(8.0))
-        data = routed_network_infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
+        data = infections(simulate(m; n_initial = 3, rng = StableRNG(2)), m)
         layout = compile_contact_pairs(data; condition_on = EarliestInfected())
         @test loglikelihood(data, m; condition_on = EarliestInfected()) ==
             pairwise_surv_loglik(windows, data, layout)

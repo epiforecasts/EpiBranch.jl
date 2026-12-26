@@ -541,12 +541,10 @@ function offspring_law_unchanged(m::BranchingProcess)
 end
 
 function single_type_offspring(m::BranchingProcess)
-    length(m.infectiousness) == 1 || throw(
-        ArgumentError(
-            "Analytical helpers need a single infectiousness window (this model has " *
-                "$(length(m.infectiousness))). The offspring law across several windows is a " *
-                "fate-mixture with no closed form, so use simulation for multi-window models."
-        )
+    length(m.infectiousness) == 1 || _refuse(
+        "Analytical helpers need a single infectiousness window (this model has " *
+            "$(length(m.infectiousness))). The offspring law across several windows is a " *
+            "fate-mixture with no closed form, so use simulation for multi-window models."
     )
     return _single_type(m.infectiousness[1].offspring)
 end
@@ -556,20 +554,16 @@ end
 # multi_type_offspring.jl.
 _single_type(off) = off
 function _single_type(::Function)
-    throw(
-        ArgumentError(
-            "This function only works with single-type models (not multi-type function offspring)"
-        )
+    return _refuse(
+        "This function only works with single-type models (not multi-type function offspring)"
     )
 end
 
 # The contact interval of a single-window model (used by analytical
 # helpers that assume one generation-time distribution).
 function _single_kernel(m::BranchingProcess)
-    length(m.infectiousness) == 1 || throw(
-        ArgumentError(
-            "this analytical helper needs a single infectiousness window; this model has $(length(m.infectiousness))"
-        )
+    length(m.infectiousness) == 1 || _refuse(
+        "this analytical helper needs a single infectiousness window; this model has $(length(m.infectiousness))"
     )
     return m.infectiousness[1].kernel
 end
@@ -619,8 +613,9 @@ function BranchingProcess(
         windows::Tuple{Infectiousness, Vararg{Infectiousness}};
         n_types::Int = 1, population = NoPopulation(), population_size = NoPopulation(),
         type_labels::Union{Vector{String}, NoTypeLabels} = NoTypeLabels(),
-        introductions = nothing
+        introductions = nothing, kwargs...
     )
+    _reject_removed_keywords("BranchingProcess", kwargs)
     pop = _branching_population(population, population_size, n_types)
     return BranchingProcess(
         windows, pop, n_types, _type_labels(pop, type_labels),

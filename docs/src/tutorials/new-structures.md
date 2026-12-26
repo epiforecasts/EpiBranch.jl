@@ -540,12 +540,12 @@ define one method:
 If a model only sometimes has a closed-form law (a multi-type or
 multi-window model, say, or a single-type offspring with no closed-form
 `chain_size_distribution` method), the default
-[`has_single_type_law`](@ref EpiBranch.has_single_type_law) already handles
-this: it calls `single_type_offspring` and reports `false` when that throws
-or when the result has no `chain_size_distribution` method, so
-`chain_size_distribution` and `loglikelihood(ChainSizes, model)` fall back
-to simulation. Specialise it only if there is a cheaper way to know,
-without calling `single_type_offspring`, that no law is available.
+[`has_single_type_law`](@ref EpiBranch.has_single_type_law) reports `false`
+when the result of `single_type_offspring` has no `chain_size_distribution`
+method, and `chain_size_distribution` and `loglikelihood(ChainSizes, model)`
+then fall back to simulation. An error thrown by your own
+`single_type_offspring` method reaches the user. If the method cannot return a
+law for some models, specialise `has_single_type_law` to return `false` for them.
 
 For **likelihoods** of data that do not go through the offspring
 distribution, define methods of `loglikelihood` directly.
@@ -693,17 +693,42 @@ struct MyInfections{T <: Real} <: InfectionLayer
     community_end::T                 # community introductions stop
     followup_end::T                  # observation ends (optional; Inf if absent)
     host_times::NamedTuple           # per-host times a live kernel reads (optional; empty if absent)
+    seeded::Vector{Bool}             # chosen as an initial case (optional; needs `seeded_hosts`)
 end
 EpiBranch.contact_structure(d::MyInfections) = d.contacts
+EpiBranch.seeded_hosts(d::MyInfections) = d.seeded
 
-# MyContactModel: your structure-driven model, with `kernel` and `hazard`
-# (the rate of its `IntroductionHazard`) fields
-Distributions.loglikelihood(d::MyInfections, m::MyContactModel) =
-    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard)
+# MyContactModel: your structure-driven model, with `contacts`, `kernel`, `hazard`
+# and `community_end` fields (the last two are the rate and the `until` of its
+# `IntroductionHazard`)
+Distributions.loglikelihood(d::MyInfections, m::MyContactModel; susceptibility = nothing) =
+    pairwise_surv_loglik(m.kernel, d; external_hazard = m.hazard, susceptibility)
 ```
 
 `HouseholdInfections` and `NetworkInfections` are worked examples. "Layer" here means the infection data for a
 contact structure.
+
+Reading a simulated outbreak into the layer is one method of [`infections`](@ref), the function that the models in the package extend. With it and a `loglikelihood` method for the `ModelSpec`, [`score_function_gradient`](@ref) works on your model too (a sketch):
+
+```julia
+function EpiBranch.infections(state::SimulationState, model::ModelSpec{<:MyContactModel};
+                              followup_end = Inf, host_times = ())
+    columns = EpiBranch.infection_layer_columns(state, model)
+    process = model.process
+    return MyInfections{Float64}(process.contacts, columns..., process.community_end,
+        followup_end, EpiBranch.layer_host_times(state, model, host_times),
+        EpiBranch.seeded_column(state))
+end
+
+function Distributions.loglikelihood(d::MyInfections, model::ModelSpec{<:MyContactModel})
+    EpiBranch.validate_infection_likelihood(model)
+    return loglikelihood(d, model.process; susceptibility = model.interventions)
+end
+```
+
+Passing the interventions as `susceptibility` lets the likelihood account for vaccination. A community hazard needs a finite `community_end`, or the likelihood of anyone never infected is zero.
+
+A bare process is read as a model with no interventions by a method the package already defines.
 
 The lower-level `PairwiseSurvivalData` holds the rows of the likelihood but not
 who the possible infectors were or when they were infected. A kernel given as a

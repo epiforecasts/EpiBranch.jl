@@ -103,8 +103,9 @@ function NetworkProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         introductions = nothing,
-        calendar = nothing
+        calendar = nothing, kwargs...
     )
+    _reject_removed_keywords("NetworkProcess", kwargs)
     edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
     intros = validate_introductions(introductions, length(adjacency))
 
