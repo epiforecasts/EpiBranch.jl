@@ -1497,21 +1497,42 @@ return `true` if any active risk blocks it. Built-in risk sources and
 interventions share this single risk-evaluation path."""
 function _risk_blocks(source, parent, contact, state, transmission_time)
     risks = _iter_risks(competing_risk(source, parent, contact, state))
-    return _risks_block(risks, parent, contact, state, transmission_time)
+    return _risks_block(
+        risks, parent, contact, state, transmission_time, _risk_source_name(source)
+    )
 end
 
+# The name a source's risks are keyed by. A wrapper answers with the risks of
+# the intervention it wraps and takes its name, so an intervention draws the
+# same values with or without a schedule or a budget around it.
+_risk_source_name(source) = nameof(typeof(source))
+_risk_source_name(w::InterventionWrapper) = _risk_source_name(wrapped_intervention(w))
+
+# Where a risk's time or probability is drawn from. A number draws nothing,
+# and asks for no stream of its own.
+_risk_stream(::Real, rng, pair, purpose) = rng
+_risk_stream(value, rng, pair, purpose) = stream(rng, pair, purpose)
+
 # A call per kind of answer `competing_risk` gives, so a source that answers
-# with one of a few types has each loop compiled for its own type.
-function _risks_block(risks, parent, contact, state, transmission_time)
+# with one of a few types has each loop compiled for its own type. `source` names
+# the kind of source in each stream's purpose, so that adding a source of
+# another kind leaves the draws of this one where they were.
+function _risks_block(risks, parent, contact, state, transmission_time, source::Symbol)
     rng = state.rng
+    pair = (parent.id, contact.id)
     for (i, risk) in enumerate(risks)
-        event_t = _sample_time(risk.event_time, rng, parent, contact, state)
+        event_rng = _risk_stream(risk.event_time, rng, pair, (:risk_event, source, i))
+        event_t = _sample_time(risk.event_time, event_rng, parent, contact, state)
         _constant_threshold(rng, event_t, 0.0, parent)
         event_t > transmission_time && continue
-        release_t = _sample_time(risk.release_time, rng, parent, contact, state)
+        release_rng = _risk_stream(risk.release_time, rng, pair, (:risk_release, source, i))
+        release_t = _sample_time(risk.release_time, release_rng, parent, contact, state)
         _constant_threshold(rng, release_t, Inf, parent)
         transmission_time < release_t || continue
-        prob = sample_value(risk.block_probability, rng, parent, contact, state)
+        prob_rng = _risk_stream(
+            risk.block_probability, rng, pair, (:risk_probability, source, i)
+        )
+        prob = sample_value(risk.block_probability, prob_rng, parent, contact, state)
         prob <= 0.0 && continue
         prob >= 1.0 && return true
         # Drawn from `Bernoulli(prob)` rather than compared against a raw
@@ -1519,7 +1540,7 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        _draw_decision(stream(rng, (parent.id, contact.id), (:block, i)), prob) &&
+        _draw_decision(stream(rng, pair, (:block, source, i)), prob) &&
             return true
     end
     return false

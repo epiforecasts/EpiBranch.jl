@@ -382,7 +382,9 @@ function revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
                 return nothing
             person.state[_vaccination_time_key(label)] = at
             person.state[_immunity_time_key(label)] = at +
-                _sample_time(delay_to_immunity(v), state.rng, person)
+                _sample_time(
+                delay_to_immunity(v), stream(state.rng, person.id, (label, :moved_dose)), person
+            )
             _note_capacity_use!(state, _vaccinated_key(label), person)
         elseif is_settled(state, person)
             # Skip the symptom-protection draw, which could remove an onset already acted on.
@@ -410,7 +412,9 @@ end
 
 # Acceptance is drawn once per person, the delay once per trigger.
 _dose_delay!(v, ind, state, trigger) =
-    action_draw!(() -> _sample_time(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay, trigger))
+    action_draw!(ind, _action_key(v, :delay, trigger)) do
+    _sample_time(v.dose_delay, stream(state.rng, ind.id, (dose_label(v), :dose_delay)), ind)
+end
 
 _accepts!(v, ind, state) =
     action_draw!(ind, _action_key(v, :acceptance)) do
@@ -453,7 +457,10 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         isfinite(time) || continue
         _has_required_dose(rv, ind, time) || continue
         window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-            _sample_time(rv.eligibility_window, state.rng, ind)
+            _sample_time(
+                rv.eligibility_window,
+                stream(state.rng, ind.id, (label, :eligibility_window)), ind
+            )
         end
         _within_window(window, ind, time) || continue
         accepted = _accepts!(rv, ind, state)
@@ -521,7 +528,9 @@ function intervention_actions(mv::MassVaccination, state, candidates)
         get(ind.state, _vaccinated_key(label), false) && continue
         get(ind.state, _coverage_declined_key(label), false) && continue
         time = action_draw!(ind, _action_key(mv, :time)) do
-            _sample_time(mv.eligibility_time, state.rng, ind)
+            _sample_time(
+                mv.eligibility_time, stream(state.rng, ind.id, (label, :eligibility_time)), ind
+            )
         end
         isfinite(time) || continue
         accepted = _accepts!(mv, ind, state)
