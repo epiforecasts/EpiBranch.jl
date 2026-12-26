@@ -920,10 +920,22 @@ end
                 Isolation(delay = 0.0, duration = Inf, test_sensitivity = 0.0),
             ]
         )
-        state = simulate(spec; n_initial = 5, rng = StableRNG(1))
-        inds = [i for i in state.individuals if isfinite(i.infection_time)]
-        gaps = [i.state[:isolation_time] - i.state[:trace_time] for i in inds if is_isolated(i)]
-        return gaps, count(is_traced, inds)
+        gaps = Float64[]
+        traced = 0
+        for seed in 1:4
+            state = simulate(spec; n_initial = 5, rng = StableRNG(seed))
+            inds = [i for i in state.individuals if isfinite(i.infection_time)]
+            # A contact named by more than one case is followed from each
+            # trace, so the gap is taken from the latest trace before the onset
+            # that isolated them.
+            for i in inds
+                is_isolated(i) || continue
+                flags = [w[1] for w in i.state[:_traced_isolation_windows] if w[1] <= i.state[:isolation_time]]
+                push!(gaps, i.state[:isolation_time] - maximum(flags))
+            end
+            traced += count(is_traced, inds)
+        end
+        return gaps, traced
     end
 
     @test FlagOnly().follow_up == Inf
@@ -982,7 +994,7 @@ end
     @test FlagOnly().probability == 1.0
     @test FlagOnly().delay == 0.0
 
-    base, _ = followed_gaps(FlagOnly())
+    base, base_traced = followed_gaps(FlagOnly())
     @test !isempty(base)
     @test all(==(0.0), base)
 
@@ -994,7 +1006,8 @@ end
     @test all(≈(2.0), fn_delayed)
 
     thinned, traced = followed_gaps(FlagOnly(probability = 0.5))
-    @test 0 < length(thinned) < length(base)
+    # The two outbreaks differ in size, so the share followed is compared.
+    @test 0 < length(thinned) / traced < length(base) / base_traced
     @test traced > length(thinned)
     none, _ = followed_gaps(FlagOnly(probability = 0.0))
     @test isempty(none)

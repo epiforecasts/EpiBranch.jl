@@ -292,6 +292,19 @@ passed in, not from `state`. Default: does nothing.
 on_infection_settled!(::AbstractIntervention, individual, state, rng) = nothing
 
 """
+    on_late_trace!(intervention, individual, state)
+
+Continuous-time models only: called when tracing reaches a person whose own
+infection is already settled, which happens when they were infected before the
+case whose contact they are. What `resolve_individual!` worked out for them
+came before the trace, so an intervention that acts on what a trace records
+acts on it here. [`Isolation`](@ref) moves the isolation of a person flagged
+with [`flag_for_isolation!`](@ref) to the flagged time where that is earlier.
+A person traced before they settle is not passed here. Default: does nothing.
+"""
+on_late_trace!(::AbstractIntervention, individual, state) = nothing
+
+"""
     reset!(intervention, individual)
 
 Undo this intervention's effect on a person. [`Scheduled`](@ref) calls it

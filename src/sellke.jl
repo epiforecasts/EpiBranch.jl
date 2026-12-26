@@ -781,6 +781,14 @@ function _walk_ring!(
             delete!(src.state, :_ring_hop)
             delete!(src.state, :_walk_origin)
         end
+        # A contact infected before `src` has settled already, and its
+        # interventions were resolved without this trace.
+        for ind in pending
+            is_settled(state, ind) || continue
+            for iv in interventions
+                on_late_trace!(iv, ind, state)
+            end
+        end
         for ind in pending
             push!(visited, ind.id)
         end

@@ -80,6 +80,9 @@ removes_source(w::InterventionWrapper) = removes_source(wrapped_intervention(w))
 function on_infection_settled!(w::InterventionWrapper, ind, state, rng)
     return on_infection_settled!(wrapped_intervention(w), ind, state, rng)
 end
+function on_late_trace!(w::InterventionWrapper, ind, state)
+    return on_late_trace!(wrapped_intervention(w), ind, state)
+end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end

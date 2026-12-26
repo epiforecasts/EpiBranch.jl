@@ -570,9 +570,36 @@ function (c::_IsolateClaim)(individual, time, state)
     return nothing
 end
 
-function _propose_isolation!(iso::Isolation, individual, state, time)
-    duration = _removal_duration(
-        iso.duration, state.rng, individual, "`Isolation`'s `duration`"
+# A trace can flag a case already settled. `resolve_individual!` read the
+# flags there were then; a later one is weighed the same way, against the
+# isolation that came of them. An isolation moved earlier keeps the duration
+# it was given, so the flag costs no draw a flag found at settling would not.
+function on_late_trace!(iso::Isolation, individual, state)
+    onset = onset_time(individual)
+    isnan(onset) && return nothing
+    traced_time = _traced_isolation_at(individual, onset)
+    traced_time < intervention_time(iso, individual) || return nothing
+    handle = get(individual.state, :_isolation_handle, nothing)
+    if handle === nothing
+        # As in `resolve_individual!`, a quarantine in force leaves only the
+        # isolation a positive test brings.
+        _isolation_in_force(individual) && return nothing
+        _propose_isolation!(iso, individual, state, traced_time)
+        return nothing
+    end
+    entries = individual.state[:_removal_entries]
+    entry = entries[_find_removal_entry(entries, handle)]
+    duration = entry[4] - entry[3]
+    reset!(iso, individual)
+    _propose_isolation!(iso, individual, state, traced_time, duration)
+    return nothing
+end
+
+function _propose_isolation!(
+        iso::Isolation, individual, state, time,
+        duration = _removal_duration(
+            iso.duration, state.rng, individual, "`Isolation`'s `duration`"
+        )
     )
     action = InterventionAction(
         individual, time, (person, at, state) -> nothing; claim! = _IsolateClaim(iso, duration)

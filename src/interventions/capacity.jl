@@ -812,6 +812,13 @@ function resolve_individual!(w::_CapacityWrapper, ind, state)
     resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
     return nothing
 end
+function on_late_trace!(w::_CapacityWrapper, ind, state)
+    _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
+        on_late_trace!(w.intervention, ind, state)
+    end
+    resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
+    return nothing
+end
 _ration_own_effect!(cc::CapacityConstrained, ind, state) =
     _reset_unless_within_budget!(cc, ind, state)
 

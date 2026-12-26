@@ -155,4 +155,48 @@ _case_hook_model(ivs) = ModelSpec(
         EpiBranch.trace_contacts!(ct, state, member, [node])
         @test node.state[:_ring_remaining] == 1
     end
+
+    @testset "A flag that reaches a case already settled still isolates them" begin
+        # A contact infected before the case who names them has settled, and
+        # been given an isolation, before the trace flags them.
+        flag_delay, own_delay = 0.5, 3.0
+        tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = flag_delay))
+        for isolation in (
+                Isolation(delay = own_delay, duration = Inf),
+                Scheduled(Isolation(delay = own_delay, duration = Inf); start_time = 0.0),
+            )
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+                attributes = clinical_presentation(incubation_period = 0.2),
+                progression = [
+                    Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+                ],
+                interventions = [tracing, isolation]
+            )
+            due_through_flag = 0
+            named_by_later_cases = 0
+            for seed in 1:40
+                state = simulate(
+                    model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed)
+                )
+                people = individuals(state)
+                for person in people
+                    is_infected(person) || continue
+                    flagged = EpiBranch.traced_isolation_time(person)
+                    onset = onset_time(person)
+                    (isfinite(flagged) && !isnan(onset)) || continue
+                    due = max(onset, flagged) + flag_delay
+                    due < onset + own_delay || continue
+                    due_through_flag += 1
+                    named_by_later_cases += all(
+                        people[t].infection_time > person.infection_time
+                            for t in person.state[:tracers]
+                    )
+                    @test isolation_time(person) <= due + 1.0e-9
+                end
+            end
+            @test due_through_flag > 100
+            @test named_by_later_cases > 0
+        end
+    end
 end

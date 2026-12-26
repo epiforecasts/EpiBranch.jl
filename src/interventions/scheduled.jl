@@ -512,6 +512,13 @@ function resolve_individual!(s::Scheduled, ind, state)
     return nothing
 end
 
+function on_late_trace!(s::Scheduled, ind, state)
+    s.time_aware || is_active(s, state) || return nothing
+    on_late_trace!(s.intervention, ind, state)
+    s.time_aware && _reset_unless_in_schedule!(s, ind, state)
+    return nothing
+end
+
 # Undo the wrapped intervention's effect on `ind` unless it falls inside the
 # schedule's window at its own time, exactly as `_action_in_schedule` checks a
 # proposed action. An effect that never ran (`intervention_time` still at its
