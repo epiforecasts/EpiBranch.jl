@@ -439,19 +439,7 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
-# The people with a contact at risk in `(t, t1]`, by group.
-function _people_at_risk(pairs, t, t1)
-    by_group = Dict{Any, Set{Int}}()
-    for p in pairs
-        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t) || continue
-        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
-        union!(get!(() -> Set{Int}(), by_group, p.group), ids)
-    end
-    return by_group
-end
-
-# An upper bound on the uninfected people outside `at_risk` that infections within the step
-# could expose, through the contacts of people infected in it.
+# An upper bound on the uninfected people outside `at_risk` that infections in the step could expose.
 function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
     seen = copy(at_risk)
     frontier = collect(at_risk)
@@ -536,9 +524,12 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
-    at_risk = _people_at_risk(
-        [p for gp in values(store) for p in gp.pairs], t0, t1
-    )
+    at_risk = Dict{Any, Set{Int}}()
+    for gp in values(store), p in gp.pairs
+        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t0) || continue
+        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
+        union!(get!(() -> Set{Int}(), at_risk, p.group), ids)
+    end
     if !given
         short = [g for (g, r) in counts if r > length(get(at_risk, g, Set{Int}()))]
         if !isempty(short)

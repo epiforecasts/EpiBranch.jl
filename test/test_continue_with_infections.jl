@@ -849,12 +849,10 @@ end
     )
     paused() = simulate(model; initial_cases = [1], max_time = 1.0, rng = StableRNG(1))
     state = paused()
-    # Person 1 has five contacts, some of whom may be infected by the pause.
     open = 5 - (state.cumulative_cases - 1)
     @test_throws ArgumentError continue_with_infections!(
         model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
     )
-    # The refusal is not the exhausted attempts and leaves the state as it was.
     err = try
         continue_with_infections!(
             model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
@@ -871,7 +869,6 @@ end
     @test result.at_risk == Dict(:all => open)
     @test keys(result.at_risk) == keys(result.hazard)
 
-    # A count above the people at risk now can be reached through a new infection.
     chain = [i == 1 ? [2] : (i == 2 ? [1, 3] : (i == 3 ? [2] : Int[])) for i in 1:n]
     chained = ModelSpec(
         NetworkProcess(chain, Exponential(5.0));
