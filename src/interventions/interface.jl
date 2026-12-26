@@ -304,6 +304,13 @@ A person traced before they settle is not passed here. Default: does nothing.
 """
 on_late_trace!(::AbstractIntervention, individual, state) = nothing
 
+# What `on_late_trace!` may move for `individual`, read before the call so that
+# a wrapper which then refuses the move, such as a schedule the earlier time
+# falls outside or a capacity already spent, can put back what stood: a late
+# trace must not cost a person what they had without it.
+_standing_effect(::AbstractIntervention, individual) = nothing
+_reinstate_effect!(::AbstractIntervention, individual, effect) = nothing
+
 """
     reset!(intervention, individual)
 

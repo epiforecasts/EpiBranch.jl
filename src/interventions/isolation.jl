@@ -579,19 +579,36 @@ function on_late_trace!(iso::Isolation, individual, state)
     isnan(onset) && return nothing
     traced_time = _traced_isolation_at(individual, onset)
     traced_time < intervention_time(iso, individual) || return nothing
-    handle = get(individual.state, :_isolation_handle, nothing)
-    if handle === nothing
+    standing = _standing_effect(iso, individual)
+    if standing === nothing
         # As in `resolve_individual!`, a quarantine in force leaves only the
         # isolation a positive test brings.
         _isolation_in_force(individual) && return nothing
         _propose_isolation!(iso, individual, state, traced_time)
         return nothing
     end
-    entries = individual.state[:_removal_entries]
-    entry = entries[_find_removal_entry(entries, handle)]
-    duration = entry[4] - entry[3]
     reset!(iso, individual)
-    _propose_isolation!(iso, individual, state, traced_time, duration)
+    _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
+    _reinstate_effect!(iso, individual, standing)
+    return nothing
+end
+
+# The removal entry of the isolation this intervention set, if any.
+function _standing_effect(::Isolation, individual)
+    handle = get(individual.state, :_isolation_handle, nothing)
+    handle === nothing && return nothing
+    entries = individual.state[:_removal_entries]
+    return entries[_find_removal_entry(entries, handle)]
+end
+
+# Put `entry` back if the isolation that was to replace it was not admitted.
+function _reinstate_effect!(::Isolation, individual, entry)
+    entry === nothing && return nothing
+    haskey(individual.state, :_isolation_handle) && return nothing
+    _, key, start, release, _, unrecorded = entry
+    individual.state[:_isolation_handle] =
+        _set_isolated!(individual, start; release_time = release, key, unrecorded)
+    individual.state[:_isolation_start] = start
     return nothing
 end
 

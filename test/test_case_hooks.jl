@@ -200,3 +200,44 @@ _case_hook_model(ivs) = ModelSpec(
         end
     end
 end
+
+# Records the start of a person's isolation at each late trace. One placed
+# before the isolation and one after it show what the trace did to it.
+struct IsolationStartProbe <: EpiBranch.AbstractIntervention
+    starts::Vector{Float64}
+end
+IsolationStartProbe() = IsolationStartProbe(Float64[])
+function EpiBranch.on_late_trace!(probe::IsolationStartProbe, individual, state)
+    push!(probe.starts, get(individual.state, :_isolation_start, Inf))
+    return nothing
+end
+
+@testset "A late trace does not cost a person the isolation they had" begin
+    tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
+    isolation() = Isolation(delay = 3.0, duration = Inf)
+    # Each of these refuses some of the earlier isolations a flag asks for.
+    for (rationed, moves) in (
+            Scheduled(isolation(); start_time = 2.0) => true,
+            CapacityConstrained(isolation(); budget_per_period = 2, period = 1.0) => true,
+            HeldCapacity(isolation(); capacity = 1000) => false,
+        )
+        lost = 0
+        moved = 0
+        for seed in 1:60
+            before, after = IsolationStartProbe(), IsolationStartProbe()
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+                attributes = clinical_presentation(incubation_period = 0.2),
+                progression = [
+                    Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+                ],
+                interventions = [tracing, before, rationed, after]
+            )
+            simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+            lost += count(isfinite.(before.starts) .& .!isfinite.(after.starts))
+            moved += count(after.starts .< before.starts)
+        end
+        @test lost == 0
+        @test (moved > 0) == moves
+    end
+end

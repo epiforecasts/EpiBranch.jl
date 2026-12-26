@@ -83,6 +83,10 @@ end
 function on_late_trace!(w::InterventionWrapper, ind, state)
     return on_late_trace!(wrapped_intervention(w), ind, state)
 end
+_standing_effect(w::InterventionWrapper, ind) = _standing_effect(wrapped_intervention(w), ind)
+function _reinstate_effect!(w::InterventionWrapper, ind, effect)
+    return _reinstate_effect!(wrapped_intervention(w), ind, effect)
+end
 function trace_contacts!(w::InterventionWrapper, state, infector, contacts)
     return trace_contacts!(wrapped_intervention(w), state, infector, contacts)
 end
