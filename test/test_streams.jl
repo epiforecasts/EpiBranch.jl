@@ -212,15 +212,18 @@ end
             )
             state = simulate(spec; n_initial = 2, max_time = 10.0, rng)
             state = simulate(spec, state; max_time = 30.0)
-            return sort!([ind.infection_time for ind in state.individuals if ind.generation == 0])
+            return sort!(
+                [
+                    ind.infection_time for ind in state.individuals
+                        if get(ind.state, :infection_route, nothing) === :arrival
+                ]
+            )
         end
-        later = 0
         for seed in 1:10
             baseline = stepped_arrivals((), CommonRandomNumbers(seed))
-            later += count(>(10.0), baseline)
+            @test any(>(10.0), baseline)
             @test baseline == stepped_arrivals((_NoiseForOne(3),), CommonRandomNumbers(seed))
         end
-        @test later > 0
     end
 
     @testset "a contact's susceptibility in a finite population comes from the pair's own stream" begin
