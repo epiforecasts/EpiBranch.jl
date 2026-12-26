@@ -1,0 +1,1 @@
+Contact tracing on a mass-action model traces a contact only once the run reaches its time. A paused state no longer holds traces of contacts after the pause, which stayed on people whose contacts `continue_with_infections!` then replaced. Infections given as `(id, time, infector)` now work on these models with contact tracing.
