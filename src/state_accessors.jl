@@ -167,10 +167,12 @@ function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
     windows === nothing && return T(max(traced_isolation_time(ind), onset))
     return _earliest_flag(windows, onset, T)
 end
-function _earliest_flag(windows, onset, ::Type{T}) where {T}
+function _earliest_flag(windows, onset, ::Type{T}, not_before = T(-Inf)) where {T}
     best = T(Inf)
     for (time, until, delay) in windows
-        onset <= until && (best = min(best, T(max(time, onset) + delay)))
+        onset <= until || continue
+        due = T(max(time, onset) + delay)
+        due >= not_before && (best = min(best, due))
     end
     return best
 end

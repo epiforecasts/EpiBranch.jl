@@ -337,6 +337,74 @@ end
     @test draws[] < 3 * cases
 end
 
+# Watches, ahead of the isolation, for a late flag that can still be met: one
+# for a time at or after the clock and before the person's isolation.
+struct FlagWatch <: EpiBranch.AbstractIntervention
+    seen::Dict{Int, Int}
+    due::Dict{Int, Float64}
+end
+# Records, after the isolation, whether the flag the watch found was met.
+struct FlagCheck <: EpiBranch.AbstractIntervention
+    watch::FlagWatch
+    met::Vector{Bool}
+end
+function EpiBranch.resolve_individual!(watch::FlagWatch, individual, state)
+    watch.seen[individual.id] =
+        length(get(individual.state, :_traced_isolation_windows, ()))
+    return nothing
+end
+function EpiBranch.on_late_trace!(watch::FlagWatch, individual, state)
+    delete!(watch.due, individual.id)
+    flags = get(individual.state, :_traced_isolation_windows, ())
+    unread = flags[(get(watch.seen, individual.id, 0) + 1):end]
+    watch.seen[individual.id] = length(flags)
+    onset = onset_time(individual)
+    dues = [max(time, onset) + delay for (time, until, delay) in unread if onset <= until]
+    filter!(>=(state.max_infection_time), dues)
+    isempty(dues) && return nothing
+    minimum(dues) < get(individual.state, :_isolation_start, Inf) || return nothing
+    watch.due[individual.id] = minimum(dues)
+    return nothing
+end
+function EpiBranch.on_late_trace!(check::FlagCheck, individual, state)
+    due = pop!(check.watch.due, individual.id, nothing)
+    due === nothing && return nothing
+    push!(check.met, get(individual.state, :_isolation_start, Inf) <= due + 1.0e-9)
+    return nothing
+end
+
+@testset "A flag already past does not stand in the way of one that can be met" begin
+    neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
+        for i in 1:60, j in (i + 1):60
+            rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
+        end
+        lists
+    end
+    # A ring's second hop flags a contact from the trace time of the case in
+    # between, which can be before the clock.
+    tracing = ContactTracing(
+        OnSymptomOnset(), 0.5, 0.1, FlagOnly(delay = 0.5); depth = 2
+    )
+    met = Bool[]
+    for seed in 1:200
+        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
+        model = ModelSpec(
+            NetworkProcess(neighbours, Exponential(2.0));
+            attributes = clinical_presentation(incubation_period = 0.2),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                tracing, watch, Isolation(delay = 3.0, duration = Inf),
+                FlagCheck(watch, met),
+            ]
+        )
+        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+    end
+    @test length(met) > 500
+    @test all(met)
+end
+
 # Sets an effect when a case settles and has a late trace to act on, but does
 # not say how to put the effect back.
 struct EffectWithNoWayBack <: EpiBranch.AbstractIntervention

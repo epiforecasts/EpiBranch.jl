@@ -584,16 +584,18 @@ function on_late_trace!(iso::Isolation, individual, state)
     length(flags) == weighed && return nothing
     onset = onset_time(individual)
     isnan(onset) && return nothing
+    # Everything before the clock has been played out: the person's contacts
+    # up to it were made while they were not isolated. A flag for a time
+    # already past is left out, and does not stand in the way of a later one.
     unread = view(flags, (weighed + 1):length(flags))
-    traced_time = min(earliest, _earliest_flag(unread, onset, typeof(earliest)))
-    _note_flags_weighed!(individual, traced_time)
+    traced_time = _earliest_flag(
+        unread, onset, typeof(earliest), state.max_infection_time
+    )
+    _note_flags_weighed!(individual, min(earliest, traced_time))
     traced_time < earliest || return nothing
     # As in `resolve_individual!`, a quarantine leaves only the isolation a
     # positive test brings.
     _quarantine_stands(individual) && return nothing
-    # Everything before the clock has been played out: the person's contacts
-    # up to it were made while they were not isolated.
-    traced_time >= state.max_infection_time || return nothing
     traced_time < intervention_time(iso, individual) || return nothing
     standing = standing_effect(iso, individual)
     if standing === nothing
