@@ -1,0 +1,1 @@
+`continue_with_infections!` now throws an error at once for a count above the number of people reachable in its group, instead of failing after 200 attempts. It also returns the number of people at risk in each group as `at_risk`, beside `level` and `hazard`.
