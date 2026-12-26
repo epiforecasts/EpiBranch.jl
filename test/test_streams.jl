@@ -17,6 +17,18 @@ function EpiBranch.competing_risk(::_DrawnRisk, parent, contact, state)
     return Risk(block_probability = Beta(2.0, 2.0))
 end
 
+# Block a transmission after a drawn time, or until one.
+struct _DrawnEventRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnEventRisk, parent, contact, state)
+    return Risk(event_time = Uniform(0.0, 40.0), block_probability = 1.0)
+end
+struct _DrawnReleaseRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnReleaseRisk, parent, contact, state)
+    return Risk(
+        event_time = -Inf, release_time = Uniform(0.0, 40.0), block_probability = 1.0
+    )
+end
+
 @testset "stream and CommonRandomNumbers" begin
     @testset "stream defaults to the rng itself" begin
         rng = Xoshiro(1)
@@ -181,24 +193,59 @@ end
         end
     end
 
-    @testset "a risk's drawn probability comes from the pair's own stream" begin
-        function risky_run(extra, rng)
+    @testset "a risk's drawn values come from the pair's own stream" begin
+        function risky_run(interventions, rng)
             spec = ModelSpec(
                 BranchingProcess(Poisson(2.5), Gamma(2.0, 2.0));
                 attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
-                interventions = AbstractIntervention[_DrawnRisk(), extra...]
+                interventions = AbstractIntervention[interventions...]
             )
             return simulate(spec; n_initial = 5, max_cases = 300, max_time = 60.0, rng).individuals
         end
-        blocked = 0
-        for seed in 1:10
-            baseline = risky_run((), CommonRandomNumbers(seed))
-            noisy = risky_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
-            blocked += count(!is_infected, baseline)
-            @test length(baseline) == length(noisy) &&
-                all(isequal(x.infection_time, y.infection_time) for (x, y) in zip(baseline, noisy))
+        same(a, b) = length(a) == length(b) &&
+            all(isequal(x.infection_time, y.infection_time) for (x, y) in zip(a, b))
+        for risk in (_DrawnRisk(), _DrawnEventRisk(), _DrawnReleaseRisk())
+            blocked = 0
+            for seed in 1:10
+                baseline = risky_run((risk,), CommonRandomNumbers(seed))
+                noisy = risky_run((risk, _NoiseForOne(3)), CommonRandomNumbers(seed))
+                blocked += count(!is_infected, baseline)
+                @test same(baseline, noisy)
+            end
+            @test blocked > 0
         end
-        @test blocked > 0
+    end
+
+    @testset "a source trace's delay and follow-up come from the pair's own stream" begin
+        function source_traced_run(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[
+                    Isolation(delay = Exponential(2.0), duration = Inf),
+                    SourceTracing(
+                        OnSymptomOnset(), 0.5, Exponential(1.0),
+                        Quarantine(duration = Uniform(10.0, 14.0))
+                    ),
+                    extra...,
+                ]
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        outcome(ind) = (
+            ind.infection_time, get(ind.state, :_quarantine_stretches, nothing),
+        )
+        quarantined = 0
+        for seed in 1:10
+            baseline = source_traced_run((), CommonRandomNumbers(seed))
+            noisy = source_traced_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
+            quarantined += count(ind -> haskey(ind.state, :_quarantine_stretches), baseline)
+            @test length(baseline) == length(noisy) &&
+                all(isequal(outcome(x), outcome(y)) for (x, y) in zip(baseline, noisy))
+        end
+        @test quarantined > 0
     end
 
     @testset "introduced cases arrive at times from their own stream" begin
