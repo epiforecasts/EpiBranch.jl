@@ -829,6 +829,26 @@ if VERSION >= v"1.11"
     end
 end
 
+# Enzyme forward mode returns a wrong gradient, with no error, when the model
+# reads a non-constant global such as `cl` or `D` below. Globals declared `const`
+# give the right one.
+const ENZYME_FWD_CP = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2)
+const ENZYME_FWD_DURATION = Inf
+if VERSION >= v"1.11"
+    @testset "AD (Enzyme forward mode, isolation with const globals)" begin
+        function f(x)
+            model = BranchingProcess(Poisson(x[1]), Gamma(2.0, 2.5))
+            isolation = Isolation(delay = x[2], duration = ENZYME_FWD_DURATION)
+            return reproduction_number(
+                ModelSpec(model; attributes = ENZYME_FWD_CP, interventions = [isolation])
+            )
+        end
+        x = [0.6, 1.0]
+        @test DifferentiationInterface.gradient(f, AutoEnzyme(; mode = Enzyme.Forward), x) ≈
+            DifferentiationInterface.gradient(f, AutoForwardDiff(), x) rtol = 1.0e-6
+    end
+end
+
 @testset "AD through network and household races (timing gradient)" begin
     progression = [
         Transition(:recovered; from = :infection, delay = 50.0, terminal = true),

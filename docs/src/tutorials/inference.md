@@ -556,6 +556,8 @@ This section does not cover gradients of simulated outputs under interventions.
 For a gradient-based sampler, use the likelihood functions with Enzyme or
 Mooncake.
 
+Declare any global a differentiated function reads as `const`. Enzyme's forward mode returns a wrong gradient, with no error, when the function reads a non-constant global, such as a `clinical_presentation` or an isolation `duration` assigned at the top level without `const`.
+
 ## Clusters started by more than one case
 
 Some clusters start from more than one introduced case: for example, two
