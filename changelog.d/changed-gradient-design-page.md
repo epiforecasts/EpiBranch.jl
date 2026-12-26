@@ -1,0 +1,1 @@
+The gradient design page now opens with a table of what `decision_gradient` implements and where each case is tested, names the hooks the engine calls (`_draw_decision` and `_draw_below`), and separates the implemented estimator from the planned parts. The design page names `score_function_gradient` and `decision_gradient` under "Choosing a sampler".

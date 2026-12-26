@@ -340,6 +340,8 @@ Gradient-based samplers should therefore not be used with them; use
 gradient-free samplers (Metropolis–Hastings, particle methods) instead, as the
 [Inference](tutorials/inference.md) tutorial shows.
 
+To differentiate the expected value of an outcome of a simulation, rather than a single run, use [`score_function_gradient`](@ref) or [`decision_gradient`](@ref). The first multiplies the outcome by the gradient of the log-likelihood of the simulated record. The second uses StochasticAD.jl and differentiates through the discrete decisions of the race. [Gradients through the race](developer/stochasticad-design.md) says which parameters each covers.
+
 ## Connection to survival analysis
 
 The generation-time distribution g(t) = h(t)/R is the normalised
