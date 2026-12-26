@@ -514,10 +514,11 @@ end
 
 function on_late_trace!(s::Scheduled, ind, state)
     s.time_aware || is_active(s, state) || return nothing
-    standing = _standing_effect(s.intervention, ind)
-    on_late_trace!(s.intervention, ind, state)
-    s.time_aware && _reset_unless_in_schedule!(s, ind, state)
-    _reinstate_effect!(s.intervention, ind, standing)
+    s.time_aware || return on_late_trace!(s.intervention, ind, state)
+    _late_trace_or_keep!(
+        () -> on_late_trace!(s.intervention, ind, state),
+        () -> _reset_unless_in_schedule!(s, ind, state), s, ind, state
+    )
     return nothing
 end
 

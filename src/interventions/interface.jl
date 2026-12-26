@@ -304,12 +304,31 @@ A person traced before they settle is not passed here. Default: does nothing.
 """
 on_late_trace!(::AbstractIntervention, individual, state) = nothing
 
-# What `on_late_trace!` may move for `individual`, read before the call so that
-# a wrapper which then refuses the move, such as a schedule the earlier time
-# falls outside or a capacity already spent, can put back what stood: a late
-# trace must not cost a person what they had without it.
-_standing_effect(::AbstractIntervention, individual) = nothing
-_reinstate_effect!(::AbstractIntervention, individual, effect) = nothing
+"""
+    standing_effect(intervention, individual)
+
+The effect `intervention` has in force on `individual` that
+[`on_late_trace!`](@ref) may move, as a value
+[`reinstate_effect!`](@ref EpiBranch.reinstate_effect!) can put back, or
+`nothing` when there is none. [`Scheduled`](@ref) and the capacity wrappers
+read it before a late trace. When the schedule or the budget refuses the
+moved effect they undo it with [`reset!`](@ref EpiBranch.reset!) and put this
+one back, so that the trace does not cost the person what they had.
+
+An intervention whose `on_late_trace!` moves an effect defines this and
+`reinstate_effect!`. Without them these wrappers pass no late trace on for a
+person whose effect already stands. Default: `nothing`.
+"""
+standing_effect(::AbstractIntervention, individual) = nothing
+
+"""
+    reinstate_effect!(intervention, individual, state, effect)
+
+Put `effect` back on `individual`, as
+[`standing_effect`](@ref EpiBranch.standing_effect) returned it. Called only
+when no effect of `intervention` stands on the person. Default: does nothing.
+"""
+reinstate_effect!(::AbstractIntervention, individual, state, effect) = nothing
 
 """
     reset!(intervention, individual)

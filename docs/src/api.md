@@ -827,6 +827,8 @@ EpiBranch.initialise_episode!
 EpiBranch.resolve_individual!
 EpiBranch.on_infection_settled!
 EpiBranch.on_late_trace!
+EpiBranch.standing_effect
+EpiBranch.reinstate_effect!
 EpiBranch.trace_contacts!
 EpiBranch.admit_actions!
 EpiBranch.admit_trace_actions!

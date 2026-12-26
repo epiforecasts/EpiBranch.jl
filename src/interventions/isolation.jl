@@ -585,14 +585,15 @@ function on_late_trace!(iso::Isolation, individual, state)
     # up to it were made while they were not isolated.
     traced_time >= state.max_infection_time || return nothing
     traced_time < intervention_time(iso, individual) || return nothing
-    standing = _standing_effect(iso, individual)
+    standing = standing_effect(iso, individual)
     if standing === nothing
         _propose_isolation!(iso, individual, state, traced_time)
         return nothing
     end
     reset!(iso, individual)
     _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
-    _reinstate_effect!(iso, individual, standing)
+    haskey(individual.state, :_isolation_handle) ||
+        reinstate_effect!(iso, individual, state, standing)
     return nothing
 end
 
@@ -606,17 +607,14 @@ function _quarantine_stands(individual)
 end
 
 # The removal entry of the isolation this intervention set, if any.
-function _standing_effect(::Isolation, individual)
+function standing_effect(::Isolation, individual)
     handle = get(individual.state, :_isolation_handle, nothing)
     handle === nothing && return nothing
     entries = individual.state[:_removal_entries]
     return entries[_find_removal_entry(entries, handle)]
 end
 
-# Put `entry` back if the isolation that was to replace it was not admitted.
-function _reinstate_effect!(::Isolation, individual, entry)
-    entry === nothing && return nothing
-    haskey(individual.state, :_isolation_handle) && return nothing
+function reinstate_effect!(::Isolation, individual, state, entry)
     _, key, start, release, _, unrecorded = entry
     individual.state[:_isolation_handle] =
         _set_isolated!(individual, start; release_time = release, key, unrecorded)
