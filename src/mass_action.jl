@@ -158,7 +158,8 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
         capped && (m.cut[a, b] = true)
         window > 0 || continue
         _sample_contacts!(
-            contacts, state, group, r, bound, traits, open_t, window, m.calendar
+            contacts, state, group, r, bound, traits, open_t, window, m.calendar,
+            stream(state.rng, infector_id, (:mass_action, b))
         )
     end
     return contacts
@@ -213,10 +214,13 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # with a bounded calendar it is the pair's own `_CalendarScaledKernel`, so a
 # `Steps` or `Seasonal` schedule keeps the per-contact cost a fixed rate
 # allows.
+#
+# Under `CommonRandomNumbers` the case draws from a stream of its own (`rng`
+# is then not `state.rng`), and a bounded window with no calendar is sampled
+# in time order instead, by `_sample_contacts_in_time_order!`.
 function _sample_contacts!(
-        contacts, state, group, r, bound, traits, open_t, window, calendar
+        contacts, state, group, r, bound, traits, open_t, window, calendar, rng
     )
-    rng = state.rng
     pair_rate(id) = traits ? r * individuals(state)[id].susceptibility : r
     check_bound(rate) = rate <= bound || throw(
         ArgumentError(
@@ -233,6 +237,13 @@ function _sample_contacts!(
                 rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t))
             isfinite(dt) && dt <= window && push!(contacts, (id, open_t + dt))
         end
+        return nothing
+    end
+    if calendar === nothing && rng !== state.rng
+        _sample_contacts_in_time_order!(
+            contacts, group, bound, traits ? pair_rate : nothing, check_bound, open_t,
+            window, rng
+        )
         return nothing
     end
     envelope = cal_bound === nothing ? bound : bound * cal_bound
@@ -264,6 +275,37 @@ function _sample_contacts!(
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))
         end
         push!(contacts, (id, open_t + dt))
+    end
+    return nothing
+end
+
+# One case's contacts with a group as the events of a Poisson process over the
+# whole group, in time order. Each event takes a gap, a member and a thinning
+# draw whether or not it is kept, so the draws do not depend on the window: a
+# window that closes earlier keeps the first of the same contacts, which is
+# what lets two scenarios compared on common random numbers share them. A
+# pair's first kept event is its contact, and later ones are dropped. The
+# expected number of events is the group's size times `bound * window`.
+function _sample_contacts_in_time_order!(
+        contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+    )
+    n = length(group)
+    total = n * bound
+    contacted = BitSet()
+    elapsed = zero(window)
+    while true
+        elapsed += randexp(rng) / total
+        id = group[rand(rng, 1:n)]
+        u = rand(rng)
+        elapsed <= window || break
+        if pair_rate !== nothing
+            rate = pair_rate(id)
+            check_bound(rate)
+            u * bound < rate || continue
+        end
+        id in contacted && continue
+        push!(contacted, id)
+        push!(contacts, (id, open_t + elapsed))
     end
     return nothing
 end
