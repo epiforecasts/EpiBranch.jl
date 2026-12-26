@@ -1457,6 +1457,13 @@ function _sellke_race_typed!(
                 retraced = _trace_from!(
                     state, found, typed_interventions, case_contacts, pos, tracing
                 )
+                # That walk can reach `ind`, whose interventions were resolved
+                # before it and who does not count as settled until this round
+                # ends.
+                _each(typed_interventions) do iv
+                    on_late_trace!(iv, ind, state)
+                    return nothing
+                end
                 # The action pass picks its candidates from the traced set,
                 # which must therefore include contacts reached from the infector.
                 if retraced !== nothing

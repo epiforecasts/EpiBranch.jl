@@ -390,6 +390,8 @@ function EpiBranch.on_late_trace!(watch::FlagWatch, individual, state)
     dues = [max(time, onset) + delay for (time, until, delay) in unread if onset <= until]
     filter!(>=(state.max_infection_time), dues)
     isempty(dues) && return nothing
+    # A flag does not move the isolation of a person in quarantine.
+    haskey(individual.state, :_quarantine_stretches) && return nothing
     minimum(dues) < get(individual.state, :_isolation_start, Inf) || return nothing
     watch.due[individual.id] = minimum(dues)
     return nothing
@@ -430,6 +432,44 @@ end
         simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
     end
     @test length(met) > 500
+    @test all(met)
+end
+
+# Counts the late traces passed on for a case still being settled.
+struct UnsettledTraces <: EpiBranch.AbstractIntervention
+    count::Base.RefValue{Int}
+end
+function EpiBranch.on_late_trace!(probe::UnsettledTraces, individual, state)
+    EpiBranch.is_settled(state, individual) || (probe.count[] += 1)
+    return nothing
+end
+
+@testset "A flag from the walk back to a case's own infector is met" begin
+    # Tracing back isolates the infector, who only then becomes eligible for
+    # forward tracing. That walk flags the case being settled, after its own
+    # interventions were resolved. Nobody is isolated except through a flag.
+    met = Bool[]
+    unsettled = UnsettledTraces(Ref(0))
+    for seed in 1:100
+        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.2),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                SourceTracing(OnSymptomOnset(), 1.0, 0.1, Quarantine(duration = 1.0)),
+                ContactTracing(OnIsolation(), 1.0, 0.1, FlagOnly(delay = 0.5)),
+                watch, unsettled,
+                Isolation(delay = 3.0, duration = 2.0, test_sensitivity = 0.0),
+                FlagCheck(watch, met),
+            ]
+        )
+        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+    end
+    @test unsettled.count[] > 100
+    @test length(met) > 100
     @test all(met)
 end
 
