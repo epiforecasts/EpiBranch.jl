@@ -408,8 +408,7 @@ _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
-# The earliest contact of the pair drawn between the pause and the given time,
-# which was traced at its own time and stays recorded.
+# The earliest contact of the pair drawn between the pause and the given time.
 _stale_contact(route, infector, target, t0, time) = nothing
 function _stale_contact(route::_RecordedContacts, infector, target, t0, time)
     times = [
