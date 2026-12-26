@@ -813,6 +813,7 @@ function resolve_individual!(w::_CapacityWrapper, ind, state)
     return nothing
 end
 function on_late_trace!(w::_CapacityWrapper, ind, state)
+    before = standing_effect(w.intervention, ind)
     _late_trace_or_keep!(
         () -> _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
             on_late_trace!(w.intervention, ind, state)
@@ -820,7 +821,8 @@ function on_late_trace!(w::_CapacityWrapper, ind, state)
         () -> resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state),
         w, ind, state
     )
-    _refile_use!(w, ind, state)
+    # Most late traces leave the effect as it stood, with nothing to count again.
+    standing_effect(w.intervention, ind) === before || _refile_use!(w, ind, state)
     return nothing
 end
 function reinstate_effect!(w::_CapacityWrapper, ind, state, effect)
