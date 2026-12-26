@@ -130,6 +130,51 @@ end
         end
     end
 
+    @testset "a dose's delay and a person's eligibility come from their own stream" begin
+        function vaccinated_run(vaccination, extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[
+                    Isolation(delay = Exponential(2.0), duration = Inf),
+                    ContactTracing(OnSymptomOnset(), 0.7, 0.5, RecordOnly()),
+                    vaccination, extra...,
+                ]
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        dose_time(ind) =
+            get(ind.state, EpiBranch._vaccination_time_key(:default), NaN)
+        outcome(ind) = (
+            ind.infection_time, dose_time(ind),
+            get(ind.state, EpiBranch._immunity_time_key(:default), NaN),
+        )
+        for vaccination in (
+                RingVaccination(
+                    leaky_efficacy = 0.8, coverage = 0.7, dose_delay = Exponential(1.0),
+                    delay_to_immunity = 2.0, eligibility_window = Uniform(5.0, 10.0)
+                ),
+                MassVaccination(
+                    leaky_efficacy = 0.8, coverage = 0.5,
+                    eligibility_time = Uniform(5.0, 15.0)
+                ),
+            )
+            vaccinated = 0
+            for seed in 1:10
+                baseline = vaccinated_run(vaccination, (), CommonRandomNumbers(seed))
+                noisy = vaccinated_run(
+                    vaccination, (_NoiseForOne(3),), CommonRandomNumbers(seed)
+                )
+                vaccinated += count(!isnan ∘ dose_time, baseline)
+                @test length(baseline) == length(noisy) &&
+                    all(isequal(outcome(x), outcome(y)) for (x, y) in zip(baseline, noisy))
+            end
+            @test vaccinated > 0
+        end
+    end
+
     @testset "a contact's susceptibility in a finite population comes from the pair's own stream" begin
         function finite_run(extra, rng)
             spec = ModelSpec(
