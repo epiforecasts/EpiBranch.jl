@@ -1,0 +1,1 @@
+Mooncake forward mode raises an error on a simulation that follows each person, instead of crashing Julia, and on a count-level simulation with a parameter-dependent model, instead of returning a zero gradient. In reverse mode such a count-level simulation gives a NaN gradient.

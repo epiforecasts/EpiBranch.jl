@@ -403,6 +403,21 @@ if VERSION >= v"1.11"
         end
     end
 
+    @testset "AD (Mooncake) count-level refusal helpers" begin
+        ext = Base.get_extension(EpiBranch, :EpiBranchMooncakeExt)
+        Tg = ext.Mooncake.Tangent
+        @test !ext._nonzero(0.0)
+        @test ext._nonzero(0.5)
+        @test !ext._nonzero((0.0, [0.0, 0.0]))
+        @test ext._nonzero((a = 0.0, b = [0.0, 1.0]))
+        @test ext._nonzero(Tg((a = 0.0, b = (0.0, 2.0))))
+        @test !ext._nonzero(:symbol)
+        @test isnan(ext._poison(1.0))
+        @test all(isnan, ext._poison((1.0, 2.0)))
+        @test ext._poison(Tg((a = 1.0,))).fields.a |> isnan
+        @test ext._poison(:symbol) === :symbol
+    end
+
     @testset "AD (Mooncake) through the closed form of Isolation" begin
         mooncake = AutoMooncake(; config = nothing)
         isolated(R, delay) = ModelSpec(
