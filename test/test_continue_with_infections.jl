@@ -106,6 +106,36 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         @test state.continuation.max_time == 3.4
     end
 
+    @testset "a placed infection is traced from the contact that happened" begin
+        tracing = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        placed = 0
+        for seed in 1:20
+            state = simulate(tracing; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
+            before = Set(ind.id for ind in individuals(state) if is_infected(ind))
+            continue_with_infections!(
+                tracing, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            )
+            route = state.continuation.rts[1][2]
+            for ind in individuals(state)
+                is_infected(ind) && ind.id ∉ before || continue
+                placed += 1
+                @test ind.state[:trace_time] ≈ ind.infection_time + 0.1
+                @test ind.state[:traced]
+            end
+            for contacts in values(route.kept), c in contacts
+                @test c[2] <= 2.0
+            end
+        end
+        @test placed > 0
+    end
+
     @testset "the level is the count over the summed hazard" begin
         # One person at risk over a step inside the infector's window: the
         # hazard is the rate times the step.

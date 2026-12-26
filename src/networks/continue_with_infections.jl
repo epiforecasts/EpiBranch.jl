@@ -452,8 +452,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    # The contacts recorded before the pause run past it and have already been
-    # traced, so a given infection could keep the trace time of one of those.
+    # Contacts recorded before the pause run past it and have already been traced.
+    # A given infection could then keep the trace time of one of those.
     given && !isempty(infections) && route isa _RecordedContacts && throw(
         ArgumentError(
             "infections cannot be given as `(id, time, infector)` on a mass-action model " *
@@ -473,6 +473,11 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
                     "infection of person $(i.id) by $(i.infector) names an unknown person"
                 )
             )
+        end
+    end
+    if route isa _RecordedContacts
+        for contacts in values(route.kept)
+            filter!(c -> c[2] <= t0, contacts)
         end
     end
     counts = Dict{Any, Int}()
@@ -539,8 +544,17 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
+        if route isa _RecordedContacts && any(traces_contacts, ivs)
+            source = individuals(state)[infector]
+            person = _realised!(state, target)
+            offered = get(source.state, :_trace_offered, nothing)
+            offered === nothing || filter!(o -> o[2] != target, offered)
+            for iv in Iterators.filter(traces_contacts, ivs)
+                reset!(iv, person)
+            end
+        end
         # As in an uninterrupted race, the contact is recorded and traced before the
-        # case it infects settles, so the window of that case ends at its quarantine.
+        # case it infects settles. The window of that case then ends at its quarantine.
         if route isa _RecordedContacts
             contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             push!(get!(route.kept, infector, valtype(route.kept)()), contact)
