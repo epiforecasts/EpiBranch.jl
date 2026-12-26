@@ -191,6 +191,7 @@ end
 function _clear_isolation_flag!(ind::Individual)
     delete!(ind.state, :_traced_isolation_time)
     delete!(ind.state, :_traced_isolation_windows)
+    delete!(ind.state, :_isolation_flags_weighed)
     return nothing
 end
 

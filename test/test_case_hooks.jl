@@ -301,6 +301,42 @@ end
     @test moved > 0
 end
 
+@testset "A refused isolation is proposed again only for an earlier flag" begin
+    tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
+    rng = StableRNG(3)
+    neighbours = [Int[] for _ in 1:400]
+    for i in 1:400, _ in 1:6
+        j = rand(rng, 1:400)
+        (j == i || j in neighbours[i]) && continue
+        push!(neighbours[i], j)
+        push!(neighbours[j], i)
+    end
+    draws = Ref(0)
+    isolation = Isolation(
+        delay = 3.0, duration = (rng, person) -> (draws[] += 1; 20.0)
+    )
+    model = ModelSpec(
+        NetworkProcess(neighbours, Exponential(2.0));
+        attributes = clinical_presentation(incubation_period = 0.2),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            tracing,
+            CapacityConstrained(
+                isolation; budget_per_period = 2, period = 1.0,
+                unused_budget = ExpireUnused()
+            ),
+        ]
+    )
+    state = simulate(model; n_initial = 5, rng = StableRNG(1))
+    cases = count(is_infected, individuals(state))
+    @test cases > 200
+    # Each proposal draws a duration: one when the case settles, and one for
+    # each flag that asks for an earlier time than any before it.
+    @test draws[] < 3 * cases
+end
+
 # Sets an effect when a case settles and has a late trace to act on, but does
 # not say how to put the effect back.
 struct EffectWithNoWayBack <: EpiBranch.AbstractIntervention

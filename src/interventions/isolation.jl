@@ -549,6 +549,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     # the recorded time is held back to the onset.
     onset = onset_time(individual)
     traced_time = isnan(onset) ? Inf : _traced_isolation_at(individual, onset)
+    _note_flags_weighed!(individual, traced_time)
     # A trigger that never happens for the case gives `NaN`, which must not
     # swallow a traced isolation in the `min` below.
     test_time = is_test_positive(individual) ?
@@ -575,20 +576,25 @@ end
 # isolation that came of them. An isolation moved earlier keeps the duration
 # it was given, so the flag costs no draw a flag found at settling would not.
 function on_late_trace!(iso::Isolation, individual, state)
+    # A walk offers a person many times, and a flag later than one already
+    # weighed gets the answer that one got, a refusal included.
+    flags = _isolation_flags(individual)
+    flags === nothing && return nothing
+    weighed, earliest = _flags_weighed(individual)
+    length(flags) == weighed && return nothing
     onset = onset_time(individual)
     isnan(onset) && return nothing
-    # No flag asks for a time before the earliest one recorded, or before the
-    # onset. Most people offered have no flag earlier than their isolation.
-    standing_time = intervention_time(iso, individual)
-    max(traced_isolation_time(individual), onset) < standing_time || return nothing
+    unread = view(flags, (weighed + 1):length(flags))
+    traced_time = min(earliest, _earliest_flag(unread, onset, typeof(earliest)))
+    _note_flags_weighed!(individual, traced_time)
+    traced_time < earliest || return nothing
     # As in `resolve_individual!`, a quarantine leaves only the isolation a
     # positive test brings.
     _quarantine_stands(individual) && return nothing
-    traced_time = _traced_isolation_at(individual, onset)
     # Everything before the clock has been played out: the person's contacts
     # up to it were made while they were not isolated.
     traced_time >= state.max_infection_time || return nothing
-    traced_time < standing_time || return nothing
+    traced_time < intervention_time(iso, individual) || return nothing
     standing = standing_effect(iso, individual)
     if standing === nothing
         _propose_isolation!(iso, individual, state, traced_time)
@@ -598,6 +604,18 @@ function on_late_trace!(iso::Isolation, individual, state)
     _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
     haskey(individual.state, :_isolation_handle) ||
         reinstate_effect!(iso, individual, state, standing)
+    return nothing
+end
+
+# How many of a person's flags `Isolation` has weighed, and the earliest time
+# they asked for. A flag is read once, however often the person is offered.
+function _flags_weighed(individual::Individual{T}) where {T}
+    return get(individual.state, :_isolation_flags_weighed, (0, T(Inf)))::Tuple{Int, T}
+end
+function _note_flags_weighed!(individual::Individual{T}, earliest) where {T}
+    flags = _isolation_flags(individual)
+    flags === nothing && return nothing
+    individual.state[:_isolation_flags_weighed] = (length(flags), T(earliest))
     return nothing
 end
 
