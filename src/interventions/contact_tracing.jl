@@ -914,7 +914,7 @@ function _trace_pair!(
     # member, which has its own clinical state, from re-seeding a fresh
     # full-radius ring and letting the fringe grow without bound. The ring
     # walk can also pass through an already-infected neighbour (see
-    # `_walk_ring!` in sellke.jl); that walk marks the infector with
+    # `_walk_ring!` in race_closing.jl); that walk marks the infector with
     # `_ring_hop`, so it is traced from as a ring member only, rather than
     # reseeding a second time.
     if ring
@@ -1163,7 +1163,7 @@ end
 one more hop, whether or not they are themselves infected, so tracing can
 reach their own contacts: an infected one may already be settled, with no
 further turn at which it could be offered as a fresh ring root (see
-`_walk_ring!` in sellke.jl). An uninfected one does not infect those contacts
+`_walk_ring!` in race_closing.jl). An uninfected one does not infect those contacts
 either way. Returns the ids of those ring members (none for `depth == 1`)."""
 function keep_active(ct::ContactTracing, state, targets, is_new)
     ct.depth > 1 || return ()

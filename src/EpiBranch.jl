@@ -20,6 +20,8 @@ include("types.jl")
 include("population.jl")
 include("mixing_values.jl")
 include("state_accessors.jl")
+include("removal_records.jl")
+include("symptom_protection.jl")
 include("options.jl")
 include("distributions.jl")
 include("timing.jl")
@@ -31,7 +33,11 @@ include("streams.jl")
 include("interventions/interface.jl")
 include("interventions/contact_tracing.jl")
 include("interventions/isolation.jl")
-include("interventions/vaccination.jl")
+include("interventions/vaccine_effect.jl")
+include("interventions/vaccine_draw.jl")
+include("interventions/ring_vaccination.jl")
+include("interventions/group_vaccination.jl")
+include("interventions/mass_vaccination.jl")
 include("interventions/wrapper.jl")
 include("interventions/scheduled.jl")
 include("interventions/per_group.jl")
@@ -107,6 +113,11 @@ include("observation.jl")
 
 # Simulation engine
 include("simulation.jl")
+include("race_helpers.jl")
+include("population_building.jl")
+include("risk_sources.jl")
+include("attributes.jl")
+include("field_validation.jl")
 include("state_space.jl")
 
 # Transmission-route windows: the unit that lets one case carry several routes,
@@ -117,7 +128,11 @@ include("route_window.jl")
 # Sellke/Dijkstra continuous-time race primitive (shared by structure-driven
 # models over a finite, depleting set of nodes, e.g. household cliques).
 include("event_queue.jl")
+include("race_draws.jl")
+include("standing_blocks.jl")
+include("race_closing.jl")
 include("sellke.jl")
+include("race_watches.jl")
 
 # Mass-action contacts as a route of the race, and the closed population that
 # mixes that way, HomogeneousProcess.
@@ -171,6 +186,13 @@ include("likelihood_dists.jl")
 # Pairwise survival likelihood of an infection layer over any contact structure
 # (households, networks), shared by the structure-driven companion packages.
 include("pairwise_survival.jl")
+include("lapsing_removals.jl")
+include("susceptibility_effects.jl")
+include("pairwise_layout.jl")
+include("external_hazards.jl")
+include("pairwise_evaluation.jl")
+include("susceptible_mixtures.jl")
+include("pairwise_reductions.jl")
 include("routed_likelihood.jl")
 
 # Natural-history likelihood of a ModelSpec's progression, the counterpart to
