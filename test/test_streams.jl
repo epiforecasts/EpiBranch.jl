@@ -82,6 +82,71 @@ end
         @test all(onset_time(baseline_crn[i]) == onset_time(noisy_crn[i]) for i in 1:5)
     end
 
+    @testset "a trace's delay and follow-up come from the pair's own stream" begin
+        # Isolation, tracing with a drawn delay and a quarantine of drawn
+        # length, with or without one unrelated draw from the shared sequence.
+        function traced_run(extra, rng; population_size = nothing)
+            interventions = AbstractIntervention[
+                Isolation(delay = Exponential(2.0), duration = Inf),
+                ContactTracing(
+                    OnSymptomOnset(), 0.5, Exponential(1.0),
+                    Quarantine(duration = Uniform(10.0, 14.0))
+                ),
+                extra...,
+            ]
+            model = population_size === nothing ?
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0)) :
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0); population_size)
+            spec = ModelSpec(
+                model;
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        outcome(ind) = (
+            ind.infection_time,
+            get(ind.state, :_contact_trace_time, NaN),
+            get(ind.state, :_quarantine_stretches, nothing),
+        )
+        same(a, b) = length(a) == length(b) &&
+            all(isequal(outcome(x), outcome(y)) for (x, y) in zip(a, b))
+
+        # A finite population adds the draw that decides whether a contact is
+        # still susceptible.
+        for population_size in (nothing, 400)
+            traced = 0
+            for seed in 1:10
+                baseline = traced_run((), CommonRandomNumbers(seed); population_size)
+                noisy = traced_run(
+                    (_NoiseForOne(3),), CommonRandomNumbers(seed); population_size
+                )
+                traced += count(ind -> haskey(ind.state, :_contact_trace_time), baseline)
+                @test same(baseline, noisy)
+            end
+            @test traced > 0
+        end
+    end
+
+    @testset "a contact's susceptibility in a finite population comes from the pair's own stream" begin
+        function finite_run(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0); population_size = 400);
+                interventions = AbstractIntervention[extra...]
+            )
+            return simulate(spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng).individuals
+        end
+        for seed in 1:10
+            baseline = finite_run((), CommonRandomNumbers(seed))
+            noisy = finite_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
+            @test length(baseline) == length(noisy)
+            @test [ind.infection_time for ind in baseline] ==
+                [ind.infection_time for ind in noisy]
+        end
+    end
+
     @testset "population characteristics draw from a per-person stream" begin
         attrs = [
             demographics(age_distribution = Uniform(0, 90)),
