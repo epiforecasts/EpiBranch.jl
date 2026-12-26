@@ -266,6 +266,7 @@ SimulationState
 CountSimulationState
 EpiBranch.compact
 EpiBranch.count_rule
+EpiBranch.whole_step_delays
 EpiBranch.AbstractCountRule
 EpiBranch.CountRule
 EpiBranch.CountRules
@@ -472,6 +473,8 @@ are fitted by likelihood; individual infection times from households or
 contact networks are fitted by a pairwise survival likelihood.
 
 ### Data types
+
+Information that varies by cluster either goes into existing `ChainSizes` fields, or into a data type of your own whose `loglikelihood` method passes each group to `loglikelihood(ChainSizes(sizes; seeds), offspring)`.
 
 ```@docs
 OffspringCounts
@@ -719,6 +722,8 @@ together.
 
 ### Writing a transmission model
 
+An offspring distribution can also be a function `(rng, ind) -> Int`, or `(rng, ind) -> Vector{Int}` for a multi-type model.
+
 A transmission model defines [`initialise_state`](@ref EpiBranch.initialise_state)
 to set up its starting population. The helpers listed after it create the
 `SimulationState` and add the index cases.
@@ -820,6 +825,8 @@ EpiBranch.honoured_without_should_stop
 ```
 
 ### Writing an intervention
+
+A wrapper that restricts tracing subtypes [`EpiBranch.InterventionWrapper`](@ref) and defines both `EpiBranch.trace_contacts!(w, state, infector, contacts)` and the five-argument form with `not_before`, which the race calls; defining only the four-argument one restricts nothing.
 
 ```@docs
 EpiBranch.initialise_individual!
@@ -957,6 +964,8 @@ EpiBranch.transition_term
 
 ### Population characteristics and recorded contacts
 
+A population characteristic of your own is a function `(rng, ind) -> nothing`; a vector `[f1, f2, ...]` applies several in turn.
+
 ```@docs
 EpiBranch.GroupAttribute
 EpiBranch.records_contacts
@@ -964,6 +973,8 @@ EpiBranch.sample_value
 ```
 
 ### Writing a case definition
+
+A case definition can also be a function `history -> label`.
 
 ```@docs
 EpiBranch.classify_case

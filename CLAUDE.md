@@ -38,7 +38,7 @@ contracts (those signatures, the reserved keys table for `Individual.state`,
 worked examples) are in the extending guide under `docs/src/tutorials/`:
 [`writing-interventions.md`](docs/src/tutorials/writing-interventions.md),
 [`new-structures.md`](docs/src/tutorials/new-structures.md) and
-[`extending-reference.md`](docs/src/tutorials/extending-reference.md) (the
+[`reserved-keys.md`](docs/src/tutorials/reserved-keys.md) (the
 reserved keys table).
 
 The rule that matters most, from contributing.md's "Extension by dispatch": new

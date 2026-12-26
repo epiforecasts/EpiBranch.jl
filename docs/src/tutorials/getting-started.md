@@ -318,5 +318,5 @@ discarding the rest, and returns that one.
     clinical events of your own
   - [New transmission structures](new-structures.md): contact structures,
     routes and transmission models of your own
-  - [Extension reference](extending-reference.md): the details an extension
+  - [Reserved keys](reserved-keys.md) and [Likelihood compatibility](likelihood-compatibility.md): the details an extension
     has to respect

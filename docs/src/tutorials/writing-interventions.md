@@ -155,7 +155,7 @@ analytical functions stop with an error that names the intervention. An error
 thrown by the method, an `ArgumentError` included, reaches the user.
 
 The [`AbstractIntervention`](@ref) docstring and the
-[Extension reference](@ref "Continuous-time models: further details") have the
+[Intervention hooks reference](@ref "Continuous-time models: further details") have the
 remaining details for the continuous-time models.
 
 ## Hooks by model
@@ -602,8 +602,7 @@ A treatment that ends an infection before symptom onset, such as a
 post-exposure antiviral, calls [`EpiBranch.abort_infection!`](@ref) with the
 time the infection ends. On every transmission model the case then transmits
 nothing from that time, never develops symptoms (so it is never isolated on
-symptoms) and has no clinical transitions from that time on (see [Individual
-state and reserved keys](@ref)).
+symptoms) and has no clinical transitions from that time on (see [Reserved keys](@ref)).
 
 Here every exposed contact is treated and its infection ends `delay` days after
 exposure, unless symptoms would start first:
@@ -669,7 +668,7 @@ Six built-in risks are always present:
   already been infected, until [`susceptible_again_time`](@ref) is in the
   past. It does nothing for a model whose `progression` never reaches
   `:susceptible_again`. A model that does gets a new, separately recorded
-  infection episode (see [Individual state and reserved keys](@ref)) instead
+  infection episode (see [Reserved keys](@ref)) instead
   of a reinfection overwriting the earlier one.
 
 A susceptibility or infectiousness of `1.0` blocks nothing, and these risks have
@@ -962,8 +961,7 @@ dose. That is the same action protocol the built-in vaccinations use, so
 [`MassVaccination`](@ref), and [`CapacityConstrained`](@ref) does once the type
 defines the two keys described in [Capacity limits](@ref). The simulation puts
 the actions through those limits itself. A dose
-admitted this way writes the per-dose values listed in [Individual state and
-reserved keys](@ref) and draws what the effect draws for that person (for a
+admitted this way writes the per-dose values listed in [Reserved keys](@ref) and draws what the effect draws for that person (for a
 [`VaccineEffect`](@ref), `leaky_efficacy`, `disease_efficacy` and
 `delay_to_immunity`), whether they were given as numbers,
 distributions or functions.
