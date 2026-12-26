@@ -317,8 +317,7 @@ end
         lists
     end
     for (model, max_time) in (
-            # A quarantine in force makes `resolve_individual!` pass over a
-            # flag, which a later trace must not then apply.
+            # A quarantining tracer beside a flagging one.
             ModelSpec(
                 HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
                 attributes, progression,
@@ -349,6 +348,52 @@ end
         end
         @test infected_while_infector_isolated == 0
     end
+end
+
+# Placed either side of an `Isolation`, the pair records each quarantined
+# person's own isolation start before and after a late trace reaches it.
+struct QuarantinedStartProbe <: EpiBranch.AbstractIntervention
+    starts::Dict{Int, Float64}
+    moved::Base.RefValue{Int}
+    seen::Base.RefValue{Int}
+    after::Bool
+end
+function EpiBranch.on_late_trace!(probe::QuarantinedStartProbe, individual, state)
+    start = get(individual.state, :_isolation_start, Inf)
+    if !probe.after
+        delete!(probe.starts, individual.id)
+        EpiBranch._quarantine_stands(individual) && (probe.starts[individual.id] = start)
+        return nothing
+    end
+    before = get(probe.starts, individual.id, nothing)
+    before === nothing && return nothing
+    probe.seen[] += 1
+    probe.moved[] += start != before
+    return nothing
+end
+
+@testset "A late trace leaves a quarantined person's isolation where it is" begin
+    starts, moved, seen = Dict{Int, Float64}(), Ref(0), Ref(0)
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+        attributes = clinical_presentation(incubation_period = 0.2),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
+            ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5)),
+            QuarantinedStartProbe(starts, moved, seen, false),
+            Isolation(delay = 3.0, duration = Inf),
+            QuarantinedStartProbe(starts, moved, seen, true),
+        ]
+    )
+    for seed in 1:30
+        empty!(starts)
+        simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+    end
+    @test seen[] > 0
+    @test moved[] == 0
 end
 
 @testset "A flag from tracing back isolates the infector" begin
