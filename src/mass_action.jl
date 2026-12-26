@@ -216,8 +216,12 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # allows.
 #
 # Under `CommonRandomNumbers` the case draws from a stream of its own (`rng`
-# is then not `state.rng`), and a bounded window with no calendar is sampled
-# in time order instead, by `_sample_contacts_in_time_order!`.
+# is then not `state.rng`), and a bounded window with no calendar starts in
+# time order instead, by `_sample_contacts_in_time_order!`. That costs a
+# number of draws that grows with the window, so it covers only the first
+# `_TIME_ORDERED_SPAN / bound` of a longer one. The rest is drawn as above,
+# from where the first part ended, which the exponential interval allows, and
+# a member the first part already contacted is dropped from it.
 function _sample_contacts!(
         contacts, state, group, r, bound, traits, open_t, window, calendar, rng
     )
@@ -239,13 +243,19 @@ function _sample_contacts!(
         end
         return nothing
     end
+    start = length(contacts)
+    contacted = nothing
     if calendar === nothing && rng !== state.rng
-        _sample_contacts_in_time_order!(
+        head = min(window, oftype(window, _TIME_ORDERED_SPAN / bound))
+        contacted = _sample_contacts_in_time_order!(
             contacts, group, bound, traits ? pair_rate : nothing, check_bound, open_t,
-            window, rng
+            head, rng
         )
-        return nothing
+        head < window || return nothing
+        open_t += head
+        window -= head
     end
+    in_time_order = length(contacts)
     envelope = cal_bound === nothing ? bound : bound * cal_bound
     p = -expm1(-envelope * window)
     logq = log1p(-p)
@@ -276,6 +286,30 @@ function _sample_contacts!(
         end
         push!(contacts, (id, open_t + dt))
     end
+    in_time_order > start &&
+        _drop_repeated_contacts!(contacts, start, in_time_order, contacted)
+    return nothing
+end
+
+# The expected number of contacts per member, at the bounding rate, up to which
+# a window is sampled in time order. By then most members have been contacted,
+# and each further unit costs a draw per member for few new contacts.
+const _TIME_ORDERED_SPAN = 1.0
+
+# Drop, from the contacts after position `head`, those with a member already
+# contacted between `start` and `head`: the members in `contacted`, where the
+# sampler in time order kept a set of them.
+function _drop_repeated_contacts!(contacts, start, head, contacted)
+    length(contacts) > head || return nothing
+    earlier = contacted === nothing ?
+        Set{Int}(contacts[i][1] for i in (start + 1):head) : contacted
+    kept = head
+    for i in (head + 1):length(contacts)
+        contacts[i][1] in earlier && continue
+        kept += 1
+        contacts[kept] = contacts[i]
+    end
+    resize!(contacts, kept)
     return nothing
 end
 
@@ -286,6 +320,7 @@ end
 # what lets two scenarios compared on common random numbers share them. A
 # pair's first kept event is its contact, and later ones are dropped. The
 # expected number of events is the group's size times `bound * window`.
+# Returns the set of members contacted, where it kept one, or `nothing`.
 function _sample_contacts_in_time_order!(
         contacts, group, bound, pair_rate, check_bound, open_t, window, rng
     )
@@ -317,7 +352,7 @@ function _sample_contacts_in_time_order!(
             contacted = Set{Int}(contacts[i][1] for i in first_new:length(contacts))
         end
     end
-    return nothing
+    return contacted
 end
 
 # Redraw the group pairs `propose_along` left capped (`m.cut`) from
