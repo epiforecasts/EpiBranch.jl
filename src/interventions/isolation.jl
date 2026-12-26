@@ -577,13 +577,16 @@ end
 function on_late_trace!(iso::Isolation, individual, state)
     onset = onset_time(individual)
     isnan(onset) && return nothing
+    # As in `resolve_individual!`, a quarantine leaves only the isolation a
+    # positive test brings.
+    _quarantine_stands(individual) && return nothing
     traced_time = _traced_isolation_at(individual, onset)
+    # Everything before the clock has been played out: the person's contacts
+    # up to it were made while they were not isolated.
+    traced_time >= state.max_infection_time || return nothing
     traced_time < intervention_time(iso, individual) || return nothing
     standing = _standing_effect(iso, individual)
     if standing === nothing
-        # As in `resolve_individual!`, a quarantine in force leaves only the
-        # isolation a positive test brings.
-        _isolation_in_force(individual) && return nothing
         _propose_isolation!(iso, individual, state, traced_time)
         return nothing
     end
@@ -591,6 +594,15 @@ function on_late_trace!(iso::Isolation, individual, state)
     _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
     _reinstate_effect!(iso, individual, standing)
     return nothing
+end
+
+# Whether an isolation other than this intervention's own is on record for
+# `individual`, which is a quarantine written by tracing.
+function _quarantine_stands(individual)
+    entries = get(individual.state, :_removal_entries, nothing)
+    entries === nothing && return false
+    own = get(individual.state, :_isolation_handle, nothing)
+    return any(entry -> entry[5] && entry[1] != own, entries)
 end
 
 # The removal entry of the isolation this intervention set, if any.

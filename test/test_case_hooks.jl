@@ -242,6 +242,54 @@ end
     end
 end
 
+@testset "A late trace moves no isolation to a time already past" begin
+    progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    attributes = clinical_presentation(incubation_period = 0.2)
+    isolation = Isolation(delay = 3.0, duration = Inf)
+    flagging(probability; depth = 1) = ContactTracing(
+        OnSymptomOnset(), probability, 0.1, FlagOnly(delay = 0.5); depth
+    )
+    neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
+        for i in 1:60, j in (i + 1):60
+            rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
+        end
+        lists
+    end
+    for (model, max_time) in (
+            # A quarantine in force makes `resolve_individual!` pass over a
+            # flag, which a later trace must not then apply.
+            ModelSpec(
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+                attributes, progression,
+                interventions = [
+                    ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
+                    flagging(1.0), isolation,
+                ]
+            ) => 8.0,
+            # A ring's second hop flags a contact from the trace time of the
+            # case in between, which can be before the clock.
+            ModelSpec(
+                NetworkProcess(neighbours, Exponential(2.0));
+                attributes, progression,
+                interventions = [flagging(0.5; depth = 2), isolation]
+            ) => 12.0,
+        )
+        infected_while_infector_isolated = 0
+        for seed in 1:60
+            people = individuals(
+                simulate(model; n_initial = 2, max_time, rng = StableRNG(seed))
+            )
+            for person in people
+                is_infected(person) || continue
+                1 <= person.parent_id <= length(people) || continue
+                start = get(people[person.parent_id].state, :_isolation_start, Inf)
+                infected_while_infector_isolated += person.infection_time > start + 1.0e-9
+            end
+        end
+        @test infected_while_infector_isolated == 0
+    end
+end
+
 @testset "A flag from tracing back isolates the infector" begin
     flag_delay, own_delay = 0.5, 3.0
     model = ModelSpec(
