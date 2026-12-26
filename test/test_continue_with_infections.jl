@@ -563,7 +563,7 @@ end
             @test length(placed) == 4
             simulate(quarantined, state; max_time = 5.0)
             people = individuals(state)
-            kept = state.continuation.rts[1][2].kept
+            kept = state.continuation.routes[1].targets.kept
             @test all(placed) do id
                 all(c -> c[2] <= people[id].state[:trace_time], get(kept, id, ()))
             end
