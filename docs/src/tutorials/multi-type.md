@@ -1,10 +1,9 @@
 # Multi-type models
 
-How does an outbreak spread when transmission differs between groups, such as
-age groups, risk groups or spatial patches? A multi-type branching process
-gives each case a type and describes transmission between types with the
-next-generation matrix: the expected number of secondary cases in each group
-caused by one case in each group.
+A multi-type branching process gives each case a type, such as an age group, a
+risk group or a spatial patch, and describes transmission between types with
+the next-generation matrix: the expected number of secondary cases in each
+group caused by one case in each group.
 
 ## The next-generation matrix
 
@@ -177,7 +176,7 @@ println("Simulated (65+):  $(round(containment_probability(elderly_results).prop
 
 ## Custom offspring function
 
-For full control over who infects whom, pass your own function in place of the
+To set who infects whom directly, pass your own function in place of the
 matrix. It takes the random number generator and the infector,
 `(rng, individual) -> counts`, and returns a vector of whole numbers with one
 entry per type: entry `i` is the number of secondary cases of type `i` that this

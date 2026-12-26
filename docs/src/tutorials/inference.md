@@ -1,7 +1,6 @@
 # Inference
 
-What can you learn about R and the dispersion k from outbreak data? This page
-estimates them from three kinds of data:
+This page estimates R and the dispersion k from three kinds of outbreak data:
 
 | Data | What you observe | Typical source | Estimates |
 |:-----|:-----------------|:---------------|:----------|
@@ -46,7 +45,7 @@ using StableRNGs
 
 ## From offspring counts
 
-The simplest case: you observe how many secondary cases each case caused. The
+Here you observe how many secondary cases each case caused. The
 data below are 50 such counts drawn from a negative binomial with R = 0.8 and
 k = 0.5. Fifty cases is few for estimating k, as the intervals below show.
 

@@ -639,9 +639,8 @@ treatment ends it, or not at all, keeps no record of the treatment.
 ## Susceptibility and infectiousness are risks too
 
 A person's own susceptibility and an infector's infectiousness are handled the
-same way as an intervention: as risks that can block a transmission. The
-simulation puts every transmission to the built-in risks and your
-interventions alike. `competing_risk` is the single way to block a
+same way as an intervention: as risks that can block a transmission.
+`competing_risk` is the single way to block a
 transmission, whether the reason is a vaccine, a border closure or the
 person's own susceptibility.
 
@@ -803,9 +802,9 @@ traits with defaults:
 - `EpiBranch.trigger_can_lapse(trigger)` says whether the condition, once true,
   can turn false again. The default is `true`, the safe choice. Return `false`
   for a condition that holds for good once met, as both built-in triggers do:
-  neither the case count nor the number of reports already made can fall. The
-  answer matters for fitting: a schedule that can close again gives up the
-  isolation releases the likelihood would otherwise use.
+  neither the case count nor the number of reports already made can fall. In a
+  fit, a schedule that can close again gives up the isolation releases the
+  likelihood would otherwise use.
 - `EpiBranch.infection_threshold(trigger)` returns the number of infections
   after which the trigger is open, or `nothing` (the default). Define it only
   when the trigger depends on nothing but the cumulative number of infections,

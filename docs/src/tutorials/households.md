@@ -1,9 +1,9 @@
 # Household models
 
-How far does an infection spread within a household once it gets in, and does
-an outbreak of infected households grow or die out? `HouseholdProcess`
-simulates transmission within households, and the household reproduction
-number R\* and the probability that an introduction dies out follow from it.
+`HouseholdProcess` simulates how far an infection spreads within a household
+once it gets in. The household reproduction number R\* and the probability
+that an introduction dies out follow from it, and say whether an outbreak of
+infected households grows or dies out.
 
 The model works as follows:
 
@@ -190,11 +190,10 @@ every housemate is infected. Two-person households are two thirds of the
 households but hold under half of the people. Community contacts reach them
 less than half the time, and each five-person household infects more others.
 
-[`extinction_probability`](@ref) answers the question most often asked of a
-household model: if one household is infected, how likely is it that
-transmission dies out without an epidemic? It gives one probability per type
-of the first household, since only the first household's type is not set by
-who community contacts reach.
+[`extinction_probability`](@ref) gives the probability that transmission dies
+out without an epidemic when one household is infected, one probability per
+type of the first household, since only the first household's type is not set
+by who community contacts reach.
 
 ```@example households
 extinction_probability(sized)
@@ -435,9 +434,7 @@ introductions.
 The method is the pairwise survival likelihood of Kenah (2011). Each person is
 at risk from each infectious housemate for as long as that housemate is
 infectious. For each case, the likelihood counts the combined risk from all
-housemates who were infectious at the time they were infected. The simulation
-is the same model as the likelihood, and fitting a simulated outbreak should
-recover the values it was simulated with.
+housemates who were infectious at the time they were infected.
 
 [`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
@@ -494,8 +491,7 @@ The contact-interval distribution can also depend on who infects whom, for
 example adults transmitting faster than children, through a function
 `(infector, susceptible) -> Distribution` of the two people's numbers, as in
 [the example above](#Households-that-differ-in-composition). The same
-function works for simulating and for fitting, and fitting a simulated
-outbreak recovers each of its parameters.
+function works for simulating and for fitting.
 [Covariates and time-varying transmission](@ref) covers contact intervals
 that also depend on the infector's infection date, on the calendar, or on
 events recorded during the outbreak.

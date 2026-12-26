@@ -1,11 +1,10 @@
 # Extending EpiBranch
 
-Sometimes the outbreak you want to model has a feature the built-in models and
-interventions lack: a reproduction number that falls once a gathering ban
-starts, a control measure the package does not include, a ward where patients
-can only infect the people in the next beds. This guide shows how to add such a
-feature in a few lines of Julia, in your own script, without editing the
-package.
+This guide shows how to add a feature the built-in models and interventions
+lack, in your own script and without editing the package: for example a
+reproduction number that falls once a gathering ban starts, a control measure
+the package does not include, or a ward where patients can only infect the
+people in the next beds.
 
 If what you need is already built in (isolation, contact tracing, ring or mass
 vaccination), start with [Isolation and contact tracing](interventions.md) or
@@ -245,7 +244,7 @@ all contacts are high-risk, but because they are more susceptible they make up a
 larger share of those infected (0.2 × 0.8 / (0.2 × 0.8 + 0.8 × 0.3) = 0.4,
 ignoring the index cases). The list is applied in order, so a later entry can
 read what an earlier one set. Built-in builders and
-your own functions mix freely:
+your own functions can go in the same list:
 
 ```@example extending
 combined = [
@@ -322,7 +321,7 @@ A simulation stops at the first step where any of its stopping rules says so.
 The built-in rules [`Extinction`](@ref), [`MaxCases`](@ref),
 [`MaxGenerations`](@ref) and [`MaxTime`](@ref) cover most needs, and the
 `max_cases`, `max_generations` and `max_time` keywords build them (see
-[`SimOpts`](@ref)). A rule of your own is the smallest type you will write: a
+[`SimOpts`](@ref)). A rule of your own is a
 `struct` subtyping [`AbstractStoppingRule`](@ref), and a
 [`should_stop`](@ref) method that returns `true` when the simulation should end.
 

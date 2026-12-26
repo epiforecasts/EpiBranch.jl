@@ -1,7 +1,6 @@
 # Chain statistics, likelihood, and fitting
 
-How large do transmission chains get, and what do observed chain sizes say
-about R? A transmission chain (or cluster) is the set of cases that descend from
+A transmission chain (or cluster) is the set of cases that descend from
 one index case. This page computes chain sizes and lengths from simulations,
 evaluates the likelihood of observed chain sizes, offspring counts and chain
 lengths, and fits R to them. EpiBranch uses exact formulae where they exist,
@@ -256,8 +255,7 @@ Carlo estimate. It changes slightly from run to run unless you fix `rng`.
 `max_cases` stops a simulated chain at 100 cases; a chain that reaches the cap
 counts as "at least 100 cases".
 
-The same `model` can be passed to both `simulate` and `loglikelihood`: the
-model you fit is the model you simulate.
+The same `model` can be passed to both `simulate` and `loglikelihood`.
 
 ## Fitting
 

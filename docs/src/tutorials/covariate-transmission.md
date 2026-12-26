@@ -185,7 +185,7 @@ provided the contact interval distribution supports them.
 
 A schedule need not be a step function. [`Seasonal`](@ref) is the smooth
 schedule the package provides, rising and falling once a year around a peak
-day. A seasonal network or household model needs only this one extra keyword:
+day. It goes in the rule's `calendar` keyword:
 
 ```@example calendar
 seasonal_kernel = PairKernel(context -> Exponential(4.0);
@@ -222,14 +222,12 @@ SurvivalDistributions.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 1
     SurvivalDistributions.cumhazard(seasonal_interval, 2.0)
 ```
 
-[`Seasonal`](@ref) and a plain callable cover most seasonal forcing. Beyond
-either, any type with its own
-[`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method can still be
+Any type with its own
+[`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method can also be
 a `calendar`, and one that declares itself smooth through
 [`calendar_shape`](@ref EpiBranch.calendar_shape) is integrated by quadrature
-instead of segment by segment, exactly as `Seasonal` itself is. Here is a
-schedule with two peaks a year instead of one, written in three steps, each a
-few lines of Julia:
+instead of segment by segment, as `Seasonal` is. Here is a schedule with two
+peaks a year instead of one, written in three steps:
 
 ```math
 \text{multiplier on day } t = 1 + \text{amplitude} \cos\left(4\pi \frac{t - \text{first\_peak}}{365}\right)
@@ -409,8 +407,7 @@ the rule stays the same.
 
 ## A policy triggered during an outbreak
 
-Policies are often triggered by the outbreak itself, for example once
-cumulative cases reach a threshold. Here, the policy starts half a day after
+Here a policy is triggered by the outbreak itself: it starts half a day after
 the second case is infected, and cuts the rate of infectious contact from 0.4
 to 0.1 per day. Transmission before the policy keeps the old rate.
 
