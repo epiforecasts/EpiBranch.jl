@@ -241,3 +241,33 @@ end
         @test (moved > 0) == moves
     end
 end
+
+@testset "A flag from tracing back isolates the infector" begin
+    flag_delay, own_delay = 0.5, 3.0
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+        attributes = clinical_presentation(incubation_period = 0.2),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            SourceTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = flag_delay)),
+            Isolation(delay = own_delay, duration = Inf),
+        ]
+    )
+    due_through_flag = 0
+    for seed in 1:40
+        state = simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+        for person in individuals(state)
+            is_infected(person) || continue
+            flagged = EpiBranch.traced_isolation_time(person)
+            onset = onset_time(person)
+            (isfinite(flagged) && !isnan(onset)) || continue
+            due = max(onset, flagged) + flag_delay
+            due < onset + own_delay || continue
+            due_through_flag += 1
+            @test isolation_time(person) <= due + 1.0e-9
+        end
+    end
+    @test due_through_flag > 100
+end
