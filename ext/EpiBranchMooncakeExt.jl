@@ -74,7 +74,7 @@ _nonzero(t) = false
 _poison(x::AbstractFloat) = oftype(x, NaN)
 _poison(t::Tangent) = Tangent(map(_poison, t.fields))
 _poison(t::Union{Tuple, NamedTuple}) = map(_poison, t)
-# Mutable tangents and arrays are shared with the caller, so they are poisoned in place.
+# Mutable tangents and arrays are shared with the caller. Poison them in place.
 function _poison(t::MutableTangent)
     t.fields = map(_poison, t.fields)
     return t
