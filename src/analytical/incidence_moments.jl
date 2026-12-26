@@ -52,20 +52,34 @@
 #
 # Cumulative distribution of the step lag between two events when the first
 # falls uniformly within its step and the second is that event plus a delay
-# with distribution `delay`: the lag is at most `l` steps with probability
-# `cdf(dic, l + 1)`, where `dic` is the delay under double interval
-# censoring (a uniform primary event, whole-step secondary interval). Cases
+# with distribution `delay`: the lag is at most `l` steps with probability equal
+# to the mean of the cdf of the delay over the sub-step `(l, l + 1) / substeps`. Cases
 # are infected throughout a step. Binning the delay directly onto
 # `(l - 1, l]` would overstate the realised lag by half a step.
-# The closed forms of CensoredDistributions.jl and its `Dual`-aware numeric
-# fallback keep this differentiable in the parameters of the delay.
-# Lags are counted in sub-steps of width `1 / substeps`. The primary window and
-# the interval have that width, and the cdf is evaluated at `(l + 1) / substeps`.
+# Lags are counted in sub-steps of width `1 / substeps`.
 function _step_lag_cdf(delay::Distribution, substeps::Integer = 1; kwargs...)
-    dic = double_interval_censored(
-        delay; primary_event = Uniform(0, 1 / substeps), interval = 1 / substeps
-    )
-    return l -> cdf(dic, (l + 1) / substeps)
+    return l -> _mean_over(t -> _profile_cdf(delay, t), l / substeps, (l + 1) / substeps)
+end
+
+# Mean of `f` over `[a, b]` by Gauss-Legendre on panels that shrink towards `a`,
+# where a cdf can be least smooth (a Gamma with shape below one, or a truncated
+# law, starts there). The rule is fixed because the rule cache of `quadgk` has a
+# try/catch that Mooncake cannot differentiate.
+const _GL_NODES, _GL_WEIGHTS = QuadGK.gauss(Float64, 8)
+const _PANEL_EDGES = [0.0; [2.0^-k for k in 12:-1:0]]
+
+function _mean_over(f, a::Real, b::Real)
+    h = b - a
+    total = zero(f(a))
+    for i in 1:(length(_PANEL_EDGES) - 1)
+        lo = a + h * _PANEL_EDGES[i]
+        half = h * (_PANEL_EDGES[i + 1] - _PANEL_EDGES[i]) / 2
+        mid = lo + half
+        for j in eachindex(_GL_NODES)
+            total += _GL_WEIGHTS[j] * half * f(mid + half * _GL_NODES[j])
+        end
+    end
+    return total / h
 end
 
 # A discrete law is a mixture of point masses, and the cdf of each jumps at the step
@@ -217,8 +231,7 @@ function _discretize_from_start(
         max_lag::Int = 10_000, substeps::Integer = 1
     )
     minimum(delay) >= 0 || throw(ArgumentError("$what must be non-negative"))
-    # `interval_censored` keeps the cdf differentiable in the delay's parameters.
-    H = l -> cdf(interval_censored(delay, 1 / substeps), (l + 1) / substeps)
+    H = l -> _profile_cdf(delay, (l + 1) / substeps)
     return _bin_cdf(H, 0, tol, max_lag, what)
 end
 function _discretize_from_start(

@@ -58,6 +58,16 @@ using LinearAlgebra: diag
         @test emp ≈ w[1:6] atol = 0.01
     end
 
+    @testset "Step-lag cdf is the mean of the delay cdf over a sub-step" begin
+        ref(d, s, l) = sum(cdf(d, l / s + (k - 0.5) / (s * 2000)) for k in 1:2000) / 2000
+        for d in (Gamma(2.0, 1.5), Gamma(0.7, 2.0), LogNormal(1.0, 0.4), Weibull(1.5, 3.0), Exponential(2.0)),
+                s in (1, 4)
+
+            H = EpiBranch._step_lag_cdf(d, s)
+            @test maximum(abs(H(l) - ref(d, s, l)) for l in 0:40) < 1.0e-6
+        end
+    end
+
     @testset "Dual parameters pass through the discretisation" begin
         f(p) = (w = EpiBranch._discretize_generation_interval(Gamma(p[1], p[2])); sum((1:length(w)) .* w))
         g = ForwardDiff.gradient(f, [4.0, 0.6])
