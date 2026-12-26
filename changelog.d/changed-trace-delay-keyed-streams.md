@@ -1,0 +1,1 @@
+Under `CommonRandomNumbers`, the delay of a trace, the length of a quarantine and the follow-up of a flagged contact are drawn from streams keyed by the pair or the person. A paused and continued run with contact tracing then gives the same result as one that never paused.
