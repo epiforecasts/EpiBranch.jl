@@ -215,16 +215,34 @@ end
 @testset "A late trace does not cost a person the isolation they had" begin
     tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
     isolation() = Isolation(delay = 3.0, duration = Inf)
+    own_starts(state) = [
+        get(person.state, :_isolation_start, Inf) for person in individuals(state)
+    ]
     # Each of these refuses some of the earlier isolations a flag asks for.
-    for (rationed, moves) in (
-            Scheduled(isolation(); start_time = 2.0) => true,
-            CapacityConstrained(isolation(); budget_per_period = 2, period = 1.0) => true,
-            HeldCapacity(isolation(); capacity = 1000) => false,
+    # `refused` counts the isolations left standing that it should have refused.
+    for (make, moves, refused) in (
+            (
+                () -> Scheduled(isolation(); start_time = 2.0), true,
+                (rationed, state) -> count(<(2.0), own_starts(state)),
+            ),
+            (
+                () -> CapacityConstrained(
+                    isolation(); budget_per_period = 1, period = 1.0,
+                    unused_budget = ExpireUnused()
+                ),
+                true,
+                (rationed, state) -> sum(
+                    max(0, capacity_usage(rationed, state, t).used - 1) for t in 0.5:1:10.5
+                ),
+            ),
+            (() -> HeldCapacity(isolation(); capacity = 1000), false, (rationed, state) -> 0),
         )
         lost = 0
         moved = 0
+        beyond = 0
         for seed in 1:60
             before, after = IsolationStartProbe(), IsolationStartProbe()
+            rationed = make()
             model = ModelSpec(
                 HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
                 attributes = clinical_presentation(incubation_period = 0.2),
@@ -233,12 +251,14 @@ end
                 ],
                 interventions = [tracing, before, rationed, after]
             )
-            simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+            state = simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
             lost += count(isfinite.(before.starts) .& .!isfinite.(after.starts))
             moved += count(after.starts .< before.starts)
+            beyond += refused(rationed, state)
         end
         @test lost == 0
         @test (moved > 0) == moves
+        @test beyond == 0
     end
 end
 
