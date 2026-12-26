@@ -218,6 +218,9 @@ end
     own_starts(state) = [
         get(person.state, :_isolation_start, Inf) for person in individuals(state)
     ]
+    over_budget(rationed, state) = sum(
+        max(0, capacity_usage(rationed, state, t).used - 1) for t in 0.5:1:10.5
+    )
     # Each of these refuses some of the earlier isolations a flag asks for.
     # `refused` counts the isolations left standing that it should have refused.
     for (make, moves, refused) in (
@@ -231,11 +234,34 @@ end
                     unused_budget = ExpireUnused()
                 ),
                 true,
-                (rationed, state) -> sum(
-                    max(0, capacity_usage(rationed, state, t).used - 1) for t in 0.5:1:10.5
-                ),
+                over_budget,
             ),
             (() -> HeldCapacity(isolation(); capacity = 1000), false, (rationed, state) -> 0),
+            # Nested either way round, the budget still counts an isolation
+            # that a late trace moved or that was put back.
+            (
+                () -> CapacityConstrained(
+                    Scheduled(isolation(); start_time = 2.0);
+                    budget_per_period = 1, period = 1.0, unused_budget = ExpireUnused()
+                ),
+                true,
+                (rationed, state) -> count(<(2.0), own_starts(state)) + over_budget(
+                    rationed, state
+                ),
+            ),
+            (
+                () -> Scheduled(
+                    CapacityConstrained(
+                        isolation(); budget_per_period = 1, period = 1.0,
+                        unused_budget = ExpireUnused()
+                    );
+                    start_time = 2.0
+                ),
+                true,
+                (rationed, state) -> count(<(2.0), own_starts(state)) + over_budget(
+                    rationed.intervention, state
+                ),
+            ),
         )
         lost = 0
         moved = 0
