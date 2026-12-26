@@ -384,9 +384,11 @@ susceptible_again_time(ind::Individual{T}) where {T} =
     is_settled(state, ind) -> Bool
 
 For intervention authors, in the network and household models: whether
-`ind`'s infection, and what interventions do to them, is final for this run,
-so nothing found later will change it. `false` for a person whose infection
-is still undecided, and for the case currently being processed (so its own
+`ind`'s infection is final for this run, and their interventions have been
+resolved. A trace that reaches them later is passed on through
+[`on_late_trace!`](@ref EpiBranch.on_late_trace!), which can still move what
+an intervention did to them. `false` for a person whose infection is still
+undecided, and for the case currently being processed (so its own
 interventions can still be revised)."""
 is_settled(state, ind::Individual) = get(ind.state, :_settled, false)::Bool
 
