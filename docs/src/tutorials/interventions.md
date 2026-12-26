@@ -16,8 +16,7 @@ prevents depends on how the incubation period compares with the generation
 time. With a plain generation-time distribution, as used on this page, each generation time is drawn independently of the case's incubation period. The share of transmission before onset is then `P(G < incubation)` for independent draws of the two. A short incubation period relative to the generation time leaves most transmission after onset, where isolation can stop it; a long one leaves most of it before onset, when isolation cannot act. To link the timing of transmission to each case's own onset instead, use [`incubation_linked_generation_time`](@ref). More generally, `generation_time` can be any `ind -> Distribution`. Such a function can place a custom infectiousness profile relative to each case's onset, for example `ind -> truncated(incubation_period(ind) + profile, 0, Inf)`. `clinical_presentation` draws an incubation period for asymptomatic cases too, as the time onset would have happened, so `incubation_period(ind)` is defined for them.
 
 All times on this page are in days. Everything here needs only keyword
-arguments; if Julia syntax such as `;` in a function call or `x -> ...` is new,
-see [Julia for R users](../julia-for-r-users.md).
+arguments.
 
 ## Without interventions
 
@@ -25,9 +24,7 @@ The outbreak model throughout has a Poisson offspring distribution with mean
 3 (R = 3, well above the threshold of 1, with no superspreading) and an
 exponential generation time with mean 5 days. Isolation needs to know when
 each case develops symptoms, and that takes an incubation period.
-[`clinical_presentation`](@ref) adds one. `LogNormal(1.5, 0.5)` takes the
-mean and standard deviation of the log and has a median of about 4.5 days. These values illustrate the method and do not describe a particular
-pathogen.
+[`clinical_presentation`](@ref) adds one. `LogNormal(1.5, 0.5)` has a median of about 4.5 days. These values illustrate the method and do not describe a particular pathogen.
 
 A scenario is the outbreak model plus its interventions. The helper
 `scenario` below builds one: `scenario([iso])` is the model with isolation,

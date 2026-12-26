@@ -31,18 +31,14 @@ k = 0.16 most cases infect nobody and a few infect many. The generation time is
 measured between infections; the serial interval, between symptom onsets, is a
 different quantity.
 
-`LogNormal(μ, σ)`, from the Distributions package, takes the mean and standard
-deviation of the *log* of the delay: `LogNormal(1.6, 0.5)` has a median of
-about 5 days and a mean of about 5.6 days. `mean` and `std` give the values on
-the natural scale:
+`LogNormal(μ, σ)` is a log-normal delay whose parameters are on the log scale
+(see the [glossary](../glossary.md)). `mean` and `std` give its values on the
+natural scale:
 
 ```@example gettingstarted
 gt = LogNormal(1.6, 0.5)
 (mean = mean(gt), sd = std(gt))
 ```
-
-To start from a mean `m` and standard deviation `s` in days, use
-`σ = sqrt(log(1 + s^2 / m^2))` and `μ = log(m) - σ^2 / 2`.
 
 This is already a complete model. You can add three more parts to it with a
 [`ModelSpec`](@ref), as the sections below do: characteristics of the people
@@ -117,7 +113,7 @@ spec = ModelSpec(BranchingProcess(NegBin(2.5, 0.16), LogNormal(1.6, 0.5));
 rng = StableRNG(18)
 outbreak = simulate(spec; max_cases = 500, rng = rng)
 println("Cases: $(outbreak.cumulative_cases), Extinct: $(outbreak.extinct)")
-# Leave out contacts whose infection was undecided when the run stopped
+# Leave out contacts with no infection time yet
 decided = filter(i -> isfinite(i.infection_time), individuals(outbreak))
 println("Isolated or quarantined: $(count(is_isolated, decided))")
 println("Traced: $(count(is_traced, decided))")
@@ -131,10 +127,9 @@ one who is still infectious can transmit again. Use `duration = Inf` for
 isolation or quarantine that is never lifted.
 `count(is_isolated, decided)` counts the people isolated or
 quarantined at some point, including quarantined contacts who were never
-infected. `decided` leaves out the contacts whose infection was still
-undecided when the run stopped at the cap, which have no infection time;
-counted over `individuals(outbreak)`, they would add 371 to each line. `Extinct` shows whether the measures ended transmission in this
-outbreak before it reached the cap.
+infected. `decided` leaves out the undecided contacts described above; counted
+over `individuals(outbreak)`, they would add 371 to each line. `Extinct` shows
+whether the measures ended transmission in this outbreak before it reached the cap.
 
 ## Estimating the containment probability
 
@@ -162,8 +157,8 @@ R. Isolation and quarantine prevent some of these infections. Fewer people are
 then infected than were drawn, and the reproduction number realised under
 control is below 2.5. The people whose infection was prevented stay in
 the results as contacts who were not infected. They keep the time at which
-they would have been infected, which tells them apart from the contacts whose
-infection was still undecided when the run reached the cap:
+they would have been infected, which tells them apart from the undecided
+contacts:
 
 ```@example gettingstarted
 n_total = length(individuals(outbreak))
@@ -175,10 +170,8 @@ println("Potential secondary cases not infected: $n_prevented")
 ```
 
 The last line is the number of infections the interventions prevented in this
-outbreak. The remaining 752 people are contacts whose infection was still
-undecided when the run stopped, kept because an intervention had already
-reached them. The simulation draws no contacts for anyone who is not
-infected. See [Isolation and contact tracing](interventions.md) for more.
+outbreak. The remaining 752 people are the undecided contacts. The simulation
+draws no contacts for anyone who is not infected. See [Isolation and contact tracing](interventions.md) for more.
 
 ## Tables of results
 
@@ -291,32 +284,6 @@ discarding the rest, and returns that one.
 
 ## Next steps
 
-- Interventions:
-  - [Isolation and contact tracing](interventions.md): isolating cases and
-    tracing and quarantining their contacts
-  - [Vaccination](vaccination.md): ring, mass and group vaccination, and
-    protecting contacts already exposed
-- [Clinical transitions](transitions.md): clinical progression from symptom
-  onset to reporting, admission, and recovery or death
-- Transmission models:
-  - [Multi-type models](multi-type.md): age-structured and heterogeneous transmission
-  - [Network models](networks.md): transmission over a fixed contact network
-  - [Household models](households.md): transmission within and between households
-  - [Homogeneous models](homogeneous.md): a closed, well-mixed population
-  - [Covariates and time-varying transmission](covariate-transmission.md):
-    transmission that depends on who is in contact, the date, or what has
-    happened so far in the outbreak (for example an intervention starting)
-- [Line lists and contacts](linelist.md): generating epidemiological data
-- Analysis:
-  - [Chain statistics](chains.md): chain size and length, and their likelihoods
-  - [Analytical functions](analytical.md): exact results without simulation
-  - [Inference](inference.md): estimating parameters from outbreak data
-- Extending EpiBranch:
-  - [Extending EpiBranch](extending.md): which tool fits what you want to
-    model, and changes that need no new code structure
-  - [Writing an intervention](writing-interventions.md): control measures and
-    clinical events of your own
-  - [New transmission structures](new-structures.md): contact structures,
-    routes and transmission models of your own
-  - [Extension reference](extending-reference.md): the details an extension
-    has to respect
+- [Isolation and contact tracing](interventions.md): isolating cases and tracing and quarantining their contacts
+- [Clinical transitions](transitions.md): clinical progression from symptom onset to reporting, admission, and recovery or death
+- [Extending EpiBranch](extending.md): which tool fits what you want to model, with links to the rest of the guide

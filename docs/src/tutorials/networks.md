@@ -14,19 +14,11 @@ The model works as follows:
 - An infected person is infectious for a period set by the disease timeline.
   For each of their contacts, the time until they would make an infecting
   contact is drawn from a **contact-interval distribution** (passed as the
-  `kernel` argument): the time from the start of the infector's infectious
-  period to a contact with that person that would transmit if nothing
-  intervened.
+  `kernel` argument; see [contact interval](../glossary.md)).
 - Transmission happens only if that contact falls inside the infector's
   infectious period. If the infector has recovered by then, or is in
   isolation at the time, the
   contact does not infect.
-
-The contact interval is a waiting time for one pair of people. It is not the
-generation time or the serial interval, which also depend on the latent and
-infectious periods and on how many contacts a case has. An `Exponential(θ)`
-contact interval (mean θ days) means a constant rate of infecting contacts of
-1/θ per day along each link.
 
 There is no reproduction number to set. In a [`BranchingProcess`](@ref) the
 offspring distribution says how many people each case infects. Here the number
@@ -175,11 +167,7 @@ contact-interval distribution that depends on who is in contact with whom (see
 your own (see [Extending EpiBranch](extending.md)).
 
 !!! warning "Limits on interventions on a network"
-    - Ring vaccination with an `eligibility_window` set vaccinates a contact
-      not yet exposed as though the window were open, since their infection
-      time is not yet known. Once the network settles the contact's
-      infection, it withdraws the dose if the window turns out not to cover
-      it, which frees any capacity the dose had used.
+    - Ring vaccination with an `eligibility_window` vaccinates a contact who is not yet infected as though the window were open. If the contact is later infected outside the window, their dose is withdrawn and any capacity it used is freed.
     - Forward tracing can reach the contacts who had not been infected by the
       time the case was. Contacts infected before the case, including the
       case's own infector, are reached only by [`SourceTracing`](@ref).

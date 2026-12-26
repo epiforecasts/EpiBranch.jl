@@ -89,9 +89,7 @@ model = BranchingProcess(
 )
 ```
 
-`LogNormal(μ, σ)` takes the mean and standard deviation of the logarithm of
-the delay, not of the delay itself. The line list numbers types in matrix
-order (1 = 0-14, 2 = 15-64, 3 = 65+). The case counts by age group follow the
+The line list numbers types in matrix order (1 = 0-14, 2 = 15-64, 3 = 65+). The case counts by age group follow the
 structure of `M`: children and adults, who have the higher reproduction
 numbers, make up most of the cases; elderly, with the lowest, make up the
 fewest.

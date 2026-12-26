@@ -8,14 +8,11 @@ vaccination campaigns, multi-dose schedules and limited vaccine supply.
 It uses the outbreak model from
 [Isolation and contact tracing](interventions.md): a Poisson offspring
 distribution with mean 3 (R = 3), an exponential generation time with mean 5
-days, and an incubation period of `LogNormal(1.5, 0.5)` (mean and standard
-deviation of the log, median about 4.5 days). Infectiousness starts at
+days, and an incubation period of `LogNormal(1.5, 0.5)` (median about 4.5 days). Infectiousness starts at
 infection. All times are in days, counted from the infection of the first
 index case. Each scenario simulates a number of outbreaks, stopped at
 `max_cases` cases, and [`containment_probability`](@ref) is the proportion
 that died out before reaching that cap (see the [glossary](../glossary.md)).
-If Julia syntax such as `x -> ...`, `do` blocks or `c ? a : b` is new, see
-[Julia for R users](../julia-for-r-users.md).
 
 ```@example vaccination
 using EpiBranch

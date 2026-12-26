@@ -536,7 +536,7 @@ negbin_grad = mean(
 println("d(mean offspring)/dR ≈ $(round(negbin_grad, digits = 2)) (exact: 1.0)")
 ```
 
-The competing-risk draw decides whether host susceptibility, infector infectiousness or the leaky effect of an intervention blocks a transmission. It draws from `Bernoulli(prob)` instead of comparing a raw uniform against `prob`, so `prob` can be a `StochasticTriple`. That is not enough on its own, because StochasticAD refuses to branch on a triple and a decision such as `blocked == 0 ? 1.0 : 0.0` raises an error. The decision has to be written as arithmetic on the draw, here `1 - blocked`:
+StochasticAD refuses to branch on a triple, so a decision on a draw has to be written as arithmetic on it, here `1 - blocked`, with the draw coming from `Bernoulli(prob)`. How the package does this for the competing-risk draw inside `simulate` is in [Design: unbiased gradients through the race](../developer/stochasticad-design.md).
 
 ```@example inference
 function contacts_surviving(rng, prob, n)

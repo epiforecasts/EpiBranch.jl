@@ -390,7 +390,7 @@ from [Extending EpiBranch](@ref "A custom intervention: closing a border") is ad
 to isolation of symptomatic cases. Each case infects a number of people drawn
 from `NegBin(2.5, 0.16)` (mean R = 2.5, dispersion k = 0.16), the generation
 time is `Exponential(5.0)` (mean 5 days), the incubation period is
-`LogNormal(1.5, 0.5)` (mean and standard deviation of the log, in days) and
+`LogNormal(1.5, 0.5)` (in days) and
 isolation starts 2 days after onset on average:
 
 ```@example interventions_dev
@@ -1294,8 +1294,7 @@ Suppose a case is reported only after a positive test, and the reporting delay
 counts from the test, not from onset. A `Testing` transition records
 `:test_time`, and the built-in `Reporting` then starts from it with
 `from = :test_time`. The incubation period is `LogNormal(1.5, 0.5)` and the
-test follows onset after `LogNormal(0.5, 0.3)` days (mean and standard
-deviation of the log):
+test follows onset after `LogNormal(0.5, 0.3)` days:
 
 ```@example transitions_dev
 using EpiBranch

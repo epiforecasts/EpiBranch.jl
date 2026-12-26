@@ -14,12 +14,8 @@ The model works as follows:
   infect.
 - For each pair of housemates, the time until an infectious person would make
   an infecting contact with the other is drawn from a **contact-interval
-  distribution** (passed as the `kernel` argument). The contact interval runs
-  from the start of the infector's infectious period to a contact that would
-  transmit if nothing intervened ([Kenah,
-  2011](https://doi.org/10.1093/biostatistics/kxq068)). It is a waiting time
-  for one pair; the generation time and serial interval also depend on the
-  latent and infectious periods.
+  distribution** (passed as the `kernel` argument; see
+  [contact interval](../glossary.md)).
 - Transmission happens only if that contact falls inside the infector's
   infectious period. If the infector has recovered by then, or is in
   isolation at the time, the
@@ -101,8 +97,7 @@ clinical = ModelSpec(HouseholdProcess(fill(4, 300), Weibull(1.5, 3.0));
 names(linelist(simulate(clinical; rng = StableRNG(2))))
 ```
 
-The latent period `LogNormal(1.2, 0.4)` takes the mean and standard deviation
-of the *log* of the delay, giving a median of about 3.3 days. The infectious
+The latent period is `LogNormal(1.2, 0.4)`, a median of about 3.3 days. The infectious
 period `Gamma(6, 1)` (shape 6, scale 1 day) has a mean of 6 days. The table
 gets `date_infectious` and `date_recovered` columns for the two states.
 

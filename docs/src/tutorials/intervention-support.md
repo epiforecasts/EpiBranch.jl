@@ -46,8 +46,4 @@ The count-level path applies a [`GroupVaccination`](@ref) or a [`MassVaccination
 With a `coverage` below 1, only the people who accept receive doses. Refusals use none of the budget. For an input it cannot represent, such as a distribution as `leaky_efficacy` or `coverage`, a nonzero `dose_delay`, a `delay_to_immunity`, a `leaky_waning`, an `all_or_nothing_duration`, a `group_key` other than the type, `on_refusal = DeferRefused()`, more than one `CapacityConstrained` around a campaign, or a `Scheduled` that waits for anything but the clock or a count of infections, it names the input. The model then runs as individuals.
 [`RingVaccination`](@ref), a [`MassVaccination`](@ref) without a dose budget, [`Isolation`](@ref), [`ContactTracing`](@ref), [`HeldCapacity`](@ref) and any other intervention need `simulate` on a model of individuals.
 
-An intervention written outside the package is applied to groups by defining `EpiBranch.gives_group_doses` as `true` and the `EpiBranch.dose_*` facts of its dose; see its docstring.
-Without it, it needs `simulate` on a model of individuals.
-
-`test/test_engine_support.jl` runs every kind of model against this page.
-If a model reads a different input, the test fails until the page is updated.
+An intervention of your own can be applied to groups too; see the [Extension reference](extending-reference.md).
