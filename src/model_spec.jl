@@ -655,7 +655,7 @@ function _simulate_each(
     )
 end
 
-# ── Interventions in the analytical functions ────────────────────────
+# ── Interventions in the exact-result functions ────────────────────────
 #
 # Each analytical function reads the offspring distribution and passes it
 # through every intervention the model holds, on a spec or on a process that

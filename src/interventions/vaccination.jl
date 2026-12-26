@@ -1318,11 +1318,11 @@ _static_block(effect, draw) = nothing
 # immunity arrives before symptom onset. The contact then stays infected up to
 # its immunity time and transmits as usual until then; after it, it transmits
 # nothing (the engine's `AbortedInfection` risk source). It has no onset, and
-# `resolve_transitions!` ends its clinical course at the abort time.
+# `resolve_transitions!` ends its natural history at the abort time.
 #
 # The draw happens in the intervention phase, when the dose is recorded and
 # again each time a contact already given the dose is exposed. It cannot happen
-# later, because a contact's onset and clinical course are resolved together
+# later, because a contact's onset and natural history are resolved together
 # with its infection. The draw is made only when immunity falls between the
 # exposure and onset, so a dose that cannot abort anything leaves the random
 # stream untouched. The exposure is the contact's provisional infection time,
@@ -1928,7 +1928,7 @@ generating function, which gives a [`GeneratingFunctionOffspring`](@ref). A
 `coverage`, `leaky_efficacy` or `all_or_nothing_efficacy` given as a distribution enters through
 its mean, because each person's draw only sets the probability of their own
 Bernoulli outcome. `extinction_probability`, `probability_contain`,
-`chain_size_distribution` and the other analytical functions use this when
+`chain_size_distribution` and the other exact-result functions use this when
 `delay_to_immunity` is a number, `leaky_waning === nothing` and `all_or_nothing_duration`
 is `Inf`; a rollout still
 under way during the simulation changes each case's exposure to vaccinated

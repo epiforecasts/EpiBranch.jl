@@ -14,7 +14,7 @@ nothing beyond keyword arguments.
 
 The recipes below assume a little Julia: writing a function, and the
 `(rng, ind) -> ...` form of an anonymous function. [Julia for R
-users](../julia-for-r-users.md) covers what you need.
+users](../julia-for-r-users.md) covers what you need. The [Glossary](../glossary.md#Writing-extensions) defines the programming terms used below (type, method, hook, risk, state).
 
 ## Choosing a tool
 
@@ -33,24 +33,6 @@ users](../julia-for-r-users.md) covers what you need.
 | A new way cases are observed, or new data to fit | an observation model or a likelihood method | [New transmission structures](new-structures.md) |
 | A transmission model whose daily counts can be simulated without its people | a `count_rule` method | [A model that runs on counts](extending-reference.md#A-model-that-runs-on-counts) |
 | The per-person values the package reserves, which interventions can be fitted exactly, numerical caveats | nothing; look things up | [Extension reference](extending-reference.md) |
-
-## Words used in these pages
-
-Writing a new piece of a model means using a few programming words. Each has a
-plain meaning here.
-
-| Word | Meaning in these pages |
-|---|---|
-| type (`struct`) | A named record holding the parameters of something you add, such as a border closure's leakage. `struct BorderClosure <: AbstractIntervention ... end` declares one; `<: AbstractIntervention` tells the package it is an intervention and where to use it. |
-| method | One version of a package function, written for your type. `EpiBranch.competing_risk(bc::BorderClosure, ...) = ...` tells the package's `competing_risk` what a border closure does. Writing methods like this is how you extend EpiBranch: you never edit its source. |
-| hook | A package function the simulation calls at a fixed step: when a person is created, before a case's contacts are drawn, when a transmission is about to happen. You write a method of it for your intervention. A hook you leave out leaves the simulation unchanged. |
-| risk (`Risk`) | Something that can stop one transmission from a given time on, with a given probability. Isolation on day 5 is a risk with probability 1 from day 5. |
-| state | Each simulated person (`ind`, an [`Individual`](@ref)) has a dictionary `ind.state` of named values, such as `ind.state[:age]` or `ind.state[:isolated]`. The whole outbreak so far is a [`SimulationState`](@ref), usually called `state`. |
-| model (`ModelSpec`) | A transmission model together with its natural history (`progression`), population characteristics (`attributes`), interventions and observation. This is what you pass to `simulate` and `loglikelihood`. |
-| transmission model | Who can infect whom, and when: a branching process, a network, a household model. |
-| continuous-time simulation | Every model is simulated in continuous time, one case at a time in order of infection time. A branching process, or a model written against `generate_offspring`, creates each case's contacts as it goes; the network, household, homogeneous and structured-mixing (`MixingProcess`) models simulate a fixed population, in which everyone exists from the start and the simulation works out when each person is infected (by the Sellke construction). A model written against `contacts_of` names each case's exposures, among people who already exist or new ones it creates. |
-| contact interval (`kernel` in code) | The time from the start of a case's infectiousness to a contact that would infect if nothing intervened. |
-| `!` at the end of a name | The function changes its argument in place, as `abort_infection!(ind, t)` changes `ind`. |
 
 ## Change how many people each case infects
 
@@ -155,9 +137,9 @@ containment_probability(results).proportion
 R drops below 1 after about 11 generations, by which time most outbreaks have
 already passed 500 cases.
 
-!!! note "Closed-form results need a distribution"
+!!! note "Exact results need a distribution"
     A function works for simulation only. Extinction probability, chain-size
-    distributions and the other [analytical functions](analytical.md) need an
+    distributions and the other [exact-result functions](analytical.md) need an
     offspring distribution they can work with; see [Offspring distributions of
     your own](@ref) for writing one.
 
@@ -434,7 +416,7 @@ nearly every outbreak dies out.
 
 Your intervention combines with the built-in ones: pass
 `interventions = [Isolation(...), BorderClosure(10.0, 0.05)]` and both apply.
-The [analytical functions](analytical.md), such as `extinction_probability`,
+The [exact-result functions](analytical.md), such as `extinction_probability`,
 stop with an error on `closed_border`, because the closure has no exact effect
 on the offspring distribution for them to use; see [All hooks](@ref) for the
 rare intervention that has one.

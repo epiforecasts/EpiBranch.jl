@@ -271,7 +271,7 @@ end
 
 Maximise `loglik` over `θ`, on a grid or with an optimiser.
 
-## Seams for each link
+## Where each link goes in the model
 
 | Link | Written as |
 |---|---|

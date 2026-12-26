@@ -280,7 +280,7 @@ infectious_removal_time(::AbstractIntervention, ::Individual) = Inf
     on_infection_settled!(intervention, individual, state, rng)
 
 Continuous-time models only: called on each case as soon as its infection
-time is fixed, before its onset, clinical course or other interventions are
+time is fixed, before its onset, natural history or other interventions are
 worked out from it.
 
 Use it for an effect that depends on when the person was actually infected.

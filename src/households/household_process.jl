@@ -83,7 +83,7 @@ at most once.
     which is what self-isolation does. Representing that needs transmission
     split into a household route and a community route, so a control measure
     can cut one and leave the other; see the route windows in the
-    [design notes](@ref "Host timeline and transmission-route windows").
+    [design notes](@ref "Several routes of transmission over a case's natural history").
     Read isolation and quarantine on this process as removal from the
     household, and choose the parameters accordingly.
 

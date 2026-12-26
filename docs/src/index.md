@@ -12,8 +12,8 @@ With it you can:
 - simulate outbreaks under isolation, contact tracing and quarantine, ring or
   mass vaccination and post-exposure prophylaxis, and estimate how often these
   contain an outbreak;
-- give cases an incubation period, an age, or a clinical course (symptom onset,
-  reporting, hospital admission, recovery or death);
+- give cases an incubation period, an age, or a natural history of timed events
+  (symptom onset, reporting, hospital admission, recovery or death);
 - produce line lists and contact tables shaped like those from a real outbreak;
 - estimate R and the dispersion k from offspring counts, chain sizes or chain
   lengths, by maximum likelihood or in a Bayesian model;
@@ -23,6 +23,40 @@ With it you can:
 
 If you are new to Julia, [Julia for R users](julia-for-r-users.md) explains the
 syntax used in these pages, and the [Glossary](glossary.md) defines the terms.
+
+## Where to start
+
+Each of three lanes has one page to read first, marked **Start here**.
+
+### Simulate
+
+Run a model and see what interventions do to it.
+
+- **Start here:** [Getting started](tutorials/getting-started.md): a first simulation, line list and exact result.
+- [Isolation and contact tracing](tutorials/interventions.md) and [Vaccination](tutorials/vaccination.md): the control measures.
+- [Clinical transitions](tutorials/transitions.md) and [Asymptomatic cases and infectiousness](tutorials/asymptomatic.md): the natural history of a case.
+- [Line lists and contacts](tutorials/linelist.md): output shaped like surveillance data.
+
+### Choose a model
+
+Pick the transmission model that fits the contact structure of the population.
+
+- **Start here:** [Multi-type models](tutorials/multi-type.md): the branching process with groups such as age bands.
+- [Network models](tutorials/networks.md): a fixed contact network.
+- [Household models](tutorials/households.md): transmission within and between households.
+- [Homogeneous models](tutorials/homogeneous.md): a finite, well-mixed population.
+- [Covariates and time-varying transmission](tutorials/covariate-transmission.md): transmission that depends on who is in contact or on the date.
+
+### Analyse and fit
+
+Calculate results without simulation, or estimate parameters from data.
+
+- **Start here:** [Choosing an inference method](tutorials/inference-overview.md): the method for each kind of data.
+- [Exact results](tutorials/analytical.md): extinction probability, chain-size distributions and superspreading summaries.
+- [Chain statistics](tutorials/chains.md): chain size and length, and their likelihoods.
+- [Inference](tutorials/inference.md): maximum likelihood and Bayesian fits.
+
+To add a control measure or transmission model of your own, see [Extending EpiBranch](tutorials/extending.md). The [Glossary](glossary.md) defines the terms used in every lane.
 
 ## Origins
 

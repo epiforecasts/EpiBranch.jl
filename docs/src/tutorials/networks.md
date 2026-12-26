@@ -11,7 +11,7 @@ The model works as follows:
   in contact with whom. Each person is a *node* of the network, and each link
   (an *edge*) joins two people who can infect each other.
 - Each person can be infected once.
-- An infected person is infectious for a period set by the disease timeline.
+- An infected person is infectious for a period set by the natural history.
   For each of their contacts, the time until they would make an infecting
   contact is drawn from a **contact-interval distribution** (passed as the
   `kernel` argument): the time from the start of the infector's infectious
@@ -45,7 +45,7 @@ In the examples on this page every link shares the same contact-interval
 distribution; it can also depend on who is in contact with whom (see
 [Fitting on a network](#Fitting-on-a-network)).
 
-The disease timeline is a `progression` of [`Transition`](@ref)s, attached
+The natural history is a `progression` of [`Transition`](@ref)s, attached
 with a [`ModelSpec`](@ref):
 
 - an optional latent period, `Transition(:infectious; from = :infection, …)`;
@@ -154,7 +154,7 @@ modelling assumption. A few that map onto common assumptions, for `n` people:
   spatial outbreak models. It returns the graph and the distances together;
   take the graph with `g, _ = euclidean_graph(...)`.
 
-The contact-interval distribution, the disease timeline and population
+The contact-interval distribution, the natural history and population
 characteristics attach in the same way whatever the source of the graph.
 
 ## Interventions on a network
@@ -166,7 +166,7 @@ characteristics attach in the same way whatever the source of the graph.
 | Individual differences in susceptibility or infectiousness | Multiply the rate of infecting contacts along each of that person's links by the person's factor. |
 | [`ContactTracing`](@ref) | Traces a case's contacts in the network and quarantines them ([below](#Contact-tracing-on-a-network)). |
 | [`RingVaccination`](@ref), [`GroupVaccination`](@ref) | Supported, including delays to vaccination and capacity limits, with the limits in the box below. |
-| [`MassVaccination`](@ref) | Supported: it doses the whole population before the race starts, needing no contacts. |
+| [`MassVaccination`](@ref) | Supported: it doses the whole population before the simulation starts, needing no contacts. |
 
 Protection that people already have before the outbreak, such as prior
 immunity, can be given as a population characteristic, through a

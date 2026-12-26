@@ -174,7 +174,7 @@ long as the key is present. There is no onset: `:onset_time` is `NaN` while
 `:asymptomatic` stays `false`, so isolation, tracing and clinical transitions
 that start from onset never happen.
 
-The clinical course ends at the abort time. When transitions are worked out,
+The natural history ends at the abort time. When transitions are worked out,
 any transition that would take effect at or after that time, whatever its
 `from`, is undone and the values it wrote are restored, so no
 hospitalisation, death or `:outcome` follows. Transitions that take effect
@@ -456,9 +456,9 @@ permanent.
 The network and household infection likelihoods condition on infection times,
 the start and end of each infectious period, which cases were index cases, and
 the contact structure, and sum over the possible infectors. They do not include
-the probability of the clinical timeline, of who received an intervention, of
+the probability of the natural history, of who received an intervention, of
 population characteristics or of observation. [`progression_loglik`](@ref)
-gives the clinical-timeline term separately; the others have no likelihood
+gives the natural-history term separately; the others have no likelihood
 function in the package.
 
 `loglikelihood(data, spec)` refuses a model part unless it is declared
@@ -771,7 +771,7 @@ ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
-an outcome that ends the clinical course ([`EpiBranch.ends_clinical_course`](@ref),
+an outcome that ends the natural history ([`EpiBranch.ends_clinical_course`](@ref),
 `Death` by default). Such a transition passes
 `censor = min(infection_aborted_time(ind), outcome_time(ind))` to
 `transition_term`, so the term is censored at whichever came first.
@@ -866,7 +866,7 @@ immunity dates do not need infection; labelled doses use columns such as
 `date_vaccination_booster` and `date_immunity_booster`. Isolation output keeps
 quarantine dates when a provisional onset time was used during the simulation.
 
-## Proposing, admitting and keeping actions
+## How proposed actions are admitted and kept
 
 An intervention that proposes actions (see [Intervention actions](@ref))
 defines `EpiBranch.intervention_actions(iv, state, candidates)` and returns
@@ -1071,7 +1071,7 @@ simulate(process; rng = Xoshiro(42))
 
 The multi-type constructor that takes a contact matrix also accepts such a type
 as its distribution family. Distributions and offspring specifications with
-their own `draw_offspring` method are used as they are. Closed-form results need an
+their own `draw_offspring` method are used as they are. Exact results need an
 offspring distribution with the corresponding analytical methods; a rule that
 works for simulation has no closed form.
 
@@ -1149,7 +1149,7 @@ before.
 | How a `MassVaccination` spreads its doses over a group | A type `<: AbstractDosing` and `EpiBranch.protected_by_doses` | When the campaign's dose budget is given, on a branching process and on the count-level path |
 | A campaign that doses the population from a budget, taking its doses from the susceptibles that infection has left | `EpiBranch.population_ledger(iv, population, window, budget)` returning a ledger, and `EpiBranch.protected_share(ledger, state, group, t)` for it, next to `acts_on_population`. A wrapper forwards `population_ledger`; `CapacityConstrained` supplies the budget, and the ledger reads it with `EpiBranch.doses_between(budget, t0, t1; group)` | At run start, once, and each time a contact is thinned against the population on a branching process |
 | The effect of an intervention on counts of cases or compartments | `EpiBranch.gives_group_doses(iv)` and the `EpiBranch.dose_*` facts of its dose | When a model of counts or compartments reads the specification |
-| An exact effect on the offspring distribution | `analytic_offspring_effect` for an intervention | Closed-form results on a `ModelSpec` |
+| An exact effect on the offspring distribution | `analytic_offspring_effect` for an intervention | Exact results on a `ModelSpec` |
 | A model, attribute or progression transition that leaves the single-type offspring law exactly as drawn | `EpiBranch.offspring_law_unchanged` | The chain-size likelihood's analytical path |
 | A progression transition that reports cases with a fixed probability, and the time it reports from | `EpiBranch.reporting_probability`, `EpiBranch.reporting_from` | The chain-size closed forms and `end_of_outbreak_probability`, which thin by it |
 | An attribute that sets the onset time, with its incubation period and asymptomatic share | `EpiBranch.onset_law` | The analytic effect of `Isolation` and the closed forms for reporting timed from onset |
@@ -1175,7 +1175,7 @@ before.
 | A pairwise likelihood for a contact structure | A type `<: InfectionLayer` with `contact_structure`; `compile_contact_pairs` and `pairwise_surv_loglik` then apply | Likelihood |
 | A grouping of pairwise likelihood terms | A type `<: EpiBranch.PairwiseReduction` with `EpiBranch.ngroups` and `EpiBranch.group`, run with `EpiBranch.pairwise_reduce` | Likelihood |
 | The likelihood of the natural history | `progression_loglik(spec, individuals)`; built-in transitions work as they are, one of your own needs `transition_loglik` | Likelihood |
-| An observation model | A type `<: ObservationModel` with `observe(base, ::YourObs)` (closed form) and/or `apply_observation!(::YourObs, state, rng)` (simulation) | Closed-form results and fitting |
+| An observation model | A type `<: ObservationModel` with `observe(base, ::YourObs)` (closed form) and/or `apply_observation!(::YourObs, state, rng)` (simulation) | Exact results and fitting |
 | A signal read off a simulated state | A type `<: Signal` callable as `sig(state, interval)` | `SignalData`'s `loglikelihood` |
 | A chain-size distribution to fit chain sizes with | A type `<: ChainSizeLaw` with `logpdf` | Likelihood |
 | Per-cluster information | Either computed into existing `ChainSizes` fields, or a new data type with a `loglikelihood` method that passes each group to `loglikelihood(ChainSizes(sizes; seeds), offspring)` | Likelihood |

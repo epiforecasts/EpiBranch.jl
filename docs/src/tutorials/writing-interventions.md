@@ -7,14 +7,14 @@ is limited by the doses available. It also covers clinical events of your own,
 such as testing, treatment or loss to follow-up, which use the same hooks. It
 builds on the border closure in [Extending EpiBranch](extending.md), which used
 a single method; here are all the steps of a simulation an intervention can act
-at, and what each is for. The [words used in these pages](@ref "Words used in
-these pages") are defined in that guide.
+at, and what each is for. The programming words used here, such as type,
+method and hook, are defined in the [Glossary](../glossary.md#Writing-extensions).
 
 An intervention is a `struct` that subtypes `AbstractIntervention`. You write
 methods only for the hooks it needs; every other hook leaves the simulation
 unchanged.
 
-## Handling of each case
+## What happens when a case is settled
 
 Every built-in model, the branching process as much as the network,
 household, homogeneous and mixing models, settles one case at a time, in
@@ -114,7 +114,7 @@ offspring distribution is exact in closed form. One that cuts every case's R
 by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`,
 and its method returns that; return a `Poisson`, a negative binomial, or a
 [`GeneratingFunctionOffspring`](@ref) built from the effect's own generating
-function, the forms the analytical functions accept. [`MassVaccination`](@ref)
+function, the forms the exact-result functions accept. [`MassVaccination`](@ref)
 has such a method for a campaign already complete before the simulation
 starts. Most interventions still have no such form: contact tracing's and
 ring and group vaccination's effects depend on who they reach and when, and
@@ -125,7 +125,7 @@ from the model's generation time and incubation period, and its own docstring
 sets out the limits of this (a custom eligibility rule, say, still has no
 closed form). [`extinction_probability`](@ref),
 [`epidemic_probability`](@ref), [`probability_contain`](@ref) and the other
-[analytical functions](analytical.md) stop with an error on a `ModelSpec` that
+[exact-result functions](analytical.md) stop with an error on a `ModelSpec` that
 holds an intervention with no method of either arity, and their error points
 to simulating the model instead. The border closure from [Extending
 EpiBranch](@ref "A custom intervention: closing a border") is one of these.
@@ -1274,7 +1274,7 @@ With the appointment on day 12 instead, nobody attends, because the schedule
 ends on day 11. A proposal that `Scheduled` or `CapacityConstrained` turns down
 is considered again only if the intervention proposes it again; nothing keeps
 a queue of appointments. The rules for proposing, admitting and keeping effects
-are in [Proposing, admitting and keeping actions](@ref).
+are in [How proposed actions are admitted and kept](@ref).
 
 ## Custom clinical transitions
 
@@ -1449,7 +1449,7 @@ Death(
 )
 ```
 
-To let [`progression_loglik`](@ref) evaluate the clinical timeline, the
+To let [`progression_loglik`](@ref) evaluate the natural history, the
 transition needs a [`EpiBranch.transition_loglik`](@ref) method; without one,
 `progression_loglik` stops with an error. It reads back the values
 `resolve_individual!` wrote and returns `0.0` when the transition could not
@@ -1491,7 +1491,7 @@ A treatment drawn after the case has died did not happen. The
 transition says so on the case too with a
 [`EpiBranch.censor_after_outcome!`](@ref) method, as the built-in
 `Hospitalisation` does. The package calls it once the case's outcome is
-known, but only when that outcome ends the clinical course
+known, but only when that outcome ends the natural history
 ([`EpiBranch.ends_clinical_course`](@ref), `Death` by default):
 
 ```@example transitions_dev

@@ -312,7 +312,7 @@ already has:
 - `post_exposure_efficacy` stops the infection, with that probability, if
   protection starts before the contact's symptom onset. The contact transmits
   as usual until then and not at all afterwards. They never develop
-  symptoms, and nothing else in their clinical course (hospitalisation,
+  symptoms, and nothing else in their natural history (hospitalisation,
   death, recovery) happens after that point. They still count as a case, and
   appear in the line list with a `date_infection_aborted` and no onset date.
 - `infectiousness_efficacy` leaves the infection and its disease alone, and blocks
@@ -857,6 +857,6 @@ To give each group its own budget, such as separate dose series for the under 5s
 !!! note "Which models support capacity limits"
     On the network and household models, capacity limits work for group
     vaccination, ring vaccination and mass vaccination, with any
-    `eligibility_window`: a dose the race withdraws for falling outside the
+    `eligibility_window`: a dose the simulation withdraws for falling outside the
     window frees the capacity it used. To limit an intervention of your own,
     see [Capacity limits](@ref).

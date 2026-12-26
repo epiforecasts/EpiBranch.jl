@@ -5,7 +5,7 @@ before a case becomes infectious, transmission over several routes at once
 (community, household, funeral), seasonal transmission, a contact structure the
 package lacks, a closed population with structured mixing, and new ways in
 which cases are observed. It assumes [Extending EpiBranch](extending.md) and its
-[words used in these pages](@ref "Words used in these pages").
+programming words, defined in the [Glossary](../glossary.md#Writing-extensions).
 
 ## Infectiousness windows
 
@@ -82,7 +82,7 @@ process = ModelSpec(BranchingProcess(
 Each window draws its own secondary cases, times them from its own `from`
 state and is ended by its own `until` states. Two limits:
 
-- The analytical functions (`single_type_offspring`, the chain-size
+- The exact-result functions (`single_type_offspring`, the chain-size
   distributions) need a single window. With several windows the number of
   secondary cases is a mixture (community contacts for everyone, plus funeral
   contacts for those who die) with no closed form, so such models are for
@@ -416,7 +416,7 @@ continuous-time model on a fixed population), subtype `TransmissionModel` and
 reuse the rest of the package: interventions, natural history, line lists and
 fitting.
 
-### Requirements for your model
+### Methods your model must define
 
 For **simulation** there are two routes, depending on whether your model can
 give each case's contacts one case at a time.
@@ -526,14 +526,14 @@ timeline values (`:onset_time`, `:outcome_time`, ...) that the line list, the
 likelihoods and interventions such as `Isolation` read. `simulate` and `loglikelihood` on a `ModelSpec` call `simulate_once`
 with the spec's parts.
 
-For the **analytical functions** that work from the offspring distribution
+For the **exact-result functions** that work from the offspring distribution
 (`reproduction_number`, `extinction_probability`, `epidemic_probability`,
 `probability_contain`, `proportion_transmission`, `chain_size_distribution`),
 define one method:
 
 - [`single_type_offspring`](@ref)`(model)`, returning the offspring
   distribution (or anything with a `chain_size_distribution` method). The
-  analytical functions then work for your model.
+  exact-result functions then work for your model.
 
 If a model only sometimes has a closed-form law (a multi-type or
 multi-window model, say, or a single-type offspring with no closed-form
@@ -579,7 +579,7 @@ end
 EpiBranch.generate_offspring(model::MyModel, parent, state) =
     rand(state.rng, model.offspring)
 
-# Optional: lets the analytical functions and likelihoods use the offspring distribution.
+# Optional: lets the exact-result functions and likelihoods use the offspring distribution.
 EpiBranch.single_type_offspring(m::MyModel) = m.offspring
 
 my_model = MyModel(NegBin(0.8, 0.5), Exponential(5.0))
@@ -754,7 +754,7 @@ EpiBranch.pairwise_reduce(ByStratum(stratum, nstrata), kernel, data, layout)
 
 A sampler that moves one person's infection time at a time evaluates only the terms that change. [`pairwise_affected_hosts`](@ref)`(layout, j)` lists them: `j` and the susceptibles `j` could infect. [`pairwise_surv_loglik_hosts`](@ref)`(kernel, data, layout, hosts)` sums their share of the likelihood from the same layout. The change is the sum after the move minus the sum before, at a cost set by `j`'s contacts. [`pairwise_surv_loglik_change`](@ref)`(kernel, data, layout, j, time)` does both evaluations around a move of `j`'s infection time. A [`MassActionHazard`](@ref) is refused because every term then depends on every window.
 
-### Seeding, community hazard and layer helpers
+### Helpers for introductions, initial cases and layers
 
 These `EpiBranch` names are public but not exported (call them qualified, or import them). The network and household models use them, and a structure written outside the package can use the same ones: the test structure in `test/testutils/outside_structure.jl` reaches EpiBranch only through public names.
 
