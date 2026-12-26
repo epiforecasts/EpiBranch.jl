@@ -121,11 +121,21 @@ A flag with an `until` isolates only a person whose onset is no later than
 triple is kept. A person flagged more than once is isolated through the earliest
 flag whose `until` covers their onset.
 """
-function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf, delay::Real = 0.0)
+function flag_for_isolation!(
+        ind::Individual{T}, time::Real; until::Real = Inf, delay::Real = 0.0
+    ) where {T}
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    windows = get!(() -> Tuple{Real, Real, Real}[], ind.state, :_traced_isolation_windows)
-    push!(windows, (time, until, delay))
+    windows = get!(() -> Tuple{T, T, T}[], ind.state, :_traced_isolation_windows)
+    push!(windows::Vector{Tuple{T, T, T}}, (T(time), T(until), T(delay)))
     return nothing
+end
+
+# A person's flags as stored, in the individual's own time type so that
+# reading them needs no dispatch on each one.
+function _isolation_flags(ind::Individual{T}) where {T}
+    return get(ind.state, :_traced_isolation_windows, nothing)::Union{
+        Nothing, Vector{Tuple{T, T, T}},
+    }
 end
 
 """
@@ -135,16 +145,16 @@ For extension authors: the latest `until` given to [`flag_for_isolation!`](@ref)
 for `individual`, or `Inf` if there is none.
 """
 function traced_isolation_until(ind::Individual{T}) where {T}
-    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows = _isolation_flags(ind)
     windows === nothing && return T(Inf)
-    return T(maximum(w -> w[2], windows))
+    return maximum(w -> w[2], windows)
 end
 
 # The time a person with this onset is isolated through their flags: the
 # earliest flag whose `until` covers the onset, held back to the onset and
 # then delayed. `Inf` if none does. A time set without `flag_for_isolation!` has no limit.
 function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
-    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows = _isolation_flags(ind)
     windows === nothing && return T(max(traced_isolation_time(ind), onset))
     best = T(Inf)
     for (time, until, delay) in windows

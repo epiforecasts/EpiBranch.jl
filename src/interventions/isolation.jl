@@ -577,6 +577,10 @@ end
 function on_late_trace!(iso::Isolation, individual, state)
     onset = onset_time(individual)
     isnan(onset) && return nothing
+    # No flag asks for a time before the earliest one recorded, or before the
+    # onset. Most people offered have no flag earlier than their isolation.
+    standing_time = intervention_time(iso, individual)
+    max(traced_isolation_time(individual), onset) < standing_time || return nothing
     # As in `resolve_individual!`, a quarantine leaves only the isolation a
     # positive test brings.
     _quarantine_stands(individual) && return nothing
@@ -584,7 +588,7 @@ function on_late_trace!(iso::Isolation, individual, state)
     # Everything before the clock has been played out: the person's contacts
     # up to it were made while they were not isolated.
     traced_time >= state.max_infection_time || return nothing
-    traced_time < intervention_time(iso, individual) || return nothing
+    traced_time < standing_time || return nothing
     standing = standing_effect(iso, individual)
     if standing === nothing
         _propose_isolation!(iso, individual, state, traced_time)
