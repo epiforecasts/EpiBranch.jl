@@ -830,6 +830,8 @@ EpiBranch.trace_contacts!
 EpiBranch.admit_actions!
 EpiBranch.admit_trace_actions!
 EpiBranch.is_ring_hop
+EpiBranch.walk_origin
+EpiBranch.walk_hops
 EpiBranch.traces_contacts
 EpiBranch.traces_source
 EpiBranch.removes_source

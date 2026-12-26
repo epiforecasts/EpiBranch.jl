@@ -927,7 +927,7 @@ function _trace_pair!(
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
         # The case that started the running walk, set by `_walk_ring!` on a
         # member it passes through; the root of the walk is its origin.
-        origin = get(infector.state, :_walk_origin, infector.id)::Int
+        origin = walk_origin(infector)
         _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
@@ -1171,7 +1171,7 @@ function keep_active(ct::ContactTracing, state, targets, is_new)
     for t in targets
         is_traced(t) || continue
         get(t.state, :_ring_remaining, 0)::Int > 0 || continue
-        get(t.state, :_walk_hops, 0)::Int < ct.depth || continue
+        walk_hops(t) < ct.depth || continue
         push!(ids, t.id)
     end
     return ids
