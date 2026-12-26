@@ -291,7 +291,10 @@ function _sample_contacts_in_time_order!(
     )
     n = length(group)
     total = n * bound
-    contacted = BitSet()
+    # Most cases have a few contacts, which a scan of those just added finds
+    # sooner than a set would.
+    first_new = length(contacts) + 1
+    contacted = nothing
     elapsed = zero(window)
     while true
         elapsed += randexp(rng) / total
@@ -303,9 +306,16 @@ function _sample_contacts_in_time_order!(
             check_bound(rate)
             u * bound < rate || continue
         end
-        id in contacted && continue
-        push!(contacted, id)
+        if contacted === nothing
+            any(i -> contacts[i][1] == id, first_new:length(contacts)) && continue
+        else
+            id in contacted && continue
+            push!(contacted, id)
+        end
         push!(contacts, (id, open_t + elapsed))
+        if contacted === nothing && length(contacts) - first_new >= 32
+            contacted = Set{Int}(contacts[i][1] for i in first_new:length(contacts))
+        end
     end
     return nothing
 end
