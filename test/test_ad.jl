@@ -353,6 +353,56 @@ if VERSION >= v"1.11"
         @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
     end
 
+    @testset "AD (Mooncake) refuses simulations it cannot differentiate" begin
+        forward = AutoMooncakeForward(; config = nothing)
+        rev = AutoMooncake(; config = nothing)
+
+        # A run that follows each person reads task-local storage, which crashes
+        # forward mode.
+        people(x) = x[1] * simulate(
+            BranchingProcess(Poisson(x[1]), Gamma(2.0, 2.5)); n_initial = 5, max_time = 5
+        ).cumulative_cases
+        @test_throws ArgumentError DifferentiationInterface.gradient(people, forward, [0.6])
+        saved = simulate(
+            BranchingProcess(Poisson(0.6), Gamma(2.0, 2.5)); n_initial = 5, max_time = 5,
+            rng = StableRNG(1)
+        )
+        continued(x) = x[1] * simulate(
+            BranchingProcess(Poisson(0.6), Gamma(2.0, 2.5)), copy(saved); max_time = 10
+        ).cumulative_cases
+        @test_throws ArgumentError DifferentiationInterface.gradient(continued, forward, [0.6])
+
+        # Counts are drawn as integers, so a parameter of the model has no gradient.
+        function cases(R)
+            model = BranchingProcess(Poisson(R), Dirac(1); population_size = 1000)
+            return Float64(
+                simulate(
+                    model; n_initial = 5, max_time = 5, max_generations = nothing,
+                    rng = StableRNG(1)
+                ).cumulative_cases
+            )
+        end
+        @test_throws ArgumentError DifferentiationInterface.gradient(x -> cases(x[1]), forward, [1.5])
+        @test isnan(only(DifferentiationInterface.gradient(x -> cases(x[1]), rev, [1.5])))
+
+        # A parameter outside the simulated model keeps its gradient.
+        function scaled(x)
+            model = BranchingProcess(Poisson(1.5), Dirac(1); population_size = 1000)
+            n = Float64(
+                simulate(
+                    model; n_initial = 5, max_time = 5, max_generations = nothing,
+                    rng = StableRNG(1)
+                ).cumulative_cases
+            )
+            return logpdf(Poisson(x[1] * n), 10)
+        end
+        n = cases(1.5)
+        expected = [10 / 2.0 - n]
+        for backend in (forward, rev)
+            @test DifferentiationInterface.gradient(scaled, backend, [2.0]) ≈ expected
+        end
+    end
+
     @testset "AD (Mooncake) through the closed form of Isolation" begin
         mooncake = AutoMooncake(; config = nothing)
         isolated(R, delay) = ModelSpec(

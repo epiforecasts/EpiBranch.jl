@@ -1,7 +1,7 @@
 module EpiBranchMooncakeExt
 
 using EpiBranch: EpiBranch
-using Mooncake: Mooncake, CoDual
+using Mooncake: Mooncake, CoDual, Dual, MutableTangent, NoRData, Tangent, primal, tangent
 
 # Zero adjoints for functions that Mooncake cannot differentiate and that
 # return results independent of the parameters.
@@ -38,6 +38,59 @@ function Mooncake.rrule!!(::CoDual{typeof(Core.kwcall)}, args::Vararg{CoDual, 7}
                 "such as `MH()`."
         )
     )
+end
+
+
+# Forward mode crashes Julia on task-local storage, which a run that follows
+# each person reads for its buffers. Refuse it instead.
+for f in (:_take_pooled!, :_return_pooled!)
+    @eval Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch.$f), Any}
+    @eval function Mooncake.frule!!(::Dual{typeof(EpiBranch.$f)}, ::Dual)
+        throw(
+            ArgumentError(
+                "Mooncake forward mode cannot differentiate a simulation that follows " *
+                    "each person. Use reverse mode with a closed-form likelihood, or a " *
+                    "sampler that needs only likelihood values."
+            )
+        )
+    end
+end
+
+# A count-level run draws its counts as integers, which drop the derivative.
+# Forward mode refuses a run whose state carries a parameter. Reverse mode
+# cannot tell on the way forward whether one does, so the run sets the adjoint
+# of what it was built from to NaN: a gradient that depends on the run is NaN
+# rather than a silent zero, and one that does not is unchanged.
+const _COUNT_MESSAGE = "Mooncake cannot differentiate a count-level simulation whose model " *
+    "depends on a parameter: the counts are integers, so the gradient would be zero. " *
+    "Use a closed-form likelihood, or a sampler that needs only likelihood values."
+
+_nonzero(x::AbstractFloat) = !iszero(x)
+_nonzero(t::Union{Tangent, MutableTangent}) = _nonzero(t.fields)
+_nonzero(t::Union{Tuple, NamedTuple}) = any(_nonzero, t)
+_nonzero(t::AbstractArray) = any(_nonzero, t)
+_nonzero(t) = false
+
+_poison(x::AbstractFloat) = oftype(x, NaN)
+_poison(t::Tangent) = Tangent(map(_poison, t.fields))
+_poison(t::Union{Tuple, NamedTuple}) = map(_poison, t)
+_poison(t) = t
+
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch._count_advance!), Any, Any}
+function Mooncake.frule!!(::Dual{typeof(EpiBranch._count_advance!)}, s::Dual, max_time::Dual)
+    _nonzero(tangent(s)) && throw(ArgumentError(_COUNT_MESSAGE))
+    return Dual(EpiBranch._count_advance!(primal(s), primal(max_time)), tangent(s))
+end
+
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof(EpiBranch._count_advance!), Any, Any}
+function Mooncake.rrule!!(::CoDual{typeof(EpiBranch._count_advance!)}, s::CoDual, max_time::CoDual)
+    EpiBranch._count_advance!(primal(s), primal(max_time))
+    function count_advance_pullback(::NoRData)
+        t = tangent(s)
+        t.fields = merge(t.fields, map(_poison, NamedTuple{(:model, :layers, :rule)}(t.fields)))
+        return NoRData(), NoRData(), NoRData()
+    end
+    return s, count_advance_pullback
 end
 
 end
