@@ -308,9 +308,9 @@ discarding the rest, and returns that one.
     happened so far in the outbreak (for example an intervention starting)
 - [Line lists and contacts](linelist.md): generating epidemiological data
 - Analysis:
-  - [Chain statistics](chains.md): chain size and length, and their likelihoods
+  - [Chain statistics](chains.md): chain size and length
   - [Analytical functions](analytical.md): exact results without simulation
-  - [Inference](inference.md): estimating parameters from outbreak data
+  - [Choosing an inference method](inference-overview.md): estimating parameters from outbreak data, from chain sizes to household and network infection times
 - Extending EpiBranch:
   - [Extending EpiBranch](extending.md): which tool fits what you want to
     model, and changes that need no new code structure

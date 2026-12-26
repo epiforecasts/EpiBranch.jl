@@ -1516,9 +1516,9 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         prob >= 1.0 && return true
         # Drawn from `Bernoulli(prob)` rather than compared against a raw
         # uniform, so `prob` can be a number type a differentiation backend
-        # recognises as a distribution parameter (see docs/src/tutorials/
-        # inference.md, "Gradients of simulated outcomes") instead of only a
-        # `Float64` threshold.
+        # recognises as a distribution parameter (see
+        # docs/src/tutorials/gradients.md) instead of only a `Float64`
+        # threshold.
         _draw_decision(stream(rng, (parent.id, contact.id), (:block, i)), prob) &&
             return true
     end

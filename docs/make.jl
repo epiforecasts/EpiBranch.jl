@@ -33,7 +33,10 @@ makedocs(;
             "Transmission models" => [
                 "Multi-type models" => "tutorials/multi-type.md",
                 "Network models" => "tutorials/networks.md",
-                "Household models" => "tutorials/households.md",
+                "Household models" => [
+                    "Household models" => "tutorials/households.md",
+                    "Household reproduction number" => "tutorials/household-reproduction.md",
+                ],
                 "Homogeneous models" => "tutorials/homogeneous.md",
                 "Covariates and time-varying transmission" => "tutorials/covariate-transmission.md",
                 "Daily counts without individuals" => "tutorials/count-simulation.md",
@@ -46,7 +49,15 @@ makedocs(;
             ],
             "Inference" => [
                 "Choosing an inference method" => "tutorials/inference-overview.md",
-                "Inference" => "tutorials/inference.md",
+                "Estimating R and k from counts and chain sizes" => "tutorials/inference.md",
+                "Covariates, truncation and several index cases" => "tutorials/offspring-extensions.md",
+                "Likelihood of chain data" => "tutorials/chain-likelihood.md",
+                "Fitting under interventions" => "tutorials/fitting-interventions.md",
+                "Fitting household data" => "tutorials/household-fitting.md",
+                "Fitting household data with unobserved infection times" => "tutorials/household-fitting-unobserved.md",
+                "Fitting network data" => "tutorials/network-fitting.md",
+                "Filtering daily counts" => "tutorials/filtering.md",
+                "Gradients" => "tutorials/gradients.md",
             ],
             "Extending EpiBranch" => [
                 "Extending EpiBranch" => "tutorials/extending.md",
