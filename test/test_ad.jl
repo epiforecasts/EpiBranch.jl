@@ -405,6 +405,9 @@ if VERSION >= v"1.11"
 
     @testset "AD (Mooncake) count-level refusal helpers" begin
         ext = Base.get_extension(EpiBranch, :EpiBranchMooncakeExt)
+        D = ext.Dual
+        @test_throws ArgumentError ext.Mooncake.frule!!(D(EpiBranch._take_pooled!, nothing), D(nothing, nothing))
+        @test_throws ArgumentError ext.Mooncake.frule!!(D(EpiBranch._return_pooled!, nothing), D(nothing, nothing))
         Tg = ext.Mooncake.Tangent
         @test !ext._nonzero(0.0)
         @test ext._nonzero(0.5)

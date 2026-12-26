@@ -43,18 +43,16 @@ end
 
 # Forward mode crashes Julia on task-local storage, which a run that follows
 # each person reads for its buffers. Refuse it instead.
-for f in (:_take_pooled!, :_return_pooled!)
-    @eval Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch.$f), Any}
-    @eval function Mooncake.frule!!(::Dual{typeof(EpiBranch.$f)}, ::Dual)
-        throw(
-            ArgumentError(
-                "Mooncake forward mode cannot differentiate a simulation that follows " *
-                    "each person. Use reverse mode with a closed-form likelihood, or a " *
-                    "sampler that needs only likelihood values."
-            )
-        )
-    end
-end
+const _POOLED_MESSAGE = "Mooncake forward mode cannot differentiate a simulation that follows " *
+    "each person. Use reverse mode with a closed-form likelihood, or a " *
+    "sampler that needs only likelihood values."
+
+_refuse_person_level() = throw(ArgumentError(_POOLED_MESSAGE))
+
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch._take_pooled!), Any}
+Mooncake.@is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof(EpiBranch._return_pooled!), Any}
+Mooncake.frule!!(::Dual{typeof(EpiBranch._take_pooled!)}, ::Dual) = _refuse_person_level()
+Mooncake.frule!!(::Dual{typeof(EpiBranch._return_pooled!)}, ::Dual) = _refuse_person_level()
 
 # A count-level run draws its counts as integers, which drop the derivative.
 # Forward mode refuses a run whose state depends on a parameter. Reverse mode
