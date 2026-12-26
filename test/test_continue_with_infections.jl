@@ -880,3 +880,31 @@ end
     )
     @test result.at_risk == Dict(:all => 1)
 end
+
+@testset "continue_with_infections! refuses a count above the people at risk under mass action" begin
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.6, population_size = 30);
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
+    )
+    group_of(ind) = ind.id <= 10 ? :a : :b
+    state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(2))
+    uninfected(g) = count(ind -> !is_infected(ind) && group_of(ind) == g, individuals(state))
+    cases = state.cumulative_cases
+    err = try
+        continue_with_infections!(
+            model, state, Dict(:a => 11); max_time = 2.0, group = group_of
+        )
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("group :a", err.msg)
+    @test state.cumulative_cases == cases
+
+    result = continue_with_infections!(
+        model, state, Dict(:a => 2, :b => 2); max_time = 2.0, group = group_of
+    )
+    @test result.at_risk[:a] <= 10
+    @test result.at_risk[:b] <= 20
+    @test keys(result.at_risk) == keys(result.hazard)
+end
