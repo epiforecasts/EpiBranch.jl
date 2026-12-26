@@ -82,6 +82,110 @@ end
         @test all(onset_time(baseline_crn[i]) == onset_time(noisy_crn[i]) for i in 1:5)
     end
 
+    @testset "a mass-action case's contacts come from its own stream, in time order" begin
+        function mass_action_run(isolation_delay, rng)
+            spec = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = [Isolation(delay = isolation_delay, duration = Inf)]
+            )
+            return simulate(spec; n_initial = 3, max_time = 40.0, rng).individuals
+        end
+        infections(people, before = Inf) = sort!(
+            [
+                (p.id, p.parent_id, p.infection_time) for p in people
+                    if is_infected(p) && p.infection_time <= before
+            ]
+        )
+
+        shared = 0
+        for seed in 1:10
+            # Later isolation changes nothing before the first isolation of
+            # the earlier scenario: a longer window keeps the shorter one's
+            # contacts and adds to them.
+            baseline = mass_action_run(2.0, CommonRandomNumbers(seed))
+            later = mass_action_run(5.0, CommonRandomNumbers(seed))
+            first_isolation = minimum(
+                get(p.state, :_isolation_start, Inf) for p in baseline
+            )
+            @test infections(baseline, first_isolation) == infections(later, first_isolation)
+            shared += length(infections(baseline, first_isolation))
+        end
+        # More than the three seeded cases per run were compared.
+        @test shared > 30
+    end
+
+    @testset "contacts sampled in time order follow each pair's own rate" begin
+        # Fifty members over a window of 2.0. Odd ids meet the case at rate
+        # 0.3 and even ids at half that, so each is contacted with
+        # probability `1 - exp(-rate * window)`, at most once.
+        group, bound, window, open_t = collect(101:150), 0.3, 2.0, 5.0
+        pair_rate(id) = isodd(id) ? bound : bound / 2
+        check_bound(rate) = rate <= bound
+        rng = Xoshiro(3)
+        draws = 4000
+        odd, even = zeros(Int, draws), zeros(Int, draws)
+        for draw in 1:draws
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts_in_time_order!(
+                contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+            )
+            @assert allunique(first.(contacts))
+            @assert all(c -> open_t < c[2] <= open_t + window, contacts)
+            @assert issorted(last.(contacts))
+            odd[draw] = count(c -> isodd(c[1]), contacts)
+            even[draw] = count(c -> iseven(c[1]), contacts)
+        end
+        for (counts, rate) in ((odd, bound), (even, bound / 2))
+            law = Binomial(25, -expm1(-rate * window))
+            @test mean(counts) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+            @test var(counts) ≈ var(law) rtol = 0.15
+        end
+
+        # With no rate of their own, every member meets the case at `bound`.
+        every = map(1:draws) do _
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts_in_time_order!(
+                contacts, group, bound, nothing, check_bound, open_t, window, rng
+            )
+            length(contacts)
+        end
+        law = Binomial(50, -expm1(-bound * window))
+        @test mean(every) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+    end
+
+    @testset "a long window keeps a shorter one's contacts, and no member twice" begin
+        spec = ModelSpec(HomogeneousProcess(transmission_rate = 0.5, population_size = 60))
+        state = simulate(spec; n_initial = 1, max_time = 0.1, rng = Xoshiro(1))
+        group, bound, open_t = collect(1:60), 0.3, 5.0
+        function sample(window, rng)
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts!(
+                contacts, state, group, bound, bound, false, open_t, window, nothing, rng
+            )
+            return contacts
+        end
+        # A window of 10 is three times what is sampled in time order, and the
+        # rest is drawn for the members not yet contacted.
+        window, draws = 10.0, 4000
+        rng = Xoshiro(5)
+        counts = map(1:draws) do _
+            contacts = sample(window, rng)
+            @assert allunique(first.(contacts))
+            @assert all(c -> open_t < c[2] <= open_t + window, contacts)
+            length(contacts)
+        end
+        law = Binomial(60, -expm1(-bound * window))
+        @test mean(counts) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+        @test var(counts) ≈ var(law) rtol = 0.15
+
+        for seed in 1:20
+            short = sample(2.0, Xoshiro(seed))
+            long = sample(window, Xoshiro(seed))
+            @test !isempty(short) && long[1:length(short)] == short
+        end
+    end
+
     @testset "population characteristics draw from a per-person stream" begin
         attrs = [
             demographics(age_distribution = Uniform(0, 90)),
