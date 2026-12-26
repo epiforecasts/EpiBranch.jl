@@ -839,3 +839,47 @@ end
     continue_with_infections!(model, state, Dict(1 => 40); max_time = 5.0, group = person -> 1)
     @test count(is_infected, individuals(state)) == n0 + 40
 end
+
+@testset "continue_with_infections! refuses a count above the people at risk at once" begin
+    n = 2000
+    adjacency = [i == 1 ? collect(2:6) : (i <= 6 ? [1] : Int[]) for i in 1:n]
+    model = ModelSpec(
+        NetworkProcess(adjacency, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 30.0, terminal = true)]
+    )
+    paused() = simulate(model; initial_cases = [1], max_time = 1.0, rng = StableRNG(1))
+    state = paused()
+    # Person 1 has five contacts, some of whom may be infected by the pause.
+    open = 5 - (state.cumulative_cases - 1)
+    @test_throws ArgumentError continue_with_infections!(
+        model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
+    )
+    # The refusal is not the exhausted attempts and leaves the state as it was.
+    err = try
+        continue_with_infections!(
+            model, state, Dict(:all => open + 1); max_time = 2.0, group = Returns(:all)
+        )
+    catch e
+        e
+    end
+    @test occursin("at most $open", err.msg)
+    @test state.cumulative_cases == paused().cumulative_cases
+
+    result = continue_with_infections!(
+        model, state, Dict(:all => open); max_time = 2.0, group = Returns(:all)
+    )
+    @test result.at_risk == Dict(:all => open)
+    @test keys(result.at_risk) == keys(result.hazard)
+
+    # A count above the people at risk now can be reached through a new infection.
+    chain = [i == 1 ? [2] : (i == 2 ? [1, 3] : (i == 3 ? [2] : Int[])) for i in 1:n]
+    chained = ModelSpec(
+        NetworkProcess(chain, Exponential(5.0));
+        progression = [Transition(:recovered; from = :infection, delay = 30.0, terminal = true)]
+    )
+    cstate = simulate(chained; initial_cases = [1], max_time = 1.0, rng = StableRNG(3))
+    result = continue_with_infections!(
+        chained, cstate, Dict(:all => 2); max_time = 40.0, group = Returns(:all)
+    )
+    @test result.at_risk == Dict(:all => 1)
+end

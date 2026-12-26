@@ -260,9 +260,10 @@ stayed at their values after the previous infection. The draw is therefore an
 approximation to the natural process conditioned on the counts when the hazards
 rise a lot within the step (a person infected early adds contacts that make a
 later infection more likely), and it is closest for short steps. Returns a named
-tuple `(; level, hazard)` of dictionaries by group: `hazard` is the summed hazard
-of the group's contacts over the step, and `level` the count divided by it (`NaN`
-if nothing was at risk). Both have an entry for every group with a contact at
+tuple `(; level, hazard, at_risk)` of dictionaries by group: `hazard` is the summed hazard
+of the group's contacts over the step, `level` the count divided by it (`NaN`
+if nothing was at risk), and `at_risk` the number of people with a contact at risk
+in the step when it starts. All three have an entry for every group with a contact at
 risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
@@ -291,7 +292,7 @@ state = simulate(model; n_initial = 3, max_time = 4.0)
 
 Continue with the infections themselves, given as named tuples `(id, time, infector)`.
 They are applied in order of time, with the interventions due in between, and the same
-named tuple `(; level, hazard)` is returned, with the hazard of a group that has
+named tuple `(; level, hazard, at_risk)` is returned, with the hazard of a group that has
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
@@ -438,6 +439,49 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
+# The people with a contact at risk in `(t, t1]`, by group.
+function _people_at_risk(pairs, t, t1)
+    by_group = Dict{Any, Set{Int}}()
+    for p in pairs
+        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t) || continue
+        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
+        union!(get!(() -> Set{Int}(), by_group, p.group), ids)
+    end
+    return by_group
+end
+
+# An upper bound on the uninfected people outside `at_risk` that infections within the step
+# could expose, through the contacts of people infected in it.
+function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
+    seen = copy(at_risk)
+    frontier = collect(at_risk)
+    while !isempty(frontier)
+        v = pop!(frontier)
+        for u in _contacts(process.adjacency, v)
+            (u in seen || is_infected(peek[u])) && continue
+            push!(seen, u)
+            push!(frontier, u)
+        end
+    end
+    return length(seen) - length(at_risk)
+end
+
+function _people_exposed_later(process, route, peek, at_risk)
+    route = route isa _RecordedContacts ? route.route : route
+    reached = Set(route.group_of[v] for v in at_risk)
+    frontier = collect(reached)
+    while !isempty(frontier)
+        a = pop!(frontier)
+        for b in eachindex(route.groups)
+            (b in reached || route.rate[a, b] <= 0) && continue
+            push!(reached, b)
+            push!(frontier, b)
+        end
+    end
+    total = sum(count(id -> !is_infected(peek[id]), route.groups[b]) for b in reached; init = 0)
+    return max(total - length(at_risk), 0)
+end
+
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
@@ -492,6 +536,25 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
+    at_risk = _people_at_risk(
+        [p for gp in values(store) for p in gp.pairs], t0, t1
+    )
+    if !given
+        short = [g for (g, r) in counts if r > length(get(at_risk, g, Set{Int}()))]
+        if !isempty(short)
+            all_ids = union!(Set{Int}(), values(at_risk)...)
+            extra = _people_exposed_later(process, route, people, all_ids)
+            for g in short
+                available = length(get(at_risk, g, Set{Int}())) + extra
+                counts[g] > available && throw(
+                    ArgumentError(
+                        "$(counts[g]) infections were asked in group $(repr(g)), but at most " *
+                            "$available people there can be reached in the step"
+                    )
+                )
+            end
+        end
+    end
     next = 1
     while given ? next <= length(order) : any(>(0), values(remaining))
         if given
@@ -606,7 +669,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     level = Dict{Any, Float64}(
         g => (h > 0 ? get(counts, g, 0) / h : NaN) for (g, h) in hazard
     )
-    return (; level, hazard)
+    at_risk = Dict{Any, Int}(g => length(get(at_risk, g, ())) for g in keys(hazard))
+    return (; level, hazard, at_risk)
 end
 
 # Keep one opening, the earliest, per open infector and route.
