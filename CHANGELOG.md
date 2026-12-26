@@ -7,10 +7,6 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-### Documentation
-
-- The inference tutorial says to declare globals read by a differentiated function as `const` because Enzyme's forward mode returns a wrong gradient for non-constant globals.
-
 <!-- releases go below this line -->
 
 ## [0.2.0] - 2026-12-07
