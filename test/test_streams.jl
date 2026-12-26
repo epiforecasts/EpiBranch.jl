@@ -29,6 +29,12 @@ function EpiBranch.competing_risk(::_DrawnReleaseRisk, parent, contact, state)
     )
 end
 
+# Draws a probability for each pair, too small ever to block.
+struct _NeverBlocks <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_NeverBlocks, parent, contact, state)
+    return Risk(block_probability = Uniform(0.0, 1.0e-300))
+end
+
 @testset "stream and CommonRandomNumbers" begin
     @testset "stream defaults to the rng itself" begin
         rng = Xoshiro(1)
@@ -213,6 +219,13 @@ end
                 @test same(baseline, noisy)
             end
             @test blocked > 0
+        end
+        # A source of another kind, listed first, draws for the same pairs.
+        for seed in 1:10
+            @test same(
+                risky_run((_DrawnRisk(),), CommonRandomNumbers(seed)),
+                risky_run((_NeverBlocks(), _DrawnRisk()), CommonRandomNumbers(seed))
+            )
         end
     end
 
