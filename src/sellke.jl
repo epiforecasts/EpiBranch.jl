@@ -1161,6 +1161,7 @@ function _sellke_race_typed!(
             if redraws
                 _redraw_route!(route_targets, race, ri, resume.max_time, traits)
             else
+                _act_on_later_contacts!(route_targets, race, acting, action_sink)
                 resume_route!(route_targets, race, ri, resume.max_time, traits)
             end
         end
@@ -1633,6 +1634,7 @@ end
 # not happened by the pause is only known to come later, whatever the kernel.
 function _redraw_route!(route_targets, race, ri, old_max_time, traits)
     (; buffers, members) = race
+    _drop_later_contacts!(route_targets)
     T = typeof(old_max_time)
     opened = Dict{Int, T}()
     for idx in 1:length(buffers.openings)
@@ -2128,18 +2130,47 @@ function _pending_beyond(route_targets, race)
     return pending_beyond(route_targets, race.state, race.reinfects)
 end
 
-# Trace the contacts in `fresh` from their infector. They were drawn after the infector settled.
+# A route that records the contacts it proposes for interventions to read
+# hears of them through these three, each with a default for a route that
+# records none. `_record_contacts!` returns those of `proposed` no later than
+# the race's time limit, which are the ones an intervention may act on in this
+# race. `_reach_later_contacts!` offers to tracing the contacts an earlier race
+# left after its own limit that this one reaches, and returns each infector
+# with those contacts and the people traced from them. `_drop_later_contacts!`
+# forgets those left when the contacts after the pause are drawn again.
+_record_contacts!(route, infector_id, proposed, max_time) = proposed
+_reach_later_contacts!(route, race) = ()
+_drop_later_contacts!(route) = nothing
+
+# Offer the contacts this race reaches of cases an earlier one settled to
+# tracing and to the interventions' actions, as when a case settles.
+function _act_on_later_contacts!(route_targets, race, acting, action_sink)
+    (; state, members, processed, pos) = race
+    for (infector_id, reached, traced) in _reach_later_contacts!(route_targets, race)
+        isempty(acting) && continue
+        contacts = (id, _) -> id == infector_id ? reached : ()
+        _with_action_sink(state, action_sink) do
+            _apply_case_actions!(
+                state, individuals(state)[infector_id], acting, members, processed,
+                contacts, pos, traced
+            )
+        end
+    end
+    return nothing
+end
+
+# Trace the contacts in `fresh` from their infector, and return the people the
+# walk reached. They were drawn or reached after the infector settled.
 function _trace_contacts_of!(state, interventions, pos, route, infector_id, fresh)
     recorded = _recorded_contacts(route)
     recorded === nothing && return nothing
     any(traces_contacts, interventions) || return nothing
     drawn = collect(fresh)
     isempty(drawn) && return nothing
-    _walk_ring!(
+    return _walk_ring!(
         state, individuals(state)[infector_id], interventions,
         (id, st) -> id == infector_id ? drawn : recorded(id, st), pos
     )
-    return nothing
 end
 
 # Propose the infections one case's window on one route leads to. The default
@@ -2167,8 +2198,9 @@ function _propose_along!(
         proposed = propose_along(
             route_targets, infector_id, race.state, open_t, close_t, capped, traits
         )
+        reached = _record_contacts!(route_targets, infector_id, proposed, race.max_time)
         retrace && _trace_contacts_of!(
-            race.state, race.interventions, race.pos, route_targets, infector_id, proposed
+            race.state, race.interventions, race.pos, route_targets, infector_id, reached
         )
         for (target_id, t) in proposed
             _propose_contact!(race, target_id, infector_id, opening_id, t)

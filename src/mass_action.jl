@@ -166,14 +166,21 @@ end
 
 # A mass-action route that also keeps each case's drawn contacts as `(id,
 # time)` pairs, for tracing and ring vaccination to read. It is built only
-# when an intervention reads contacts; other runs keep nothing. A redraw on
-# resume goes through `propose_along` here and adds to the kept contacts.
+# when an intervention reads contacts; other runs keep nothing. `kept` holds
+# the contacts up to the time limit of the race that drew or reached them,
+# which are the ones the interventions have been offered. A window that closes
+# on its own is sampled whole, so a contact can fall after that limit: it waits
+# in `later` until a continued race reaches it, and is dropped if the contacts
+# after the pause are drawn again instead.
 struct _RecordedContacts{M <: MassAction, U <: Real}
     route::M
     kept::Dict{Int, Vector{Tuple{Int, U}}}
+    later::Dict{Int, Vector{Tuple{Int, U}}}
 end
 function _RecordedContacts(m::MassAction{T, S, U}) where {T, S, U}
-    return _RecordedContacts(m, Dict{Int, Vector{Tuple{Int, U}}}())
+    return _RecordedContacts(
+        m, Dict{Int, Vector{Tuple{Int, U}}}(), Dict{Int, Vector{Tuple{Int, U}}}()
+    )
 end
 
 proposes_own_contacts(::_RecordedContacts) = true
@@ -184,12 +191,45 @@ pending_beyond(r::_RecordedContacts, state, reinfects::Bool) =
 resumable_route(r::_RecordedContacts) = resumable_route(r.route)
 resume_route!(r::_RecordedContacts, race, ri, old_max_time, traits) =
     resume_route!(r.route, race, ri, old_max_time, traits, r)
+propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits) =
+    propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
 
-function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits)
-    contacts = propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
-    append!(get!(r.kept, infector_id, valtype(r.kept)()), contacts)
-    return contacts
+function _record_contacts!(r::_RecordedContacts, infector_id, proposed, max_time)
+    kept = get!(r.kept, infector_id, valtype(r.kept)())
+    drawn = length(kept)
+    for contact in proposed
+        if contact[2] <= max_time
+            push!(kept, contact)
+        else
+            push!(get!(r.later, infector_id, valtype(r.later)()), contact)
+        end
+    end
+    return view(kept, (drawn + 1):length(kept))
 end
+
+# In the order the infectors settled, as a race that never paused would have
+# traced them.
+function _reach_later_contacts!(r::_RecordedContacts, race)
+    (; state, max_time) = race
+    people = individuals(state)
+    infectors = sort!(collect(keys(r.later)); by = id -> (people[id].infection_time, id))
+    found = Tuple{Int, valtype(r.later), Union{Nothing, Set{Int}}}[]
+    for infector_id in infectors
+        later = r.later[infector_id]
+        reached = filter(contact -> contact[2] <= max_time, later)
+        isempty(reached) && continue
+        filter!(contact -> contact[2] > max_time, later)
+        isempty(later) && delete!(r.later, infector_id)
+        append!(get!(r.kept, infector_id, valtype(r.kept)()), reached)
+        traced = _trace_contacts_of!(
+            state, race.interventions, race.pos, r, infector_id, reached
+        )
+        push!(found, (infector_id, reached, traced))
+    end
+    return found
+end
+
+_drop_later_contacts!(r::_RecordedContacts) = empty!(r.later)
 
 # Source of a case's contacts for the race: nothing for a route that keeps none.
 _recorded_contacts(::Any) = nothing
