@@ -11,6 +11,12 @@ function EpiBranch.initialise_individual!(n::_NoiseForOne, individual, state)
     return nothing
 end
 
+# Blocks a transmission with a probability drawn anew for each pair.
+struct _DrawnRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnRisk, parent, contact, state)
+    return Risk(block_probability = Beta(2.0, 2.0))
+end
+
 @testset "stream and CommonRandomNumbers" begin
     @testset "stream defaults to the rng itself" begin
         rng = Xoshiro(1)
@@ -173,6 +179,48 @@ end
             end
             @test vaccinated > 0
         end
+    end
+
+    @testset "a risk's drawn probability comes from the pair's own stream" begin
+        function risky_run(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(2.5), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[_DrawnRisk(), extra...]
+            )
+            return simulate(spec; n_initial = 5, max_cases = 300, max_time = 60.0, rng).individuals
+        end
+        blocked = 0
+        for seed in 1:10
+            baseline = risky_run((), CommonRandomNumbers(seed))
+            noisy = risky_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
+            blocked += count(!is_infected, baseline)
+            @test length(baseline) == length(noisy) &&
+                all(isequal(x.infection_time, y.infection_time) for (x, y) in zip(baseline, noisy))
+        end
+        @test blocked > 0
+    end
+
+    @testset "introduced cases arrive at times from their own stream" begin
+        function stepped_arrivals(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(
+                    Poisson(0.8), Gamma(2.0, 2.0); introductions = IntroducedCases(rate = 0.5)
+                );
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[extra...]
+            )
+            state = simulate(spec; n_initial = 2, max_time = 10.0, rng)
+            state = simulate(spec, state; max_time = 30.0)
+            return sort!([ind.infection_time for ind in state.individuals if ind.generation == 0])
+        end
+        later = 0
+        for seed in 1:10
+            baseline = stepped_arrivals((), CommonRandomNumbers(seed))
+            later += count(>(10.0), baseline)
+            @test baseline == stepped_arrivals((_NoiseForOne(3),), CommonRandomNumbers(seed))
+        end
+        @test later > 0
     end
 
     @testset "a contact's susceptibility in a finite population comes from the pair's own stream" begin

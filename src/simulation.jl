@@ -1500,18 +1500,27 @@ function _risk_blocks(source, parent, contact, state, transmission_time)
     return _risks_block(risks, parent, contact, state, transmission_time)
 end
 
+# Where a risk's time or probability is drawn from. A number draws nothing,
+# and asks for no stream of its own.
+_risk_stream(::Real, rng, pair, purpose) = rng
+_risk_stream(value, rng, pair, purpose) = stream(rng, pair, purpose)
+
 # A call per kind of answer `competing_risk` gives, so a source that answers
 # with one of a few types has each loop compiled for its own type.
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
+    pair = (parent.id, contact.id)
     for (i, risk) in enumerate(risks)
-        event_t = _sample_time(risk.event_time, rng, parent, contact, state)
+        event_rng = _risk_stream(risk.event_time, rng, pair, (:risk_event, i))
+        event_t = _sample_time(risk.event_time, event_rng, parent, contact, state)
         _constant_threshold(rng, event_t, 0.0, parent)
         event_t > transmission_time && continue
-        release_t = _sample_time(risk.release_time, rng, parent, contact, state)
+        release_rng = _risk_stream(risk.release_time, rng, pair, (:risk_release, i))
+        release_t = _sample_time(risk.release_time, release_rng, parent, contact, state)
         _constant_threshold(rng, release_t, Inf, parent)
         transmission_time < release_t || continue
-        prob = sample_value(risk.block_probability, rng, parent, contact, state)
+        prob_rng = _risk_stream(risk.block_probability, rng, pair, (:risk_probability, i))
+        prob = sample_value(risk.block_probability, prob_rng, parent, contact, state)
         prob <= 0.0 && continue
         prob >= 1.0 && return true
         # Drawn from `Bernoulli(prob)` rather than compared against a raw
