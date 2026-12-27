@@ -183,7 +183,7 @@ function _walk_ring!(
             delete!(src.state, :_ring_hop)
             delete!(src.state, :_walk_origin)
         end
-        # A contact infected before `src` has settled already, and its
+        # A contact infected before `src` has already settled. Its
         # interventions were resolved without this trace.
         for ind in pending
             is_settled(state, ind) || continue

@@ -220,7 +220,7 @@ function _trace_source!(
         end
         return nothing
     end
-    # The infector settled before `case` was infected, so its interventions
+    # The infector settled before `case` was infected. Its interventions
     # were resolved without this trace.
     _each(interventions) do intervention
         on_late_trace!(intervention, infector, state)
