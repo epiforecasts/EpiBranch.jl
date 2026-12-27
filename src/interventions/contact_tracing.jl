@@ -424,7 +424,19 @@ on_infection_settled!(::TraceAction, individual, state, rng) = nothing
 # against the budget a wrapped one shares, whatever the action's type.
 function _apply_trace!(action::TraceAction, contact, state, trace_time, rng, owner::Symbol)
     handles_before = get(contact.state, :_removal_handle_counter, 0)::Int
-    apply_trace!(action, contact, state, trace_time, rng)
+    log = _trace_log(state)
+    if log === nothing
+        apply_trace!(action, contact, state, trace_time, rng)
+    else
+        flags_before = _number_of_flags(contact)
+        log.own_action = true
+        try
+            apply_trace!(action, contact, state, trace_time, rng)
+        finally
+            log.own_action = false
+        end
+        owner === :contact && _log_flags!(log, contact, flags_before)
+    end
     _note_owned_handles!(contact, owner, handles_before)
     key = capacity_key(action)
     key === nothing && return nothing
@@ -498,6 +510,7 @@ end
 prevents_contact(q::Quarantine) = q.prevents_contact
 
 function apply_trace!(q::Quarantine, contact, state, trace_time, rng)
+    _note_traced_elsewhere!(state, contact)
     contact.state[:traced] = true
     contact.state[:quarantined] = true
     # A trace with no arrival time quarantines nobody: an isolation at `Inf`
@@ -571,6 +584,7 @@ _followed(p::Real, rng, contact) = p >= 1 || _draw_below(rng, p)
 _followed(p, rng, contact) = _draw_below(rng, sample_value(p, rng, contact))
 
 function apply_trace!(fo::FlagOnly, contact, state, trace_time, rng)
+    _note_traced_elsewhere!(state, contact)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     is_asymptomatic(contact) && return nothing
@@ -592,6 +606,7 @@ removes_source(::FlagOnly) = false
 struct RecordOnly <: TraceAction end
 removes_source(::RecordOnly) = false
 function apply_trace!(::RecordOnly, contact, state, trace_time, rng)
+    _note_traced_elsewhere!(state, contact)
     contact.state[:traced] = true
     contact.state[:quarantined] = false
     return nothing
@@ -789,7 +804,9 @@ function _note_owned_handles!(contact::Individual, owner::Symbol, handles_before
     return nothing
 end
 
-function _reset_traced!(ind::Individual, owner::Symbol)
+# With a `log`, only what the owner itself set is withdrawn. A full reset also undoes
+# what a tracer or an intervention written outside the package set.
+function _reset_traced!(ind::Individual, owner::Symbol, log = nothing)
     other = _other_tracer(owner)
     other_traced = haskey(ind.state, _own_trace_time_key(other))
     owned = Int[]
@@ -804,9 +821,10 @@ function _reset_traced!(ind::Individual, owner::Symbol)
     # through `apply_trace!`, is claimed by neither. Either tracer's reset
     # still undoes it, as a full reset always has.
     standing = get(ind.state, :_quarantine_removal_handles, nothing)
-    standing === nothing || append!(owned, filter(h -> !(h in claimed), standing))
+    standing === nothing || log !== nothing ||
+        append!(owned, filter(h -> !(h in claimed), standing))
     entries = get(ind.state, :_removal_entries, nothing)
-    if entries !== nothing
+    if entries !== nothing && log === nothing
         for e in entries
             e[2] === QUARANTINE_STRETCHES_KEY && !(e[1] in claimed) && push!(owned, e[1])
         end
@@ -835,13 +853,15 @@ function _reset_traced!(ind::Individual, owner::Symbol)
         ind.state[:trace_time] = _state_real(ind.state, _own_trace_time_key(other), Inf)
     else
         delete!(ind.state, :trace_time)
-        # A `FlagOnly` trace writes this for both tracers alike. It can be
+        # A `FlagOnly` trace writes this for both tracers alike. Without a log it can be
         # told apart only when the other tracer has not traced the individual.
-        _clear_isolation_flag!(ind)
+        log === nothing && _clear_isolation_flag!(ind)
     end
-    ind.state[:traced] = other_traced
+    log === nothing || _withdraw_logged_flags!(log, ind)
+    ind.state[:traced] = other_traced || (log !== nothing && ind.id in log.traced_elsewhere)
     ind.state[:quarantined] =
-        other_traced && !isempty(get(ind.state, _own_handles_key(other), ()))
+        (other_traced && !isempty(get(ind.state, _own_handles_key(other), ()))) ||
+        (log !== nothing && !isempty(get(ind.state, :_quarantine_removal_handles, ())))
     if owner === :contact
         for k in (:traced_by, :trace_origin, :tracers, :trace_level, :_ring_remaining, :_ring_propagated)
             delete!(ind.state, k)
@@ -1041,6 +1061,14 @@ end
 mutable struct _TraceLog
     const interventions::Vector{AbstractIntervention}
     const records::Dict{Int, Vector{_TraceRecord}}
+    # The (member, contact) pairs already offered to a ring.
+    const ring_offers::Set{Tuple{Int, Int}}
+    # Which isolation flags `ContactTracing` set, as (person, position in their flags).
+    const flags::Set{Tuple{Int, Int}}
+    # The people a tracer written outside the package has traced.
+    const traced_elsewhere::Set{Int}
+    # Whether the trace action now running is that of a built-in tracer.
+    own_action::Bool
     # Whether a step has placed contacts, which reach tracing one at a time.
     by_contact::Bool
     # Set while attempts are only drawn, to the earliest time their traces may arrive.
@@ -1049,6 +1077,7 @@ end
 # The records and interventions are never changed in place, so copies share them.
 Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), Dict(id => copy(r) for (id, r) in log.records),
+    copy(log.ring_offers), copy(log.flags), copy(log.traced_elsewhere), log.own_action,
     log.by_contact, log.drawing_from
 )
 _rings_by_contact(::Nothing) = false
@@ -1060,11 +1089,53 @@ _from_scratch(state, key) =
     hasproperty(state, :scratch) ? get(state.scratch, key, nothing) : nothing
 _trace_log(state) = _from_scratch(state, _TRACE_LOG_KEY)::Union{_TraceLog, Nothing}
 _start_trace_log!(state) = get!(
-    () -> _TraceLog(AbstractIntervention[], Dict{Int, Vector{_TraceRecord}}(), false, nothing),
+    () -> _TraceLog(
+        AbstractIntervention[], Dict{Int, Vector{_TraceRecord}}(), Set{Tuple{Int, Int}}(),
+        Set{Tuple{Int, Int}}(), Set{Int}(), false, false, nothing
+    ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
 
-_replaying_traces(state) = _from_scratch(state, _TRACE_REPLAY_KEY) !== nothing
+_number_of_flags(ind) = (flags = _isolation_flags(ind); flags === nothing ? 0 : length(flags))
+
+# Note the flags the action of a `ContactTracing` trace has just added.
+function _log_flags!(log::_TraceLog, ind, before)
+    foreach(i -> push!(log.flags, (ind.id, i)), (before + 1):_number_of_flags(ind))
+    return nothing
+end
+
+# Withdraw the flags `ContactTracing` set on `ind`, and leave those of any other source.
+function _withdraw_logged_flags!(log::_TraceLog, ind)
+    flags = _isolation_flags(ind)
+    flags === nothing && return nothing
+    rest = [flag for (i, flag) in pairs(flags) if (ind.id, i) ∉ log.flags]
+    length(rest) == length(flags) && return nothing
+    foreach(i -> delete!(log.flags, (ind.id, i)), eachindex(flags))
+    _clear_isolation_flag!(ind)
+    foreach(((time, until, delay),) -> flag_for_isolation!(ind, time; until, delay), rest)
+    return nothing
+end
+
+# A tracer written outside the package calls `apply_trace!` itself.
+function _note_traced_elsewhere!(state, ind)
+    log = _trace_log(state)
+    log === nothing || log.own_action || push!(log.traced_elsewhere, ind.id)
+    return nothing
+end
+
+# Withdraw every `ContactTracing` trace of `ind`, with the place held for a quarantine
+# that no longer stands.
+function _withdraw_contact_traces!(state, ind)
+    log = _trace_log(state)
+    _reset_traced!(ind, :contact, log)
+    for iv in log.interventions
+        key = capacity_key(_innermost(iv).action)
+        (key === nothing || _capacity_used(get(ind.state, key, nothing))) && continue
+        stays = _from_scratch(state, (:held_capacity, key))
+        stays === nothing || delete!(stays, ind.id)
+    end
+    return nothing
+end
 
 # Whether a schedule has to check the traces just made. It let a recorded trace
 # through when that was first made, and its condition can have lapsed since.
@@ -1075,10 +1146,13 @@ function _checks_trace_time(state)
     return replay === nothing || replay.moved
 end
 
-# A schedule withdrew every trace of `ind`, so the attempts count as failed.
-function _void_traces!(state, ind)
+# A schedule withdrew every trace of `ind`, so the attempts count as failed. It also
+# cleared the `flags` they had, unless another tracer has traced them.
+function _void_traces!(state, ind, flags)
     log = _trace_log(state)
-    log === nothing || !haskey(log.records, ind.id) ||
+    log === nothing && return nothing
+    _number_of_flags(ind) == 0 && foreach(i -> delete!(log.flags, (ind.id, i)), 1:flags)
+    haskey(log.records, ind.id) &&
         map!(_failed, log.records[ind.id], log.records[ind.id])
     return nothing
 end
@@ -1118,9 +1192,8 @@ end
 function _first_ring_offer!(state, member, ind)
     log = _trace_log(state)
     log === nothing && return true
-    offered = get!(() -> Set{Int}(), member.state, :_ring_offered)::Set{Int}
-    log.by_contact && ind.id in offered && return false
-    push!(offered, ind.id)
+    log.by_contact && (member.id, ind.id) in log.ring_offers && return false
+    push!(log.ring_offers, (member.id, ind.id))
     return true
 end
 
@@ -1128,7 +1201,7 @@ end
 function _forget_offer!(state, r::_TraceRecord, id)
     source = individuals(state)[r.from]
     if r.ring
-        delete!(get(() -> Set{Int}(), source.state, :_ring_offered), id)
+        delete!(_trace_log(state).ring_offers, (r.from, id))
     else
         offered = get(source.state, :_trace_offered, nothing)
         offered === nothing || delete!(offered, (objectid(r.tracer), id))

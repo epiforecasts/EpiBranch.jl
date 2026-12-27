@@ -485,7 +485,7 @@ function _discard_contacts_after!(route::_RecordedContacts, state, w, ivs, t0)
         isempty(gone) && continue
         filter!(r -> r.not_before <= t0, attempts)
         foreach(r -> _forget_offer!(state, r, id), gone)
-        any(r -> r.hit, gone) && !_reached_by(state, id, t0) && push!(affected, id)
+        any(r -> r.hit, gone) && push!(affected, id)
     end
     # The attempts that now stand for each person whose traces are made again.
     standing = Dict{Int, Vector{_TraceRecord}}()
@@ -496,24 +496,29 @@ function _discard_contacts_after!(route::_RecordedContacts, state, w, ivs, t0)
         id = pop!(changed)
         haskey(standing, id) && continue
         standing[id] = _TraceRecord[]
-        _reset_traced!(individuals(state)[id], :contact)
+        if _reached_by(state, id, t0)
+            _keep_ring!(individuals(state)[id], filter(r -> !r.source_traced, records[id]))
+        else
+            _withdraw_contact_traces!(state, individuals(state)[id])
+        end
         for contact in _dependants(route, records, id)
-            (_reached_by(state, contact, t0) || haskey(standing, contact)) && continue
-            _attempts_now(state, records, standing, contact) == records[contact] ||
+            haskey(standing, contact) && continue
+            _attempts_now(state, records, standing, contact, t0) == records[contact] ||
                 push!(changed, contact)
         end
     end
     pending = Set(keys(standing))
     while !isempty(pending)
         _settle_traces!(route, state, ivs, records, standing, pending, t0)
-        _update_attempts!(route, state, records, standing)
+        _update_attempts!(route, state, records, standing, t0)
         pending = _offer_again!(route, state, ivs, log, standing, t0)
     end
     _reclose_openings!(state, w, ivs)
     return nothing
 end
 
-# The trace that had reached a person by the pause stands, and with it the rest of theirs.
+# The trace that had reached a person by the pause stands, and with it what their other
+# traces set. Only the ring they pass on is narrowed (see `_keep_ring!`).
 _reached_by(state, id, t0) =
     _state_real(individuals(state)[id].state, _own_trace_time_key(:contact), Inf) <= t0
 
@@ -522,12 +527,25 @@ _dependants(route, records, id) = unique(
     c[1] for c in get(route.kept, id, ()) if any(r -> r.from == id, get(records, c[1], ()))
 )
 
+# A person already reached passes on only the ring that the `attempts` on them still give.
+function _keep_ring!(ind, attempts)
+    hits = filter(r -> r.hit, attempts)
+    haskey(ind.state, :_ring_remaining) &&
+        (ind.state[:_ring_remaining] = maximum(r -> r.remaining, hits; init = 0))
+    return nothing
+end
+
+# Whether the attempt in `r` has to be renewed: its source has been traced again, or
+# passes on a narrower ring.
+_rests_on_change(state, r, standing, t0) =
+    haskey(standing, r.from) && (r.ring || !_reached_by(state, r.from, t0))
+
 # The attempts on `id` that hold, given its sources as they now stand.
-function _attempts_now(state, records, standing, id)
+function _attempts_now(state, records, standing, id, t0)
     ind = individuals(state)[id]
     now = _TraceRecord[]
     for r in records[id]
-        r = haskey(standing, r.from) ? _renewed(r, ind, state) : r
+        r = _rests_on_change(state, r, standing, t0) ? _renewed(r, ind, state) : r
         r === nothing || push!(now, r)
     end
     return now
@@ -542,18 +560,23 @@ function _settle_traces!(route, state, ivs, records, standing, pending, t0)
         batch = sort!(collect(pending); by = id -> (_infected_at(state, id), id))
         empty!(pending)
         for id in batch
-            now = _attempts_now(state, records, standing, id)
+            now = _attempts_now(state, records, standing, id, t0)
             now == standing[id] && continue
-            # An eligibility rule that excludes traced cases can go back and forth.
+            # A precaution, should an eligibility rule that excludes traced cases ever
+            # go back and forth.
             visits[id] = get(visits, id, 0) + 1
             visits[id] > 10 && continue
             ind = individuals(state)[id]
-            isempty(standing[id]) || _reset_traced!(ind, :contact)
+            withdrawn = isempty(standing[id])
             standing[id] = now
-            _replay_traces!(state, ind, now, records[id])
-            is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+            if _reached_by(state, id, t0)
+                _keep_ring!(ind, now)
+            else
+                withdrawn || _withdraw_contact_traces!(state, ind)
+                _replay_traces!(state, ind, now, records[id])
+                is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+            end
             for contact in _dependants(route, records, id)
-                _reached_by(state, contact, t0) && continue
                 get!(() -> copy(records[contact]), standing, contact)
                 push!(pending, contact)
             end
@@ -564,12 +587,13 @@ end
 
 # Keep the attempts as they now stand. One that its source could not have made is
 # forgotten, and can be made if the source is traced later.
-function _update_attempts!(route, state, records, standing)
+function _update_attempts!(route, state, records, standing, t0)
     for id in collect(keys(standing)), contact in _dependants(route, records, id)
         ind = individuals(state)[contact]
         kept = _TraceRecord[]
         for r in records[contact]
-            now = r.from == id ? _renewed(r, ind, state) : r
+            now = r.from == id && _rests_on_change(state, r, standing, t0) ?
+                _renewed(r, ind, state) : r
             now === nothing ? _forget_offer!(state, r, contact) : push!(kept, now)
         end
         records[contact] = kept
@@ -585,8 +609,10 @@ function _offer_again!(route, state, ivs, log, standing, t0)
     tracers = filter(_traces_forward, ivs)
     pairs = [
         (id, contact, t) for (id, contacts) in route.kept for (contact, t) in contacts
-            if contact != id && (haskey(standing, id) || haskey(standing, contact)) &&
-            !_reached_by(state, contact, t0)
+            if contact != id && !_reached_by(state, contact, t0) && (
+                haskey(standing, contact) ||
+                haskey(standing, id) && !_reached_by(state, id, t0)
+            )
     ]
     traced = Set{Int}()
     for (id, contact, t) in sort!(pairs; by = p -> (p[1], p[2]))
