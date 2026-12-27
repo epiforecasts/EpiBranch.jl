@@ -918,17 +918,14 @@ function _trace_pair!(
     # `_ring_hop`, so it is traced from as a ring member only, rather than
     # reseeding a second time.
     if ring
-        # Without a recorded trace time the isolation time of the member stands
-        # in, capped at its infection time as in `trigger_time`. A quarantine
-        # from before the infection therefore cannot start ring growth.
-        base = _state_real(
-            infector.state, :trace_time, trigger_time(TraceEveryone(), infector, state)
-        )
+        base = _ring_base(infector, state)
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
         # The case that started the running walk, set by `_walk_ring!` on a
         # member it passes through; the root of the walk is its origin.
         origin = get(infector.state, :_walk_origin, infector.id)::Int
-        _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
+        _trace_attempt!(
+            ct, state, infector, ind, rng, base, remaining, not_before, actions, origin; ring
+        )
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
@@ -956,12 +953,27 @@ end
 # or a flag) is queued, so `CapacityConstrained` can still turn it down.
 function _trace_attempt!(
         ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions,
-        origin
+        origin; ring::Bool = false
     )
     trace_rng = stream(rng, (infector.id, ind.id), :traced)
     iszero(traces(ct.trace_rate, infector, ind, state, trace_rng)) && return nothing
     trace_delay = _sample_time(
         ct.delay, stream(rng, (infector.id, ind.id), :trace_delay), infector
+    )
+    _log_trace!(
+        state, ind,
+        _TraceRecord(objectid(ct), infector.id, ring, not_before, trace_delay, remaining, origin)
+    )
+    _record_trace!(
+        ct, state, infector, ind, rng, base, remaining, not_before, actions, origin, trace_delay
+    )
+    return nothing
+end
+
+# Record a trace that succeeded, and queue the action that follows it up.
+function _record_trace!(
+        ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions,
+        origin, trace_delay
     )
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
@@ -1001,6 +1013,55 @@ function _trace_attempt!(
     return nothing
 end
 
+# A trace as it was drawn, from which it can be made again without a new draw.
+struct _TraceRecord
+    tracer::UInt
+    from::Int
+    ring::Bool
+    not_before::Real
+    delay::Real
+    remaining::Int
+    origin::Int
+end
+
+# The traces of each person, kept only by a run that may later discard contacts
+# (see `_discard_contacts_after!`).
+const _TRACE_LOG_KEY = :_trace_log
+const _TRACE_REPLAY_KEY = :_trace_replay
+_start_trace_log!(state) =
+    get!(() -> Dict{Int, Vector{_TraceRecord}}(), state.scratch, _TRACE_LOG_KEY)
+_from_scratch(state, key) =
+    hasproperty(state, :scratch) ? get(state.scratch, key, nothing) : nothing
+function _log_trace!(state, ind, record)
+    log = _from_scratch(state, _TRACE_LOG_KEY)
+    log === nothing || push!(get!(() -> _TraceRecord[], log, ind.id), record)
+    return nothing
+end
+
+# Make the traces in `records` from `infector` again, timed from its state as it
+# now stands. A ring no longer grows from an infector who is not traced any more.
+function _replay_traces!(ct::ContactTracing, state, infector, contacts, records)
+    actions = InterventionAction[]
+    for ind in contacts, r in records
+        (r.tracer == objectid(ct) && r.from == infector.id) || continue
+        r.ring && !is_traced(infector) && continue
+        base = r.ring ? _ring_base(infector, state) :
+            trigger_time(ct.eligibility, infector, ind, state)
+        _record_trace!(
+            ct, state, infector, ind, state.rng, base, r.remaining, r.not_before, actions,
+            r.origin, r.delay
+        )
+    end
+    admit_trace_actions!(ct, state, actions)
+    return nothing
+end
+
+# Without a recorded trace time the isolation time of the member stands in,
+# capped at its infection time as in `trigger_time`. A quarantine from before the
+# infection therefore cannot start ring growth.
+_ring_base(member, state) =
+    _state_real(member.state, :trace_time, trigger_time(TraceEveryone(), member, state))
+
 # The `InterventionAction` that follows up `ind` at `trace_time`, exactly as
 # `apply_trace!` always has, so `Scheduled` and `CapacityConstrained` can
 # admit it the same way they admit a dose.
@@ -1021,6 +1082,8 @@ than its `not_before` time when one is given. Called once per case."""
 function trace_contacts!(
         ct::ContactTracing, state, infector, contacts, not_before = nothing
     )
+    records = _from_scratch(state, _TRACE_REPLAY_KEY)
+    records === nothing || return _replay_traces!(ct, state, infector, contacts, records)
     rng = state.rng
     # A ring grows past a member once. The first batch that reaches it spends
     # its budget on its contacts; a later one would trace the same pairs again,

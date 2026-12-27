@@ -474,28 +474,39 @@ end
 # happen. Drop them, and withdraw the traces they left.
 _discard_contacts_after!(route, state, w, ivs, t0) = nothing
 function _discard_contacts_after!(route::_RecordedContacts, state, w, ivs, t0)
-    tracers = filter(traces_contacts, ivs)
-    discarded = Set{Int}()
     for (from, contacts) in route.kept
         gone = Set(c[1] for c in contacts if c[2] > t0)
         isempty(gone) && continue
         filter!(c -> c[2] <= t0, contacts)
         _forget_offers!(individuals(state)[from], gone)
-        union!(discarded, gone)
     end
-    isempty(tracers) && return nothing
-    happened = Dict(id => Tuple{Int, Float64}[] for id in discarded)
-    for (from, contacts) in route.kept, (id, time) in contacts
-        id in discarded && push!(happened[id], (from, time))
+    tracers = filter(iv -> traces_contacts(iv) && _innermost(iv) isa ContactTracing, ivs)
+    log = _start_trace_log!(state)
+    affected = Set{Int}()
+    for (id, records) in log
+        n = length(records)
+        filter!(r -> r.not_before <= t0, records)
+        length(records) < n && push!(affected, id)
     end
-    for id in sort!(collect(discarded))
-        ind = individuals(state)[id]
-        _retrace!(state, tracers, ind, sort!(happened[id]; by = last), t0)
-        is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+    done = Set{Int}()
+    while !isempty(affected)
+        # In order of infection, so that a case is traced again before its own contacts.
+        batch = sort!(collect(affected); by = id -> (_infected_at(state, id), id))
+        union!(done, batch)
+        empty!(affected)
+        for id in batch
+            _retrace!(state, tracers, ivs, id, log[id], t0) || continue
+            # The traces of its contacts are timed from its isolation or its own trace.
+            for (contact, _) in get(route.kept, id, ())
+                contact in done && continue
+                any(r -> r.from == id, get(log, contact, ())) && push!(affected, contact)
+            end
+        end
     end
     _reclose_openings!(state, w, ivs)
     return nothing
 end
+_infected_at(state, id) = _people_to_read(state.individuals)[id].infection_time
 
 # The race closes each window when its case settles, which a quarantine withdrawn
 # since may have cut short.
@@ -516,24 +527,25 @@ function _forget_offers!(ind, ids)
     return nothing
 end
 
-# Replace the traces of `ind` by those of the contacts that `happened`. A trace that had
-# reached them by the pause came from such a contact, and is left as it is. Otherwise no
-# trace had, so a new draw that would have is drawn again.
-function _retrace!(state, tracers, ind, happened, t0)
-    reached() = any(iv -> intervention_time(iv, ind) <= t0, tracers)
-    reached() && return nothing
-    for _ in 1:_MAX_RETRACES
-        foreach(iv -> reset!(iv, ind), tracers)
-        for (from, time) in happened
-            source = individuals(state)[from]
-            _forget_offers!(source, (ind.id,))
-            foreach(iv -> trace_contacts!(iv, state, source, [ind], [time]), tracers)
+# Replace the traces of person `id` by those in `records`, and return whether that
+# changed when they are traced or isolated. The trace that had reached a person by the
+# pause stands, and with it the rest of theirs.
+function _retrace!(state, tracers, ivs, id, records, t0)
+    ind = individuals(state)[id]
+    any(iv -> intervention_time(iv, ind) <= t0, tracers) && return false
+    times() = (_state_real(ind.state, :trace_time, Inf), isolation_time(ind))
+    before = times()
+    grown = get(ind.state, :_ring_propagated, false)
+    foreach(iv -> reset!(iv, ind), tracers)
+    _with_scratch(state, _TRACE_REPLAY_KEY, records) do
+        for from in unique(r.from for r in records), iv in tracers
+            trace_contacts!(iv, state, individuals(state)[from], [ind])
         end
-        reached() || return nothing
     end
-    throw(ArgumentError("no draw of the traces of person $(ind.id) falls after the pause at $t0"))
+    grown && (ind.state[:_ring_propagated] = true)
+    is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+    return times() != before
 end
-const _MAX_RETRACES = 10_000
 
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation

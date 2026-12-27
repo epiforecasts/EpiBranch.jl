@@ -107,14 +107,14 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
     end
 
     @testset "every trace after a step comes from a contact that happened" begin
-        # Cases have their onset at infection and are traced with probability 1 after 0.1
+        # Cases have their onset at infection and are traced with probability 1 after `delay`
         # days, so the contacts on record give the trace time of everyone.
-        function expected(state)
+        function expected(state, delay)
             people = individuals(state)
             times = Dict{Int, Float64}()
             for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
                 from == id && continue
-                t = max(people[from].infection_time, t) + 0.1
+                t = max(people[from].infection_time, t) + delay
                 times[id] = min(get(times, id, Inf), t)
             end
             return [get(times, ind.id, Inf) for ind in people]
@@ -129,15 +129,21 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         step!(model, state) = continue_with_infections!(
             model, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
         )
-        for action in (FlagOnly(follow_up = 21.0), Quarantine(duration = Inf))
-            model = spec(Dirac(0.1), action)
+        for action in (FlagOnly(follow_up = 21.0), Quarantine(duration = Inf)), delay in (0.1, 0.5)
+            model = spec(Dirac(delay), action)
             for seed in 1:15
                 state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
                 step!(model, state)
                 @test all(c -> c[2] <= 2.0, Iterators.flatten(values(state.continuation.rts[1][2].kept)))
-                @test recorded(state) ≈ expected(state)
+                @test recorded(state) ≈ expected(state, delay)
+                # A case whose quarantine is withdrawn transmits until its new end.
+                w = state.continuation.rts[1][1]
+                @test all(filter(o -> o.infector != 0, state.continuation.buffers.openings)) do o
+                    case = individuals(state)[o.infector]
+                    o.close_t ≈ EpiBranch._route_close(case, w, EpiBranch.interventions(model))
+                end
                 simulate(model, state; max_time = 3.0)
-                state.continuation === nothing || @test recorded(state) ≈ expected(state)
+                state.continuation === nothing || @test recorded(state) ≈ expected(state, delay)
             end
         end
         # With a random delay, a trace made by the pause stands and no other is moved before it.
@@ -157,6 +163,99 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             @test all(individuals(state)) do ind
                 t = max(ind.infection_time, get(ind.state, :trace_time, Inf))
                 !is_infected(ind) || isolation_time(ind) <= t
+            end
+        end
+    end
+
+    @testset "a step keeps the ring traces of contacts that happened" begin
+        # Ring traces through asymptomatic members, who start no ring of their own.
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.4, population_size = 60);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.5), FlagOnly(); depth = 2)]
+        )
+        trace(ind) = get(ind.state, :trace_time, Inf)
+        found = 0
+        for seed in 1:60
+            state = simulate(model; n_initial = 4, max_time = 1.5, rng = StableRNG(seed))
+            state.continuation === nothing && continue
+            people = individuals(state)
+            grown = [i.id for i in people if get(i.state, :_ring_propagated, false)]
+            ring = Dict{Int, Float64}()
+            for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                (from != id && t <= 1.5 && is_asymptomatic(people[from])) || continue
+                trace(people[from]) <= 1.5 || continue
+                get(people[id].state, :traced_by, 0) == from && (ring[id] = trace(people[id]))
+            end
+            continue_with_infections!(
+                model, state, Dict(:all => 1); max_time = 1.6, group = ind -> :all
+            )
+            found += length(ring)
+            @test all(((id, t),) -> trace(individuals(state)[id]) <= t, ring)
+            @test all(id -> individuals(state)[id].state[:_ring_propagated], grown)
+        end
+        @test found > 0
+    end
+
+    @testset "a trace that had arrived by the pause stands" begin
+        # Whether a trace flags the person is random, so a trace made again could change it.
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.7, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(
+                    OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0, probability = 0.5)
+                ),
+            ]
+        )
+        flagged = 0
+        arrived(ind) = filter(w -> w[1] <= 1.0, get(ind.state, :_traced_isolation_windows, []))
+        for seed in 1:20
+            state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(seed))
+            state.continuation === nothing && continue
+            before = map(copy ∘ arrived, individuals(state))
+            flagged += count(!isempty, before)
+            continue_with_infections!(
+                model, state, Dict(:all => 1); max_time = 1.1, group = ind -> :all
+            )
+            @test map(arrived, individuals(state)) == before
+        end
+        @test flagged > 0
+    end
+
+    @testset "a trace follows its source when that is traced again" begin
+        # Contacts traced from a case whose own trace is withdrawn or moved.
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.7, population_size = 60);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.5), Quarantine(duration = Inf); depth = 2),
+            ]
+        )
+        trace(ind) = get(ind.state, :trace_time, Inf)
+        for seed in 1:150
+            state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(seed))
+            state.continuation === nothing && continue
+            continue_with_infections!(
+                model, state, Dict(:all => 1); max_time = 1.1, group = ind -> :all
+            )
+            people = individuals(state)
+            possible = [Float64[] for _ in people]
+            for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                source = people[from]
+                # An asymptomatic case has its contacts traced only as a member of a ring.
+                starts = is_asymptomatic(source) ? (trace(source),) :
+                    (onset_time(source), trace(source))
+                for start in starts
+                    from == id || push!(possible[id], max(start, source.infection_time, t) + 0.5)
+                end
+            end
+            @test all(ind -> is_traced(ind) == isfinite(trace(ind)), people)
+            @test all(people) do ind
+                !(1.0 < trace(ind) < Inf) || any(t -> t ≈ trace(ind), possible[ind.id])
             end
         end
     end

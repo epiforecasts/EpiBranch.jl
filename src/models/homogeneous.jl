@@ -210,6 +210,7 @@ function _simulate_mass_action(
     members = 1:N
     mass_action = MassAction(state, members; mixing_by, rate, calendar, from)
     route = any(_reads_contacts, interventions) ? _RecordedContacts(mass_action) : mass_action
+    route isa _RecordedContacts && _start_trace_log!(state)
     sellke_race!(
         state, members, rng, sim_opts;
         seed! = (best, m, r) -> begin
