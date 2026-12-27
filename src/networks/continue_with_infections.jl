@@ -470,184 +470,70 @@ function _people_exposed_later(process, route, peek, at_risk)
     return max(total - length(at_risk), 0)
 end
 
-# The step places its own infections, so contacts drawn for after the pause never
-# happen. Drop them, and withdraw the traces they left.
-_discard_contacts_after!(route, state, w, ivs, t0) = nothing
-function _discard_contacts_after!(route::_RecordedContacts, state, w, ivs, t0)
-    foreach(contacts -> filter!(c -> c[2] <= t0, contacts), values(route.kept))
+# The step places its own infections, so contacts drawn for after the pause with people
+# still uninfected never happen. Drop them, and withdraw the traces they left. Contacts
+# with people already infected cannot transmit, and stand. Only cases have contacts, so
+# no other trace rests on one that is withdrawn.
+_discard_contacts_after!(route, state, ivs, t0) = nothing
+function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0)
+    people = _people_to_read(state.individuals)
+    foreach(values(route.kept)) do contacts
+        filter!(c -> c[2] <= t0 || is_infected(people[c[1]]), contacts)
+    end
     log = _start_trace_log!(state)
     log.by_contact = true
-    records = log.records
     _note_tracers!(state, ivs)
-    affected = Int[]
-    for (id, attempts) in records
+    withdrawn = Int[]
+    for (id, attempts) in log.records
+        is_infected(people[id]) && continue
         gone = filter(r -> r.not_before > t0, attempts)
         isempty(gone) && continue
         filter!(r -> r.not_before <= t0, attempts)
         foreach(r -> _forget_offer!(state, r, id), gone)
-        any(r -> r.hit, gone) && push!(affected, id)
+        any(r -> r.hit, gone) || continue
+        _drop_lapsed!(attempts)
+        push!(withdrawn, id)
     end
-    # The attempts that now stand for each person whose traces are made again.
-    standing = Dict{Int, Vector{_TraceRecord}}()
-    # First withdraw every trace that rests on a withdrawn one, so that no two are left
-    # to support each other. Then make those that still hold again.
-    changed = copy(affected)
-    while !isempty(changed)
-        id = pop!(changed)
-        haskey(standing, id) && continue
-        standing[id] = _TraceRecord[]
-        if _reached_by(state, id, t0)
-            _keep_ring!(individuals(state)[id], filter(r -> !r.source_traced, records[id]))
-        else
-            _withdraw_contact_traces!(state, individuals(state)[id])
-        end
-        for contact in _dependants(route, records, id)
-            haskey(standing, contact) && continue
-            _attempts_now(state, records, standing, contact, t0) == records[contact] ||
-                push!(changed, contact)
-        end
-    end
-    pending = Set(keys(standing))
-    while !isempty(pending)
-        _settle_traces!(route, state, ivs, records, standing, pending, t0)
-        _update_attempts!(route, state, records, standing, t0)
-        pending = _offer_again!(route, state, ivs, log, standing, t0)
-    end
-    _reclose_openings!(state, w, ivs)
+    sort!(withdrawn)
+    # What stands goes back for everyone before anyone asks for capacity again.
+    foreach(id -> _reinstate_traces!(state, individuals(state)[id], log.records[id]), withdrawn)
+    foreach(id -> _ask_again!(state, individuals(state)[id], log.records[id]), withdrawn)
+    _offer_again!(route, state, ivs, log, Set(withdrawn), t0)
     return nothing
 end
 
-# The trace that had reached a person by the pause stands, and with it what their other
-# traces set. Only the ring they pass on is narrowed (see `_keep_ring!`).
-_reached_by(state, id, t0) =
-    _state_real(individuals(state)[id].state, _own_trace_time_key(:contact), Inf) <= t0
-
-# The people whom an attempt from `id` was made to trace.
-_dependants(route, records, id) = unique(
-    c[1] for c in get(route.kept, id, ()) if any(r -> r.from == id, get(records, c[1], ()))
-)
-
-# A person already reached passes on only the ring that the `attempts` on them still give.
-function _keep_ring!(ind, attempts)
-    hits = filter(r -> r.hit, attempts)
-    haskey(ind.state, :_ring_remaining) &&
-        (ind.state[:_ring_remaining] = maximum(r -> r.remaining, hits; init = 0))
-    return nothing
-end
-
-# Whether the attempt in `r` has to be renewed: its source has been traced again, or
-# passes on a narrower ring.
-_rests_on_change(state, r, standing, t0) =
-    haskey(standing, r.from) && (r.ring || !_reached_by(state, r.from, t0))
-
-# The attempts on `id` that hold, given its sources as they now stand.
-function _attempts_now(state, records, standing, id, t0)
-    ind = individuals(state)[id]
-    now = _TraceRecord[]
-    for r in records[id]
-        r = _rests_on_change(state, r, standing, t0) ? _renewed(r, ind, state) : r
-        r === nothing || push!(now, r)
-    end
-    return now
-end
-
-# Trace the `pending` people again, and those whose traces rest on theirs, until none
-# changes.
-function _settle_traces!(route, state, ivs, records, standing, pending, t0)
-    visits = Dict{Int, Int}()
-    while !isempty(pending)
-        # In order of infection, so that a case is mostly traced before its contacts.
-        batch = sort!(collect(pending); by = id -> (_infected_at(state, id), id))
-        empty!(pending)
-        for id in batch
-            now = _attempts_now(state, records, standing, id, t0)
-            now == standing[id] && continue
-            # A precaution, should an eligibility rule that excludes traced cases ever
-            # go back and forth.
-            visits[id] = get(visits, id, 0) + 1
-            visits[id] > 10 && continue
-            ind = individuals(state)[id]
-            withdrawn = isempty(standing[id])
-            standing[id] = now
-            if _reached_by(state, id, t0)
-                _keep_ring!(ind, now)
-            else
-                withdrawn || _withdraw_contact_traces!(state, ind)
-                _replay_traces!(state, ind, now, records[id])
-                is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
-            end
-            for contact in _dependants(route, records, id)
-                get!(() -> copy(records[contact]), standing, contact)
-                push!(pending, contact)
-            end
-        end
-    end
-    return nothing
-end
-
-# Keep the attempts as they now stand. One that its source could not have made is
-# forgotten, and can be made if the source is traced later.
-function _update_attempts!(route, state, records, standing, t0)
-    for id in collect(keys(standing)), contact in _dependants(route, records, id)
-        ind = individuals(state)[contact]
-        kept = _TraceRecord[]
-        for r in records[contact]
-            now = r.from == id && _rests_on_change(state, r, standing, t0) ?
-                _renewed(r, ind, state) : r
-            now === nothing ? _forget_offer!(state, r, contact) : push!(kept, now)
-        end
-        records[contact] = kept
-    end
-    return nothing
-end
-
-# A case can be eligible only now that its own trace has been withdrawn, and a ring
-# skips a contact its root had already traced. Offer such pairs to tracing, and return
-# the people it traces.
-function _offer_again!(route, state, ivs, log, standing, t0)
-    records = log.records
+# A pair is not offered to tracing while the contact's own trace rules it out, and a ring
+# skips a contact its root had already traced. Offer such pairs now that the trace of the
+# contact is withdrawn. Their traces arrive after the pause.
+function _offer_again!(route, state, ivs, log, withdrawn, t0)
+    isempty(withdrawn) && return nothing
     tracers = filter(_traces_forward, ivs)
     pairs = [
         (id, contact, t) for (id, contacts) in route.kept for (contact, t) in contacts
-            if contact != id && !_reached_by(state, contact, t0) && (
-                haskey(standing, contact) ||
-                haskey(standing, id) && !_reached_by(state, id, t0)
-            )
+            if contact != id && contact in withdrawn
     ]
-    traced = Set{Int}()
-    for (id, contact, t) in sort!(pairs; by = p -> (p[1], p[2]))
-        attempts = get!(() -> _TraceRecord[], records, contact)
-        # A pair already attempted by a tracer the model no longer has gets no other.
-        any(attempts) do r
-            r.from == id && !any(iv -> _innermost(iv) === r.tracer, tracers)
-        end && continue
-        before = copy(attempts)
-        log.drawing_from = nextfloat(Float64(t0))
-        try
+    log.earliest = nextfloat(Float64(t0))
+    try
+        for (id, contact, t) in sort!(pairs; by = p -> (p[1], p[2]))
+            # A pair already attempted by a tracer the model no longer has gets no other.
+            any(log.records[contact]) do r
+                r.from == id && !any(iv -> _innermost(iv) === r.tracer, tracers)
+            end && continue
+            ind = individuals(state)[contact]
+            standing = log.records[contact]
+            log.records[contact] = _TraceRecord[]
             for iv in tracers
-                trace_contacts!(
-                    iv, state, individuals(state)[id], [individuals(state)[contact]], [t]
-                )
+                trace_contacts!(iv, state, individuals(state)[id], [ind], [t])
             end
-        finally
-            log.drawing_from = nothing
+            if any(r -> r.hit, standing) && !is_traced(ind)
+                # A schedule refused the new trace, and withdrew the others with it.
+                _reinstate_traces!(state, ind, standing)
+                _ask_again!(state, ind, standing)
+            end
+            prepend!(log.records[contact], standing)
         end
-        any(r -> r.hit, @view attempts[(length(before) + 1):end]) || continue
-        get!(standing, contact, before)
-        push!(traced, contact)
-    end
-    return traced
-end
-_infected_at(state, id) = _people_to_read(state.individuals)[id].infection_time
-
-# The race closes each window when its case settles, which a quarantine withdrawn
-# since may have cut short.
-function _reclose_openings!(state, w, ivs)
-    openings = state.continuation.buffers.openings
-    for (k, o) in enumerate(openings)
-        o.infector == 0 && continue
-        close_t = oftype(o.close_t, _route_close(individuals(state)[o.infector], w, ivs))
-        openings[k] = _RouteOpening(o.infector, o.route, o.open_t, close_t)
+    finally
+        log.earliest = -Inf
     end
     return nothing
 end
@@ -689,7 +575,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
-    _discard_contacts_after!(route, state, w, all_ivs, t0)
+    _discard_contacts_after!(route, state, all_ivs, t0)
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)

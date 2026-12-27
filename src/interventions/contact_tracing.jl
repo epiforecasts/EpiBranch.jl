@@ -980,45 +980,48 @@ function _trace_attempt!(
     trace_delay = hit ? _sample_time(
             ct.delay, stream(rng, (infector.id, ind.id), :trace_delay), infector
         ) : nothing
-    _log_trace!(
-        state, ct, infector, ind, base, trace_delay, remaining, not_before, origin, ring
-    ) && return nothing
+    log = _trace_log(state)
+    # A contact cannot be sought before it exists, such as a funeral contact
+    # before the funeral, so the delay runs from whichever comes later.
+    trace_time = hit ? max(base, not_before) + trace_delay : nothing
+    hit && log !== nothing && (trace_time = max(trace_time, log.earliest))
+    record = _log_trace!(
+        state, ct, infector, ind, trace_time, remaining, not_before, origin, ring
+    )
     hit && _record_trace!(
-        ct, state, infector, ind, rng, base, remaining, not_before, actions, origin, trace_delay
+        ct, state, ind, infector.id, trace_time, remaining, actions, origin, record
     )
     return nothing
 end
 
 # Record a trace that succeeded, and queue the action that follows it up.
 function _record_trace!(
-        ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions,
-        origin, trace_delay, earliest = -Inf
+        ct::ContactTracing, state, ind, from, trace_time, remaining, actions, origin, record
     )
-    # A contact cannot be sought before it exists, such as a funeral contact
-    # before the funeral, so the delay runs from whichever comes later.
-    trace_time = max(max(base, not_before) + trace_delay, earliest)
-
-    # When the contact was reached. Recorded before the action runs, so an
-    # action reading the contact's own state, such as a `Quarantine`
-    # `duration` function, can see it. Interventions that act on a traced
-    # contact time themselves from this, which is the same whatever the
-    # trace action and the contact's own clinical course.
-    _record_tracer!(ind, infector.id, trace_time, origin)
-    _record_trace_time!(ind, trace_time, :contact)
-    ind.state[:traced] = true
+    _note_trace!(ct, ind, from, trace_time, origin, remaining)
     if isfinite(trace_time)
-        push!(actions, _trace_action(ct, ind, trace_time, infector.id))
+        action = _trace_action(ct, ind, trace_time, from, record)
+        record === nothing || _note_admission!(record, state, action)
+        push!(actions, action)
     else
         # A trace with no arrival time (`Inf`) follows nobody up, so it is
         # applied directly rather than queued: `InterventionAction` admission
         # always skips a non-finite time (see `admit_actions!`), and this
         # contact is traced, not scheduled or rationed, as `Quarantine`'s own
         # docstring says.
-        _apply_trace!(
-            ct.action, ind, state, trace_time,
-            stream(rng, (infector.id, ind.id), (:trace_action, :contact)), :contact
-        )
+        _run_trace!(ct, ind, state, trace_time, from, record)
     end
+    return nothing
+end
+
+# Write down who reached `ind` and when. It precedes the action, so that an action
+# reading the contact's own state, such as a `Quarantine` `duration` function, can see
+# it. Interventions that act on a traced contact time themselves from this, which is the
+# same whatever the trace action and the contact's own clinical course.
+function _note_trace!(ct::ContactTracing, ind, from, trace_time, origin, remaining)
+    _record_tracer!(ind, from, trace_time, origin)
+    _record_trace_time!(ind, trace_time, :contact)
+    ind.state[:traced] = true
 
     # Record how far the ring can still grow from this contact, so a
     # contact-of-contact one hop further out can time its own trace from
@@ -1032,34 +1035,54 @@ function _record_trace!(
     return nothing
 end
 
-# One attempt to trace a person from `from`, as it was drawn. The trace can be made
-# again from it without a new draw.
-struct _TraceRecord{C <: ContactTracing, T <: Real}
-    tracer::C
-    from::Int
-    ring::Bool
-    # Whether `from` was traced itself, in which case `base` can rest on that trace.
-    source_traced::Bool
+# One attempt to trace a person from `from`, with what its action did, so that the trace
+# can be put back as it was.
+mutable struct _TraceRecord{C <: ContactTracing}
+    const tracer::C
+    # The tracer with its wrappers, as a position in the `interventions` of the log.
+    const via::Int
+    const from::Int
+    const ring::Bool
+    const not_before::Real
+    const trace_time::Real
+    const remaining::Int
+    const origin::Int
+    # Whether the trace succeeded, and was not voided by a schedule.
     hit::Bool
-    not_before::T
-    base::T
-    delay::T
-    earliest::T
-    remaining::Int
-    origin::Int
+    # Whether the action ran, when, and whether it was the one that took up capacity
+    # rather than one that followed on a person already counted.
+    applied::Bool
+    at::Real
+    opened::Bool
+    # Whether the schedules around the tracer let the action through, and whether its
+    # person already used the capacity it would take up.
+    in_schedule::Bool
+    counted::Bool
+    # The generator as the action found it, or `nothing` if the action draws nothing.
+    rng::Union{Nothing, AbstractRNG}
+    # The place held under a `HeldCapacity`.
+    stay::Any
 end
-function _TraceRecord(
-        tracer, from, ring, source_traced, hit, times::NTuple{4, Real}, remaining, origin
-    )
-    return _TraceRecord(
-        tracer, from, ring, source_traced, hit, promote(times...)..., remaining, origin
-    )
-end
+Base.copy(r::_TraceRecord) = _TraceRecord(
+    r.tracer, r.via, r.from, r.ring, r.not_before, r.trace_time, r.remaining, r.origin,
+    r.hit, r.applied, r.at, r.opened, r.in_schedule, r.counted, r.rng, r.stay
+)
+
+# Whether an action draws random numbers when it runs.
+_draws(::TraceAction) = true
+_draws(q::Quarantine) = !(q.duration isa Real)
+_draws(fo::FlagOnly) = !(fo.probability isa Real && fo.probability >= 1 && fo.delay isa Real)
+_draws(::RecordOnly) = false
+# The default generator belongs to the task, and `deepcopy` returns it unchanged.
+_saved(rng::Random.TaskLocalRNG) = copy(rng)
+_saved(rng) = deepcopy(rng)
 
 # The attempts to trace each person, kept only by a run that may later discard
 # contacts (see `_discard_contacts_after!`), and the interventions that made them.
 mutable struct _TraceLog
     const interventions::Vector{AbstractIntervention}
+    # The positions in `interventions` of those of the model now running.
+    const current::Vector{Int}
     const records::Dict{Int, Vector{_TraceRecord}}
     # The (member, contact) pairs already offered to a ring.
     const ring_offers::Set{Tuple{Int, Int}}
@@ -1071,27 +1094,28 @@ mutable struct _TraceLog
     own_action::Bool
     # Whether a step has placed contacts, which reach tracing one at a time.
     by_contact::Bool
-    # Set while attempts are only drawn, to the earliest time their traces may arrive.
-    drawing_from::Union{Nothing, Float64}
+    # The earliest time a trace may arrive, set while a step offers pairs again.
+    earliest::Float64
 end
-# The records and interventions are never changed in place, so copies share them.
+# The interventions and the generators kept are never changed in place, so copies share them.
 Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
-    copy(log.interventions), Dict(id => copy(r) for (id, r) in log.records),
+    copy(log.interventions), copy(log.current),
+    Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), copy(log.flags), copy(log.traced_elsewhere), log.own_action,
-    log.by_contact, log.drawing_from
+    log.by_contact, log.earliest
 )
 _rings_by_contact(::Nothing) = false
 _rings_by_contact(log::_TraceLog) = log.by_contact
 const _TRACE_LOG_KEY = :_trace_log
-# Set to the recorded traces while these are made again.
+# Set to the record of a trace while it is made again.
 const _TRACE_REPLAY_KEY = :_trace_replay
 _from_scratch(state, key) =
     hasproperty(state, :scratch) ? get(state.scratch, key, nothing) : nothing
 _trace_log(state) = _from_scratch(state, _TRACE_LOG_KEY)::Union{_TraceLog, Nothing}
 _start_trace_log!(state) = get!(
     () -> _TraceLog(
-        AbstractIntervention[], Dict{Int, Vector{_TraceRecord}}(), Set{Tuple{Int, Int}}(),
-        Set{Tuple{Int, Int}}(), Set{Int}(), false, false, nothing
+        AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
+        Set{Tuple{Int, Int}}(), Set{Tuple{Int, Int}}(), Set{Int}(), false, false, -Inf
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
@@ -1129,7 +1153,7 @@ function _withdraw_contact_traces!(state, ind)
     log = _trace_log(state)
     _reset_traced!(ind, :contact, log)
     for iv in log.interventions
-        key = capacity_key(_innermost(iv).action)
+        key = capacity_key((_innermost(iv)::ContactTracing).action)
         (key === nothing || _capacity_used(get(ind.state, key, nothing))) && continue
         stays = _from_scratch(state, (:held_capacity, key))
         stays === nothing || delete!(stays, ind.id)
@@ -1137,14 +1161,9 @@ function _withdraw_contact_traces!(state, ind)
     return nothing
 end
 
-# Whether a schedule has to check the traces just made. It let a recorded trace
-# through when that was first made, and its condition can have lapsed since.
-function _checks_trace_time(state)
-    log = _trace_log(state)
-    log === nothing || log.drawing_from === nothing || return false
-    replay = _from_scratch(state, _TRACE_REPLAY_KEY)
-    return replay === nothing || replay.moved
-end
+# Whether a schedule has to check the traces just made. One made again passed when it was
+# first made, and the condition can have lapsed since.
+_checks_traces(state) = _from_scratch(state, _TRACE_REPLAY_KEY) === nothing
 
 # A schedule withdrew every trace of `ind`, so the attempts count as failed. It also
 # cleared the `flags` they had, unless another tracer has traced them.
@@ -1152,8 +1171,7 @@ function _void_traces!(state, ind, flags)
     log = _trace_log(state)
     log === nothing && return nothing
     _number_of_flags(ind) == 0 && foreach(i -> delete!(log.flags, (ind.id, i)), 1:flags)
-    haskey(log.records, ind.id) &&
-        map!(_failed, log.records[ind.id], log.records[ind.id])
+    foreach(r -> r.hit = false, get(log.records, ind.id, ()))
     return nothing
 end
 
@@ -1164,27 +1182,30 @@ _traces_forward(iv) = traces_contacts(iv) && _innermost(iv) isa ContactTracing
 function _note_tracers!(state, interventions)
     log = _trace_log(state)
     log === nothing && return nothing
+    empty!(log.current)
     for iv in interventions
-        _traces_forward(iv) && !any(o -> o === iv, log.interventions) &&
-            push!(log.interventions, iv)
+        _traces_forward(iv) || continue
+        i = findfirst(o -> o === iv, log.interventions)
+        i === nothing && (push!(log.interventions, iv); i = length(log.interventions))
+        push!(log.current, i)
     end
     return nothing
 end
 
-# Log an attempt, and return whether it was only to be drawn.
+# Log an attempt, and return its record.
 function _log_trace!(
-        state, ct, infector, ind, base, delay, remaining, not_before, origin, ring
+        state, ct, infector, ind, trace_time, remaining, not_before, origin, ring
     )
     log = _trace_log(state)
-    log === nothing && return false
-    earliest = log.drawing_from
+    log === nothing && return nothing
+    i = findfirst(i -> _innermost(log.interventions[i]) === ct, log.current)
     record = _TraceRecord(
-        ct, infector.id, ring, is_traced(infector), delay !== nothing,
-        (not_before, base, something(delay, 0.0), something(earliest, -Inf)), remaining,
-        origin
+        ct, i === nothing ? 0 : log.current[i], infector.id, ring, not_before,
+        something(trace_time, Inf), remaining, origin, trace_time !== nothing, false, Inf,
+        false, true, false, nothing, nothing
     )
     push!(get!(() -> _TraceRecord[], log.records, ind.id), record)
-    return earliest !== nothing
+    return record
 end
 
 # A ring grows past a member in one batch (`:_ring_propagated`), until a step places
@@ -1209,57 +1230,61 @@ function _forget_offer!(state, r::_TraceRecord, id)
     return nothing
 end
 
-# Record `r` on `ind` with its times taken from its source as that now stands, or
-# `nothing` if the source could not have made the attempt.
-function _renewed(r::_TraceRecord, ind, state)
-    r.source_traced || return r
-    source = individuals(state)[r.from]
-    if r.ring
-        left = get(source.state, :_ring_remaining, 0)::Int
-        is_traced(source) && left > 0 || return nothing
-        return _at_base(r, _ring_base(source, state), left - 1)
+# Withdraw the traces of `ind`, and put back every successful attempt in `records` that
+# took up the capacity its person uses, with what it did and the place it held.
+function _reinstate_traces!(state, ind, records)
+    quarantined = is_quarantined(ind)
+    _withdraw_contact_traces!(state, ind)
+    for r in records
+        r.hit && r.applied && r.opened || continue
+        _note_trace!(r.tracer, ind, r.from, r.trace_time, r.origin, r.remaining)
+        r.stay === nothing ||
+            (_held_stays(state, capacity_key(r.tracer.action))[ind.id] = r.stay)
+        _run_trace!(r.tracer, ind, state, r.at, r.from, r)
     end
-    is_eligible(r.tracer.eligibility, source, ind, state) || return nothing
-    base = trigger_time(r.tracer.eligibility, source, ind, state)
-    return _at_base(r, base, r.remaining)
-end
-_failed(r) = _TraceRecord(
-    r.tracer, r.from, r.ring, r.source_traced, false,
-    (r.not_before, r.base, r.delay, r.earliest), r.remaining, r.origin
-)
-_at_base(r, base, remaining) = _TraceRecord(
-    r.tracer, r.from, r.ring, r.source_traced, r.hit,
-    (r.not_before, base, r.delay, r.earliest), remaining, r.origin
-)
-
-# Make the successful attempts in `records` on `ind` again, under the interventions
-# they were first made under. `recorded` has them as they were before.
-function _replay_traces!(state, ind, records, recorded)
-    ivs = _trace_log(state).interventions
-    hits = filter(r -> r.hit, records)
-    while !isempty(hits)
-        r = first(hits)
-        same = filter(o -> o.tracer === r.tracer && o.from == r.from, hits)
-        filter!(o -> !(o.tracer === r.tracer && o.from == r.from), hits)
-        i = findfirst(iv -> _innermost(iv) === r.tracer, ivs)
-        moved = any(o -> o.earliest > -Inf || !(o in recorded), same)
-        _with_scratch(state, _TRACE_REPLAY_KEY, (; records = same, moved)) do
-            trace_contacts!(
-                i === nothing ? r.tracer : ivs[i], state, individuals(state)[r.from], [ind]
-            )
-        end
-    end
+    # A `FlagOnly` or `RecordOnly` trace clears the mark. Another quarantine can have set
+    # it again since, and still stand.
+    quarantined && !isempty(get(ind.state, :_quarantine_removal_handles, ())) &&
+        (ind.state[:quarantined] = true)
     return nothing
 end
-function _replay_traces!(ct::ContactTracing, state, infector, ind, records)
-    actions = InterventionAction[]
-    for r in records
-        _record_trace!(
-            ct, state, infector, ind, state.rng, r.base, r.remaining, r.not_before, actions,
-            r.origin, r.delay, r.earliest
-        )
+
+# Write down what decides whether `action` is admitted, apart from the capacity left.
+function _note_admission!(record, state, action)
+    # Made again, it has passed its schedules.
+    if _checks_traces(state) && record.via != 0
+        record.in_schedule =
+            _in_schedules(_trace_log(state).interventions[record.via], action, state)
     end
-    admit_trace_actions!(ct, state, actions)
+    key = capacity_key(record.tracer.action)
+    record.counted =
+        key !== nothing && _capacity_used(get(action.individual.state, key, nothing))
+    return nothing
+end
+
+# A trace outside its schedule stands only beside one within a schedule. Count it as
+# failed when none is left.
+function _drop_lapsed!(records)
+    any(r -> r.hit && r.in_schedule, records) || foreach(r -> r.hit = false, records)
+    return nothing
+end
+
+# Make the other successful attempts in `records` again, now that the trace that took up
+# the capacity is withdrawn. One whose action ran, or was passed over for a person already
+# counted, asks the intervention it was made under. One the capacity refused stays refused.
+function _ask_again!(state, ind, records)
+    log = _trace_log(state)
+    for r in filter(r -> r.hit && !(r.applied && r.opened), records)
+        if r.in_schedule && (r.applied || r.counted)
+            r.applied = false
+            tracer = r.via == 0 ? r.tracer : log.interventions[r.via]
+            _with_scratch(state, _TRACE_REPLAY_KEY, r) do
+                trace_contacts!(tracer, state, individuals(state)[r.from], [ind])
+            end
+        else
+            _note_trace!(r.tracer, ind, r.from, r.trace_time, r.origin, r.remaining)
+        end
+    end
     return nothing
 end
 
@@ -1272,6 +1297,10 @@ _ring_base(member, state) =
 # The `InterventionAction` that follows up `ind` at `trace_time`, exactly as
 # `apply_trace!` always has, so `Scheduled` and `CapacityConstrained` can
 # admit it the same way they admit a dose.
+function _trace_action(ct::ContactTracing, ind, trace_time, tracer_id, record)
+    effect! = (person, at, state) -> _run_trace!(ct, person, state, at, tracer_id, record)
+    return InterventionAction(ind, trace_time, effect!)
+end
 function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
     owner = _tracer_owner(t)
     effect! = (person, at, state) -> _apply_trace!(
@@ -1279,6 +1308,29 @@ function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
         stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
     )
     return InterventionAction(ind, trace_time, effect!)
+end
+
+# Run the action of a trace, and write what it did in its `record`. An action run before
+# runs with the draws it had then.
+function _run_trace!(ct::ContactTracing, person, state, at, from, record)
+    if record === nothing
+        rng = stream(state.rng, (from, person.id), (:trace_action, :contact))
+        return _apply_trace!(ct.action, person, state, at, rng, :contact)
+    end
+    if record.rng === nothing
+        rng = stream(state.rng, (from, person.id), (:trace_action, :contact))
+        _draws(ct.action) && (record.rng = _saved(rng))
+    else
+        rng = _saved(record.rng)
+    end
+    key = capacity_key(ct.action)
+    record.opened = key === nothing || !_capacity_used(get(person.state, key, nothing))
+    _apply_trace!(ct.action, person, state, at, rng, :contact)
+    record.applied = true
+    record.at = at
+    stays = key === nothing ? nothing : _from_scratch(state, (:held_capacity, key))
+    record.stay = stays === nothing ? nothing : get(stays, person.id, nothing)
+    return nothing
 end
 
 traces_contacts(::ContactTracing) = true
@@ -1289,9 +1341,16 @@ than its `not_before` time when one is given. Called once per case."""
 function trace_contacts!(
         ct::ContactTracing, state, infector, contacts, not_before = nothing
     )
-    replay = _from_scratch(state, _TRACE_REPLAY_KEY)
-    replay === nothing ||
-        return _replay_traces!(ct, state, infector, only(contacts), replay.records)
+    again = _from_scratch(state, _TRACE_REPLAY_KEY)
+    if again !== nothing
+        actions = InterventionAction[]
+        _record_trace!(
+            ct, state, only(contacts), infector.id, again.trace_time,
+            again.remaining, actions, again.origin, again
+        )
+        admit_trace_actions!(ct, state, actions)
+        return nothing
+    end
     rng = state.rng
     # A ring grows past a member once. The first batch that reaches it spends
     # its budget on its contacts; a later one would trace the same pairs again,

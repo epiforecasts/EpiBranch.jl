@@ -214,7 +214,14 @@ end
 function _action_in_schedule(s::Scheduled, action, state)
     return action.time >= s.start_time && _active_at(s, action.time, state, action)
 end
+# Whether every schedule around an intervention lets `action` through.
+_in_schedules(iv, action, state) = true
+_in_schedules(w::InterventionWrapper, action, state) =
+    _in_schedules(wrapped_intervention(w), action, state)
+_in_schedules(s::Scheduled, action, state) =
+    _action_in_schedule(s, action, state) && _in_schedules(s.intervention, action, state)
 function admit_actions!(s::Scheduled, state, actions, admitter = s)
+    _checks_traces(state) || return admit_actions!(s.intervention, state, actions, admitter)
     selected = filter(a -> isfinite(a.time) && _action_in_schedule(s, a, state), actions)
     return admit_actions!(s.intervention, state, selected, admitter)
 end
