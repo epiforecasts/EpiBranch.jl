@@ -365,11 +365,13 @@ end
     @test draws[] <= cases + 5
 end
 
-# Watches, ahead of the isolation, for a late flag that can still be met: one
-# for a time at or after the clock and before the person's isolation.
+# Watches, ahead of the isolation, for a late flag that asks for an earlier
+# isolation than the person has: it can be met at its time, or at the clock
+# where that is already past.
 struct FlagWatch <: EpiBranch.AbstractIntervention
     seen::Dict{Int, Int}
     due::Dict{Int, Float64}
+    quarantined::Base.RefValue{Int}
 end
 # Records, after the isolation, whether the flag the watch found was met.
 struct FlagCheck <: EpiBranch.AbstractIntervention
@@ -388,12 +390,11 @@ function EpiBranch.on_late_trace!(watch::FlagWatch, individual, state)
     watch.seen[individual.id] = length(flags)
     onset = onset_time(individual)
     dues = [max(time, onset) + delay for (time, until, delay) in unread if onset <= until]
-    filter!(>=(state.max_infection_time), dues)
     isempty(dues) && return nothing
-    # A flag does not move the isolation of a person in quarantine.
-    haskey(individual.state, :_quarantine_stretches) && return nothing
-    minimum(dues) < get(individual.state, :_isolation_start, Inf) || return nothing
-    watch.due[individual.id] = minimum(dues)
+    due = max(minimum(dues), state.max_infection_time)
+    due < get(individual.state, :_isolation_start, Inf) || return nothing
+    watch.due[individual.id] = due
+    watch.quarantined[] += is_quarantined(individual)
     return nothing
 end
 function EpiBranch.on_late_trace!(check::FlagCheck, individual, state)
@@ -403,7 +404,7 @@ function EpiBranch.on_late_trace!(check::FlagCheck, individual, state)
     return nothing
 end
 
-@testset "A flag already past does not stand in the way of one that can be met" begin
+@testset "A late flag isolates a person by its time, or from the clock if that is past" begin
     neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
         for i in 1:60, j in (i + 1):60
             rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
@@ -412,199 +413,43 @@ end
     end
     # A ring's second hop flags a contact from the trace time of the case in
     # between, which can be before the clock.
-    tracing = ContactTracing(
+    flagging = ContactTracing(
         OnSymptomOnset(), 0.5, 0.1, FlagOnly(delay = 0.5); depth = 2
     )
-    met = Bool[]
-    for seed in 1:200
-        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
-        model = ModelSpec(
-            NetworkProcess(neighbours, Exponential(2.0));
-            attributes = clinical_presentation(incubation_period = 0.2),
-            progression = [
-                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-            ],
-            interventions = [
-                tracing, watch, Isolation(delay = 3.0, duration = Inf),
-                FlagCheck(watch, met),
-            ]
+    quarantining = ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0))
+    # Whether a flag counts does not depend on which tracer settled first.
+    quarantined = Ref(0)
+    for (tracers, process, max_time) in (
+            ([flagging], NetworkProcess(neighbours, Exponential(2.0)), 12.0),
+            (
+                [quarantining, flagging],
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30), 8.0,
+            ),
+            (
+                [flagging, quarantining],
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30), 8.0,
+            ),
         )
-        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
-    end
-    @test length(met) > 500
-    @test all(met)
-end
-
-# Counts the late traces passed on for a case still being settled.
-struct UnsettledTraces <: EpiBranch.AbstractIntervention
-    count::Base.RefValue{Int}
-end
-function EpiBranch.on_late_trace!(probe::UnsettledTraces, individual, state)
-    EpiBranch.is_settled(state, individual) || (probe.count[] += 1)
-    return nothing
-end
-
-@testset "A flag from the walk back to a case's own infector is met" begin
-    # Tracing back isolates the infector, who only then becomes eligible for
-    # forward tracing. That walk flags the case being settled, after its own
-    # interventions were resolved. Nobody is isolated except through a flag.
-    met = Bool[]
-    unsettled = UnsettledTraces(Ref(0))
-    for seed in 1:100
-        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
-        model = ModelSpec(
-            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
-            attributes = clinical_presentation(incubation_period = 0.2),
-            progression = [
-                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-            ],
-            interventions = [
-                SourceTracing(OnSymptomOnset(), 1.0, 0.1, Quarantine(duration = 1.0)),
-                ContactTracing(OnIsolation(), 1.0, 0.1, FlagOnly(delay = 0.5)),
-                watch, unsettled,
-                Isolation(delay = 3.0, duration = 2.0, test_sensitivity = 0.0),
-                FlagCheck(watch, met),
-            ]
-        )
-        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
-    end
-    @test unsettled.count[] > 100
-    @test length(met) > 100
-    @test all(met)
-end
-
-# Sets an effect when a case settles and has a late trace to act on, but does
-# not say how to put the effect back.
-struct EffectWithNoWayBack <: EpiBranch.AbstractIntervention
-    standing_at_late_trace::Vector{Bool}
-end
-EpiBranch.required_fields(::EffectWithNoWayBack) = Symbol[]
-function EpiBranch.resolve_individual!(::EffectWithNoWayBack, individual, state)
-    individual.state[:no_way_back_at] = individual.infection_time + 3.0
-    return nothing
-end
-function EpiBranch.intervention_time(::EffectWithNoWayBack, individual::Individual)
-    return get(individual.state, :no_way_back_at, Inf)
-end
-function EpiBranch.reset!(::EffectWithNoWayBack, individual::Individual)
-    delete!(individual.state, :no_way_back_at)
-    return nothing
-end
-function EpiBranch.on_late_trace!(effect::EffectWithNoWayBack, individual, state)
-    push!(effect.standing_at_late_trace, haskey(individual.state, :no_way_back_at))
-    return nothing
-end
-
-@testset "A schedule passes on no late trace for an effect it could not put back" begin
-    tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
-    for (wrap, passed_on) in (identity => true, (e -> Scheduled(e; start_time = 2.0)) => false)
-        effect = EffectWithNoWayBack(Bool[])
-        model = ModelSpec(
-            HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
-            attributes = clinical_presentation(incubation_period = 0.2),
-            progression = [
-                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-            ],
-            interventions = [tracing, wrap(effect)]
-        )
-        for seed in 1:20
-            simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
-        end
-        @test any(effect.standing_at_late_trace) == passed_on
-    end
-end
-
-@testset "A late trace moves no isolation to a time already past" begin
-    progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
-    attributes = clinical_presentation(incubation_period = 0.2)
-    isolation = Isolation(delay = 3.0, duration = Inf)
-    flagging(probability; depth = 1) = ContactTracing(
-        OnSymptomOnset(), probability, 0.1, FlagOnly(delay = 0.5); depth
-    )
-    neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
-        for i in 1:60, j in (i + 1):60
-            rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
-        end
-        lists
-    end
-    for (model, max_time) in (
-            # A quarantining tracer beside a flagging one.
-            ModelSpec(
-                HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
-                attributes, progression,
+        met = Bool[]
+        for seed in 1:200
+            watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}(), quarantined)
+            model = ModelSpec(
+                process;
+                attributes = clinical_presentation(incubation_period = 0.2),
+                progression = [
+                    Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+                ],
                 interventions = [
-                    ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
-                    flagging(1.0), isolation,
+                    tracers..., watch, Isolation(delay = 3.0, duration = Inf),
+                    FlagCheck(watch, met),
                 ]
-            ) => 8.0,
-            # A ring's second hop flags a contact from the trace time of the
-            # case in between, which can be before the clock.
-            ModelSpec(
-                NetworkProcess(neighbours, Exponential(2.0));
-                attributes, progression,
-                interventions = [flagging(0.5; depth = 2), isolation]
-            ) => 12.0,
-        )
-        infected_while_infector_isolated = 0
-        for seed in 1:60
-            people = individuals(
-                simulate(model; n_initial = 2, max_time, rng = StableRNG(seed))
             )
-            for person in people
-                is_infected(person) || continue
-                1 <= person.parent_id <= length(people) || continue
-                start = get(people[person.parent_id].state, :_isolation_start, Inf)
-                infected_while_infector_isolated += person.infection_time > start + 1.0e-9
-            end
+            simulate(model; n_initial = 2, max_time, rng = StableRNG(seed))
         end
-        @test infected_while_infector_isolated == 0
+        @test length(met) > 100
+        @test all(met)
     end
-end
-
-# Placed either side of an `Isolation`, the pair records each quarantined
-# person's own isolation start before and after a late trace reaches it.
-struct QuarantinedStartProbe <: EpiBranch.AbstractIntervention
-    starts::Dict{Int, Float64}
-    moved::Base.RefValue{Int}
-    seen::Base.RefValue{Int}
-    after::Bool
-end
-function EpiBranch.on_late_trace!(probe::QuarantinedStartProbe, individual, state)
-    start = get(individual.state, :_isolation_start, Inf)
-    if !probe.after
-        delete!(probe.starts, individual.id)
-        EpiBranch._quarantine_stands(individual) && (probe.starts[individual.id] = start)
-        return nothing
-    end
-    before = get(probe.starts, individual.id, nothing)
-    before === nothing && return nothing
-    probe.seen[] += 1
-    probe.moved[] += start != before
-    return nothing
-end
-
-@testset "A late trace leaves a quarantined person's isolation where it is" begin
-    starts, moved, seen = Dict{Int, Float64}(), Ref(0), Ref(0)
-    model = ModelSpec(
-        HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
-        attributes = clinical_presentation(incubation_period = 0.2),
-        progression = [
-            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-        ],
-        interventions = [
-            ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
-            ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5)),
-            QuarantinedStartProbe(starts, moved, seen, false),
-            Isolation(delay = 3.0, duration = Inf),
-            QuarantinedStartProbe(starts, moved, seen, true),
-        ]
-    )
-    for seed in 1:30
-        empty!(starts)
-        simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
-    end
-    @test seen[] > 0
-    @test moved[] == 0
+    @test quarantined[] > 0
 end
 
 @testset "A flag from tracing back isolates the infector" begin

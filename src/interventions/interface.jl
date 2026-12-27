@@ -304,9 +304,10 @@ again: a method reads what tracing has recorded on the person.
 `resolve_individual!` ran for the person before the trace. An intervention
 that acts on what a trace records acts on it here. [`Isolation`](@ref) moves
 the isolation of a person flagged with [`flag_for_isolation!`](@ref) to the
-flagged time where that is earlier and not yet past. A person traced before
-their own `resolve_individual!` runs is not passed here. An intervention that moves an effect here also
-defines [`standing_effect`](@ref EpiBranch.standing_effect). Default: does
+flagged time where that is earlier, or to the current time where the flagged
+time is already past. A person in quarantine is moved the same way. A person
+traced before their own `resolve_individual!` runs is not passed here. An
+intervention that moves an effect here also defines [`standing_effect`](@ref EpiBranch.standing_effect). Default: does
 nothing.
 """
 on_late_trace!(::AbstractIntervention, individual, state) = nothing
