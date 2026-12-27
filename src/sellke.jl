@@ -781,6 +781,14 @@ function _walk_ring!(
             delete!(src.state, :_ring_hop)
             delete!(src.state, :_walk_origin)
         end
+        # A contact infected before `src` has settled already, and its
+        # interventions were resolved without this trace.
+        for ind in pending
+            is_settled(state, ind) || continue
+            for iv in interventions
+                on_late_trace!(iv, ind, state)
+            end
+        end
         for ind in pending
             push!(visited, ind.id)
         end
@@ -1673,6 +1681,13 @@ function _trace_and_act!(run, cand)
             retraced = _trace_from!(
                 state, found, run.interventions, run.case_contacts, pos, plan.tracing
             )
+            # That walk can reach `ind`, whose interventions were resolved
+            # before it and who does not count as settled until this round
+            # ends.
+            _each(run.interventions) do iv
+                on_late_trace!(iv, ind, state)
+                return nothing
+            end
             # The action pass picks its candidates from the traced set, which
             # must therefore include contacts reached from the infector.
             if retraced !== nothing
