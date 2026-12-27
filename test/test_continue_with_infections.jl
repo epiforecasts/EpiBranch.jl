@@ -90,18 +90,29 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         end
         @test state.continuation.max_time == 4.0
 
-        # Tracing would miss infections passed in themselves, so they are refused.
-        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
+        # Ring vaccination would miss infections passed in themselves, so they are refused.
+        ring = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 2.0),
+            progression = recover(6.0),
+            interventions = [
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 1.0,
+                    delay_to_immunity = 0.0
+                ),
+            ]
+        )
+        state = simulate(ring; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
         infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
         target = findfirst(ind -> !is_infected(ind), individuals(state))
-        @test_throws "would not be traced" continue_with_infections!(
-            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
+        @test_throws "would miss these infections" continue_with_infections!(
+            ring, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
         )
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
         @test state.continuation.max_time == 3.0
         # A step in which nobody was infected leaves nothing to trace.
         none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
-        continue_with_infections!(tracing, state, none; max_time = 3.4)
+        continue_with_infections!(ring, state, none; max_time = 3.4)
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
         @test state.continuation.max_time == 3.4
     end
@@ -583,6 +594,134 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
+    end
+
+    @testset "a contact is traced once a race reaches it" begin
+        infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
+        function tracing(action; probability = 1.0, rate = 0.5, n = 40)
+            return ModelSpec(
+                HomogeneousProcess(transmission_rate = rate, population_size = n);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0),
+                interventions = [
+                    ContactTracing(OnSymptomOnset(), probability, Dirac(0.1), action),
+                ]
+            )
+        end
+        flagged = tracing(FlagOnly(follow_up = 21.0))
+        traced_after(state, ids) = all(ids) do id
+            person = individuals(state)[id]
+            get(person.state, :trace_time, NaN) - person.infection_time ≈ 0.1
+        end
+        # A placed infection is traced from its own time, whatever contacts were
+        # drawn for the same people before the pause.
+        for seed in 1:60
+            state = simulate(flagged; n_initial = 2, max_time = 1.0, rng = StableRNG(hash(seed)))
+            before = infected_ids(state)
+            given_state = copy(state)
+            continue_with_infections!(
+                flagged, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            )
+            placed = setdiff(infected_ids(state), before)
+            @test length(placed) == 4
+            @test traced_after(state, placed)
+
+            infector = minimum(before)
+            free = [id for id in 1:40 if id ∉ before]
+            given = [(id = free[k], time = 1.0 + 0.2k, infector = infector) for k in 1:4]
+            continue_with_infections!(flagged, given_state, given; max_time = 2.0)
+            @test all(i -> individuals(given_state)[i.id].infection_time ≈ i.time, given)
+            @test traced_after(given_state, [i.id for i in given])
+        end
+        # Nobody is traced by a case they had no contact with.
+        quarantined = tracing(Quarantine(duration = Inf); rate = 0.6, n = 200)
+        checked = 0
+        for seed in 1:20
+            state = simulate(
+                quarantined; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed))
+            )
+            continue_with_infections!(
+                quarantined, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            )
+            simulate(quarantined, state; max_time = 5.0)
+            # A run that has ended keeps no record of its contacts.
+            state.continuation === nothing && continue
+            checked += 1
+            kept = state.continuation.rts[1][2].kept
+            @test all(individuals(state)) do person
+                all(get(person.state, :tracers, Int[])) do tracer
+                    any(c -> c[1] == person.id && c[2] <= 5.0, get(kept, tracer, ()))
+                end
+            end
+        end
+        @test checked >= 10
+        # A paused run traces the same people at the same times as one that never paused.
+        function outcome(state)
+            return [
+                (
+                    is_infected(person), person.infection_time,
+                    get(person.state, :trace_time, nothing),
+                    sort(get(person.state, :tracers, Int[])),
+                ) for person in individuals(state)
+            ]
+        end
+        for action in (FlagOnly(follow_up = 21.0), Quarantine(duration = 14.0))
+            half = tracing(action; probability = 0.5)
+            for seed in 1:10
+                whole = simulate(
+                    half; n_initial = 2, max_time = 7.0, rng = CommonRandomNumbers(seed)
+                )
+                state = simulate(
+                    half; n_initial = 2, max_time = 2.0, rng = CommonRandomNumbers(seed)
+                )
+                @test all(individuals(state)) do person
+                    get(person.state, :trace_time, -Inf) <= 2.1
+                end
+                # A copy keeps its own contacts still to be reached.
+                branch = copy(state)
+                simulate(half, state; max_time = 7.0)
+                @test isequal(outcome(state), outcome(whole))
+                simulate(half, branch; max_time = 7.0)
+                @test isequal(outcome(branch), outcome(whole))
+            end
+        end
+        # So does one with a random trace delay, quarantine or follow-up, and one
+        # whose outbreak has ended by the pause with contacts still to trace.
+        symptomatic = OnSymptomOnset()
+        tracers = (
+            ContactTracing(
+                symptomatic, 0.7, Exponential(1.0), Quarantine(duration = Gamma(4.0, 2.0))
+            ),
+            ContactTracing(
+                symptomatic, 0.7, Exponential(1.0),
+                FlagOnly(probability = 0.6, delay = Exponential(1.0), follow_up = 21.0)
+            ),
+            ContactTracing(
+                probability = 0.7, delay = 1.0, action = Quarantine(duration = 14.0)
+            ),
+        )
+        ended = 0
+        for tracer in tracers
+            isolating = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.5, population_size = 200);
+                attributes = clinical_presentation(incubation_period = 1.0),
+                progression = recover(6.0),
+                interventions = [tracer, Isolation(delay = 1.0, duration = Inf)]
+            )
+            for seed in 1:20
+                whole = simulate(
+                    isolating; n_initial = 3, max_time = 8.0, rng = CommonRandomNumbers(seed)
+                )
+                state = simulate(
+                    isolating; n_initial = 3, max_time = 3.0, rng = CommonRandomNumbers(seed)
+                )
+                ended += state.extinct
+                simulate(isolating, state; max_time = 8.0)
+                @test isequal(outcome(state), outcome(whole))
+                @test state.extinct == whole.extinct
+            end
+        end
+        @test ended > 0
     end
 
     @testset "other blocks are refused" begin

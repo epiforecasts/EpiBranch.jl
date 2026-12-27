@@ -296,8 +296,8 @@ named tuple `(; level, hazard, at_risk)` is returned, with the hazard of a group
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
-On a mass-action model they cannot be given this way with an intervention that reads
-contacts, such as contact tracing or ring vaccination.
+On a mass-action model they cannot be given this way with an intervention that acts on
+a case's contacts without tracing them, such as ring vaccination.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -403,6 +403,10 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
+_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
+_can_contact(process, route::_RecordedContacts, from, to) =
+    _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
@@ -484,15 +488,19 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
-    # The contacts recorded before the pause run past it and have already been
-    # traced, so a given infection could keep the trace time of one of those.
-    given && !isempty(infections) && route isa _RecordedContacts && throw(
+    # A placed infection is traced from its infector, but no other intervention
+    # is offered it as a contact of that case.
+    given && !isempty(infections) && route isa _RecordedContacts &&
+        any(iv -> _reads_contacts(iv) && !traces_contacts(iv), all_ivs) && throw(
         ArgumentError(
             "infections cannot be given as `(id, time, infector)` on a mass-action model " *
-                "whose interventions read contacts, such as contact tracing or ring " *
-                "vaccination: they would not be traced from their infectors"
+                "with an intervention that acts on a case's contacts without tracing " *
+                "them, such as ring vaccination: it would miss these infections"
         )
     )
+    # The step places the infections after the pause, so the contacts drawn
+    # for that time never happen.
+    _drop_later_contacts!(route)
     # Check every id before reading any, to avoid indexing out of bounds.
     if given
         for i in infections
