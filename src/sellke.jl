@@ -1070,6 +1070,7 @@ function _sellke_race_typed!(
         return nothing
     end
 
+    _note_tracers!(state, interventions)
     # Set up interventions added on continuation on the existing people.
     if resume !== nothing
         added = Tuple(filter(iv -> !(iv in resume.interventions), interventions))

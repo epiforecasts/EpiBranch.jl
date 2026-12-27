@@ -181,7 +181,6 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             state = simulate(model; n_initial = 4, max_time = 1.5, rng = StableRNG(seed))
             state.continuation === nothing && continue
             people = individuals(state)
-            grown = [i.id for i in people if get(i.state, :_ring_propagated, false)]
             ring = Dict{Int, Float64}()
             for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
                 (from != id && t <= 1.5 && is_asymptomatic(people[from])) || continue
@@ -193,7 +192,6 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             )
             found += length(ring)
             @test all(((id, t),) -> trace(individuals(state)[id]) <= t, ring)
-            @test all(id -> individuals(state)[id].state[:_ring_propagated], grown)
         end
         @test found > 0
     end
@@ -223,6 +221,188 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
             @test map(arrived, individuals(state)) == before
         end
         @test flagged > 0
+    end
+
+    @testset "traces made before a step under changed, rebuilt or lapsed tracing" begin
+        trace(ind) = get(ind.state, :trace_time, Inf)
+        spec(iv) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0), interventions = [iv]
+        )
+        quarantine = Quarantine(duration = Inf)
+        tracing(probability, delay, action = quarantine) =
+            ContactTracing(OnSymptomOnset(), probability, delay, action)
+        uneven() = DiscreteNonParametric([0.3, 0.5], [0.5, 0.5])
+        few_cases = Scheduled(tracing(1.0, Dirac(0.4)), state -> state.cumulative_cases < 8)
+        for (first_model, second_model) in (
+                spec(tracing(1.0, Dirac(0.4))) => spec(tracing(0.8, Dirac(0.4))),
+                spec(tracing(1.0, Dirac(0.4))) => spec(tracing(1.0, Dirac(0.2))),
+                spec(tracing(1.0, Dirac(0.4))) => spec(tracing(1.0, Dirac(0.4), FlagOnly())),
+                spec(tracing(1.0, uneven())) => spec(tracing(1.0, uneven())),
+                spec(few_cases) => spec(few_cases),
+            )
+            kept = 0
+            for seed in 1:100
+                state = simulate(
+                    first_model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed))
+                )
+                state.continuation === nothing && continue
+                # A condition that can lapse is accepted only once it has.
+                few_cases in EpiBranch.interventions(second_model) &&
+                    state.cumulative_cases < 8 && continue
+                happened = Dict{Int, Tuple{Float64, Float64}}()
+                for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                    ind = individuals(state)[id]
+                    t <= 1.5 && get(ind.state, :traced_by, 0) == from &&
+                        (happened[id] = (trace(ind), isolation_time(ind)))
+                end
+                continue_with_infections!(
+                    second_model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                kept += length(happened)
+                @test all(happened) do (id, times)
+                    ind = individuals(state)[id]
+                    (trace(ind), isolation_time(ind)) == times
+                end
+            end
+            @test kept > 0
+        end
+    end
+
+    @testset "a step brings back no trace that failed or was refused before the pause" begin
+        spec(iv) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0), interventions = [iv]
+        )
+        rule = OnSymptomOnset()
+        quarantine = Quarantine(duration = Inf)
+        tracing(probability) = ContactTracing(rule, probability, Dirac(0.4), quarantine)
+        refused = 0
+        for seed in 1:200
+            # The new tracing succeeds always, and the old failed half the time.
+            old, new = spec(tracing(0.5)), spec(tracing(1.0))
+            state = simulate(old; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+            if state.continuation !== nothing
+                untraced = Set(i.id for i in individuals(state) if !is_traced(i))
+                continue_with_infections!(
+                    new, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                @test all(id -> !is_traced(individuals(state)[id]), untraced)
+            end
+            # Traces that arrive before the schedule starts are refused.
+            late = spec(Scheduled(tracing(1.0); start_time = 1.0))
+            state = simulate(late; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            continue_with_infections!(
+                late, state, Dict(:all => 1); max_time = 1.6, group = ind -> :all
+            )
+            @test all(ind -> get(ind.state, :trace_time, Inf) >= 1.0, individuals(state))
+            refused += any(values(state.continuation.rts[1][2].kept)) do contacts
+                any(c -> 0.0 < c[2] + 0.4 < 1.0, contacts)
+            end
+        end
+        @test refused > 0
+    end
+
+    @testset "a case eligible once its own trace is withdrawn has its contacts traced" begin
+        # Contacts are traced only from cases that have not been traced themselves.
+        trace(ind) = get(ind.state, :trace_time, Inf)
+        rule = OnSymptomOnset() & !PreviouslyTraced()
+        for others in ((), (Isolation(delay = 5.0, duration = Inf),))
+            action = isempty(others) ? Quarantine(duration = Inf) : FlagOnly(follow_up = 21.0)
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0),
+                interventions = [others..., ContactTracing(rule, 1.0, Dirac(0.4), action)]
+            )
+            offered = 0
+            for seed in 1:200
+                state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+                state.continuation === nothing && continue
+                untraced = Set(i.id for i in individuals(state) if !is_traced(i))
+                sources = Set(i.id for i in individuals(state) if is_traced(i) && is_infected(i))
+                happened = Dict{Int, Float64}()
+                for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                    ind = individuals(state)[id]
+                    t <= 1.5 && get(ind.state, :traced_by, 0) == from && (happened[id] = trace(ind))
+                end
+                continue_with_infections!(
+                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                people = individuals(state)
+                for (from, contacts) in state.continuation.rts[1][2].kept, (id, _) in contacts
+                    (from == id || is_traced(people[from])) && continue
+                    @test isfinite(trace(people[id]))
+                    # Such a trace cannot arrive before the pause.
+                    from in sources && id in untraced && (offered += trace(people[id]) > 1.5)
+                end
+                @test all(((id, t),) -> trace(people[id]) <= t, happened)
+                @test all(ind -> is_traced(ind) == isfinite(trace(ind)), people)
+                isempty(others) || @test all(people) do ind
+                    due = max(ind.infection_time, trace(ind))
+                    !is_infected(ind) || due <= 1.5 || isolation_time(ind) <= due
+                end
+            end
+            @test offered > 0
+        end
+    end
+
+    @testset "a withdrawn quarantine leaves no trace that rested on it" begin
+        quarantine = Quarantine(duration = Inf)
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.4), quarantine),
+                ContactTracing(OnIsolation(), 1.0, Dirac(0.1), quarantine),
+            ]
+        )
+        for seed in 1:150
+            state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            continue_with_infections!(
+                model, state, Dict(:all => 3); max_time = 2.0, group = ind -> :all
+            )
+            @test all(individuals(state)) do ind
+                is_traced(ind) == is_quarantined(ind) == isfinite(get(ind.state, :trace_time, Inf))
+            end
+        end
+    end
+
+    @testset "a ring grows to the contacts of its members on both sides of the pause" begin
+        # Half the cases are asymptomatic. Their contacts are traced only through a ring.
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), FlagOnly(); depth = 2)]
+        )
+        members = 0
+        for (pause, stop, infections) in ((1.5, 2.5, 4), (1.0, 3.0, 8)), seed in 1:200
+            state = simulate(model; n_initial = 3, max_time = pause, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            continue_with_infections!(
+                model, state, Dict(:all => infections); max_time = stop, group = ind -> :all
+            )
+            people = individuals(state)
+            contacts = state.continuation.rts[1][2].kept
+            sources = [Int[] for _ in people]
+            for (from, reached) in contacts, (id, _) in reached
+                from == id || is_asymptomatic(people[from]) || push!(sources[id], from)
+            end
+            for (from, reached) in contacts, (id, _) in reached
+                (from != id && is_asymptomatic(people[from])) || continue
+                # A member traced from someone other than this contact.
+                any(!=(id), sources[from]) || continue
+                members += 1
+                @test is_traced(people[id])
+            end
+        end
+        @test members > 0
     end
 
     @testset "a trace follows its source when that is traced again" begin

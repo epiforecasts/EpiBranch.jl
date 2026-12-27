@@ -529,7 +529,9 @@ end
 function _reset_unless_in_schedule!(s::Scheduled, ind::Individual, state)
     t = intervention_time(s.intervention, ind)
     isfinite(t) || return nothing
-    _active_at(s, t, state) || reset!(s.intervention, ind)
+    _active_at(s, t, state) && return nothing
+    reset!(s.intervention, ind)
+    _traces_forward(s) && _void_traces!(state, ind)
     return nothing
 end
 
@@ -623,13 +625,14 @@ end
 # infector's; one that is not stays gated on the infector's clock, as every
 # hook always was.
 function trace_contacts!(s::Scheduled, state, infector, contacts, not_before = nothing)
-    s.time_aware || is_active(s, state) || return nothing
+    # A recorded trace made again was already let through when it was first made.
+    s.time_aware || _replaying_traces(state) || is_active(s, state) || return nothing
     if not_before === nothing
         trace_contacts!(s.intervention, state, infector, contacts)
     else
         trace_contacts!(s.intervention, state, infector, contacts, not_before)
     end
-    if s.time_aware
+    if s.time_aware && _checks_trace_time(state)
         for c in contacts
             _reset_unless_in_schedule!(s, c, state)
         end
