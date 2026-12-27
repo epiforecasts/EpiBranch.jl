@@ -1843,6 +1843,7 @@ _logs_blocked(members, source, ind) = true
 # algorithm). `randperm(rng, N)` would allocate the whole population to seed a
 # few cases in it.
 function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
+    rng = stream(rng, :seeds, :initial_cases)
     chosen = Set{Int}()
     sizehint!(chosen, n)
     for j in (N - n + 1):N
