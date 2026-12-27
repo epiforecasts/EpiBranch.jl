@@ -472,8 +472,8 @@ end
 
 # The step places its own infections, so contacts drawn for after the pause never
 # happen. Drop them, and withdraw the traces they left.
-_discard_contacts_after!(route, state, ivs, t0) = nothing
-function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0)
+_discard_contacts_after!(route, state, w, ivs, t0) = nothing
+function _discard_contacts_after!(route::_RecordedContacts, state, w, ivs, t0)
     tracers = filter(traces_contacts, ivs)
     discarded = Set{Int}()
     for (from, contacts) in route.kept
@@ -492,6 +492,19 @@ function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0)
         ind = individuals(state)[id]
         _retrace!(state, tracers, ind, sort!(happened[id]; by = last), t0)
         is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+    end
+    _reclose_openings!(state, w, ivs)
+    return nothing
+end
+
+# The race closes each window when its case settles, which a quarantine withdrawn
+# since may have cut short.
+function _reclose_openings!(state, w, ivs)
+    openings = state.continuation.buffers.openings
+    for (k, o) in enumerate(openings)
+        o.infector == 0 && continue
+        close_t = oftype(o.close_t, _route_close(individuals(state)[o.infector], w, ivs))
+        openings[k] = _RouteOpening(o.infector, o.route, o.open_t, close_t)
     end
     return nothing
 end
@@ -559,7 +572,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
-    _discard_contacts_after!(route, state, all_ivs, t0)
+    _discard_contacts_after!(route, state, w, all_ivs, t0)
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
