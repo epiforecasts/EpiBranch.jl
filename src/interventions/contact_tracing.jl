@@ -932,16 +932,19 @@ function _trace_pair!(
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
-        # Each tracer offers a contact tracing once. The race walks the
-        # contacts of an infector again when tracing back isolates it, to reach
-        # those it was not yet eligible to trace. A contact already offered
-        # must not get a second draw, because that would raise the tracing
-        # probability above the given one. Stacked tracers each keep their
-        # own offers.
-        offered = get!(() -> Set{Tuple{UInt, Int}}(), infector.state, :_trace_offered)::Set{Tuple{UInt, Int}}
-        if (objectid(ct), ind.id) ∉ offered
-            push!(offered, (objectid(ct), ind.id))
-            base = trigger_time(ct.eligibility, infector, ind, state)
+        # Each tracer offers a contact tracing once, so a second walk from the
+        # same infector, made because tracing back isolated it, gives no second
+        # draw and the tracing probability stays as given. It offers the contact
+        # again only when the trace would now start earlier, because the
+        # infector's isolation moved earlier. The draws are keyed to the pair,
+        # so the same contacts are found, and the earlier time is added to what
+        # the first trace recorded.
+        offered = get!(() -> Dict{Tuple{UInt, Int}, Real}(), infector.state, :_trace_offered)::Dict{Tuple{UInt, Int}, Real}
+        base = trigger_time(ct.eligibility, infector, ind, state)
+        key = (objectid(ct), ind.id)
+        previous = get(offered, key, nothing)
+        if previous === nothing || base < previous
+            offered[key] = base
             _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions, infector.id)
         end
     end
@@ -1217,7 +1220,7 @@ the continuous-time household and network processes and the mass-action pools.
 On those, an infector's contacts already proposed but not yet resolved are
 checked against every intervention's [`competing_risk`](@ref) as each is
 reached. An infector isolated this way is offered to [`ContactTracing`](@ref)
-again, because its isolation began after it settled. Under [`OnIsolation`](@ref)
+again, because its isolation began, or moved earlier, after it settled. Under [`OnIsolation`](@ref)
 its other contacts are then traced forward from the time it is quarantined, as
 for a case that isolated through testing.
 
