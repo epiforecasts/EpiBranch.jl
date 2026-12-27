@@ -212,8 +212,8 @@ end
             @test !isempty(short) && long[1:length(short)] == short
         end
 
-        # Beyond the part in time order, a shorter window keeps a subset of a
-        # longer one's contacts, an unbounded one included.
+        # Beyond the part in time order, a shorter window keeps a subset of the
+        # contacts of a longer one, an unbounded one included.
         for seed in 1:20
             medium = sample(6.0, Xoshiro(seed))
             long = sample(window, Xoshiro(seed))

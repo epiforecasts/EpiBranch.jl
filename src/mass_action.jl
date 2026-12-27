@@ -295,7 +295,7 @@ const _TIME_ORDERED_SPAN = 1.0
 
 # One case's contacts with a group as the events of a Poisson process over the
 # whole group, in time order, thinned against the calendar. The draws do not
-# depend on the window, so a shorter window keeps the first of the same
+# depend on the window; a shorter window keeps the first of the same
 # contacts. A pair's first kept event is its contact. Returns the set of
 # members contacted, where it kept one, or `nothing`.
 function _sample_contacts_in_time_order!(
