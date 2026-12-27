@@ -932,13 +932,8 @@ function _trace_pair!(
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
-        # Each tracer offers a contact tracing once, so a second walk from the
-        # same infector, made because tracing back isolated it, gives no second
-        # draw and the tracing probability stays as given. It offers the contact
-        # again only when the trace would now start earlier, because the
-        # infector's isolation moved earlier. The draws are keyed to the pair,
-        # so the same contacts are found, and the earlier time is added to what
-        # the first trace recorded.
+        # A contact is offered again only when the trace would start earlier
+        # than the one offered before.
         offered = get!(() -> Dict{Tuple{UInt, Int}, Real}(), infector.state, :_trace_offered)::Dict{Tuple{UInt, Int}, Real}
         base = trigger_time(ct.eligibility, infector, ind, state)
         key = (objectid(ct), ind.id)

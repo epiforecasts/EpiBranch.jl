@@ -631,10 +631,7 @@ function _trace_source!(
         on_late_trace!(intervention, infector, state)
         return nothing
     end
-    # The infector was settled, and its forward tracing decided, before this
-    # removal. The caller traces forward from it again. A flag that only moves
-    # an isolation earlier, as `FlagOnly` does, leaves no removal to read from
-    # the trait, so the isolation itself is compared.
+    # `FlagOnly` moves an isolation without removing, so compare the times.
     moved = _recorded_isolation_time(infector) < isolated_from
     return moved || (!was_isolated && removed) ? infector : nothing
 end
