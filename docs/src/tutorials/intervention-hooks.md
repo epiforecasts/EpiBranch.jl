@@ -24,7 +24,7 @@ From step 2 on, `state.max_infection_time` is the case's infection time and `sta
 
 Interventions apply in the order of `interventions = [...]`, and each sees what earlier ones wrote for the same case. Every intervention's `trace_contacts!` for a case runs before any intervention's `intervention_actions` for it.
 
-A [`Risk`](@ref) is what `competing_risk` returns. `Risk(event_time = t, block_probability = p)` blocks a transmission at or after `t` with probability `p`, and an optional `release_time` ends the block, as for a quarantine. Return `nothing` for an unaffected pair, or a tuple of risks when it acts in more than one way, as a vaccination does on the contact and on the infector. A measure that changes *how many* people a case infects belongs in the offspring distribution instead (see [Change how many people each case infects](@ref)).
+A [`Risk`](@ref) is what `competing_risk` returns. `Risk(event_time = t, block_probability = p)` blocks a transmission at or after `t` with probability `p`, and an optional `release_time` ends the block, as for a quarantine. Return `nothing` for an unaffected pair, or a tuple of risks, as a vaccination does for the contact and the infector. A measure that changes *how many* people a case infects belongs in the offspring distribution ([Change how many people each case infects](@ref)).
 
 ## All hooks
 
@@ -34,14 +34,17 @@ The first five rows are the ones most interventions need.
 |---|---|---|
 | `initialise_individual!(iv, individual, state)` | Once, when each person is created | The `Individual`, whose `state` holds `:infected = false` and the values the model and population characteristics set (use `get!` for a key that may be set). Sets values in `individual.state`. |
 | `resolve_individual!(iv, individual, state)` | Once per infected case, after its clinical transitions and before it infects anyone | The case, with `state.max_infection_time` at its infection time. Sets values in `individual.state`. |
-| `trace_contacts!(iv, state, infector, contacts[, not_before])` | Once per case, before any of its contacts is known to be infected; also once per ring member, and again with the case's own infector for an intervention with `traces_source` set to `true` | The case and the contacts it reached that it can still affect, and from some models when each became a contact (the four-argument method is used when the model gives no times). On the backward call `contacts` is `(source,)`. Sets values on the contacts. |
+| `trace_contacts!(iv, state, infector, contacts[, not_before])` | Once per case, before any of its contacts is known to be infected; also once per ring member, and again with the case's own infector for an intervention with `traces_source` set to `true` | The case and the contacts it reached that it can still affect, and from some models when each became a contact (otherwise the four-argument method is used). On the backward call `contacts` is `(source,)`. Sets values on them. |
 | `intervention_actions(iv, state, candidates)` | Once per case, after every intervention's `trace_contacts!` | The people [`EpiBranch.action_candidates`](@ref) chooses. Returns `nothing` or a vector of [`EpiBranch.InterventionAction`](@ref)s for the schedule and capacity limits to admit (see [Intervention actions](@ref)). |
 | `competing_risk(iv, parent, contact, state)` | Per infector–contact pair, when the simulation reaches each potential infection | The infector and one contact. Returns `nothing`, one [`Risk`](@ref) or a collection of them. |
 | `initialise_episode!(iv, individual, state)` | On a reinfected person, as the new episode is settled, before `resolve_individual!`; never at creation | The reinfected `Individual`, whose `state` still holds what stands on them, such as a quarantine. Refreshes values that belong to one episode, such as a test result. |
 | `keep_active(iv, state, targets, is_new)` | During tracing, straight after `trace_contacts!` | The contacts `trace_contacts!` received, and an `is_new` flag for each, always `false`. Returns the ids of the contacts the ring is traced onward from (default: none). |
 | `on_infection_settled!(iv, individual, state, rng)` | Every built-in model, once a case's infection time is fixed, before its onset or clinical transitions read it | The case and the random number generator. Sets values on the case. |
 | `infectious_removal_time(iv, individual)` | Every built-in model, when a case's infectious period is closed | A person. Returns the time this intervention removes them from onward transmission (default `Inf`). |
-| `action_candidates(iv, state, current, traced, is_pending, members, contacts)` | Once per case, to choose the candidates for `intervention_actions` | The settled case, the people tracing reached from it (or `nothing`), `is_pending(id)`, the ids of everyone in the run and the model's contacts. Returns a vector of candidates: by default the case and the contacts it can still reach. [`GroupVaccination`](@ref) offers the members of the case's group. Iterating over `members` costs time proportional to the size of the run for each case. |
+| `on_late_trace!(iv, individual, state)` | Every built-in model, for a contact whose infection was settled before the case offering them, for the infector a case is traced back to, and for that case in turn. Called even if the trace did not reach them | A person. Acts on what the trace recorded, as `Isolation` does for a flag (default: does nothing). |
+| `standing_effect(iv, individual)` | `Scheduled` and the capacity wrappers, before a late trace is passed on | A person. Returns the effect in force, as a value `reinstate_effect!` can put back, or `nothing` (default); without it no late trace is passed on for a person whose effect stands. |
+| `reinstate_effect!(iv, individual, state, effect)` | `Scheduled` and the capacity wrappers, after refusing the effect a late trace moved | The person and what `standing_effect` returned. Puts that effect back (default: does nothing). |
+| `action_candidates(iv, state, current, traced, is_pending, members, contacts)` | Once per case, to choose the candidates for `intervention_actions` | The settled case, the people tracing reached from it (or `nothing`), `is_pending(id)`, the ids of everyone in the run and the model's contacts. Returns a vector of candidates: by default the case and the contacts it can still reach. [`GroupVaccination`](@ref) offers the members of the case's group. Iterating over `members` costs time proportional to the run's size per case. |
 | `traces_contacts(iv)` | When a model decides whether to collect a case's contacts at all | `true` if this intervention traces. Default `true` for a type with a `trace_contacts!` method of its own. |
 | `traces_source(iv)` | When the simulation decides whether to make the backward `trace_contacts!` call | `true` if this intervention traces a case back to its infector. Default `false`; [`SourceTracing`](@ref) declares it. |
 | `removes_source(iv)` | After the backward call, when the simulation decides whether to trace forward again from the infector | Whether the backward call can remove the infector. Default `true`; [`SourceTracing`](@ref) asks its action, and `removes_source(::MyAction) = false` says an action of your own removes nobody, as `FlagOnly` and `RecordOnly` do. A wrapper asks the intervention it wraps. |
@@ -71,29 +74,11 @@ These are traits with defaults. Most interventions never define them, and where 
 | `required_transitions(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the transitions the `progression` must hold: types such as `Testing`, or pairs such as `Testing => :pcr`. Default `()`. |
 | `trait_components(iv)` | Once per intervention, when a `ModelSpec` is built. | A tuple of the parts whose own hooks answer the inferred traits (`traces_contacts` and the others). Default `()`; a wrapper returns what it wraps and `ContactTracing` and `SourceTracing` their action. |
 
-`analytic_offspring_effect` is for the rare intervention with an exact closed-form effect on the offspring distribution. One that cuts the R of every case by a fixed proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`, which its method returns. [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing, ring vaccination and group vaccination have none, nor has the border closure from [Extending EpiBranch](@ref "A custom intervention: closing a border").
+`analytic_offspring_effect` is for an exact closed-form effect on the offspring distribution. A cut of every case's R by a proportion `p` turns `NegBin(R, k)` into `NegBin((1 - p) * R, k)`. [`MassVaccination`](@ref) has such a method for a campaign complete before the simulation starts, and `Isolation` defines the three-argument form. Contact tracing, ring and group vaccination have none, nor has the [border closure](@ref "A custom intervention: closing a border").
 
-An effect can be exact for some settings only; return `nothing` for the others:
+An effect can be exact for some settings only, for example a closure that starts after time 0: return `nothing` for the others. [`chain_size_distribution`](@ref) and the chain-size and chain-length likelihoods then simulate, using `competing_risk`. [`extinction_probability`](@ref) and the other analytical functions stop with an error naming the intervention.
 
-```julia
-struct PartialClosure <: EpiBranch.AbstractIntervention
-    start_time::Float64
-    reduction::Float64
-end
-
-function EpiBranch.competing_risk(iv::PartialClosure, parent, contact, state)
-    return Risk(event_time = iv.start_time, block_probability = iv.reduction)
-end
-
-function EpiBranch.analytic_offspring_effect(iv::PartialClosure, offspring)
-    iv.start_time <= 0 || return nothing
-    return scale_distribution(offspring, 1 - iv.reduction)
-end
-```
-
-[`chain_size_distribution`](@ref) and the chain-size and chain-length likelihoods then simulate, using `competing_risk`. [`extinction_probability`](@ref) and the other analytical functions stop with an error naming the intervention.
-
-The [`AbstractIntervention`](@ref) docstring and the [Extension reference](@ref "Continuous-time models: further details") have the remaining details for the continuous-time models.
+The [Extension reference](@ref "Continuous-time models: further details") has the details for continuous-time models.
 
 ## Hooks by model
 
@@ -101,15 +86,15 @@ Every model, built in or written against `generate_offspring` or `contacts_of`, 
 
 - **Removals work everywhere.** An intervention that removes a case from transmission (isolation, quarantine once traced, hospitalisation) shortens the infectious period, which every model has. [`SourceTracing`](@ref) is a removal too: a case's infector is read off the transmission tree, and on a branching process the infector's contacts not yet infected are blocked once it is quarantined.
 - **Blocks on a contact work everywhere.** A leaky vaccine, partially effective prophylaxis and per-person susceptibility and infectiousness are put to the risks when the simulation reaches each potential infection. On a fixed-population model a blocked contact does not transmit and the pair keeps meeting, so the pair's next contact is drawn later. On a branching process, or for an exposure named through `contacts_of`, the blocked contact is lost.
-- **Likelihoods refuse what they cannot represent.** On a network or household model, `loglikelihood(data, spec)` refuses a per-contact block that does not come from a recorded removal stretch (`RingVaccination`'s `post_exposure_efficacy`, say), or an effect not declared through `infection_likelihood_compatible`, `susceptibility_components` or `infectiousness_scaling`. Complete and leaky isolation are fitted exactly, and so is vaccination within the limits in [Likelihood compatibility](@ref), when the fit is given the same `spec` as the simulation. Fitting with a `spec` that leaves the intervention out gives no error but disagrees with the simulation.
+- **Likelihoods refuse what they cannot represent.** On a network or household model, `loglikelihood(data, spec)` refuses a per-contact block that does not come from a recorded removal stretch (`RingVaccination`'s `post_exposure_efficacy`, say), or an effect not declared through `infection_likelihood_compatible`, `susceptibility_components` or `infectiousness_scaling`. Complete and leaky isolation are fitted exactly, and so is vaccination within the limits in [Likelihood compatibility](@ref), given the same `spec` as the simulation. A `spec` that leaves the intervention out gives no error but disagrees with the simulation.
 - **Actions need no future knowledge.** An intervention with an `intervention_actions` method is offered the case and the contacts it can still reach. One that chooses its own candidates writes an `EpiBranch.action_candidates` method. Its actions must work without the infection time of a contact not yet infected and must not change a case already settled. The narrowing needs a model that can name contacts, unless the intervention declares `EpiBranch.needs_contacts(iv) = false`, as group vaccination does.
 - **A branching process also offers each new contact.** Each contact is offered alone as it is created, so a group's dose reaches a member who joins later. Those actions are admitted at any finite time, even one before the clock. Ring vaccination admits a dose for a contact not yet exposed as though any `eligibility_window` were open, and withdraws it through `EpiBranch.on_infection_settled!` once the contact's own infection settles and the window turns out not to cover it.
 - **Population-wide actions are offered once.** With `EpiBranch.acts_on_population(iv) = true`, the actions are offered once, before any case settles, to every member and to each contact a branching process creates. [`MassVaccination`](@ref) declares it.
-- **Contact tracing needs the contacts.** Its action is a removal and applies on every model, but it has to know who a case's contacts were. A fixed-population model reports `EpiBranch.supplies_contacts(model) = true` and passes a `contacts` function that returns contact ids, or `(id, time)` pairs when some contacts arise only after the case's infection, such as at a funeral (`contacts_from = :died` on a `RoutedNetwork` route). `ContactTracing` starts the trace delay of a contact no earlier than `time`.
+- **Contact tracing needs the contacts.** Its action is a removal and applies on every model, but it has to know who a case's contacts were. A fixed-population model reports `EpiBranch.supplies_contacts(model) = true` and passes a `contacts` function that returns contact ids, or `(id, time)` pairs when some contacts arise only after the case's infection, such as at a funeral.
 
 ### Order of steps on the two kinds of model
 
-On both kinds of model a contact is traced when its *infector* is settled, before the contact's own clinical transitions and `resolve_individual!` run. An intervention must not assume nothing is yet written onto a contact, or that the contact's own values are set. On the fixed-population models the contact's infection time and onset are not yet known either, so `Isolation` treats a quarantine in place as a competing route to isolation and keeps the earlier time. Once a case is settled its infectious period and onward transmissions are fixed, so tracing reaches only contacts whose own infection is not yet settled.
+On both kinds of model a contact is traced when its *infector* is settled, before the contact's own clinical transitions and `resolve_individual!` run. An intervention must not assume a contact's own values are set. On the fixed-population models the contact's infection time and onset are not yet known either, so `Isolation` treats a quarantine in place as a competing route to isolation and keeps the earlier time.
 
 An intervention can rely on the following:
 
@@ -119,7 +104,7 @@ An intervention can rely on the following:
 
 ## The hooks in the built-in interventions
 
-These simplified versions of the source show one hook each. They call internal functions and do not run alone.
+These simplified versions of the source show one hook each and do not run alone.
 
 `initialise_individual!`: `ContactTracing` sets the two values it keeps on every new person.
 

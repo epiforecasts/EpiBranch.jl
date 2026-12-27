@@ -812,6 +812,33 @@ function resolve_individual!(w::_CapacityWrapper, ind, state)
     resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
     return nothing
 end
+function on_late_trace!(w::_CapacityWrapper, ind, state)
+    before = standing_effect(w.intervention, ind)
+    _late_trace_or_keep!(
+        () -> _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
+            on_late_trace!(w.intervention, ind, state)
+        end,
+        () -> resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state),
+        w, ind, state
+    )
+    # Most late traces leave the effect as it stood, with nothing to count again.
+    standing_effect(w.intervention, ind) === before || _refile_use!(w, ind, state)
+    return nothing
+end
+function reinstate_effect!(w::_CapacityWrapper, ind, state, effect)
+    reinstate_effect!(w.intervention, ind, state, effect)
+    _refile_use!(w, ind, state)
+    return nothing
+end
+
+# An effect withdrawn and put back between two admissions has left the running
+# count, which only looks for new uses among people added since it last ran.
+_refile_use!(::_CapacityWrapper, ind, state) = nothing
+function _refile_use!(cc::CapacityConstrained, ind, state)
+    _capacity_used(get(ind.state, capacity_key(cc.intervention), nothing)) || return nothing
+    _record_capacity_use!(_capacity_cache(cc, state), ind, state)
+    return nothing
+end
 _ration_own_effect!(cc::CapacityConstrained, ind, state) =
     _reset_unless_within_budget!(cc, ind, state)
 
