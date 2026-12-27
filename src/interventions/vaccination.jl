@@ -1405,7 +1405,10 @@ function on_infection_settled!(rv::RingVaccination, ind, state, rng)
     vacc_t = _dose_time(dose_label(rv), ind)
     vacc_t === nothing && return nothing
     window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-        _sample_time(rv.eligibility_window, rng, ind)
+        _sample_time(
+            rv.eligibility_window,
+            stream(rng, ind.id, (dose_label(rv), :eligibility_window)), ind
+        )
     end
     if !_within_window(window, ind, vacc_t)
         _withdraw_dose!(rv, ind)
