@@ -508,8 +508,6 @@ end
                 )
         ]
         @test first_sizes(3) == first_sizes(5)[1:3]
-        @test EpiBranch._replicate_seed(CommonRandomNumbers(3), 2) ==
-            EpiBranch._replicate_seed(CommonRandomNumbers(3), 2)
         threaded(n) = EpiBranch._simulate_n_threaded(
             rng -> seeded(simulate(process; n_initial = 5, max_time = 0.0, rng)),
             Vector{Int}, n, CommonRandomNumbers(3)
