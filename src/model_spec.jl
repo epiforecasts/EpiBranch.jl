@@ -67,6 +67,7 @@ _effect_hooks() = (
         on_infection_settled!, 4,
         "on_infection_settled!(intervention, individual, state, rng)",
     ),
+    (on_late_trace!, 3, "on_late_trace!(intervention, individual, state)"),
     (infectious_removal_time, 2, "infectious_removal_time(intervention, individual)"),
     (intervention_actions, 3, "intervention_actions(intervention, state, candidates)"),
     (

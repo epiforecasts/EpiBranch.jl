@@ -158,7 +158,8 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
         capped && (m.cut[a, b] = true)
         window > 0 || continue
         _sample_contacts!(
-            contacts, state, group, r, bound, traits, open_t, window, m.calendar
+            contacts, state, group, r, bound, traits, open_t, window, m.calendar,
+            stream(state.rng, infector_id, (:mass_action, b))
         )
     end
     return contacts
@@ -213,10 +214,17 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # with a bounded calendar it is the pair's own `_CalendarScaledKernel`, so a
 # `Steps` or `Seasonal` schedule keeps the per-contact cost a fixed rate
 # allows.
+#
+# Under `CommonRandomNumbers` the case draws from a stream of its own (`rng`
+# is then not `state.rng`), and a bounded window with no calendar starts in
+# time order instead, by `_sample_contacts_in_time_order!`. That costs a
+# number of draws that grows with the window, so it covers only the first
+# `_TIME_ORDERED_SPAN / bound` of a longer one. The rest is drawn as above,
+# from where the first part ended, which the exponential interval allows, and
+# a member the first part already contacted is dropped from it.
 function _sample_contacts!(
-        contacts, state, group, r, bound, traits, open_t, window, calendar
+        contacts, state, group, r, bound, traits, open_t, window, calendar, rng
     )
-    rng = state.rng
     pair_rate(id) = traits ? r * individuals(state)[id].susceptibility : r
     check_bound(rate) = rate <= bound || throw(
         ArgumentError(
@@ -235,6 +243,19 @@ function _sample_contacts!(
         end
         return nothing
     end
+    start = length(contacts)
+    contacted = nothing
+    if calendar === nothing && rng !== state.rng
+        head = min(window, oftype(window, _TIME_ORDERED_SPAN / bound))
+        contacted = _sample_contacts_in_time_order!(
+            contacts, group, bound, traits ? pair_rate : nothing, check_bound, open_t,
+            head, rng
+        )
+        head < window || return nothing
+        open_t += head
+        window -= head
+    end
+    in_time_order = length(contacts)
     envelope = cal_bound === nothing ? bound : bound * cal_bound
     p = -expm1(-envelope * window)
     logq = log1p(-p)
@@ -265,7 +286,73 @@ function _sample_contacts!(
         end
         push!(contacts, (id, open_t + dt))
     end
+    in_time_order > start &&
+        _drop_repeated_contacts!(contacts, start, in_time_order, contacted)
     return nothing
+end
+
+# The expected number of contacts per member, at the bounding rate, up to which
+# a window is sampled in time order. By then most members have been contacted,
+# and each further unit costs a draw per member for few new contacts.
+const _TIME_ORDERED_SPAN = 1.0
+
+# Drop, from the contacts after position `head`, those with a member already
+# contacted between `start` and `head`: the members in `contacted`, where the
+# sampler in time order kept a set of them.
+function _drop_repeated_contacts!(contacts, start, head, contacted)
+    length(contacts) > head || return nothing
+    earlier = contacted === nothing ?
+        Set{Int}(contacts[i][1] for i in (start + 1):head) : contacted
+    kept = head
+    for i in (head + 1):length(contacts)
+        contacts[i][1] in earlier && continue
+        kept += 1
+        contacts[kept] = contacts[i]
+    end
+    resize!(contacts, kept)
+    return nothing
+end
+
+# One case's contacts with a group as the events of a Poisson process over the
+# whole group, in time order. Each event takes a gap, a member and a thinning
+# draw whether or not it is kept, so the draws do not depend on the window: a
+# window that closes earlier keeps the first of the same contacts, which is
+# what lets two scenarios compared on common random numbers share them. A
+# pair's first kept event is its contact, and later ones are dropped. The
+# expected number of events is the group's size times `bound * window`.
+# Returns the set of members contacted, where it kept one, or `nothing`.
+function _sample_contacts_in_time_order!(
+        contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+    )
+    n = length(group)
+    total = n * bound
+    # Most cases have a few contacts, which a scan of those just added finds
+    # sooner than a set would.
+    first_new = length(contacts) + 1
+    contacted = nothing
+    elapsed = zero(window)
+    while true
+        elapsed += randexp(rng) / total
+        id = group[rand(rng, 1:n)]
+        u = rand(rng)
+        elapsed <= window || break
+        if pair_rate !== nothing
+            rate = pair_rate(id)
+            check_bound(rate)
+            u * bound < rate || continue
+        end
+        if contacted === nothing
+            any(i -> contacts[i][1] == id, first_new:length(contacts)) && continue
+        else
+            id in contacted && continue
+            push!(contacted, id)
+        end
+        push!(contacts, (id, open_t + elapsed))
+        if contacted === nothing && length(contacts) - first_new >= 32
+            contacted = Set{Int}(contacts[i][1] for i in first_new:length(contacts))
+        end
+    end
+    return contacted
 end
 
 # Redraw the group pairs `propose_along` left capped (`m.cut`) from

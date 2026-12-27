@@ -11,6 +11,33 @@ function EpiBranch.initialise_individual!(n::_NoiseForOne, individual, state)
     return nothing
 end
 
+# Blocks a transmission with a probability drawn anew for each pair.
+struct _DrawnRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnRisk, parent, contact, state)
+    return Risk(block_probability = Beta(2.0, 2.0))
+end
+
+# Block a transmission after a drawn time, or until one.
+struct _DrawnEventRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnEventRisk, parent, contact, state)
+    return Risk(event_time = Uniform(0.0, 40.0), block_probability = 1.0)
+end
+struct _DrawnReleaseRisk <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(::_DrawnReleaseRisk, parent, contact, state)
+    return Risk(
+        event_time = -Inf, release_time = Uniform(0.0, 40.0), block_probability = 1.0
+    )
+end
+
+# The same risk under two type names.
+struct _FixedRiskA <: EpiBranch.AbstractIntervention end
+struct _FixedRiskB <: EpiBranch.AbstractIntervention end
+function EpiBranch.competing_risk(
+        ::Union{_FixedRiskA, _FixedRiskB}, parent, contact, state
+    )
+    return Risk(block_probability = 0.3)
+end
+
 @testset "stream and CommonRandomNumbers" begin
     @testset "stream defaults to the rng itself" begin
         rng = Xoshiro(1)
@@ -80,6 +107,320 @@ end
         baseline_crn = run_sim(AbstractIntervention[], CommonRandomNumbers(42))
         noisy_crn = run_sim([_NoiseForOne(1)], CommonRandomNumbers(42))
         @test all(onset_time(baseline_crn[i]) == onset_time(noisy_crn[i]) for i in 1:5)
+    end
+
+    @testset "a mass-action case's contacts come from its own stream, in time order" begin
+        function mass_action_run(isolation_delay, rng)
+            spec = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = [Isolation(delay = isolation_delay, duration = Inf)]
+            )
+            return simulate(spec; n_initial = 3, max_time = 40.0, rng).individuals
+        end
+        infections(people, before = Inf) = sort!(
+            [
+                (p.id, p.parent_id, p.infection_time) for p in people
+                    if is_infected(p) && p.infection_time <= before
+            ]
+        )
+
+        shared = 0
+        for seed in 1:10
+            # Later isolation changes nothing before the first isolation of
+            # the earlier scenario: a longer window keeps the shorter one's
+            # contacts and adds to them.
+            baseline = mass_action_run(2.0, CommonRandomNumbers(seed))
+            later = mass_action_run(5.0, CommonRandomNumbers(seed))
+            first_isolation = minimum(
+                get(p.state, :_isolation_start, Inf) for p in baseline
+            )
+            @test infections(baseline, first_isolation) == infections(later, first_isolation)
+            shared += length(infections(baseline, first_isolation))
+        end
+        # More than the three seeded cases per run were compared.
+        @test shared > 30
+    end
+
+    @testset "contacts sampled in time order follow each pair's own rate" begin
+        # Fifty members over a window of 2.0. Odd ids meet the case at rate
+        # 0.3 and even ids at half that, so each is contacted with
+        # probability `1 - exp(-rate * window)`, at most once.
+        group, bound, window, open_t = collect(101:150), 0.3, 2.0, 5.0
+        pair_rate(id) = isodd(id) ? bound : bound / 2
+        check_bound(rate) = rate <= bound
+        rng = Xoshiro(3)
+        draws = 4000
+        odd, even = zeros(Int, draws), zeros(Int, draws)
+        for draw in 1:draws
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts_in_time_order!(
+                contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+            )
+            @assert allunique(first.(contacts))
+            @assert all(c -> open_t < c[2] <= open_t + window, contacts)
+            @assert issorted(last.(contacts))
+            odd[draw] = count(c -> isodd(c[1]), contacts)
+            even[draw] = count(c -> iseven(c[1]), contacts)
+        end
+        for (counts, rate) in ((odd, bound), (even, bound / 2))
+            law = Binomial(25, -expm1(-rate * window))
+            @test mean(counts) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+            @test var(counts) ≈ var(law) rtol = 0.15
+        end
+
+        # With no rate of their own, every member meets the case at `bound`.
+        every = map(1:draws) do _
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts_in_time_order!(
+                contacts, group, bound, nothing, check_bound, open_t, window, rng
+            )
+            length(contacts)
+        end
+        law = Binomial(50, -expm1(-bound * window))
+        @test mean(every) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+    end
+
+    @testset "a long window keeps a shorter one's contacts, and no member twice" begin
+        spec = ModelSpec(HomogeneousProcess(transmission_rate = 0.5, population_size = 60))
+        state = simulate(spec; n_initial = 1, max_time = 0.1, rng = Xoshiro(1))
+        group, bound, open_t = collect(1:60), 0.3, 5.0
+        function sample(window, rng)
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts!(
+                contacts, state, group, bound, bound, false, open_t, window, nothing, rng
+            )
+            return contacts
+        end
+        # A window of 10 is three times what is sampled in time order, and the
+        # rest is drawn for the members not yet contacted.
+        window, draws = 10.0, 4000
+        rng = Xoshiro(5)
+        counts = map(1:draws) do _
+            contacts = sample(window, rng)
+            @assert allunique(first.(contacts))
+            @assert all(c -> open_t < c[2] <= open_t + window, contacts)
+            length(contacts)
+        end
+        law = Binomial(60, -expm1(-bound * window))
+        @test mean(counts) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
+        @test var(counts) ≈ var(law) rtol = 0.15
+
+        for seed in 1:20
+            short = sample(2.0, Xoshiro(seed))
+            long = sample(window, Xoshiro(seed))
+            @test !isempty(short) && long[1:length(short)] == short
+        end
+    end
+
+    @testset "a trace's delay and follow-up come from the pair's own stream" begin
+        # Isolation, tracing with a drawn delay and a quarantine of drawn
+        # length, with or without one unrelated draw from the shared sequence.
+        function traced_run(extra, rng; population_size = nothing)
+            interventions = AbstractIntervention[
+                Isolation(delay = Exponential(2.0), duration = Inf),
+                ContactTracing(
+                    OnSymptomOnset(), 0.5, Exponential(1.0),
+                    Quarantine(duration = Uniform(10.0, 14.0))
+                ),
+                extra...,
+            ]
+            model = population_size === nothing ?
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0)) :
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0); population_size)
+            spec = ModelSpec(
+                model;
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        outcome(ind) = (
+            ind.infection_time,
+            get(ind.state, :_contact_trace_time, NaN),
+            get(ind.state, :_quarantine_stretches, nothing),
+        )
+        same(a, b) = length(a) == length(b) &&
+            all(isequal(outcome(x), outcome(y)) for (x, y) in zip(a, b))
+
+        # A finite population adds the draw that decides whether a contact is
+        # still susceptible.
+        for population_size in (nothing, 400)
+            traced = 0
+            for seed in 1:10
+                baseline = traced_run((), CommonRandomNumbers(seed); population_size)
+                noisy = traced_run(
+                    (_NoiseForOne(3),), CommonRandomNumbers(seed); population_size
+                )
+                traced += count(ind -> haskey(ind.state, :_contact_trace_time), baseline)
+                @test same(baseline, noisy)
+            end
+            @test traced > 0
+        end
+    end
+
+    @testset "a dose's delay and a person's eligibility come from their own stream" begin
+        function vaccinated_run(vaccination, extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[
+                    Isolation(delay = Exponential(2.0), duration = Inf),
+                    ContactTracing(OnSymptomOnset(), 0.7, 0.5, RecordOnly()),
+                    vaccination, extra...,
+                ]
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        dose_time(ind) =
+            get(ind.state, EpiBranch._vaccination_time_key(:default), NaN)
+        outcome(ind) = (
+            ind.infection_time, dose_time(ind),
+            get(ind.state, EpiBranch._immunity_time_key(:default), NaN),
+        )
+        for vaccination in (
+                RingVaccination(
+                    leaky_efficacy = 0.8, coverage = 0.7, dose_delay = Exponential(1.0),
+                    delay_to_immunity = 2.0, eligibility_window = Uniform(5.0, 10.0)
+                ),
+                MassVaccination(
+                    leaky_efficacy = 0.8, coverage = 0.5,
+                    eligibility_time = Uniform(5.0, 15.0)
+                ),
+            )
+            vaccinated = 0
+            for seed in 1:10
+                baseline = vaccinated_run(vaccination, (), CommonRandomNumbers(seed))
+                noisy = vaccinated_run(
+                    vaccination, (_NoiseForOne(3),), CommonRandomNumbers(seed)
+                )
+                vaccinated += count(!isnan ∘ dose_time, baseline)
+                @test length(baseline) == length(noisy) &&
+                    all(isequal(outcome(x), outcome(y)) for (x, y) in zip(baseline, noisy))
+            end
+            @test vaccinated > 0
+        end
+    end
+
+    @testset "a risk's drawn values come from the pair's own stream" begin
+        function risky_run(interventions, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(2.5), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[interventions...]
+            )
+            return simulate(spec; n_initial = 5, max_cases = 300, max_time = 60.0, rng).individuals
+        end
+        same(a, b) = length(a) == length(b) &&
+            all(isequal(x.infection_time, y.infection_time) for (x, y) in zip(a, b))
+        for risk in (_DrawnRisk(), _DrawnEventRisk(), _DrawnReleaseRisk())
+            blocked = 0
+            for seed in 1:10
+                baseline = risky_run((risk,), CommonRandomNumbers(seed))
+                noisy = risky_run((risk, _NoiseForOne(3)), CommonRandomNumbers(seed))
+                blocked += count(!is_infected, baseline)
+                @test same(baseline, noisy)
+            end
+            @test blocked > 0
+        end
+        # The same risk from a source of another type draws the same values.
+        for seed in 1:10
+            @test same(
+                risky_run((_FixedRiskA(),), CommonRandomNumbers(seed)),
+                risky_run((_FixedRiskB(),), CommonRandomNumbers(seed))
+            )
+        end
+        # A wrapper that is always active draws what the intervention it wraps
+        # would.
+        leaky = Isolation(
+            delay = Exponential(2.0), duration = Inf, post_isolation_transmission = 0.4
+        )
+        for seed in 1:10
+            @test same(
+                risky_run((leaky,), CommonRandomNumbers(seed)),
+                risky_run(
+                    (Scheduled(leaky; start_time = -1.0),), CommonRandomNumbers(seed)
+                )
+            )
+        end
+    end
+
+    @testset "a source trace's delay and follow-up come from the pair's own stream" begin
+        function source_traced_run(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0));
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[
+                    Isolation(delay = Exponential(2.0), duration = Inf),
+                    SourceTracing(
+                        OnSymptomOnset(), 0.5, Exponential(1.0),
+                        Quarantine(duration = Uniform(10.0, 14.0))
+                    ),
+                    extra...,
+                ]
+            )
+            return simulate(
+                spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng
+            ).individuals
+        end
+        outcome(ind) = (
+            ind.infection_time, get(ind.state, :_quarantine_stretches, nothing),
+        )
+        quarantined = 0
+        for seed in 1:10
+            baseline = source_traced_run((), CommonRandomNumbers(seed))
+            noisy = source_traced_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
+            quarantined += count(ind -> haskey(ind.state, :_quarantine_stretches), baseline)
+            @test length(baseline) == length(noisy) &&
+                all(isequal(outcome(x), outcome(y)) for (x, y) in zip(baseline, noisy))
+        end
+        @test quarantined > 0
+    end
+
+    @testset "introduced cases arrive at times from their own stream" begin
+        function stepped_arrivals(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(
+                    Poisson(0.8), Gamma(2.0, 2.0); introductions = IntroducedCases(rate = 0.5)
+                );
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = AbstractIntervention[extra...]
+            )
+            state = simulate(spec; n_initial = 2, max_time = 10.0, rng)
+            state = simulate(spec, state; max_time = 30.0)
+            return sort!(
+                [
+                    ind.infection_time for ind in state.individuals
+                        if get(ind.state, :infection_route, nothing) === :arrival
+                ]
+            )
+        end
+        for seed in 1:10
+            baseline = stepped_arrivals((), CommonRandomNumbers(seed))
+            @test any(>(10.0), baseline)
+            @test baseline == stepped_arrivals((_NoiseForOne(3),), CommonRandomNumbers(seed))
+        end
+    end
+
+    @testset "a contact's susceptibility in a finite population comes from the pair's own stream" begin
+        function finite_run(extra, rng)
+            spec = ModelSpec(
+                BranchingProcess(Poisson(1.8), Gamma(2.0, 2.0); population_size = 400);
+                interventions = AbstractIntervention[extra...]
+            )
+            return simulate(spec; n_initial = 5, max_cases = 300, max_time = 100.0, rng).individuals
+        end
+        for seed in 1:10
+            baseline = finite_run((), CommonRandomNumbers(seed))
+            noisy = finite_run((_NoiseForOne(3),), CommonRandomNumbers(seed))
+            @test length(baseline) == length(noisy)
+            @test [ind.infection_time for ind in baseline] ==
+                [ind.infection_time for ind in noisy]
+        end
     end
 
     @testset "population characteristics draw from a per-person stream" begin
