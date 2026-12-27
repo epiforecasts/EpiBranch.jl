@@ -869,9 +869,9 @@ end
 
 # Trace forward from a settled case and back to its infector, then forward again
 # from anyone a trace isolated or isolated earlier; those walks can move others
-# in turn. Without a tracer there is nothing to collect, and the list would cost
-# an allocation per settled case. `contacts` is typed so that the call is
-# specialised: a closure passed on unspecialised is put on the heap at every call.
+# in turn. Without a tracer there is nothing to collect, and building the list
+# would allocate for every settled case. `contacts` is typed to specialise the
+# call, because an unspecialised closure argument is heap-allocated on every call.
 function _trace_case!(
         state, ind, interventions, contacts::C, pos, tracing, tracing_source
     ) where {C}
@@ -1483,7 +1483,7 @@ function _sellke_race_typed!(
         self_proposing && (
             capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
         )
-        # `traced` is assigned once: the closure below captures it, and
+        # `traced` is assigned once because the closure below captures it, and
         # reassigning a captured variable boxes it on every settled case.
         traced = _trace_case!(
             state, ind, typed_interventions, case_contacts, pos, tracing, tracing_source
