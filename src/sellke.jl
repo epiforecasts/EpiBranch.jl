@@ -1080,12 +1080,9 @@ function _start_run(
     pos = _member_positions(members)
     scope = _route_scope(rts, interventions, typed_interventions)
 
-    plan = merge(
-        _race_plan(
-            state, members, rts, interventions, risks, seeding, max_time, watching.live,
-            resume, retransmit
-        ),
-        (; named = map(r -> r.named, routes))
+    plan = _race_plan(
+        state, members, rts, interventions, risks, seeding, max_time, watching.live,
+        resume, retransmit, map(r -> r.named, routes)
     )
     # A resumed race keeps every one of these exactly as its last pop left
     # them, rather than starting them fresh: that is its leftover queue.
@@ -1189,7 +1186,7 @@ end
 # opening directly.
 function _race_plan(
         state, members, rts, interventions, risks, seeding, max_time, live, resume,
-        retransmit
+        retransmit, named
     )
     (; introduction, introduced) = seeding
     # Susceptibility and infectiousness are set only by `state.attributes`,
@@ -1245,15 +1242,19 @@ function _race_plan(
         )
     )
     acting = filter(proposes_actions, interventions)
+    # `named` is part of the plan rather than merged in afterwards, and the two
+    # `any` calls are asserted `Bool`: either way the plan's type is inferred
+    # no further than `NamedTuple`, and `_start_run` then builds the run's
+    # fields from untyped values on every call.
     return (;
-        traits, reinfects, blockers, checks, redraws, may_block,
+        traits, reinfects, blockers, checks, redraws, may_block, named,
         # Whether each of the two `_open_routes!` passes has a route to open. A
         # model with only one kind of route (every benchmarked model so far)
         # then skips the pass that would open none of them, rather than walking
         # every route only to find none match it.
         self_proposing = any(((_, rt),) -> proposes_own_contacts(rt), rts),
         listed_routes = any(((_, rt),) -> !proposes_own_contacts(rt), rts),
-        tracing = any(traces_contacts, interventions),
+        tracing = any(traces_contacts, interventions)::Bool,
         tracing_source = any(traces_source, interventions),
         # Whether `_apply_case_actions!` is worth calling on a model that
         # names no contacts: an intervention declaring `needs_contacts = false`
@@ -1261,7 +1262,7 @@ function _race_plan(
         acting,
         # Those a person a route creates as it goes is offered on creation.
         creating = filter(iv -> !acts_on_population(iv) && !needs_contacts(iv), acting),
-        contactless_actions = any(iv -> !needs_contacts(iv), acting),
+        contactless_actions = any(iv -> !needs_contacts(iv), acting)::Bool,
         due = introduced !== nothing && _arrivals_due(introduced, max_time),
     )
 end
