@@ -549,6 +549,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     # the recorded time is held back to the onset.
     onset = onset_time(individual)
     traced_time = isnan(onset) ? Inf : _traced_isolation_at(individual, onset)
+    _note_flags_weighed!(individual, traced_time)
     # A trigger that never happens for the case gives `NaN`, which must not
     # swallow a traced isolation in the `min` below.
     test_time = is_test_positive(individual) ?
@@ -570,9 +571,85 @@ function (c::_IsolateClaim)(individual, time, state)
     return nothing
 end
 
-function _propose_isolation!(iso::Isolation, individual, state, time)
-    duration = _removal_duration(
-        iso.duration, state.rng, individual, "`Isolation`'s `duration`"
+# A trace can flag a case already settled. `resolve_individual!` read the
+# flags there were then; a later one is weighed the same way, against the
+# isolation that came of them. An isolation moved earlier keeps the duration
+# it was given, so the flag costs no draw a flag found at settling would not.
+function on_late_trace!(iso::Isolation, individual, state)
+    # A walk offers a person many times, and a flag later than one already
+    # weighed gets the answer that one got, a refusal included.
+    flags = _isolation_flags(individual)
+    flags === nothing && return nothing
+    weighed, earliest = _flags_weighed(individual)
+    length(flags) == weighed && return nothing
+    onset = onset_time(individual)
+    isnan(onset) && return nothing
+    # Everything before the clock has been played out: the person's contacts
+    # up to it were made while they were not isolated. A flag for a time
+    # already past is left out, and does not stand in the way of a later one.
+    unread = view(flags, (weighed + 1):length(flags))
+    traced_time = _earliest_flag(
+        unread, onset, typeof(earliest), state.max_infection_time
+    )
+    _note_flags_weighed!(individual, min(earliest, traced_time))
+    traced_time < earliest || return nothing
+    # As in `resolve_individual!`, a quarantine leaves only the isolation a
+    # positive test brings.
+    _quarantine_stands(individual) && return nothing
+    traced_time < intervention_time(iso, individual) || return nothing
+    standing = standing_effect(iso, individual)
+    if standing === nothing
+        _propose_isolation!(iso, individual, state, traced_time)
+        return nothing
+    end
+    reset!(iso, individual)
+    # A wrapper that refuses the earlier time puts back what stood.
+    _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
+    return nothing
+end
+
+# How many of a person's flags `Isolation` has weighed, and the earliest time
+# they asked for. A flag is read once, however often the person is offered.
+function _flags_weighed(individual::Individual{T}) where {T}
+    return get(individual.state, :_isolation_flags_weighed, (0, T(Inf)))::Tuple{Int, T}
+end
+function _note_flags_weighed!(individual::Individual{T}, earliest) where {T}
+    flags = _isolation_flags(individual)
+    flags === nothing && return nothing
+    individual.state[:_isolation_flags_weighed] = (length(flags), T(earliest))
+    return nothing
+end
+
+# Whether an isolation other than this intervention's own is on record for
+# `individual`, which is a quarantine written by tracing.
+function _quarantine_stands(individual)
+    entries = get(individual.state, :_removal_entries, nothing)
+    entries === nothing && return false
+    own = get(individual.state, :_isolation_handle, nothing)
+    return any(entry -> entry[5] && entry[1] != own, entries)
+end
+
+# The removal entry of the isolation this intervention set, if any.
+function standing_effect(::Isolation, individual)
+    handle = get(individual.state, :_isolation_handle, nothing)
+    handle === nothing && return nothing
+    entries = individual.state[:_removal_entries]
+    return entries[_find_removal_entry(entries, handle)]
+end
+
+function reinstate_effect!(::Isolation, individual, state, entry)
+    _, key, start, release, _, unrecorded = entry
+    individual.state[:_isolation_handle] =
+        _set_isolated!(individual, start; release_time = release, key, unrecorded)
+    individual.state[:_isolation_start] = start
+    return nothing
+end
+
+function _propose_isolation!(
+        iso::Isolation, individual, state, time,
+        duration = _removal_duration(
+            iso.duration, state.rng, individual, "`Isolation`'s `duration`"
+        )
     )
     action = InterventionAction(
         individual, time, (person, at, state) -> nothing; claim! = _IsolateClaim(iso, duration)
