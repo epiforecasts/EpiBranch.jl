@@ -1,1 +1,1 @@
-A flag that reaches a person already settled now isolates them even when its time is already past, from the current time, and even when they are in quarantine. Whether a flag counts no longer depends on the order in which cases settled.
+A flag that reaches an already settled person now isolates them from the current time if the flagged time is past, and also if they are in quarantine. A flag counts whatever the order in which cases settled.
