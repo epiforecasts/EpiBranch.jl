@@ -523,11 +523,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     #     or by any intervention through `flag_for_isolation!`,
     #     for traced contacts, occurs iff contact was traced and has an onset
     # Isolation occurs at the earlier of any active pathway. A
-    # test-negative-but-traced contact is still isolated via tracing. A
-    # quarantine already standing does not change this: `_isolate!` records its
-    # own entry either way, read back merged with the quarantine's where they
-    # overlap and apart from it where they do not, and tracing that reaches the
-    # person later counts the same.
+    # test-negative-but-traced contact is still isolated via tracing.
     #
     # The traced pathway isolates a flagged contact once it has symptoms, so a
     # contact with no onset never isolates through it. That includes a contact
@@ -572,9 +568,6 @@ function on_late_trace!(iso::Isolation, individual, state)
     length(flags) == weighed && return nothing
     onset = onset_time(individual)
     isnan(onset) && return nothing
-    # Everything before the clock has been played out: the person's contacts
-    # up to it were made while they were not isolated. A flag for a time
-    # already past isolates them from the clock.
     unread = view(flags, (weighed + 1):length(flags))
     traced_time = _earliest_flag(unread, onset, typeof(earliest))
     traced_time = max(traced_time, typeof(earliest)(state.max_infection_time))
