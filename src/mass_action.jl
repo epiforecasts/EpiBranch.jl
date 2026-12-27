@@ -215,14 +215,10 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # `Steps` or `Seasonal` schedule keeps the per-contact cost a fixed rate
 # allows.
 #
-# Under `CommonRandomNumbers` the case draws from a stream of its own (`rng`
-# is then not `state.rng`), and a window with no calendar or a bounded one
-# starts in time order instead, by `_sample_contacts_in_time_order!`, thinning
-# against the calendar's bound. That costs a number of draws that grows with
-# the window, so it covers only the first `_TIME_ORDERED_SPAN / envelope` of a
-# longer one, or an unbounded one. Each member not yet contacted then draws its
-# own contact time, as for a schedule with no bound, so a shorter window keeps
-# the contacts a longer one has.
+# Under `CommonRandomNumbers` (`rng` is then not `state.rng`) a window with no
+# calendar or a bounded one starts in time order, by
+# `_sample_contacts_in_time_order!`, for the first `_TIME_ORDERED_SPAN /
+# envelope`. Each member not yet contacted then draws its own contact time.
 function _sample_contacts!(
         contacts, state, group, r, bound, traits, open_t, window, calendar, rng
     )
@@ -294,26 +290,20 @@ function _sample_contacts!(
 end
 
 # The expected number of contacts per member, at the bounding rate, up to which
-# a window is sampled in time order. By then most members have been contacted,
-# and each further unit costs a draw per member for few new contacts.
+# a window is sampled in time order.
 const _TIME_ORDERED_SPAN = 1.0
 
 # One case's contacts with a group as the events of a Poisson process over the
-# whole group, in time order. Each event takes a gap, a member and a thinning
-# draw whether or not it is kept, so the draws do not depend on the window: a
-# window that closes earlier keeps the first of the same contacts, which is
-# what lets two scenarios compared on common random numbers share them. A
-# pair's first kept event is its contact, and later ones are dropped. The
-# expected number of events is the group's size times `envelope * window`.
-# Returns the set of members contacted, where it kept one, or `nothing`.
+# whole group, in time order, thinned against the calendar. The draws do not
+# depend on the window, so a shorter window keeps the first of the same
+# contacts. A pair's first kept event is its contact. Returns the set of
+# members contacted, where it kept one, or `nothing`.
 function _sample_contacts_in_time_order!(
         contacts, group, envelope, bound, pair_rate, check_bound, calendar, open_t,
         window, rng
     )
     n = length(group)
     total = n * envelope
-    # Most cases have a few contacts, which a scan of those just added finds
-    # sooner than a set would.
     first_new = length(contacts) + 1
     contacted = nothing
     elapsed = zero(window)
