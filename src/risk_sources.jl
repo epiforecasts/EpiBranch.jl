@@ -120,15 +120,15 @@ function _risk_blocks(source, parent, contact, state, transmission_time)
     return _risks_block(risks, parent, contact, state, transmission_time)
 end
 
-# Where a risk's time or probability is drawn from. A number draws nothing,
-# and asks for no stream of its own.
+# Where a risk's time or probability is drawn from. A number draws nothing
+# and takes no stream of its own.
 _risk_stream(::Real, rng, pair, purpose) = rng
 _risk_stream(value, rng, pair, purpose) = stream(rng, pair, purpose)
 
 # A call per kind of answer `competing_risk` gives, so a source that answers
-# with one of a few types has each loop compiled for its own type. A stream's
-# purpose does not name the source: two scenarios that differ in the type of a
-# source, or in a wrapper around it, then draw the same values for a pair.
+# with one of a few types has each loop compiled for its own type. Because the
+# purpose of a stream does not name the source, two scenarios that differ in the
+# type of a source, or in a wrapper around it, draw the same values for a pair.
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
     pair = (parent.id, contact.id)
