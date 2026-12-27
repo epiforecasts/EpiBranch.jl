@@ -51,11 +51,10 @@ among that infector's contacts, and its offspring count and generation times
 come from streams of its own. An intervention that prevents an infection then
 removes only that person's subtree, and the rest of the outbreak is identical
 in both runs. The people seeded as index cases and the seed of each replicate
-in a run of many are keyed too. A draw not routed through `stream` — anything a
-custom attribute or model reads from `rng` directly — still comes from one
-shared sequence, exactly as for any other `AbstractRNG`, so running the same
-model twice with the same `CommonRandomNumbers` reproduces it exactly either
-way.
+in a run of many are keyed too. A draw not routed through `stream` (anything a
+custom attribute or model reads from `rng` directly) still comes from one
+shared sequence, as for any other `AbstractRNG`. Running the same model twice
+with the same `CommonRandomNumbers` reproduces it exactly either way.
 """
 struct CommonRandomNumbers{R <: Random.AbstractRNG} <: Random.AbstractRNG
     seed::UInt64
