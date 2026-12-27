@@ -781,6 +781,14 @@ function _walk_ring!(
             delete!(src.state, :_ring_hop)
             delete!(src.state, :_walk_origin)
         end
+        # A contact infected before `src` has settled already, and its
+        # interventions were resolved without this trace.
+        for ind in pending
+            is_settled(state, ind) || continue
+            for iv in interventions
+                on_late_trace!(iv, ind, state)
+            end
+        end
         for ind in pending
             push!(visited, ind.id)
         end
@@ -1449,6 +1457,13 @@ function _sellke_race_typed!(
                 retraced = _trace_from!(
                     state, found, typed_interventions, case_contacts, pos, tracing
                 )
+                # That walk can reach `ind`, whose interventions were resolved
+                # before it and who does not count as settled until this round
+                # ends.
+                _each(typed_interventions) do iv
+                    on_late_trace!(iv, ind, state)
+                    return nothing
+                end
                 # The action pass picks its candidates from the traced set,
                 # which must therefore include contacts reached from the infector.
                 if retraced !== nothing
@@ -1654,7 +1669,7 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         if proposes_own_contacts(route_targets)
             _propose_along!(
                 route_targets, race, infector_id, opening_id, open_t,
-                opening.close_t, traits, false, ri
+                opening.close_t, traits, false, ri, true
             )
         else
             _propose_after!(
@@ -1722,11 +1737,16 @@ function _RaceBuffers{T}() where {T}
 end
 
 function Base.deepcopy_internal(b::_RaceBuffers, seen::IdDict)
-    fields = map(fieldnames(typeof(b))) do name
-        value = getfield(b, name)
-        name === :openings ? copy(value) : Base.deepcopy_internal(value, seen)
-    end
-    return typeof(b)(fields...)
+    return typeof(b)(
+        Base.deepcopy_internal(b.queue, seen),
+        Base.deepcopy_internal(b.best, seen),
+        Base.deepcopy_internal(b.processed, seen),
+        Base.deepcopy_internal(b.represents, seen),
+        Base.deepcopy_internal(b.head, seen),
+        copy(b.openings),
+        Base.deepcopy_internal(b.proposals, seen),
+        Base.deepcopy_internal(b.pending_actions, seen)
+    )
 end
 
 _take_buffers(::Type{T}) where {T} = _take_pooled!(_RaceBuffers{T})
@@ -1777,20 +1797,28 @@ end
 # together so that they see the same route state.
 function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
     stateless = all(r -> r[2] isa Function, c.rts)
-    fields = map(fieldnames(typeof(c))) do name
-        value = getfield(c, name)
-        if name in (:interventions, :transmission) || (name === :contacts && stateless)
-            value
-        elseif name === :rts
-            map(value) do (window, route)
-                route isa Function ? (window, route) :
-                    (Base.deepcopy_internal(window, seen), Base.deepcopy_internal(route, seen))
-            end
-        else
-            Base.deepcopy_internal(value, seen)
-        end
+    rts = map(c.rts) do (window, route)
+        route isa Function ? (window, route) :
+            (Base.deepcopy_internal(window, seen), Base.deepcopy_internal(route, seen))
     end
-    return typeof(c)(fields...)
+    return typeof(c)(
+        rts,
+        Base.deepcopy_internal(c.members, seen),
+        stateless ? c.contacts : Base.deepcopy_internal(c.contacts, seen),
+        Base.deepcopy_internal(c.introduction, seen),
+        Base.deepcopy_internal(c.watches, seen),
+        Base.deepcopy_internal(c.projections, seen),
+        c.max_generation,
+        Base.deepcopy_internal(c.stopping_rules, seen),
+        c.capped_generation,
+        c.max_time,
+        Base.deepcopy_internal(c.buffers, seen),
+        c.may_block,
+        c.cut_by_max_time,
+        c.interventions,
+        c.transmission,
+        Base.deepcopy_internal(c.introduced, seen)
+    )
 end
 
 # One of this task's spare objects of type `B`, or a new one. Each race takes
@@ -2115,6 +2143,20 @@ function _pending_beyond(route_targets, race)
     return pending_beyond(route_targets, race.state, race.reinfects)
 end
 
+# Trace the contacts in `fresh` from their infector. They were drawn after the infector settled.
+function _trace_contacts_of!(state, interventions, pos, route, infector_id, fresh)
+    recorded = _recorded_contacts(route)
+    recorded === nothing && return nothing
+    any(traces_contacts, interventions) || return nothing
+    drawn = collect(fresh)
+    isempty(drawn) && return nothing
+    _walk_ring!(
+        state, individuals(state)[infector_id], interventions,
+        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos
+    )
+    return nothing
+end
+
 # Propose the infections one case's window on one route leads to. The default
 # asks the route for every susceptible target and its pair kernel, and draws one
 # contact per pair, keeping those inside the window. A route that finds its own
@@ -2124,7 +2166,8 @@ end
 # the processed/reinfects bookkeeping that every other route gets through
 # `_propose!` below.
 function _propose_along!(
-        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri
+        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri,
+        retrace = false
     ) where {R}
     if proposes_own_contacts(route_targets)
         live && throw(
@@ -2136,9 +2179,13 @@ function _propose_along!(
         window = close_t - open_t
         capped = !isfinite(window) && isfinite(race.max_time)
         capped && (close_t = nextfloat(race.max_time))
-        for (target_id, t) in propose_along(
-                route_targets, infector_id, race.state, open_t, close_t, capped, traits
-            )
+        proposed = propose_along(
+            route_targets, infector_id, race.state, open_t, close_t, capped, traits
+        )
+        retrace && _trace_contacts_of!(
+            race.state, race.interventions, race.pos, route_targets, infector_id, proposed
+        )
+        for (target_id, t) in proposed
             _propose_contact!(race, target_id, infector_id, opening_id, t)
         end
         return nothing

@@ -330,6 +330,46 @@ if VERSION >= v"1.11"
         @test occursin("cannot differentiate a simulation", err.msg)
     end
 
+    @testset "AD (Mooncake forward mode) through a process" begin
+        mooncake = AutoMooncakeForward(; config = nothing)
+        process(R) = BranchingProcess(Poisson(R), Gamma(2.0, 1.0))
+        for data in (ChainSizes([1, 2, 1, 3]), ChainLengths([0, 1, 2, 0]))
+            f = R -> loglikelihood(data, process(R[1]))
+            g = DifferentiationInterface.gradient(f, mooncake, [0.6])
+            @test g ≈ ForwardDiff.gradient(f, [0.6])
+        end
+
+        # Reading the campaigns of a count-level model.
+        campaign = ModelSpec(
+            BranchingProcess(Poisson(1.5), Dirac(1); population_size = 1000);
+            interventions = [
+                CapacityConstrained(
+                    MassVaccination(leaky_efficacy = 0.5, coverage = 0.5, eligibility_time = 0.0);
+                    budget_per_period = 10, period = 1.0
+                ),
+            ]
+        )
+        n_campaigns(x) = x[1] * length(EpiBranch.count_rule(campaign).campaigns)
+        @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
+    end
+
+    @testset "AD (Mooncake) through the closed form of Isolation" begin
+        mooncake = AutoMooncake(; config = nothing)
+        isolated(R, delay) = ModelSpec(
+            BranchingProcess(Poisson(R), Gamma(2.0, 2.5));
+            attributes = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2),
+            interventions = [Isolation(delay = delay, duration = Inf)]
+        )
+        for (f, x) in (
+                (θ -> loglikelihood(ChainSizes([1, 2, 1, 3]), isolated(θ[1], 1.0)), [0.6]),
+                (θ -> reproduction_number(isolated(θ[1], θ[2])), [0.6, 1.0]),
+            )
+            g = DifferentiationInterface.gradient(f, mooncake, x)
+            @test g ≈ ForwardDiff.gradient(f, x)
+            @test all(!iszero, g)
+        end
+    end
+
     # The model is built inside the differentiated function, as in a Turing model.
     # The `ModelSpec` constructor and the closed-form chain-size path both run
     # under Mooncake, with and without a `Reporting` step.
@@ -981,4 +1021,23 @@ end
         )
     )
     @test ForwardDiff.derivative(routed, 3.0) ≈ ForwardDiff.derivative(network, 3.0)
+end
+
+@testset "a flag for isolation keeps a value the individual's time type cannot hold" begin
+    # A dual number on a `Float64` individual, as a closure that captures one
+    # hands to `FlagOnly`. Writing the flag does not convert it.
+    person = Individual(id = 1)
+    dual = ForwardDiff.Dual(4.0, 1.0)
+    EpiBranch.flag_for_isolation!(person, 5.0; until = 9.0)
+    EpiBranch.flag_for_isolation!(person, 4.0; delay = dual)
+    @test EpiBranch.traced_isolation_time(person) == 4.0
+    @test person.state[:_traced_isolation_windows] ==
+        [(5.0, 9.0, 0.0), (4.0, Inf, dual)]
+
+    # Flags the type can hold are stored in it, whatever they were given as.
+    plain = Individual(id = 2)
+    EpiBranch.flag_for_isolation!(plain, 3; until = 8, delay = 1 // 2)
+    @test plain.state[:_traced_isolation_windows] isa Vector{NTuple{3, Float64}}
+    @test EpiBranch._traced_isolation_at(plain, 2.0) == 3.5
+    @test EpiBranch.traced_isolation_until(plain) == 8.0
 end
