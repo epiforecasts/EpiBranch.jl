@@ -624,6 +624,12 @@ function _trace_source!(
         end
         return nothing
     end
+    # The infector settled before `case` was infected, so its interventions
+    # were resolved without this trace.
+    _each(interventions) do intervention
+        on_late_trace!(intervention, infector, state)
+        return nothing
+    end
     # The infector was settled, and its forward tracing decided, before this
     # removal. The caller traces forward from it again.
     return !was_isolated && removed ? infector : nothing

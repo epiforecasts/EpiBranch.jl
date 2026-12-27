@@ -61,6 +61,7 @@ underscore are internal.
 | `:_removal_entries` | `Vector{Tuple{Int,Symbol,Float64,Float64,Bool,Bool}}` | — | `record_removal!`, `set_isolated!` | Internal. Every stretch ever recorded, as `(handle, key, start, release, isolation_span, unrecorded)`. Each key's merged `removal_stretches` cache is rebuilt from it on a `revise_removal!`/`withdraw_removal!` call; `isolation_span` entries (`set_isolated!`'s) are also folded to recompute `:isolation_time`, `:isolation_release_time` and `:_isolation_unrecorded` |
 | `:_isolation_unrecorded` | `Bool` | `false` | `Isolation`, `ContactTracing`/`SourceTracing` | `resolve_individual!` / `apply_trace!`; internal. The isolation removes the case from transmission without counting as a detection |
 | `:_isolation_handle` | `Int` | — | `Isolation` | `resolve_individual!`; internal. The handle of `Isolation`'s own entry, so `reset!` can withdraw exactly it |
+| `:_isolation_flags_weighed` | `Tuple{Int, Float64}` | `(0, Inf)` | `Isolation` | `resolve_individual!` / `on_late_trace!`; internal. How many of the person's flags `Isolation` has weighed and the earliest time they asked for, so a late trace acts only on a flag that asks for an earlier one |
 | `:_quarantine_removal_handles` | `Vector{Int}` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The handles of every entry a quarantine has recorded, so a reset of the shared bookkeeping can withdraw each one. The `reset!` of a tracer withdraws only the entries listed under its own handles key |
 | `:_quarantine_start` | `Float64` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The start of the earliest quarantine entry still standing, which is the day a capacity is charged on |
 | `:_trace_offered` | `Set{Tuple{UInt,Int}}` | — | `ContactTracing` | `trace_contacts!`; internal. The `(tracer, contact)` pairs already offered forward tracing. A later walk of the same contacts skips them and draws no new random numbers for them |
@@ -1041,11 +1042,12 @@ first dose and moves an existing one. The move follows
 `EpiBranch.may_move_dose(v, recorded_time, new_time)`, which is `true` by
 default, so the dose goes to the new date whether earlier or later. Group and
 ring vaccination define it to move a dose only earlier.
-`EpiBranch.is_settled(state, ind)` says whether a person's fate is already
-fixed: `true` once a continuous-time model has finished its own round of
-proposals for `ind`, so nothing later can move it, and `false` for a person
-whose infection is not yet final (and for the case being made final, during
-its own round).
+`EpiBranch.is_settled(state, ind)` says whether a person's infection is final
+for this run: `true` once a continuous-time model has finished its own round of
+proposals for `ind`, and `false` for a person whose infection is not yet final
+(and for the case being made final, during its own round). A trace that reaches
+a settled person later is passed on through `EpiBranch.on_late_trace!`, which
+can still move what an intervention did to them.
 
 ## Rules as types with parameters
 
