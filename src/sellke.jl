@@ -1242,10 +1242,9 @@ function _race_plan(
         )
     )
     acting = filter(proposes_actions, interventions)
-    # `named` is part of the plan rather than merged in afterwards, and the two
-    # `any` calls are asserted `Bool`: either way the plan's type is inferred
-    # no further than `NamedTuple`, and `_start_run` then builds the run's
-    # fields from untyped values on every call.
+    # `named` is part of the plan, and the two `any` calls are asserted `Bool`.
+    # Without both, inference stops at `NamedTuple` for the plan. `_start_run`
+    # then builds the fields of the run from untyped values on every call.
     return (;
         traits, reinfects, blockers, checks, redraws, may_block, named,
         # Whether each of the two `_open_routes!` passes has a route to open. A
