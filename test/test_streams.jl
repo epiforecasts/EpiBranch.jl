@@ -172,8 +172,8 @@ end
         closing = simulate(spec; n_initial = 3, max_time = 40.0, rng = CommonRandomNumbers(2))
         @test count(is_infected, closing.individuals) > 3
         @test !any(kept(closing, p.id) for p in closing.individuals if is_infected(p))
-        # A window that closes after the time limit can be redrawn on resume,
-        # so it keeps its stream.
+        # A window that closes after the time limit can be redrawn on resume.
+        # It keeps its stream.
         paused = simulate(spec; n_initial = 3, max_time = 3.0, rng = CommonRandomNumbers(2))
         @test any(kept(paused, p.id) for p in paused.individuals if is_infected(p))
     end
@@ -189,7 +189,7 @@ end
         state = simulate(spec; n_initial = 1, max_time = 50.0, rng = CommonRandomNumbers(1))
         @test any(ind -> !isempty(ind.episodes), individuals(state))
         # Every window closes within the limit, yet the second episode of a case
-        # continues the stored stream instead of repeating the first.
+        # continues the stored stream of the first.
         root = first(p for p in individuals(state) if is_infected(p) && p.parent_id == 0)
         @test haskey(
             state.rng.substreams,

@@ -94,8 +94,8 @@ end
 """
     unkept_stream(rng, id, purpose) -> AbstractRNG
 
-As [`stream`](@ref), but the generator is not stored, so asking again
-repeats the draws.
+As [`stream`](@ref), but the generator is not stored.
+Asking again repeats the draws.
 """
 unkept_stream(rng::Random.AbstractRNG, id, purpose) = rng
 unkept_stream(c::CommonRandomNumbers, id, purpose) =

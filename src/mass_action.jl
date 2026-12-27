@@ -143,10 +143,10 @@ end
 propose_along(m::MassAction, infector_id, state, open_t, close_t, capped, traits) =
     _propose_own(m, infector_id, state, open_t, close_t, capped, traits, true)
 
-# What the race asks of a route that proposes its own contacts. `kept` is
-# whether the window can be asked for again, because it reaches past the time
-# limit or is a redraw after a pause; a stream is stored only then. Another
-# route just proposes.
+# The race calls this for a route that proposes its own contacts. `kept` says
+# whether the window can be asked for again (it reaches past the time limit or
+# is a redraw after a pause), and a stream is stored only then. Any other route
+# just proposes.
 _propose_own(route, infector_id, state, open_t, close_t, capped, traits, kept) =
     propose_along(route, infector_id, state, open_t, close_t, capped, traits)
 
