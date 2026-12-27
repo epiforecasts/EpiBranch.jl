@@ -526,12 +526,8 @@ function on_late_trace!(s::Scheduled, ind, state)
     return nothing
 end
 
-# An effect the wrapped intervention proposes as it is resolved is checked
-# against the schedule as it is admitted, so that the intervention hears of a
-# refusal (see `_note_refusal!`) and a wrapper inside this one is not spent on
-# it. The check after the call stays for an effect that is written directly.
-# A wrapper outside this one that is already admitting passes the actions down
-# through it.
+# Checks an effect the wrapped intervention proposes against the schedule as it
+# is admitted, unless a wrapper outside is already admitting.
 function _admitting(f, s::Scheduled, state)
     key = (:trace_admitter, _innermost(s))
     (s.time_aware && !haskey(state.scratch, key)) || return f()

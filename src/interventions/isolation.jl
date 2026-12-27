@@ -558,8 +558,6 @@ function resolve_individual!(iso::Isolation, individual, state)
     final = min(test_time, traced_time)
     isfinite(final) || return nothing
     _propose_isolation!(iso, individual, state, final)
-    # A wrapper that refused it leaves the person with no isolation, though a
-    # later time might be admitted.
     isfinite(intervention_time(iso, individual)) && return nothing
     _note_refused!(state, individual, final)
     times = promote_type(typeof(final), typeof(test_time))[]
@@ -580,9 +578,6 @@ function (c::_IsolateClaim)(individual, time, state)
 end
 
 # Add to `times` the days the unread flags ask for isolation, from `not_before`.
-# A flag for a day already past is left out, and does not stand in the way of a
-# later one. A flag set without `flag_for_isolation!` has no `until` and is not
-# listed.
 function _add_flag_times!(times, individual, onset, not_before, weighed)
     flags = _isolation_flags(individual)
     flags === nothing && return times
@@ -599,7 +594,6 @@ end
 # isolation that came of them. An isolation moved earlier keeps the duration
 # it was given, so the flag costs no draw a flag found at settling would not.
 function on_late_trace!(iso::Isolation, individual::Individual{T}, state) where {T}
-    # A walk offers a person many times, and a flag is read once.
     flags = _isolation_flags(individual)
     flags === nothing && return nothing
     weighed = _flags_weighed(individual)
@@ -619,15 +613,13 @@ function on_late_trace!(iso::Isolation, individual::Individual{T}, state) where 
     isempty(times) && return nothing
     standing = standing_effect(iso, individual)
     standing === nothing || reset!(iso, individual)
-    # A wrapper that refuses every earlier time puts back what stood.
     duration = standing === nothing ? nothing : standing[4] - standing[3]
     _propose_first_admitted!(iso, individual, state, times, duration)
     return nothing
 end
 
-# Propose each of `times` in turn, earliest first, until the isolation is
-# admitted. A wrapper that refuses a time says how long it would go on
-# refusing, and a time within that is not proposed again.
+# Propose each of `times`, earliest first, until the isolation is admitted,
+# skipping a time inside a span already refused.
 function _propose_first_admitted!(iso::Isolation, individual, state, times, duration = nothing)
     sort!(times)
     for time in times
@@ -639,8 +631,7 @@ function _propose_first_admitted!(iso::Isolation, individual, state, times, dura
     return nothing
 end
 
-# How many of a person's flags `Isolation` has weighed. A flag is read once,
-# however often the person is offered.
+# How many of a person's flags `Isolation` has weighed.
 _flags_weighed(individual) = get(individual.state, :_isolation_flags_weighed, 0)::Int
 function _note_flags_weighed!(individual)
     flags = _isolation_flags(individual)
@@ -649,8 +640,6 @@ function _note_flags_weighed!(individual)
     return nothing
 end
 
-# The spans of days a wrapper refused an isolation for, from the first up to
-# but not including the second.
 function _is_refused(individual, time)
     spans = get(individual.state, :_isolation_refused, nothing)
     spans === nothing && return false

@@ -245,8 +245,7 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
     return nothing
 end
 
-# The first day after `t` on which a place is given back or the capacity
-# changes. Until then a stay is refused for as long as the one just refused.
+# The first day after `t` on which a place is given back or the capacity changes.
 function _next_change(occ::_Occupancy, capacity, t)
     i = Base.searchsortedfirst(occ.ends, nextfloat(Float64(t)))
     released = i <= length(occ.ends) ? occ.ends[i] : Inf
@@ -352,9 +351,8 @@ end
 
 # ── Delegation of every other hook ────────────────────────────────────
 
-# A person's own place is not counted against the effect a late trace moves,
-# which `admit_actions!` reads from the person named here, and is given up only
-# once that effect is admitted.
+# A person's own place does not count against the effect a late trace moves; it
+# is given up only once that effect is admitted.
 function _moving_effect(f, hc::HeldCapacity, ind, state)
     key = capacity_key(hc.intervention)
     haskey(_held_stays(state, key), ind.id) || return f()

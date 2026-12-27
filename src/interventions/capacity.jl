@@ -435,11 +435,8 @@ function refused_action(p::DeferRefused, cc::CapacityConstrained, times, action)
     return nothing
 end
 
-# The days a dose is refused for after `at` is refused: the whole period, as
-# a period's budget does not depend on the day in it, and every period after it
-# that the doses dated so far fill. Past the last dose every period has room
-# unless the budget itself is nothing, so the search ends there, short of the
-# truth rather than beyond it.
+# The days refused with a dose at `at`: its whole period and the periods after
+# it that the doses dated so far fill.
 function _refused_span(cc::CapacityConstrained, own, times, at)
     isinf(cc.period) && return (-Inf, Inf)
     from, start = _period_bounds(cc, at)
@@ -844,15 +841,12 @@ function on_late_trace!(w::_CapacityWrapper, ind, state)
     return nothing
 end
 
-# A `Scheduled` outside this wrapper that is already admitting stays the one
-# the actions are offered to: it checks the schedule and passes them on.
 function _admitter(w::_CapacityWrapper, state)
     outer = get(state.scratch, (:trace_admitter, _innermost(w)), nothing)
     return outer isa Scheduled ? outer : w
 end
 
-# What a wrapper that holds a place for the effect must know while a late trace
-# may move that effect: see `HeldCapacity`.
+# Hook for `HeldCapacity`: runs `f` while a late trace may move the effect.
 _moving_effect(f, ::_CapacityWrapper, ind, state) = f()
 function reinstate_effect!(w::_CapacityWrapper, ind, state, effect)
     reinstate_effect!(w.intervention, ind, state, effect)

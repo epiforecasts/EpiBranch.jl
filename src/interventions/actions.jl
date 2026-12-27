@@ -219,11 +219,9 @@ function admit_actions!(s::Scheduled, state, actions, admitter = s)
     return admit_actions!(s.intervention, state, selected, admitter)
 end
 
-# What a wrapper that turns an action down leaves for the caller that
-# proposed it: the span of days, from the first up to but not including the
-# second, for which an action for the same person would be turned down again.
-# [`Isolation`](@ref) reads it to leave a flag inside that span unproposed. A
-# wrapper that says nothing is taken to have refused that day alone.
+# A wrapper that turns an action down notes the span of days, from the first up
+# to but not including the second, for which it would refuse again. A wrapper
+# that notes nothing is taken to have refused that day alone.
 const _REFUSED_SPAN_KEY = :_refused_span
 function _note_refusal!(state, from, until)
     hasproperty(state, :scratch) && (state.scratch[_REFUSED_SPAN_KEY] = (from, until))
@@ -232,8 +230,6 @@ end
 
 function _admitted_by_schedule(s::Scheduled, action, state)
     _action_in_schedule(s, action, state) && return true
-    # Before `start_time` nothing is admitted, whatever else the schedule
-    # reads. After the window's end nothing is, ever again.
     if action.time < s.start_time
         _note_refusal!(state, -Inf, s.start_time)
     elseif s.window !== nothing && action.time > s.window.stop
