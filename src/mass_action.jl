@@ -188,8 +188,28 @@ resume_route!(r::_RecordedContacts, race, ri, old_max_time, traits) =
 
 function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits)
     contacts = propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
+    capped || !isfinite(close_t) || _drop_known_contacts!(contacts, r, infector_id, state)
     append!(get!(r.kept, infector_id, valtype(r.kept)()), contacts)
     return contacts
+end
+
+# A step keeps the contacts drawn before it with people already infected (see
+# `_discard_contacts_after!`), and contacts are drawn again after it. Each pair has one
+# contact, so drop the new ones with infected people that the first draw had settled. A
+# window without an end was only drawn up to the pause, and is not affected.
+function _drop_known_contacts!(contacts, r::_RecordedContacts, infector_id, state)
+    log = _trace_log(state)
+    (log === nothing || isnan(log.paused_at)) && return nothing
+    people = individuals(state)
+    drawn_before(id) = people[id].infection_time <= log.paused_at
+    known = get(r.kept, infector_id, ())
+    (isempty(known) && !drawn_before(infector_id)) && return nothing
+    filter!(contacts) do (id, _)
+        !is_infected(people[id]) || !(
+            (drawn_before(infector_id) && drawn_before(id)) || any(c -> c[1] == id, known)
+        )
+    end
+    return nothing
 end
 
 # Source of a case's contacts for the race: nothing for a route that keeps none.

@@ -1092,8 +1092,9 @@ mutable struct _TraceLog
     const traced_elsewhere::Set{Int}
     # Whether the trace action now running is that of a built-in tracer.
     own_action::Bool
-    # Whether a step has placed contacts, which reach tracing one at a time.
-    by_contact::Bool
+    # When the run was paused for the last step, or the first of several in a row. `NaN`
+    # before any step. The contacts a step places reach tracing one at a time.
+    paused_at::Float64
     # The earliest time a trace may arrive, set while a step offers pairs again.
     earliest::Float64
 end
@@ -1102,10 +1103,10 @@ Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), copy(log.current),
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), copy(log.flags), copy(log.traced_elsewhere), log.own_action,
-    log.by_contact, log.earliest
+    log.paused_at, log.earliest
 )
 _rings_by_contact(::Nothing) = false
-_rings_by_contact(log::_TraceLog) = log.by_contact
+_rings_by_contact(log::_TraceLog) = !isnan(log.paused_at)
 const _TRACE_LOG_KEY = :_trace_log
 # Set to the record of a trace while it is made again.
 const _TRACE_REPLAY_KEY = :_trace_replay
@@ -1115,7 +1116,7 @@ _trace_log(state) = _from_scratch(state, _TRACE_LOG_KEY)::Union{_TraceLog, Nothi
 _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
-        Set{Tuple{Int, Int}}(), Set{Tuple{Int, Int}}(), Set{Int}(), false, false, -Inf
+        Set{Tuple{Int, Int}}(), Set{Tuple{Int, Int}}(), Set{Int}(), false, NaN, -Inf
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
@@ -1213,7 +1214,7 @@ end
 function _first_ring_offer!(state, member, ind)
     log = _trace_log(state)
     log === nothing && return true
-    log.by_contact && (member.id, ind.id) in log.ring_offers && return false
+    _rings_by_contact(log) && (member.id, ind.id) in log.ring_offers && return false
     push!(log.ring_offers, (member.id, ind.id))
     return true
 end

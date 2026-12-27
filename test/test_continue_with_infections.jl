@@ -600,6 +600,54 @@ end
         end
     end
 
+    @testset "a run after a step repeats no contact between people infected before it" begin
+        contacts(state, ids) = sort!(
+            [
+                (from, id, t) for (from, cs) in state.continuation.rts[1][2].kept
+                    for (id, t) in cs if from in ids && id in ids && from != id
+            ]
+        )
+        for progression in (recover(6.0), recover(Inf)), stops in ((1.8,), (1.4, 1.8))
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.9, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0), progression,
+                interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), FlagOnly())]
+            )
+            drawn = later = placed = 0
+            for seed in 1:200
+                state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
+                state.continuation === nothing && continue
+                ids = Set(i.id for i in individuals(state) if is_infected(i))
+                before = contacts(state, ids)
+                for stop in stops
+                    continue_with_infections!(
+                        model, state, Dict(:all => 2); max_time = stop, group = ind -> :all
+                    )
+                end
+                @test contacts(state, ids) == before
+                simulate(model, state; max_time = 2.4)
+                state.continuation === nothing && continue
+                if progression[1].delay == 6.0
+                    # Every window was drawn to its end before the pause.
+                    @test contacts(state, ids) == before
+                    drawn += length(before)
+                else
+                    # Windows without an end were only drawn up to the pause.
+                    later += count(c -> c[3] > 1.8, contacts(state, ids))
+                end
+                # Contacts with people the step infected were discarded, and are drawn again.
+                early = Set(i.id for i in individuals(state) if i.infection_time <= 1.4)
+                placed += count(contacts(state, early)) do (from, id, t)
+                    from in ids && !(id in ids) && t > 1.8
+                end
+                infected = Set(i.id for i in individuals(state) if is_infected(i))
+                everyone = [c[1:2] for c in contacts(state, infected)]
+                progression[1].delay == 6.0 && @test allunique(everyone)
+            end
+            @test drawn + later > 0 && placed > 0
+        end
+    end
+
     @testset "a step moves nobody within a capacity that is full" begin
         tracing = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), Quarantine(duration = Inf))
         for capacity in (3, 8)

@@ -474,14 +474,14 @@ end
 # still uninfected never happen. Drop them, and withdraw the traces they left. Contacts
 # with people already infected cannot transmit, and stand. Only cases have contacts, so
 # no other trace rests on one that is withdrawn.
-_discard_contacts_after!(route, state, ivs, t0) = nothing
-function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0)
+_discard_contacts_after!(route, state, ivs, t0, after_step) = nothing
+function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, after_step)
     people = _people_to_read(state.individuals)
     foreach(values(route.kept)) do contacts
         filter!(c -> c[2] <= t0 || is_infected(people[c[1]]), contacts)
     end
     log = _start_trace_log!(state)
-    log.by_contact = true
+    after_step && !isnan(log.paused_at) || (log.paused_at = t0)
     _note_tracers!(state, ivs)
     withdrawn = Int[]
     for (id, attempts) in log.records
@@ -548,7 +548,8 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
     all_ivs = Tuple(interventions(model))
     positions = _member_positions(original.members)
     marker = original.transmission
-    infectors = marker isa _StepMarker && marker.infectors !== nothing ?
+    after_step = marker isa _StepMarker && marker.infectors !== nothing
+    infectors = after_step ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
     given = infections isa AbstractVector
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
@@ -575,7 +576,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
-    _discard_contacts_after!(route, state, all_ivs, t0)
+    _discard_contacts_after!(route, state, all_ivs, t0, after_step)
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
