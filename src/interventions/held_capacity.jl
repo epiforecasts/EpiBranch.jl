@@ -245,6 +245,14 @@ function refused_action(::DeferRefused, hc::HeldCapacity, usage, action)
     return nothing
 end
 
+# The first day after `t` on which a place is given back or the capacity
+# changes. Until then a stay is refused for as long as the one just refused.
+function _next_change(occ::_Occupancy, capacity, t)
+    i = Base.searchsortedfirst(occ.ends, nextfloat(Float64(t)))
+    released = i <= length(occ.ends) ? occ.ends[i] : Inf
+    return min(released, _next_break(capacity, t))
+end
+
 function _hold_duration(hc::HeldCapacity, ind, state)
     rng = stream(state.rng, ind.id, (:held_capacity, :hold))
     return _removal_duration(hc.hold, rng, ind, "`HeldCapacity`'s `hold`")
@@ -254,10 +262,11 @@ function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
     isempty(actions) && return nothing
     key = capacity_key(hc.intervention)
     stays = _held_stays(state, key)
+    moving = get(state.scratch, (:held_capacity_moving, key), nothing)
     already_used = filter(a -> _capacity_used(get(a.individual.state, key, nothing)), actions)
     candidates = filter(
         a -> !_capacity_used(get(a.individual.state, key, nothing)) &&
-            !haskey(stays, a.individual.id), actions
+            (!haskey(stays, a.individual.id) || a.individual.id == moving), actions
     )
     _repeat_use_passes(hc.intervention) &&
         admit_actions!(hc.intervention, state, already_used, admitter)
@@ -268,7 +277,10 @@ function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
         order = sortperm([hc.priority(a.individual, state) for a in group]; alg = MergeSort)
         for i in order
             action = group[i]
-            haskey(stays, action.individual.id) && continue
+            id = action.individual.id
+            previous = id == moving ? get(stays, id, nothing) : nothing
+            previous === nothing && haskey(stays, id) && continue
+            previous === nothing || delete!(stays, id)
             duration = min(
                 _hold_duration(hc, action.individual, state), held_for(hc.intervention, action)
             )
@@ -276,10 +288,15 @@ function admit_actions!(hc::HeldCapacity, state, actions, admitter = hc)
             places = _places(hc, resource)
             if !_fits_stay(places, occ, action.time, action.time + duration)
                 usage = (; occupancy = occ, duration, capacity = places)
+                refused = action
                 action = refused_action(hc.on_refusal, hc, usage, action)
-                action === nothing && continue
+                if action === nothing
+                    _note_refusal!(state, refused.time, _next_change(occ, places, refused.time))
+                    previous === nothing || (stays[id] = previous)
+                    continue
+                end
             end
-            stays[action.individual.id] = (resource, action.time, action.time + duration)
+            stays[id] = (resource, action.time, action.time + duration)
             admit_actions!(hc.intervention, state, [action], admitter)
         end
     end
@@ -334,6 +351,15 @@ function held_usage(
 end
 
 # ── Delegation of every other hook ────────────────────────────────────
+
+# A person's own place is not counted against the effect a late trace moves,
+# which `admit_actions!` reads from the person named here, and is given up only
+# once that effect is admitted.
+function _moving_effect(f, hc::HeldCapacity, ind, state)
+    key = capacity_key(hc.intervention)
+    haskey(_held_stays(state, key), ind.id) || return f()
+    return _with_scratch(f, state, (:held_capacity_moving, key), ind.id)
+end
 
 # An intervention that sets its own effect, as `Isolation` does, holds a place
 # for as long as that effect lasts; one that does not fit its place is undone,

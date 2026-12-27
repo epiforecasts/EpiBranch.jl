@@ -215,8 +215,31 @@ function _action_in_schedule(s::Scheduled, action, state)
     return action.time >= s.start_time && _active_at(s, action.time, state, action)
 end
 function admit_actions!(s::Scheduled, state, actions, admitter = s)
-    selected = filter(a -> isfinite(a.time) && _action_in_schedule(s, a, state), actions)
+    selected = filter(a -> isfinite(a.time) && _admitted_by_schedule(s, a, state), actions)
     return admit_actions!(s.intervention, state, selected, admitter)
+end
+
+# What a wrapper that turns an action down leaves for the caller that
+# proposed it: the span of days, from the first up to but not including the
+# second, for which an action for the same person would be turned down again.
+# [`Isolation`](@ref) reads it to leave a flag inside that span unproposed. A
+# wrapper that says nothing is taken to have refused that day alone.
+const _REFUSED_SPAN_KEY = :_refused_span
+function _note_refusal!(state, from, until)
+    hasproperty(state, :scratch) && (state.scratch[_REFUSED_SPAN_KEY] = (from, until))
+    return nothing
+end
+
+function _admitted_by_schedule(s::Scheduled, action, state)
+    _action_in_schedule(s, action, state) && return true
+    # Before `start_time` nothing is admitted, whatever else the schedule
+    # reads. After the window's end nothing is, ever again.
+    if action.time < s.start_time
+        _note_refusal!(state, -Inf, s.start_time)
+    elseif s.window !== nothing && action.time > s.window.stop
+        _note_refusal!(state, action.time, Inf)
+    end
+    return false
 end
 
 # Each candidate action already names the day its dose would fall on, so it
@@ -248,8 +271,12 @@ function admit_actions!(cc::CapacityConstrained, state, actions, admitter = cc)
             _capacity_used(get(action.individual.state, key, nothing)) && continue
             own = _for_resource(cc, group_key)
             if !_fits_budget(own, times, Float64[], action.time)
+                refused = action
                 action = refused_action(cc.on_refusal, own, times, action)
-                action === nothing && continue
+                if action === nothing
+                    _note_refusal!(state, _refused_span(cc, own, times, refused.time)...)
+                    continue
+                end
             end
             admit_actions!(cc.intervention, state, [_filing_use(cc, action)], admitter)
             _capacity_used(get(action.individual.state, key, nothing)) || continue

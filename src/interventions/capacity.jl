@@ -435,6 +435,22 @@ function refused_action(p::DeferRefused, cc::CapacityConstrained, times, action)
     return nothing
 end
 
+# The days a dose is refused for after `at` is refused: the whole period, as
+# a period's budget does not depend on the day in it, and every period after it
+# that the doses dated so far fill. Past the last dose every period has room
+# unless the budget itself is nothing, so the search ends there, short of the
+# truth rather than beyond it.
+function _refused_span(cc::CapacityConstrained, own, times, at)
+    isinf(cc.period) && return (-Inf, Inf)
+    from, start = _period_bounds(cc, at)
+    last_use = isempty(times) ? at : max(at, times[end])
+    while start <= last_use
+        _fits_budget(own, times, Float64[], start) && break
+        start += cc.period
+    end
+    return (from, start)
+end
+
 # The start and end of the period containing `at`, in the scope `unused_budget`
 # implies: `(0.0, Inf)`, a single period for the whole outbreak, when `period`
 # is infinite.
@@ -806,25 +822,38 @@ end
 # fit; a `HeldCapacity` also records the stay. An intervention that writes no
 # effect in `resolve_individual!` (a dose) goes through the action funnel.
 function resolve_individual!(w::_CapacityWrapper, ind, state)
-    _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
+    _with_scratch(state, (:trace_admitter, _innermost(w)), _admitter(w, state)) do
         resolve_individual!(w.intervention, ind, state)
     end
     resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state)
     return nothing
 end
 function on_late_trace!(w::_CapacityWrapper, ind, state)
-    before = standing_effect(w.intervention, ind)
-    _late_trace_or_keep!(
-        () -> _with_scratch(state, (:trace_admitter, _innermost(w)), w) do
-            on_late_trace!(w.intervention, ind, state)
-        end,
-        () -> resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state),
-        w, ind, state
-    )
-    # Most late traces leave the effect as it stood, with nothing to count again.
-    standing_effect(w.intervention, ind) === before || _refile_use!(w, ind, state)
+    _moving_effect(w, ind, state) do
+        before = standing_effect(w.intervention, ind)
+        _late_trace_or_keep!(
+            () -> _with_scratch(state, (:trace_admitter, _innermost(w)), _admitter(w, state)) do
+                on_late_trace!(w.intervention, ind, state)
+            end,
+            () -> resolves_under_capacity(w.intervention) && _ration_own_effect!(w, ind, state),
+            w, ind, state
+        )
+        # Most late traces leave the effect as it stood, with nothing to count again.
+        standing_effect(w.intervention, ind) === before || _refile_use!(w, ind, state)
+    end
     return nothing
 end
+
+# A `Scheduled` outside this wrapper that is already admitting stays the one
+# the actions are offered to: it checks the schedule and passes them on.
+function _admitter(w::_CapacityWrapper, state)
+    outer = get(state.scratch, (:trace_admitter, _innermost(w)), nothing)
+    return outer isa Scheduled ? outer : w
+end
+
+# What a wrapper that holds a place for the effect must know while a late trace
+# may move that effect: see `HeldCapacity`.
+_moving_effect(f, ::_CapacityWrapper, ind, state) = f()
 function reinstate_effect!(w::_CapacityWrapper, ind, state, effect)
     reinstate_effect!(w.intervention, ind, state, effect)
     _refile_use!(w, ind, state)
