@@ -106,34 +106,59 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         @test state.continuation.max_time == 3.4
     end
 
-    @testset "a placed infection is traced from the contact that happened" begin
-        tracing = ModelSpec(
+    @testset "every trace after a step comes from a contact that happened" begin
+        # Cases have their onset at infection and are traced with probability 1 after 0.1
+        # days, so the contacts on record give the trace time of everyone.
+        function expected(state)
+            people = individuals(state)
+            times = Dict{Int, Float64}()
+            for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                from == id && continue
+                t = max(people[from].infection_time, t) + 0.1
+                times[id] = min(get(times, id, Inf), t)
+            end
+            return [get(times, ind.id, Inf) for ind in people]
+        end
+        recorded(state) = [get(ind.state, :trace_time, Inf) for ind in individuals(state)]
+        spec(delay, action, others...) = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
             attributes = clinical_presentation(incubation_period = 0.0),
             progression = recover(6.0),
-            interventions = [
-                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
-            ]
+            interventions = [others..., ContactTracing(OnSymptomOnset(), 1.0, delay, action)]
         )
-        placed = 0
-        for seed in 1:20
-            state = simulate(tracing; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
-            before = Set(ind.id for ind in individuals(state) if is_infected(ind))
-            continue_with_infections!(
-                tracing, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
-            )
-            route = state.continuation.rts[1][2]
-            for ind in individuals(state)
-                is_infected(ind) && ind.id ∉ before || continue
-                placed += 1
-                @test ind.state[:trace_time] ≈ ind.infection_time + 0.1
-                @test ind.state[:traced]
-            end
-            for contacts in values(route.kept), c in contacts
-                @test c[2] <= 2.0
+        step!(model, state) = continue_with_infections!(
+            model, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+        )
+        for action in (FlagOnly(follow_up = 21.0), Quarantine(duration = Inf))
+            model = spec(Dirac(0.1), action)
+            for seed in 1:15
+                state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
+                step!(model, state)
+                @test all(c -> c[2] <= 2.0, Iterators.flatten(values(state.continuation.rts[1][2].kept)))
+                @test recorded(state) ≈ expected(state)
+                simulate(model, state; max_time = 3.0)
+                state.continuation === nothing || @test recorded(state) ≈ expected(state)
             end
         end
-        @test placed > 0
+        # With a random delay, a trace made by the pause stands and no other is moved before it.
+        # Every flagged case is isolated by the time of its trace.
+        model = spec(
+            Exponential(1.0), FlagOnly(follow_up = 21.0), Isolation(delay = 5.0, duration = Inf)
+        )
+        for seed in 1:120
+            state = simulate(model; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            state.continuation === nothing && continue
+            before = recorded(state)
+            continue_with_infections!(
+                model, state, Dict(:all => 2); max_time = 2.5, group = ind -> :all
+            )
+            after = recorded(state)
+            @test all(b <= 2.0 ? a == b : a > 2.0 for (a, b) in zip(after, before))
+            @test all(individuals(state)) do ind
+                t = max(ind.infection_time, get(ind.state, :trace_time, Inf))
+                !is_infected(ind) || isolation_time(ind) <= t
+            end
+        end
     end
 
     @testset "the level is the count over the summed hazard" begin

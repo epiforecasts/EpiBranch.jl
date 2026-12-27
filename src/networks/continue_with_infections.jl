@@ -470,6 +470,58 @@ function _people_exposed_later(process, route, peek, at_risk)
     return max(total - length(at_risk), 0)
 end
 
+# The step places its own infections, so contacts drawn for after the pause never
+# happen. Drop them, and withdraw the traces they left.
+_discard_contacts_after!(route, state, ivs, t0) = nothing
+function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0)
+    tracers = filter(traces_contacts, ivs)
+    discarded = Set{Int}()
+    for (from, contacts) in route.kept
+        gone = Set(c[1] for c in contacts if c[2] > t0)
+        isempty(gone) && continue
+        filter!(c -> c[2] <= t0, contacts)
+        _forget_offers!(individuals(state)[from], gone)
+        union!(discarded, gone)
+    end
+    isempty(tracers) && return nothing
+    happened = Dict(id => Tuple{Int, Float64}[] for id in discarded)
+    for (from, contacts) in route.kept, (id, time) in contacts
+        id in discarded && push!(happened[id], (from, time))
+    end
+    for id in sort!(collect(discarded))
+        ind = individuals(state)[id]
+        _retrace!(state, tracers, ind, sort!(happened[id]; by = last), t0)
+        is_settled(state, ind) && foreach(iv -> on_late_trace!(iv, ind, state), ivs)
+    end
+    return nothing
+end
+
+# Allow the contacts of `ind` with `ids` to be offered to tracing again.
+function _forget_offers!(ind, ids)
+    offered = get(ind.state, :_trace_offered, nothing)
+    offered === nothing || filter!(o -> !(o[2] in ids), offered)
+    return nothing
+end
+
+# Replace the traces of `ind` by those of the contacts that `happened`. A trace that had
+# reached them by the pause came from such a contact, and is left as it is. Otherwise no
+# trace had, so a new draw that would have is drawn again.
+function _retrace!(state, tracers, ind, happened, t0)
+    reached() = any(iv -> intervention_time(iv, ind) <= t0, tracers)
+    reached() && return nothing
+    for _ in 1:_MAX_RETRACES
+        foreach(iv -> reset!(iv, ind), tracers)
+        for (from, time) in happened
+            source = individuals(state)[from]
+            _forget_offers!(source, (ind.id,))
+            foreach(iv -> trace_contacts!(iv, state, source, [ind], [time]), tracers)
+        end
+        reached() || return nothing
+    end
+    throw(ArgumentError("no draw of the traces of person $(ind.id) falls after the pause at $t0"))
+end
+const _MAX_RETRACES = 10_000
+
 function _continue_step!(model, process, state::SimulationState, infections, t1, t0, group)
     original = state.continuation::_RaceContinuation
     w, route = original.rts[1]
@@ -507,11 +559,7 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
             )
         end
     end
-    if route isa _RecordedContacts
-        for contacts in values(route.kept)
-            filter!(c -> c[2] <= t0, contacts)
-        end
-    end
+    _discard_contacts_after!(route, state, all_ivs, t0)
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
@@ -598,15 +646,6 @@ function _continue_step!(model, process, state::SimulationState, infections, t1,
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
-        if route isa _RecordedContacts && any(traces_contacts, ivs)
-            source = individuals(state)[infector]
-            person = _realised!(state, target)
-            offered = get(source.state, :_trace_offered, nothing)
-            offered === nothing || filter!(o -> o[2] != target, offered)
-            for iv in Iterators.filter(traces_contacts, ivs)
-                reset!(iv, person)
-            end
-        end
         # As in an uninterrupted race, the contact is recorded and traced before the
         # case it infects settles. The window of that case then ends at its quarantine.
         if route isa _RecordedContacts

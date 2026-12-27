@@ -1,1 +1,1 @@
-`continue_with_infections!` on a mass-action model with contact tracing now traces each infection it places from the contact that happened.
+On a mass-action model with contact tracing, `continue_with_infections!` now keeps only traces that come from contacts that happened.
