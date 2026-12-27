@@ -867,6 +867,37 @@ function _sellke_race!(
     )
 end
 
+# Trace forward from a settled case and back to its infector, then forward again
+# from anyone a trace isolated or isolated earlier; those walks can move others
+# in turn. Without a tracer there is nothing to collect, and the list would cost
+# an allocation per settled case. `contacts` is typed so that the call is
+# specialised: a closure passed on unspecialised is put on the heap at every call.
+function _trace_case!(
+        state, ind, interventions, contacts::C, pos, tracing, tracing_source
+    ) where {C}
+    (tracing || tracing_source) || return nothing
+    moved = typeof(ind)[]
+    traced = _trace_from!(state, ind, interventions, contacts, pos, tracing, moved)
+    found = _trace_source!(state, ind, interventions, tracing_source)
+    found === nothing || push!(moved, found)
+    if !isempty(moved)
+        while !isempty(moved)
+            retraced = _trace_from!(
+                state, popfirst!(moved), interventions, contacts, pos, tracing, moved
+            )
+            if retraced !== nothing
+                traced = traced === nothing ? retraced : union!(traced, retraced)
+            end
+        end
+        # Those walks can reach `ind` before it counts as settled.
+        _each(interventions) do iv
+            on_late_trace!(iv, ind, state)
+            return nothing
+        end
+    end
+    return traced
+end
+
 function _sellke_race_typed!(
         state::SimulationState, members::AbstractVector{Int},
         rng::AbstractRNG, typed_interventions::Tuple, typed_transitions::Tuple;
@@ -1452,34 +1483,11 @@ function _sellke_race_typed!(
         self_proposing && (
             capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
         )
-        # `traced` is assigned once, from the `let`: the closure below captures
-        # it, and reassigning a captured variable boxes it on every settled case.
-        traced = let moved = typeof(ind)[]
-            traced = _trace_from!(
-                state, ind, typed_interventions, case_contacts, pos, tracing, moved
-            )
-            found = _trace_source!(state, ind, typed_interventions, tracing_source)
-            found === nothing || push!(moved, found)
-            # Trace forward again from anyone a trace isolated or isolated
-            # earlier; those walks can move others in turn.
-            if !isempty(moved)
-                while !isempty(moved)
-                    retraced = _trace_from!(
-                        state, popfirst!(moved), typed_interventions, case_contacts,
-                        pos, tracing, moved
-                    )
-                    if retraced !== nothing
-                        traced = traced === nothing ? retraced : union!(traced, retraced)
-                    end
-                end
-                # Those walks can reach `ind` before it counts as settled.
-                _each(typed_interventions) do iv
-                    on_late_trace!(iv, ind, state)
-                    return nothing
-                end
-            end
-            traced
-        end
+        # `traced` is assigned once: the closure below captures it, and
+        # reassigning a captured variable boxes it on every settled case.
+        traced = _trace_case!(
+            state, ind, typed_interventions, case_contacts, pos, tracing, tracing_source
+        )
         # A model with nothing in `acting` never calls `admit_actions!`
         # inside `_apply_case_actions!`. Installing the sink anyway, a
         # `Dict{Any, Any}` write and delete per settled case, would cost
