@@ -190,10 +190,12 @@ end
         @test any(ind -> !isempty(ind.episodes), individuals(state))
         # Every window closes within the limit, yet the second episode of a case
         # continues the stored stream of the first.
-        root = first(p for p in individuals(state) if is_infected(p) && p.parent_id == 0)
-        @test haskey(
-            state.rng.substreams,
-            hash((state.rng.seed, EpiBranch._stream_key(state.rng, root.id), (:mass_action, 1)))
+        reinfected = [p for p in individuals(state) if !isempty(p.episodes)]
+        @test all(
+            p -> haskey(
+                state.rng.substreams,
+                hash((state.rng.seed, EpiBranch._stream_key(state.rng, p.id), (:mass_action, 1)))
+            ), reinfected
         )
     end
 
@@ -220,7 +222,7 @@ end
                 [
                     (p.id, p.infection_time) for p in people
                         if is_infected(p) && p.state[:age] == root.state[:age] &&
-                            p.infection_time < cut
+                        p.infection_time < cut
                 ]
             )
         end
