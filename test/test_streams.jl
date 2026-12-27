@@ -178,6 +178,25 @@ end
         @test any(kept(paused, p.id) for p in paused.individuals if is_infected(p))
     end
 
+    @testset "a case that can be reinfected keeps its mass-action stream across episodes" begin
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 5.0, population_size = 30);
+            progression = [
+                Transition(:recovered; from = :infection, delay = 1.0),
+                Transition(:susceptible_again; from = :recovered, delay = 0.5),
+            ]
+        )
+        state = simulate(spec; n_initial = 1, max_time = 50.0, rng = CommonRandomNumbers(1))
+        @test any(ind -> !isempty(ind.episodes), individuals(state))
+        # Every window closes within the limit, yet the second episode of a case
+        # continues the stored stream instead of repeating the first.
+        root = first(p for p in individuals(state) if is_infected(p) && p.parent_id == 0)
+        @test haskey(
+            state.rng.substreams,
+            hash((state.rng.seed, EpiBranch._stream_key(state.rng, root.id), (:mass_action, 1)))
+        )
+    end
+
     @testset "a case's contacts with its own group do not move when the rate to the other does" begin
         function contacts_in_own_group(rate_to_other)
             spec = ModelSpec(
