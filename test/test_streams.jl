@@ -185,10 +185,9 @@ end
                 attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
                 interventions = [Isolation(delay = 1.0, duration = Inf)]
             )
-            people = simulate(
+            return simulate(
                 spec; n_initial = 1, max_time = 30.0, rng = CommonRandomNumbers(8)
             ).individuals
-            return people
         end
         # Until the first member of the other group is infected, in either run,
         # the same members of the case's own group are infected at the same times.

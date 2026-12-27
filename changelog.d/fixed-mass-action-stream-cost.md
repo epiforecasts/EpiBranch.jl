@@ -1,1 +1,1 @@
-Under `CommonRandomNumbers`, a mass-action route no longer stores a generator for each case and group whose contact window closes. Only a window cut at the time limit keeps one, to continue from on resume. A run on a `MixingProcess` with many groups takes about half the time and allocates less.
+Under `CommonRandomNumbers`, a mass-action route stores a generator for a case and group only when the window is cut at the time limit, which makes runs with many groups faster.

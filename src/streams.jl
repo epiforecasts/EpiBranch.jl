@@ -94,9 +94,8 @@ end
 """
     unkept_stream(rng, id, purpose) -> AbstractRNG
 
-As [`stream`](@ref), but for a draw made once and never continued. The
-generator starts where `stream`'s would, and the run keeps no place for it, so
-asking again repeats the draws instead of carrying on.
+As [`stream`](@ref), but the generator is not stored, so asking again
+repeats the draws.
 """
 unkept_stream(rng::Random.AbstractRNG, id, purpose) = rng
 unkept_stream(c::CommonRandomNumbers, id, purpose) =

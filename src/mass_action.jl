@@ -157,9 +157,6 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
         # cut at the time limit the same draw as the full run.
         capped && (m.cut[a, b] = true)
         window > 0 || continue
-        # A window that closes is drawn once, so its generator is not kept. One
-        # that never closes is cut at the time limit (`capped`) and redrawn on
-        # resume, so it carries on from its stored place.
         key = (:mass_action, b)
         rng = capped || isinf(close_t) ? stream(state.rng, infector_id, key) :
             unkept_stream(state.rng, infector_id, key)
