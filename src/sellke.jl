@@ -1681,9 +1681,8 @@ function _trace_and_act!(run, cand)
             retraced = _trace_from!(
                 state, found, run.interventions, run.case_contacts, pos, plan.tracing
             )
-            # That walk can reach `ind`, whose interventions were resolved
-            # before it and who does not count as settled until this round
-            # ends.
+            # The walk can reach `ind`. Their interventions were resolved
+            # before it, but they are not settled until this round ends.
             _each(run.interventions) do iv
                 on_late_trace!(iv, ind, state)
                 return nothing
