@@ -142,6 +142,80 @@ end
         @test shared > 30
     end
 
+    @testset "an unkept stream starts where a kept one does and stores nothing" begin
+        c = CommonRandomNumbers(4)
+        fresh = EpiBranch.unkept_stream(c, (1, 2), :x)
+        @test isempty(c.substreams)
+        @test rand(fresh, 3) == rand(EpiBranch.stream(c, (1, 2), :x), 3)
+        r = Xoshiro(1)
+        @test EpiBranch.unkept_stream(r, 1, :x) === r
+    end
+
+    @testset "only a window that never closes keeps its mass-action stream" begin
+        kept(state, id) = haskey(
+            state.rng.substreams,
+            hash((state.rng.seed, EpiBranch._stream_key(state.rng, id), (:mass_action, 1)))
+        )
+        process = HomogeneousProcess(transmission_rate = 0.6, population_size = 100)
+        attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5))
+        open_window = simulate(
+            ModelSpec(process; attributes); n_initial = 3, max_time = 5.0,
+            rng = CommonRandomNumbers(2)
+        )
+        parents = unique(p.parent_id for p in open_window.individuals if is_infected(p) && p.parent_id > 0)
+        @test !isempty(parents) && all(kept(open_window, id) for id in parents)
+        spec = ModelSpec(
+            process;
+            attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+            interventions = [Isolation(delay = 2.0, duration = Inf)]
+        )
+        closing = simulate(spec; n_initial = 3, max_time = 40.0, rng = CommonRandomNumbers(2))
+        @test count(is_infected, closing.individuals) > 3
+        @test !any(kept(closing, p.id) for p in closing.individuals if is_infected(p))
+    end
+
+    @testset "a case's contacts with its own group do not move when the rate to the other does" begin
+        function contacts_in_own_group(rate_to_other)
+            spec = ModelSpec(
+                MixingProcess(;
+                    population = Population([60, 60]; groups = ["a", "b"]),
+                    mixing_by = (:age,),
+                    mixing = FrequencyDependent([4.0 rate_to_other; rate_to_other 4.0])
+                );
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = [Isolation(delay = 1.0, duration = Inf)]
+            )
+            people = simulate(
+                spec; n_initial = 1, max_time = 30.0, rng = CommonRandomNumbers(8)
+            ).individuals
+            return people
+        end
+        # Until the first member of the other group is infected, in either run,
+        # the same members of the case's own group are infected at the same times.
+        function own_group_before_other(people, cut)
+            root = only(p for p in people if is_infected(p) && p.parent_id == 0)
+            return sort!(
+                [
+                    (p.id, p.infection_time) for p in people
+                        if is_infected(p) && p.state[:age] == root.state[:age] &&
+                            p.infection_time < cut
+                ]
+            )
+        end
+        function first_other(people)
+            root = only(p for p in people if is_infected(p) && p.parent_id == 0)
+            return minimum(
+                p.infection_time for p in people
+                    if is_infected(p) && p.state[:age] != root.state[:age]
+            )
+        end
+        low, high = contacts_in_own_group(0.02), contacts_in_own_group(0.1)
+        cut = min(first_other(low), first_other(high))
+        shared = own_group_before_other(low, cut)
+        @test length(shared) > 3
+        @test shared == own_group_before_other(high, cut)
+    end
+
     @testset "contacts sampled in time order follow each pair's own rate" begin
         # Fifty members over a window of 2.0. Odd ids meet the case at rate
         # 0.3 and even ids at half that, so each is contacted with

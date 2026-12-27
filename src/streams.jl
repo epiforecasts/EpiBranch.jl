@@ -91,6 +91,17 @@ function stream(c::CommonRandomNumbers, id, purpose)
     return get!(() -> _seeded_xoshiro(h), c.substreams, h)
 end
 
+"""
+    unkept_stream(rng, id, purpose) -> AbstractRNG
+
+As [`stream`](@ref), but for a draw made once and never continued. The
+generator starts where `stream`'s would, and the run keeps no place for it, so
+asking again repeats the draws instead of carrying on.
+"""
+unkept_stream(rng::Random.AbstractRNG, id, purpose) = rng
+unkept_stream(c::CommonRandomNumbers, id, purpose) =
+    _seeded_xoshiro(hash((c.seed, _stream_key(c, id), purpose)))
+
 # `Xoshiro(seed)` passes the seed through SHA-256, which costs more than the
 # rest of a draw for a person or pair. SplitMix64 expands the already hashed
 # seed into the four words of state instead, as the Xoshiro authors recommend.
