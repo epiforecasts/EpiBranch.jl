@@ -172,6 +172,10 @@ end
         closing = simulate(spec; n_initial = 3, max_time = 40.0, rng = CommonRandomNumbers(2))
         @test count(is_infected, closing.individuals) > 3
         @test !any(kept(closing, p.id) for p in closing.individuals if is_infected(p))
+        # A window that closes after the time limit can be redrawn on resume,
+        # so it keeps its stream.
+        paused = simulate(spec; n_initial = 3, max_time = 3.0, rng = CommonRandomNumbers(2))
+        @test any(kept(paused, p.id) for p in paused.individuals if is_infected(p))
     end
 
     @testset "a case's contacts with its own group do not move when the rate to the other does" begin

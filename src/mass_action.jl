@@ -140,7 +140,17 @@ function route_pair_kernel(m::MassAction, infector_id, target_id, state)
     return _CalendarScaledKernel(kernel, m.calendar, opening)
 end
 
-function propose_along(m::MassAction, infector_id, state, open_t, close_t, capped, traits)
+propose_along(m::MassAction, infector_id, state, open_t, close_t, capped, traits) =
+    _propose_own(m, infector_id, state, open_t, close_t, capped, traits, true)
+
+# What the race asks of a route that proposes its own contacts. `kept` is
+# whether the window can be asked for again, because it reaches past the time
+# limit or is a redraw after a pause; a stream is stored only then. Another
+# route just proposes.
+_propose_own(route, infector_id, state, open_t, close_t, capped, traits, kept) =
+    propose_along(route, infector_id, state, open_t, close_t, capped, traits)
+
+function _propose_own(m::MassAction, infector_id, state, open_t, close_t, capped, traits, kept)
     infector = individuals(state)[infector_id]
     a = m.group_of[infector_id]
     window = close_t - open_t
@@ -158,7 +168,7 @@ function propose_along(m::MassAction, infector_id, state, open_t, close_t, cappe
         capped && (m.cut[a, b] = true)
         window > 0 || continue
         key = (:mass_action, b)
-        rng = capped || isinf(close_t) ? stream(state.rng, infector_id, key) :
+        rng = kept || capped || isinf(close_t) ? stream(state.rng, infector_id, key) :
             unkept_stream(state.rng, infector_id, key)
         _sample_contacts!(
             contacts, state, group, r, bound, traits, open_t, window, m.calendar, rng
@@ -188,8 +198,8 @@ resumable_route(r::_RecordedContacts) = resumable_route(r.route)
 resume_route!(r::_RecordedContacts, race, ri, old_max_time, traits) =
     resume_route!(r.route, race, ri, old_max_time, traits, r)
 
-function propose_along(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits)
-    contacts = propose_along(r.route, infector_id, state, open_t, close_t, capped, traits)
+function _propose_own(r::_RecordedContacts, infector_id, state, open_t, close_t, capped, traits, kept)
+    contacts = _propose_own(r.route, infector_id, state, open_t, close_t, capped, traits, kept)
     append!(get!(r.kept, infector_id, valtype(r.kept)()), contacts)
     return contacts
 end
