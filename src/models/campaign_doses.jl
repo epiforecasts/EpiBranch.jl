@@ -113,11 +113,9 @@ const _CAMPAIGN_SUPPORT = "a GroupVaccination, alone or under Scheduled (a " *
     "with a shared or `PerGroup` budget and `on_refusal = DropRefused()`)"
 
 function _refuse_campaign(engine, what, reason = "")
-    throw(
-        ArgumentError(
-            "$engine cannot apply $what$reason: it reads only $_CAMPAIGN_SUPPORT. " *
-                "To run this intervention, use `simulate` on a model of individuals"
-        )
+    return _refuse(
+        "$engine cannot apply $what$reason: it reads only $_CAMPAIGN_SUPPORT. " *
+            "To run this intervention, use `simulate` on a model of individuals"
     )
 end
 
@@ -182,52 +180,38 @@ function _campaign(iv::AbstractIntervention, window, budget; engine = "the count
     dosing = _count_dosing(leaf)
     dosing === nothing && _refuse_campaign(engine, nameof(typeof(leaf)))
     name = nameof(typeof(leaf))
-    budget === nothing && throw(
-        ArgumentError(
-            "$engine needs $name wrapped in CapacityConstrained: " *
-                "without a dose budget there is no number of doses to give"
-        )
+    budget === nothing && _refuse(
+        "$engine needs $name wrapped in CapacityConstrained: " *
+            "without a dose budget there is no number of doses to give"
     )
-    dosing.group_key === :type || throw(
-        ArgumentError(
-            "$engine applies $name to the types, so it needs " *
-                "group_key = :type, not :$(dosing.group_key)"
-        )
+    dosing.group_key === :type || _refuse(
+        "$engine applies $name to the types, so it needs " *
+            "group_key = :type, not :$(dosing.group_key)"
     )
-    dosing.leaky_efficacy isa Real || throw(
-        ArgumentError(
-            "$engine needs a numeric leaky_efficacy for $name, " *
-                "not $(typeof(dosing.leaky_efficacy))"
-        )
+    dosing.leaky_efficacy isa Real || _refuse(
+        "$engine needs a numeric leaky_efficacy for $name, " *
+            "not $(typeof(dosing.leaky_efficacy))"
     )
-    dosing.coverage isa Real && 0 <= dosing.coverage <= 1 || throw(
-        ArgumentError(
-            "$engine needs a coverage between 0 and 1 for $name, " *
-                "not $(dosing.coverage)"
-        )
+    dosing.coverage isa Real && 0 <= dosing.coverage <= 1 || _refuse(
+        "$engine needs a coverage between 0 and 1 for $name, " *
+            "not $(dosing.coverage)"
     )
     for (what, value, none) in (
             (:dose_delay, dosing.dose_delay, 0),
             (:delay_to_immunity, dosing.delay_to_immunity, 0), (:leaky_waning, dosing.waning, nothing),
         )
-        value === none || (value isa Real && none isa Real && value == none) || throw(
-            ArgumentError(
-                "$engine cannot apply $(nameof(typeof(leaf))) with $what = " *
-                    "$value: a dose protects at once, with probability leaky_efficacy"
-            )
+        value === none || (value isa Real && none isa Real && value == none) || _refuse(
+            "$engine cannot apply $(nameof(typeof(leaf))) with $what = " *
+                "$value: a dose protects at once, with probability leaky_efficacy"
         )
     end
-    _protection_ends(leaf) && throw(
-        ArgumentError(
-            "$engine cannot apply $name with an all_or_nothing_duration: " *
-                "a dose protects at once and for good"
-        )
+    _protection_ends(leaf) && _refuse(
+        "$engine cannot apply $name with an all_or_nothing_duration: " *
+            "a dose protects at once and for good"
     )
-    _blocks_onward(leaf) && throw(
-        ArgumentError(
-            "$engine cannot apply $name with an infectiousness_efficacy: " *
-                "a dose acts on susceptibility alone"
-        )
+    _blocks_onward(leaf) && _refuse(
+        "$engine cannot apply $name with an infectiousness_efficacy: " *
+            "a dose acts on susceptibility alone"
     )
     return _Campaign(
         Float64(dosing.leaky_efficacy), window, budget, _dosing_rule(leaf), after,
