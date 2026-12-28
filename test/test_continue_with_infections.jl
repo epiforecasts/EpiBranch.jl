@@ -2397,6 +2397,32 @@ end
         @test steps > 100
     end
 
+    @testset "a run without an end keeps the contacts of a window without an end" begin
+        # Without recovery a case meets everyone at the rate of the model, so each of the
+        # others traces them 0.1 days after a contact that takes a mean of `n / rate` days.
+        endless = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 6);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), RecordOnly())]
+        )
+        traced_at(state, ids) = [individuals(state)[id].state[:trace_time] for id in ids]
+        whole, stepped = Float64[], Float64[]
+        for seed in 1:1000
+            state = simulate(endless; n_initial = 5, max_time = 0.3, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            old = [i.id for i in individuals(state) if is_infected(i)]
+            run_on = simulate(endless, copy(state); max_time = Inf)
+            append!(whole, traced_at(run_on, old))
+            continue_with_infections!(
+                endless, state, Dict(:all => 1); max_time = 0.6, group = Returns(:all)
+            )
+            simulate(endless, state; max_time = Inf)
+            append!(stepped, traced_at(state, old))
+        end
+        @test length(stepped) > 1000
+        @test mean(stepped) < 1.3 * mean(whole)
+    end
+
     @testset "infections are given under source tracing with a capacity" begin
         source = SourceTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf))
         for limited in (
