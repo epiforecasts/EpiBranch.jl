@@ -2279,12 +2279,12 @@ end
         total(results) = reduce((a, b) -> a .+ b, results)
 
         # Protection that begins within the step, known before it.
-        model = few(ProtectedFrom(1.0))
+        shielded = few(ProtectedFrom(1.0))
         met, expected, spread = total(
             map(1:1000) do seed
-                state = simulate(model; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
+                state = simulate(shielded; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 2.0, group = Returns(:all)
+                    shielded, state, Dict(:all => 0); max_time = 2.0, group = Returns(:all)
                 )
                 contacts_after(state, ind -> is_immune(ind) ? 1.0 : Inf, 2.0)
             end
@@ -2293,15 +2293,15 @@ end
 
         # Protection that makes a draw fail. The failed contact itself is certain. It is the
         # first one with its person, before the step has infected anyone. Count the others.
-        model = few(Shield())
+        shielded = few(Shield())
         failed = 0
         met, expected, spread = total(
             map(1:2500) do seed
-                state = simulate(model; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
+                state = simulate(shielded; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
                 before = state.cumulative_cases
                 empty!(offers)
                 continue_with_infections!(
-                    model, state, Dict(:all => 1); max_time = 1.0, group = Returns(:all)
+                    shielded, state, Dict(:all => 1); max_time = 1.0, group = Returns(:all)
                 )
                 first_of = Dict{Int, Int}()
                 for (cases, from, id) in offers
