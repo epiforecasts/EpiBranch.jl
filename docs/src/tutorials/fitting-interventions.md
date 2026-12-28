@@ -34,7 +34,7 @@ ll = loglikelihood(ChainSizes([1, 1, 2, 1, 3, 1, 1, 5, 1, 2]), true_model;
 println("Log-likelihood under isolation: $(round(ll, digits=2))")
 ```
 
-`n_runs` is the number of simulated chains used to estimate the likelihood: more simulations give a less noisy estimate and take longer. The result is a Monte Carlo estimate. It changes slightly from run to run unless you fix `rng`. `max_cases` stops a simulated chain at 100 cases; a chain that reaches the cap counts as "at least 100 cases". The same model can be passed to both `simulate` and `loglikelihood`: the model you fit is the model you simulate.
+`n_runs` is the number of simulated chains used to estimate the likelihood: more simulations give a less noisy estimate and take longer. The result is a Monte Carlo estimate. It changes slightly from run to run unless you fix `rng`. `max_cases` stops a simulated chain at 100 cases; a chain that reaches the cap counts as "at least 100 cases". You can pass the same model to both `simulate` and `loglikelihood`.
 
 The data below are 100 chains simulated under this model with R = 2.0. Each simulated outbreak stops at 50 cases.
 
