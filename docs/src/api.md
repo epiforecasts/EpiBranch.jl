@@ -700,7 +700,7 @@ DensityDependent
 ## Default placeholders
 
 The values shown as defaults in signatures when a setting is left out, such as
-`max_cases = NoCases()`.
+`max_cases = NoCases()`, which means the same as `max_cases = nothing`.
 
 ```@docs
 NoAttributes
@@ -781,6 +781,8 @@ EpiBranch.process
 EpiBranch.n_types
 EpiBranch.FixedPopulationProcess
 EpiBranch.process_window
+EpiBranch.InfectiousWindow
+EpiBranch.resolved_from
 EpiBranch.honours_termination_controls
 EpiBranch.supports_initial_cases
 EpiBranch.host_count
@@ -826,10 +828,15 @@ EpiBranch.initialise_individual!
 EpiBranch.initialise_episode!
 EpiBranch.resolve_individual!
 EpiBranch.on_infection_settled!
+EpiBranch.on_late_trace!
+EpiBranch.standing_effect
+EpiBranch.reinstate_effect!
 EpiBranch.trace_contacts!
 EpiBranch.admit_actions!
 EpiBranch.admit_trace_actions!
 EpiBranch.is_ring_hop
+EpiBranch.walk_origin
+EpiBranch.walk_hops
 EpiBranch.traces_contacts
 EpiBranch.traces_source
 EpiBranch.removes_source

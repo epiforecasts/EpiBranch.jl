@@ -99,6 +99,9 @@ many people each case infects](@ref).
 | `has_competing_risk(iv)` | When the race is set up | Nothing | `Bool`: whether the intervention can supply a `competing_risk`, so the race keeps fallback proposals for a blocked contact. The default is `true` for a type with a `competing_risk` method of its own, which includes every wrapper |
 | `infectious_removal_time(iv, individual)` | Every built-in model: when a case's infectious period is closed | A person | The time this intervention removes them from onward transmission (default `Inf`) |
 | `on_infection_settled!(iv, individual, state, rng)` | Every built-in model: once a case's infection time is fixed, before its onset or clinical transitions read it | The case, and the random number generator to use | `nothing`; sets values on the case (default: does nothing) |
+| `on_late_trace!(iv, individual, state)` | Every built-in model: for each contact a case offers to tracing whose own infection is already settled, because they were infected before that case, for the infector a case is traced back to, and for the case itself when that infector's contacts are then traced. Called even when the trace did not reach them | The person | `nothing`; acts on what the trace recorded, as `Isolation` does for a flag (default: does nothing) |
+| `standing_effect(iv, individual)` | `Scheduled` and the capacity wrappers: before a late trace is passed on | The person | The effect in force, as a value `reinstate_effect!` can put back, or `nothing` (default). Without it these wrappers pass on no late trace for a person whose effect already stands |
+| `reinstate_effect!(iv, individual, state, effect)` | `Scheduled` and the capacity wrappers: after refusing the effect a late trace moved | The person and what `standing_effect` returned | `nothing`; puts that effect back (default: does nothing) |
 | `risk_applies(iv, route)` | Every built-in model choosing the risks for a route or infectiousness window | The route's `RouteWindow`, or `nothing` for an introduction from outside | `Bool`; default `true` |
 | `standing_block(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false` |
 | `may_lapse(iv)` | Fixed-population models deciding whether a certain block ends a pair's contacts for good | Nothing | `Bool`; default `false`. A wrapper that can lift a block, such as a seasonal closure, returns `true`; `Scheduled` does and the rest of the wrappers forward it |
@@ -353,7 +356,7 @@ contact tracing passes through an already-infected neighbour, it calls the
 `trace_contacts!` of every intervention from that neighbour, and
 [`EpiBranch.is_ring_hop`](@ref)`(infector)` is `true` there: a tracer that
 starts a trace from each eligible case reads it to trace from the neighbour as
-a ring member only. To have [`Isolation`](@ref) isolate a traced contact when
+a ring member only. [`EpiBranch.walk_origin`](@ref)`(infector)` gives the case whose walk is running, and [`EpiBranch.walk_hops`](@ref)`(member)` gives the number of hops from that case to the member. To have [`Isolation`](@ref) isolate a traced contact when
 symptoms begin, as `FlagOnly` does, call
 [`EpiBranch.flag_for_isolation!`](@ref)`(contact, time)`.
 

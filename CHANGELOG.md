@@ -589,4 +589,5 @@ in one Julia package with a shared simulation engine. It provides:
   simulator is its exact generative model.
 - Containment probability and scenario sweeps for comparing interventions.
 
+[0.2.0]: https://github.com/epiforecasts/EpiBranch.jl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/epiforecasts/EpiBranch.jl/releases/tag/v0.1.0

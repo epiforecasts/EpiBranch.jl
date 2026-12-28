@@ -607,7 +607,7 @@ end
 function _route_close(ind, w::RouteWindow, interventions)
     route_interventions = filter(iv -> risk_applies(iv, w), interventions)
     return _route_close(
-        ind, _time_keys(w.until), removed_by_interventions(w), route_interventions
+        ind, _time_keys(w.window.until), removed_by_interventions(w), route_interventions
     )
 end
 
@@ -723,19 +723,20 @@ end
 # unspecialised is put on the heap at every call, which is every settled case.
 function _trace_from!(
         state, infector, interventions, contacts::C, pos,
-        tracing = any(traces_contacts, interventions)
+        tracing = any(traces_contacts, interventions), moved = nothing
     ) where {C}
     contacts === nothing && return nothing
     tracing || return nothing
-    return _walk_ring!(state, infector, interventions, contacts, pos)
+    return _walk_ring!(state, infector, interventions, contacts, pos, moved)
 end
 
 # The walk itself, which reports the members it offered to tracing. A ring
 # wider than one hop reaches people the settled case does not neighbour, and
 # the action layer has to be offered those too; which of them a tracing policy
 # actually reached is its own business, and the layer reads that from them.
+# A settled member whose isolation the trace moves earlier is added to `moved`.
 function _walk_ring!(
-        state, infector, interventions, contacts::C, pos
+        state, infector, interventions, contacts::C, pos, moved = nothing
     ) where {C}
     visited = Set{Int}((infector.id,))
     # Concrete element types keep the `trace_contacts!` calls below statically
@@ -770,6 +771,7 @@ function _walk_ring!(
             src.state[:_ring_hop] = true
             src.state[:_walk_origin] = infector.id
         end
+        isolated_from = moved === nothing ? nothing : map(_recorded_isolation_time, pending)
         for iv in interventions
             if timed
                 trace_contacts!(iv, state, src, pending, not_before)
@@ -780,6 +782,20 @@ function _walk_ring!(
         if hopped
             delete!(src.state, :_ring_hop)
             delete!(src.state, :_walk_origin)
+        end
+        # A contact infected before `src` has settled already, and its
+        # interventions were resolved without this trace.
+        for ind in pending
+            is_settled(state, ind) || continue
+            for iv in interventions
+                on_late_trace!(iv, ind, state)
+            end
+        end
+        if moved !== nothing
+            for (ind, from) in zip(pending, isolated_from)
+                is_settled(state, ind) && _recorded_isolation_time(ind) < from &&
+                    push!(moved, ind)
+            end
         end
         for ind in pending
             push!(visited, ind.id)
@@ -851,6 +867,37 @@ function _sellke_race!(
     )
 end
 
+# Trace forward from a settled case and back to its infector, then forward again
+# from anyone a trace isolated or isolated earlier; those walks can move others
+# in turn. Without a tracer there is nothing to collect, and building the list
+# would allocate for every settled case. `contacts` is typed to specialise the
+# call, because an unspecialised closure argument is heap-allocated on every call.
+function _trace_case!(
+        state, ind, interventions, contacts::C, pos, tracing, tracing_source
+    ) where {C}
+    (tracing || tracing_source) || return nothing
+    moved = typeof(ind)[]
+    traced = _trace_from!(state, ind, interventions, contacts, pos, tracing, moved)
+    found = _trace_source!(state, ind, interventions, tracing_source)
+    found === nothing || push!(moved, found)
+    if !isempty(moved)
+        while !isempty(moved)
+            retraced = _trace_from!(
+                state, popfirst!(moved), interventions, contacts, pos, tracing, moved
+            )
+            if retraced !== nothing
+                traced = traced === nothing ? retraced : union!(traced, retraced)
+            end
+        end
+        # Those walks can reach `ind` before it counts as settled.
+        _each(interventions) do iv
+            on_late_trace!(iv, ind, state)
+            return nothing
+        end
+    end
+    return traced
+end
+
 function _sellke_race_typed!(
         state::SimulationState, members::AbstractVector{Int},
         rng::AbstractRNG, typed_interventions::Tuple, typed_transitions::Tuple;
@@ -919,7 +966,7 @@ function _sellke_race_typed!(
     ]
     route_applies = [Bool[risk_applies(iv, w) for iv in typed_interventions] for (w, _) in rts]
     close_keys = map(
-        ((w, _),) -> Symbol[_time_keys(w.until)...], rts
+        ((w, _),) -> Symbol[_time_keys(w.window.until)...], rts
     )
     removable = map(((w, _),) -> removed_by_interventions(w), rts)
 
@@ -1436,27 +1483,11 @@ function _sellke_race_typed!(
         self_proposing && (
             capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
         )
-        # `traced` is assigned once, from the `let`: the closure below captures
-        # it, and reassigning a captured variable boxes it on every settled case.
-        traced = let traced = _trace_from!(
-                state, ind, typed_interventions, case_contacts, pos, tracing
-            )
-            found = _trace_source!(state, ind, typed_interventions, tracing_source)
-            # An infector isolated by being traced back becomes eligible for
-            # forward tracing under a rule such as `OnIsolation()` only now. The
-            # walk made when it settled could not see that.
-            if found !== nothing
-                retraced = _trace_from!(
-                    state, found, typed_interventions, case_contacts, pos, tracing
-                )
-                # The action pass picks its candidates from the traced set,
-                # which must therefore include contacts reached from the infector.
-                if retraced !== nothing
-                    traced = traced === nothing ? retraced : union!(traced, retraced)
-                end
-            end
-            traced
-        end
+        # `traced` is assigned once because the closure below captures it, and
+        # reassigning a captured variable boxes it on every settled case.
+        traced = _trace_case!(
+            state, ind, typed_interventions, case_contacts, pos, tracing, tracing_source
+        )
         # A model with nothing in `acting` never calls `admit_actions!`
         # inside `_apply_case_actions!`. Installing the sink anyway, a
         # `Dict{Any, Any}` write and delete per settled case, would cost
@@ -1654,7 +1685,7 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         if proposes_own_contacts(route_targets)
             _propose_along!(
                 route_targets, race, infector_id, opening_id, open_t,
-                opening.close_t, traits, false, ri
+                opening.close_t, traits, false, ri, true
             )
         else
             _propose_after!(
@@ -1843,6 +1874,7 @@ _logs_blocked(members, source, ind) = true
 # algorithm). `randperm(rng, N)` would allocate the whole population to seed a
 # few cases in it.
 function _distinct_draw(rng::AbstractRNG, N::Integer, n::Integer)
+    rng = stream(rng, :seeds, :initial_cases)
     chosen = Set{Int}()
     sizehint!(chosen, n)
     for j in (N - n + 1):N
@@ -2128,6 +2160,20 @@ function _pending_beyond(route_targets, race)
     return pending_beyond(route_targets, race.state, race.reinfects)
 end
 
+# Trace the contacts in `fresh` from their infector. They were drawn after the infector settled.
+function _trace_contacts_of!(state, interventions, pos, route, infector_id, fresh)
+    recorded = _recorded_contacts(route)
+    recorded === nothing && return nothing
+    any(traces_contacts, interventions) || return nothing
+    drawn = collect(fresh)
+    isempty(drawn) && return nothing
+    _walk_ring!(
+        state, individuals(state)[infector_id], interventions,
+        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos
+    )
+    return nothing
+end
+
 # Propose the infections one case's window on one route leads to. The default
 # asks the route for every susceptible target and its pair kernel, and draws one
 # contact per pair, keeping those inside the window. A route that finds its own
@@ -2137,7 +2183,8 @@ end
 # the processed/reinfects bookkeeping that every other route gets through
 # `_propose!` below.
 function _propose_along!(
-        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri
+        route_targets::R, race, infector_id, opening_id, open_t, close_t, traits, live, ri,
+        retrace = false
     ) where {R}
     if proposes_own_contacts(route_targets)
         live && throw(
@@ -2149,9 +2196,14 @@ function _propose_along!(
         window = close_t - open_t
         capped = !isfinite(window) && isfinite(race.max_time)
         capped && (close_t = nextfloat(race.max_time))
-        for (target_id, t) in propose_along(
-                route_targets, infector_id, race.state, open_t, close_t, capped, traits
-            )
+        proposed = _propose_own(
+            route_targets, infector_id, race.state, open_t, close_t, capped, traits,
+            retrace || race.reinfects || close_t > race.max_time
+        )
+        retrace && _trace_contacts_of!(
+            race.state, race.interventions, race.pos, route_targets, infector_id, proposed
+        )
+        for (target_id, t) in proposed
             _propose_contact!(race, target_id, infector_id, opening_id, t)
         end
         return nothing

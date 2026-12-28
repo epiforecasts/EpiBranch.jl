@@ -215,8 +215,27 @@ function _action_in_schedule(s::Scheduled, action, state)
     return action.time >= s.start_time && _active_at(s, action.time, state, action)
 end
 function admit_actions!(s::Scheduled, state, actions, admitter = s)
-    selected = filter(a -> isfinite(a.time) && _action_in_schedule(s, a, state), actions)
+    selected = filter(a -> isfinite(a.time) && _admitted_by_schedule(s, a, state), actions)
     return admit_actions!(s.intervention, state, selected, admitter)
+end
+
+# A wrapper that turns an action down notes the span of days, from the first up
+# to but not including the second, for which it would refuse again. A wrapper
+# that notes nothing is taken to have refused that day alone.
+const _REFUSED_SPAN_KEY = :_refused_span
+function _note_refusal!(state, from, until)
+    hasproperty(state, :scratch) && (state.scratch[_REFUSED_SPAN_KEY] = (from, until))
+    return nothing
+end
+
+function _admitted_by_schedule(s::Scheduled, action, state)
+    _action_in_schedule(s, action, state) && return true
+    if action.time < s.start_time
+        _note_refusal!(state, -Inf, s.start_time)
+    elseif s.window !== nothing && action.time > s.window.stop
+        _note_refusal!(state, action.time, Inf)
+    end
+    return false
 end
 
 # Each candidate action already names the day its dose would fall on, so it
@@ -248,8 +267,12 @@ function admit_actions!(cc::CapacityConstrained, state, actions, admitter = cc)
             _capacity_used(get(action.individual.state, key, nothing)) && continue
             own = _for_resource(cc, group_key)
             if !_fits_budget(own, times, Float64[], action.time)
+                refused = action
                 action = refused_action(cc.on_refusal, own, times, action)
-                action === nothing && continue
+                if action === nothing
+                    _note_refusal!(state, _refused_span(cc, own, times, refused.time)...)
+                    continue
+                end
             end
             admit_actions!(cc.intervention, state, [_filing_use(cc, action)], admitter)
             _capacity_used(get(action.individual.state, key, nothing)) || continue
@@ -382,7 +405,9 @@ function revisable_dose_action(v::AbstractVaccination, ind, trigger, time)
                 return nothing
             person.state[_vaccination_time_key(label)] = at
             person.state[_immunity_time_key(label)] = at +
-                _sample_time(delay_to_immunity(v), state.rng, person)
+                _sample_time(
+                delay_to_immunity(v), stream(state.rng, person.id, (label, :moved_dose)), person
+            )
             _note_capacity_use!(state, _vaccinated_key(label), person)
         elseif is_settled(state, person)
             # Skip the symptom-protection draw, which could remove an onset already acted on.
@@ -410,7 +435,9 @@ end
 
 # Acceptance is drawn once per person, the delay once per trigger.
 _dose_delay!(v, ind, state, trigger) =
-    action_draw!(() -> _sample_time(v.dose_delay, state.rng, ind), ind, _action_key(v, :delay, trigger))
+    action_draw!(ind, _action_key(v, :delay, trigger)) do
+    _sample_time(v.dose_delay, stream(state.rng, ind.id, (dose_label(v), :dose_delay)), ind)
+end
 
 _accepts!(v, ind, state) =
     action_draw!(ind, _action_key(v, :acceptance)) do
@@ -453,7 +480,10 @@ function intervention_actions(rv::RingVaccination, state, candidates)
         isfinite(time) || continue
         _has_required_dose(rv, ind, time) || continue
         window = action_draw!(ind, _action_key(rv, :eligibility_window)) do
-            _sample_time(rv.eligibility_window, state.rng, ind)
+            _sample_time(
+                rv.eligibility_window,
+                stream(state.rng, ind.id, (label, :eligibility_window)), ind
+            )
         end
         _within_window(window, ind, time) || continue
         accepted = _accepts!(rv, ind, state)
@@ -521,7 +551,9 @@ function intervention_actions(mv::MassVaccination, state, candidates)
         get(ind.state, _vaccinated_key(label), false) && continue
         get(ind.state, _coverage_declined_key(label), false) && continue
         time = action_draw!(ind, _action_key(mv, :time)) do
-            _sample_time(mv.eligibility_time, state.rng, ind)
+            _sample_time(
+                mv.eligibility_time, stream(state.rng, ind.id, (label, :eligibility_time)), ind
+            )
         end
         isfinite(time) || continue
         accepted = _accepts!(mv, ind, state)
