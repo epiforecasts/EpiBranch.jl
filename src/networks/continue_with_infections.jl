@@ -539,6 +539,7 @@ function _offer_from_ring!(state, tracers, log, root, from, id, met)
     # A schedule that refuses the new offer would withdraw these with it.
     _traces_must_stay(standing) && return nothing
     log.records[id] = _TraceRecord[]
+    log.withdrawn = false
     # The marks `_walk_ring!` sets on a member it passes through.
     member.state[:_ring_hop] = true
     member.state[:_walk_origin] = root
@@ -547,12 +548,13 @@ function _offer_from_ring!(state, tracers, log, root, from, id, met)
     end
     delete!(member.state, :_ring_hop)
     delete!(member.state, :_walk_origin)
-    if any(r -> r.hit, standing) && !is_traced(ind)
-        # A schedule refused the new trace, and withdrew the others with it.
-        _reinstate_traces!(state, ind, standing)
-        _ask_again!(state, ind, standing)
-    end
     prepend!(log.records[id], standing)
+    if any(r -> r.hit, standing) && log.withdrawn
+        # A schedule that refused a new trace withdrew the others with it. A later
+        # tracer may have traced the person again since.
+        _reinstate_traces!(state, ind, log.records[id])
+        _ask_again!(state, ind, log.records[id])
+    end
     return nothing
 end
 

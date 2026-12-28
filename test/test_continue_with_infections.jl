@@ -1106,6 +1106,62 @@ end
         @test stood > 0
     end
 
+    @testset "a second tracer does not hide the traces a schedule withdrew" begin
+        first_tracer(delay, action) = ContactTracing(OnSymptomOnset(), 1.0, Dirac(delay), action)
+        ring(delay, action) =
+            ContactTracing(OnSymptomOnset(), 1.0, Dirac(delay), action; depth = 2)
+        followed = FlagOnly(follow_up = 21.0)
+        standing_traces(state) = Dict(
+            id => [
+                (r.from, r.trace_time, r.in_schedule) for r in records
+                    if r.hit && r.not_before <= 1.5
+            ]
+                for (id, records) in EpiBranch._trace_log(state).records
+                if any(r -> r.hit && r.in_schedule && r.not_before <= 1.5, records)
+        )
+        for (scheduled, unscheduled) in (
+                (first_tracer(0.1, FlagOnly()), ring(0.3, followed)),
+                # The new trace can arrive before those that stand.
+                (first_tracer(2.0, FlagOnly()), ring(0.01, followed)),
+            )
+            stood = 0
+            for cases in (6, 10, 14), seed in 1:300
+                model = ModelSpec(
+                    HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+                    attributes = clinical_presentation(
+                        incubation_period = 0.0, prob_asymptomatic = 0.5
+                    ),
+                    progression = recover(6.0),
+                    interventions = [
+                        Scheduled(scheduled, s -> s.cumulative_cases < cases), unscheduled,
+                        Immune(),
+                    ]
+                )
+                state = simulate(
+                    model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed))
+                )
+                state.continuation === nothing && continue
+                standing = standing_traces(state)
+                continue_with_infections!(
+                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                after = standing_traces(state)
+                for (id, traces) in standing
+                    ind = individuals(state)[id]
+                    is_infected(ind) && continue
+                    stood += 1
+                    @test issubset(traces, get(after, id, []))
+                    @test get(ind.state, :trace_time, Inf) <= minimum(t[2] for t in traces)
+                end
+                # No flag is on record as set by tracing once it is gone.
+                @test all(EpiBranch._trace_log(state).flags) do (id, position)
+                    position <= EpiBranch._number_of_flags(individuals(state)[id])
+                end
+            end
+            @test stood > 0
+        end
+    end
+
     @testset "a trace made again keeps what a function drew for it" begin
         drawn = Tuple{Int, Float64}[]
         delay = (rng, ind) -> (d = randexp(rng); push!(drawn, (ind.id, d)); d)

@@ -1127,13 +1127,15 @@ mutable struct _TraceLog
     paused_at::Float64
     # The earliest time a trace may arrive, set while a step offers pairs again.
     earliest::Float64
+    # Whether a schedule has withdrawn traces since a step last offered a pair again.
+    withdrawn::Bool
 end
 # The interventions and the generators kept are never changed in place, so copies share them.
 Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), copy(log.current),
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), Dict(k => copy(v) for (k, v) in log.ring_sources), copy(log.flags), copy(log.traced_elsewhere), log.own_action,
-    log.paused_at, log.earliest
+    log.paused_at, log.earliest, log.withdrawn
 )
 _rings_by_contact(::Nothing) = false
 _rings_by_contact(log::_TraceLog) = !isnan(log.paused_at)
@@ -1147,7 +1149,7 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Set{Int}(), false, NaN, -Inf
+        Set{Tuple{Int, Int}}(), Set{Int}(), false, NaN, -Inf, false
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
@@ -1204,6 +1206,7 @@ function _void_traces!(state, ind, flags)
     log === nothing && return nothing
     _number_of_flags(ind) == 0 && foreach(i -> delete!(log.flags, (ind.id, i)), 1:flags)
     foreach(r -> r.hit = false, get(log.records, ind.id, ()))
+    log.withdrawn = true
     return nothing
 end
 
