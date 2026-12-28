@@ -700,7 +700,7 @@ DensityDependent
 ## Default placeholders
 
 The values shown as defaults in signatures when a setting is left out, such as
-`max_cases = NoCases()`.
+`max_cases = NoCases()`, which means the same as `max_cases = nothing`.
 
 ```@docs
 NoAttributes

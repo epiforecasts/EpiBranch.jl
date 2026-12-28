@@ -18,7 +18,8 @@ days throughout.
 # Keywords
 - `n_initial`: number of index cases (default 1). `0` starts with no index case.
 - `max_cases`, `max_generations`, `max_time` (days): stop the run once any of
-  these is reached. Set one to `nothing` to remove that limit. The run always
+  these is reached. Set one to `nothing` to remove that limit (`NoCases()` also
+  removes the case cap). The run always
   stops when transmission dies out. Every model settles cases in order of
   infection time, so a run stops at exactly `max_cases` cases (or with the
   index cases, if there are more of them), leaves out any infection after
@@ -105,7 +106,7 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -317,7 +318,7 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -440,11 +441,17 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
+function _n_runs(n_runs, n_sim, caller)
+    n_sim === nothing && return n_runs
+    Base.depwarn("`n_sim` is deprecated, use `n_runs`.", caller; force = true)
+    return n_sim
+end
+
 # `missing` becomes the package default on a model that honours the defaults and
 # no cap on one that does not; an explicit value is kept.
 function _resolve_caps(model, max_cases, max_generations)
     honours = honours_termination_controls(model)
-    default(x, d) = x === missing ? (honours ? d : nothing) : x
+    default(x, d) = x === missing ? (honours ? d : nothing) : x isa NoCases ? nothing : x
     return default(max_cases, _DEFAULT_MAX_CASES),
         default(max_generations, _DEFAULT_MAX_GENERATIONS)
 end
