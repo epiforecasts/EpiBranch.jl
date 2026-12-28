@@ -272,7 +272,9 @@ function _offspring_builtin_risk_blocks(parent, contact, state, transmission_tim
         state, contact, transmission_time
     )
     pop_suscept <= 0.0 && return true
-    pop_suscept < 1.0 && rand(state.rng) > pop_suscept && return true
+    pop_suscept < 1.0 &&
+        rand(stream(state.rng, (parent.id, contact.id), :population_susceptible)) > pop_suscept &&
+        return true
     return _builtin_risk_blocks(parent, contact, state, transmission_time)
 end
 
