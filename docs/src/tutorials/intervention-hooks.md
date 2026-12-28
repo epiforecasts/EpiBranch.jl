@@ -159,7 +159,7 @@ A tracing rule is a subtype of `TraceRate` with a method of [`traces`](@ref EpiB
 A tracer of another shape works with the built-in ones through four functions:
 
 - To have a [`CapacityConstrained`](@ref) or [`HeldCapacity`](@ref) ration what it does, collect the follow-up actions in a vector of [`EpiBranch.InterventionAction`](@ref) and end `trace_contacts!` with [`EpiBranch.admit_trace_actions!`](@ref)`(tracer, state, actions)`.
-- A ring of contact tracing that passes through an already-infected neighbour calls every intervention's `trace_contacts!` from that neighbour, where [`EpiBranch.is_ring_hop`](@ref)`(infector)` is `true`. A tracer that starts a trace from each eligible case reads it to trace from the neighbour as a ring member only. [`EpiBranch.walk_origin`](@ref)`(infector)` gives the case whose walk is running, and [`EpiBranch.walk_hops`](@ref)`(member)` its hops from that case.
+- A ring of contact tracing that passes through an already-infected neighbour calls the `trace_contacts!` of every intervention from that neighbour, where [`EpiBranch.is_ring_hop`](@ref)`(infector)` is `true`. A tracer that starts a trace from each eligible case reads this flag to trace from the neighbour as a ring member only. [`EpiBranch.walk_origin`](@ref)`(infector)` gives the case whose walk is running. [`EpiBranch.walk_hops`](@ref)`(member)` gives the hops of a member from that case.
 - To have [`Isolation`](@ref) isolate a traced contact when symptoms begin, as `FlagOnly` does, call [`EpiBranch.flag_for_isolation!`](@ref)`(contact, time)`.
 
 `competing_risk`: see [A custom intervention: closing a border](@ref).
