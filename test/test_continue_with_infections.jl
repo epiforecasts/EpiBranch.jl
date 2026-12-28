@@ -1963,6 +1963,21 @@ end
             )
             @test infected_ids(state) == before
             @test state.continuation.max_time == 2.0
+            # What they did stays when a model without them continues the run.
+            supported = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+                attributes = clinical_presentation(incubation_period = 1.0),
+                progression = recover(8.0), interventions = [flagging]
+            )
+            for pause in (2.0, 2.2)
+                pause > 2.0 && simulate(supported, state; max_time = pause)
+                person = findfirst(!is_infected, individuals(state))
+                @test_throws "earlier in the run" continue_with_infections!(
+                    supported, state,
+                    [(id = person, time = 2.5, infector = first(before))]; max_time = 3.0
+                )
+                @test !is_infected(individuals(state)[person])
+            end
         end
         # A case quarantined in the step has no contacts after its quarantine starts.
         quarantined = ModelSpec(

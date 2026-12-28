@@ -298,7 +298,7 @@ already infected or protected, infector not infected, not infectious or without 
 throws an `ArgumentError` and leaves `state` unchanged.
 On a mass-action model they cannot be given this way with an intervention other than
 [`ContactTracing`](@ref) that acts on contacts, such as [`RingVaccination`](@ref), or with
-a trace action written outside the package.
+a trace action written outside the package, in `model` or in one the run used before.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -475,12 +475,6 @@ function _people_exposed_later(process, route, peek, at_risk)
     return max(total - length(at_risk), 0)
 end
 
-# Whether a step withdraws everything `iv` did for a contact it discards.
-function _traces_withdrawn(iv)
-    tracer = _innermost(iv)
-    return traces_contacts(iv) && tracer isa ContactTracing && _can_withdraw(tracer.action)
-end
-
 # The step places its own infections, so contacts drawn for after the pause with people
 # still uninfected never happen. Drop them, and withdraw the traces they left. Contacts
 # with people already infected cannot transmit, and stand. Only cases have contacts, so
@@ -589,13 +583,16 @@ function _continue_step!(
     order = given ? sortperm([Float64(i.time) for i in infections]) : Int[]
     # A step withdraws the traces of the contacts it discards, and nothing else that
     # those contacts led to. A given infection could then keep a dose or a trace of one.
+    # The model can have changed at an earlier pause.
+    log = _trace_log(state)
     given && !isempty(infections) && route isa _RecordedContacts &&
-        any(iv -> _reads_contacts(iv) && !_traces_withdrawn(iv), all_ivs) && throw(
+        (any(_acts_for_good, all_ivs) || (log !== nothing && log.lasting)) && throw(
         ArgumentError(
             "infections cannot be given as `(id, time, infector)` on a mass-action model " *
                 "with an intervention other than `ContactTracing` that acts on contacts, " *
                 "such as `RingVaccination`, or a trace action written outside the " *
-                "package: what it did for contacts drawn after the pause would stay"
+                "package, now or earlier in the run: what it did for contacts drawn " *
+                "after the pause would stay"
         )
     )
     # Check every id before reading any, to avoid indexing out of bounds.

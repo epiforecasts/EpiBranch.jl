@@ -1134,13 +1134,16 @@ mutable struct _TraceLog
     earliest::Float64
     # Whether a schedule has withdrawn traces since a step last offered a pair again.
     withdrawn::Bool
+    # Whether the state has run under an intervention that acts on contacts in a way a
+    # step cannot withdraw.
+    lasting::Bool
 end
 # The interventions and the generators kept are never changed in place, so copies share them.
 Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), copy(log.current),
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), Dict(k => copy(v) for (k, v) in log.ring_sources), copy(log.flags), copy(log.traced_elsewhere), log.own_action,
-    log.paused_at, log.earliest, log.withdrawn
+    log.paused_at, log.earliest, log.withdrawn, log.lasting
 )
 _rings_by_contact(::Nothing) = false
 _rings_by_contact(log::_TraceLog) = !isnan(log.paused_at)
@@ -1154,7 +1157,7 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Dict{Int, Real}(), false, NaN, -Inf, false
+        Set{Tuple{Int, Int}}(), Dict{Int, Real}(), false, NaN, -Inf, false, false
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
@@ -1233,11 +1236,19 @@ end
 
 _traces_forward(iv) = traces_contacts(iv) && _innermost(iv) isa ContactTracing
 
+# Whether `iv` acts on contacts in a way that a step cannot withdraw for one it discards.
+function _acts_for_good(iv)
+    _reads_contacts(iv) || return false
+    tracer = _innermost(iv)
+    return !(traces_contacts(iv) && tracer isa ContactTracing && _can_withdraw(tracer.action))
+end
+
 # Remember the interventions of a run, wrappers included. The model can change at a
 # pause, and a trace made before is made again under those it was made under.
 function _note_tracers!(state, interventions)
     log = _trace_log(state)
     log === nothing && return nothing
+    log.lasting |= any(_acts_for_good, interventions)
     empty!(log.current)
     for iv in interventions
         _traces_forward(iv) || continue
