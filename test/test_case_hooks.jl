@@ -236,7 +236,7 @@ end
                 true,
                 over_budget,
             ),
-            (() -> HeldCapacity(isolation(); capacity = 1000), false, (rationed, state) -> 0),
+            (() -> HeldCapacity(isolation(); capacity = 1000), true, (rationed, state) -> 0),
             # Nested either way round, the budget still counts an isolation
             # that a late trace moved or that was put back.
             (
@@ -327,7 +327,7 @@ end
     @test moved > 0
 end
 
-@testset "A refused isolation is proposed again only for an earlier flag" begin
+@testset "A refused isolation is proposed again only for a flag the budget may admit" begin
     tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
     rng = StableRNG(3)
     neighbours = [Int[] for _ in 1:400]
@@ -337,9 +337,10 @@ end
         push!(neighbours[i], j)
         push!(neighbours[j], i)
     end
-    draws = Ref(0)
+    draws = Dict{Int, Int}()
     isolation = Isolation(
-        delay = 3.0, duration = (rng, person) -> (draws[] += 1; 20.0)
+        delay = 3.0,
+        duration = (rng, person) -> (draws[person.id] = get(draws, person.id, 0) + 1; 20.0)
     )
     model = ModelSpec(
         NetworkProcess(neighbours, Exponential(2.0));
@@ -358,11 +359,104 @@ end
     state = simulate(model; n_initial = 5, rng = StableRNG(1))
     cases = count(is_infected, individuals(state))
     @test cases > 200
-    # Each proposal draws a duration: one when the case settles, and one for
-    # each flag that asks for an earlier time than any before it, which is rare
-    # here. A flag proposed again without asking for an earlier time adds ten
-    # draws or more.
-    @test draws[] <= cases + 5
+    # Each proposal draws a duration. A person is flagged by seven cases on
+    # average, but flags in one period are refused together, so a person is
+    # proposed once for each period the flags and their own onset fall in.
+    @test sum(values(draws)) > cases
+    for person in individuals(state)
+        onset = onset_time(person)
+        isnan(onset) && continue
+        flags = get(person.state, :_traced_isolation_windows, ())
+        periods = Set(floor(Int, max(time, onset) + delay) for (time, _, delay) in flags)
+        push!(periods, floor(Int, onset + 3.0))
+        @test get(draws, person.id, 0) <= length(periods)
+    end
+end
+
+# A person who has settled, with the flags tracing has left on them.
+function _flagged_person(id, onset, flags...; test_positive = false)
+    person = Individual(
+        id = id,
+        state = Dict{Symbol, Any}(
+            :test_positive => test_positive, :onset_time => onset, :asymptomatic => false
+        )
+    )
+    for time in flags
+        EpiBranch.flag_for_isolation!(person, time)
+    end
+    return person
+end
+
+@testset "A refused flag does not leave out a later time the wrapper admits" begin
+    draws = Dict{Int, Int}()
+    counted = (rng, person) -> (draws[person.id] = get(draws, person.id, 0) + 1; Inf)
+    @testset "Scheduled, at settling" begin
+        for (person, expected) in (
+                # The flag at 1 is before the schedule opens. The one at 5 is not.
+                (_flagged_person(1, 0.5, 1.0, 5.0), 5.0),
+                # Nor does a refused flag keep the person's own test-time isolation.
+                (_flagged_person(2, 0.5, 1.0; test_positive = true), 4.5),
+            )
+            iso = Isolation(delay = Dirac(4.0), duration = Inf)
+            state = empty_state()
+            push!(individuals(state), person)
+            EpiBranch.resolve_individual!(Scheduled(iso; start_time = 3.0), person, state)
+            @test isolation_time(person) == expected
+        end
+    end
+    @testset "CapacityConstrained, at settling and at a late trace" begin
+        empty!(draws)
+        iso = Isolation(delay = Dirac(4.0), duration = counted)
+        cc = CapacityConstrained(
+            iso; budget_per_period = 1, period = 1.0, unused_budget = ExpireUnused()
+        )
+        state = empty_state()
+        first_in_period = _flagged_person(1, 0.05, 0.1)
+        settled = _flagged_person(2, 0.05, 0.5, 0.8, 1.5)
+        unflagged = _flagged_person(3, 0.05)
+        append!(individuals(state), [first_in_period, settled, unflagged])
+        for person in (first_in_period, settled, unflagged)
+            EpiBranch.resolve_individual!(cc, person, state)
+        end
+        @test isolation_time(first_in_period) == 0.1
+        # 0.5 is refused as the period is full, 0.8 is not tried, 1.5 is admitted.
+        @test isolation_time(settled) == 1.5
+        @test draws[2] == 2
+        # The same flags arriving after the person settled.
+        @test isolation_time(unflagged) == Inf
+        foreach(t -> EpiBranch.flag_for_isolation!(unflagged, t), (0.5, 0.8, 2.5))
+        state.max_infection_time = 0.0
+        EpiBranch.on_late_trace!(cc, unflagged, state)
+        @test isolation_time(unflagged) == 2.5
+        @test draws[3] == 2
+    end
+end
+
+@testset "A late flag moves an isolation under HeldCapacity" begin
+    iso = Isolation(delay = Dirac(4.0), duration = 10.0)
+    hc = HeldCapacity(iso; capacity = 1)
+    state = empty_state()
+    person = _flagged_person(1, 0.2, 5.0)
+    other = _flagged_person(2, 0.2, 12.0)
+    append!(individuals(state), [person, other])
+    EpiBranch.resolve_individual!(hc, person, state)
+    @test isolation_time(person) == 5.0
+    # Its own place does not stand in the way of the earlier one.
+    EpiBranch.flag_for_isolation!(person, 2.0)
+    state.max_infection_time = 0.0
+    EpiBranch.on_late_trace!(hc, person, state)
+    @test isolation_time(person) == 2.0
+    @test EpiBranch.held_usage(hc, state, 11.0).held == 1
+    @test EpiBranch.held_usage(hc, state, 13.0).held == 0
+    # An earlier time that clashes with another stay is refused, and the
+    # person keeps the place they had.
+    EpiBranch.resolve_individual!(hc, other, state)
+    @test isolation_time(other) == 12.0
+    EpiBranch.flag_for_isolation!(other, 5.0)
+    EpiBranch.on_late_trace!(hc, other, state)
+    @test isolation_time(other) == 12.0
+    @test EpiBranch.held_usage(hc, state, 6.0).held == 1
+    @test EpiBranch.held_usage(hc, state, 15.0).held == 1
 end
 
 # Watches, ahead of the isolation, for a late flag that asks for an earlier
@@ -480,4 +574,41 @@ end
         end
     end
     @test due_through_flag > 100
+end
+
+@testset "Tracing that waits for an isolation follows it when a flag moves it earlier" begin
+    # `FlagOnly` tracing back flags the infector, whose isolation moves
+    # earlier. Its contacts are traced under `OnIsolation` from that isolation.
+    trace_delay = 0.1
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.2),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            SourceTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5)),
+            ContactTracing(OnIsolation(), 1.0, trace_delay, RecordOnly()),
+            Isolation(delay = 3.0, duration = Inf),
+        ]
+    )
+    checked = 0
+    late = 0
+    for seed in 1:60
+        state = simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+        people = individuals(state)
+        for person in people
+            is_infected(person) || continue
+            1 <= person.parent_id <= length(people) || continue
+            infector = people[person.parent_id]
+            isfinite(isolation_time(infector)) || continue
+            infector.id in get(person.state, :tracers, Int[]) || continue
+            # A contact is not sought before it exists.
+            due = max(isolation_time(infector), person.infection_time) + trace_delay
+            checked += 1
+            late += person.state[:trace_time] > due + 1.0e-9
+        end
+    end
+    @test checked > 100
+    @test late == 0
 end

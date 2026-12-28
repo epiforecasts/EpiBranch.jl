@@ -250,7 +250,7 @@ if VERSION >= v"1.11"
         simulated(R) = loglikelihood(
             ChainLengths(lengths_data),
             ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso], attributes = clinical);
-            n_sim = 20, rng = StableRNG(1)
+            n_runs = 20, rng = StableRNG(1)
         )
         @test_throws "estimated by simulation" DifferentiationInterface.gradient(
             simulated, enzyme_activity, [0.5]
@@ -277,7 +277,7 @@ if VERSION >= v"1.11"
                 BranchingProcess(Poisson(R[1]));
                 progression = [Reporting(delay = Dirac(0.0), probability = ind -> 0.7, from = :infection)]
             );
-            n_sim = 10
+            n_runs = 10
         )
         # Enzyme refuses it, with its own activity error before the clear one
         # now that the closed-form check no longer reads the process.
@@ -317,7 +317,7 @@ if VERSION >= v"1.11"
                 BranchingProcess(Poisson(x[1]), Exponential(5.0));
                 interventions = [iso, tracing], attributes = clinical
             )
-            return loglikelihood(data, model; max_cases = 50, n_sim = 20, rng = StableRNG(1))
+            return loglikelihood(data, model; max_cases = 50, n_runs = 20, rng = StableRNG(1))
         end
         @test isfinite(simulated_loglik([0.8]))
         err = try
@@ -351,6 +351,81 @@ if VERSION >= v"1.11"
         )
         n_campaigns(x) = x[1] * length(EpiBranch.count_rule(campaign).campaigns)
         @test DifferentiationInterface.gradient(n_campaigns, mooncake, [2.0]) ≈ [1.0]
+    end
+
+    @testset "AD (Mooncake) refuses simulations it cannot differentiate" begin
+        forward = AutoMooncakeForward(; config = nothing)
+        rev = AutoMooncake(; config = nothing)
+
+        # A run that follows each person reads task-local storage, which crashes
+        # forward mode.
+        people(x) = x[1] * simulate(
+            BranchingProcess(Poisson(x[1]), Gamma(2.0, 2.5)); n_initial = 5, max_time = 5
+        ).cumulative_cases
+        @test_throws ArgumentError DifferentiationInterface.gradient(people, forward, [0.6])
+        saved = simulate(
+            BranchingProcess(Poisson(0.6), Gamma(2.0, 2.5)); n_initial = 5, max_time = 5,
+            rng = StableRNG(1)
+        )
+        continued(x) = x[1] * simulate(
+            BranchingProcess(Poisson(0.6), Gamma(2.0, 2.5)), copy(saved); max_time = 10
+        ).cumulative_cases
+        @test_throws ArgumentError DifferentiationInterface.gradient(continued, forward, [0.6])
+
+        # Counts are drawn as integers, so a parameter of the model has no gradient.
+        function cases(R)
+            model = BranchingProcess(Poisson(R), Dirac(1); population_size = 1000)
+            return Float64(
+                simulate(
+                    model; n_initial = 5, max_time = 5, max_generations = nothing,
+                    rng = StableRNG(1)
+                ).cumulative_cases
+            )
+        end
+        @test_throws ArgumentError DifferentiationInterface.gradient(x -> cases(x[1]), forward, [1.5])
+        @test isnan(only(DifferentiationInterface.gradient(x -> cases(x[1]), rev, [1.5])))
+
+        # A parameter outside the simulated model keeps its gradient.
+        function scaled(x)
+            model = BranchingProcess(Poisson(1.5), Dirac(1); population_size = 1000)
+            n = Float64(
+                simulate(
+                    model; n_initial = 5, max_time = 5, max_generations = nothing,
+                    rng = StableRNG(1)
+                ).cumulative_cases
+            )
+            return logpdf(Poisson(x[1] * n), 10)
+        end
+        n = cases(1.5)
+        expected = [10 / 2.0 - n]
+        for backend in (forward, rev)
+            @test DifferentiationInterface.gradient(scaled, backend, [2.0]) ≈ expected
+        end
+    end
+
+    @testset "AD (Mooncake) count-level refusal helpers" begin
+        ext = Base.get_extension(EpiBranch, :EpiBranchMooncakeExt)
+        D = ext.Dual
+        @test_throws ArgumentError ext.Mooncake.frule!!(D(EpiBranch._take_pooled!, nothing), D(nothing, nothing))
+        @test_throws ArgumentError ext.Mooncake.frule!!(D(EpiBranch._return_pooled!, nothing), D(nothing, nothing))
+        Tg = ext.Mooncake.Tangent
+        @test !ext._nonzero(0.0)
+        @test ext._nonzero(0.5)
+        @test !ext._nonzero((0.0, [0.0, 0.0]))
+        @test ext._nonzero((a = 0.0, b = [0.0, 1.0]))
+        @test ext._nonzero(Tg((a = 0.0, b = (0.0, 2.0))))
+        @test !ext._nonzero(:symbol)
+        @test isnan(ext._poison(1.0))
+        @test all(isnan, ext._poison((1.0, 2.0)))
+        @test ext._poison(Tg((a = 1.0,))).fields.a |> isnan
+        @test ext._poison(:symbol) === :symbol
+        v = [1.0, 2.0]
+        @test ext._poison(v) === v && all(isnan, v)
+        vt = [Tg((a = 1.0,)), Tg((a = 2.0,))]
+        @test all(x -> isnan(x.fields.a), ext._poison(vt))
+        mt = ext.Mooncake.MutableTangent((a = 1.0, b = [3.0]))
+        @test ext._poison(mt) === mt
+        @test isnan(mt.fields.a) && all(isnan, mt.fields.b)
     end
 
     @testset "AD (Mooncake) through the closed form of Isolation" begin
@@ -823,7 +898,7 @@ if VERSION >= v"1.11"
         simulated(R) = loglikelihood(
             ChainSizes(sizes_data),
             ModelSpec(BranchingProcess(Poisson(R[1])); interventions = [iso]);
-            n_sim = 20, rng = StableRNG(1)
+            n_runs = 20, rng = StableRNG(1)
         )
         @test_throws ArgumentError DifferentiationInterface.gradient(simulated, enzyme, [0.5])
     end

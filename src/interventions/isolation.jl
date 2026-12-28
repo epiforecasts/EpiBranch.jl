@@ -533,7 +533,7 @@ function resolve_individual!(iso::Isolation, individual, state)
     # the recorded time is held back to the onset.
     onset = onset_time(individual)
     traced_time = isnan(onset) ? Inf : _traced_isolation_at(individual, onset)
-    _note_flags_weighed!(individual, traced_time)
+    _note_flags_weighed!(individual)
     # A trigger that never happens for the case gives `NaN`, which must not
     # swallow a traced isolation in the `min` below.
     test_time = is_test_positive(individual) ?
@@ -542,6 +542,12 @@ function resolve_individual!(iso::Isolation, individual, state)
     final = min(test_time, traced_time)
     isfinite(final) || return nothing
     _propose_isolation!(iso, individual, state, final)
+    isfinite(intervention_time(iso, individual)) && return nothing
+    _note_refused!(state, individual, final)
+    times = promote_type(typeof(final), typeof(test_time))[]
+    isnan(onset) || _add_flag_times!(times, individual, onset, -Inf, 0)
+    isfinite(test_time) && push!(times, test_time)
+    _propose_first_admitted!(iso, individual, state, times)
     return nothing
 end
 
@@ -555,46 +561,77 @@ function (c::_IsolateClaim)(individual, time, state)
     return nothing
 end
 
+# Add to `times` the days the unread flags ask for isolation, none before `not_before`.
+function _add_flag_times!(times, individual, onset, not_before, weighed)
+    flags = _isolation_flags(individual)
+    flags === nothing && return times
+    for (time, until, delay) in view(flags, (weighed + 1):length(flags))
+        onset <= until || continue
+        due = max(time, onset) + delay
+        push!(times, max(due, not_before))
+    end
+    return times
+end
+
 # A trace can flag a case already settled. `resolve_individual!` read the
 # flags there were then; a later one is weighed the same way, against the
 # isolation that came of them. An isolation moved earlier keeps the duration
 # it was given, so the flag costs no draw a flag found at settling would not.
-function on_late_trace!(iso::Isolation, individual, state)
-    # A walk offers a person many times, and a flag later than one already
-    # weighed gets the answer that one got, a refusal included.
+function on_late_trace!(iso::Isolation, individual::Individual{T}, state) where {T}
     flags = _isolation_flags(individual)
     flags === nothing && return nothing
-    weighed, earliest = _flags_weighed(individual)
+    weighed = _flags_weighed(individual)
     length(flags) == weighed && return nothing
     onset = onset_time(individual)
     isnan(onset) && return nothing
-    unread = view(flags, (weighed + 1):length(flags))
-    traced_time = _earliest_flag(unread, onset, typeof(earliest))
-    traced_time = max(traced_time, typeof(earliest)(state.max_infection_time))
-    isfinite(traced_time) || return nothing
-    _note_flags_weighed!(individual, min(earliest, traced_time))
-    traced_time < earliest || return nothing
-    traced_time < intervention_time(iso, individual) || return nothing
+    # Everything before the clock has been played out: the person's contacts
+    # up to it were made while they were not isolated, so a flag already past
+    # isolates at the clock.
+    times = T[]
+    _add_flag_times!(times, individual, onset, T(state.max_infection_time), weighed)
+    _note_flags_weighed!(individual)
+    current = intervention_time(iso, individual)
+    filter!(time -> time < current && !_is_refused(individual, time), times)
+    isempty(times) && return nothing
     standing = standing_effect(iso, individual)
-    if standing === nothing
-        _propose_isolation!(iso, individual, state, traced_time)
-        return nothing
-    end
-    reset!(iso, individual)
-    # A wrapper that refuses the earlier time puts back what stood.
-    _propose_isolation!(iso, individual, state, traced_time, standing[4] - standing[3])
+    standing === nothing || reset!(iso, individual)
+    duration = standing === nothing ? nothing : standing[4] - standing[3]
+    _propose_first_admitted!(iso, individual, state, times, duration)
     return nothing
 end
 
-# How many of a person's flags `Isolation` has weighed, and the earliest time
-# they asked for. A flag is read once, however often the person is offered.
-function _flags_weighed(individual::Individual{T}) where {T}
-    return get(individual.state, :_isolation_flags_weighed, (0, T(Inf)))::Tuple{Int, T}
+# Propose each of `times`, earliest first, until the isolation is admitted,
+# skipping a time inside a span already refused.
+function _propose_first_admitted!(iso::Isolation, individual, state, times, duration = nothing)
+    sort!(times)
+    for time in times
+        _is_refused(individual, time) && continue
+        _propose_isolation!(iso, individual, state, time, duration)
+        isfinite(intervention_time(iso, individual)) && return nothing
+        _note_refused!(state, individual, time)
+    end
+    return nothing
 end
-function _note_flags_weighed!(individual::Individual{T}, earliest) where {T}
+
+# How many of a person's flags `Isolation` has weighed.
+_flags_weighed(individual) = get(individual.state, :_isolation_flags_weighed, 0)::Int
+function _note_flags_weighed!(individual)
     flags = _isolation_flags(individual)
     flags === nothing && return nothing
-    individual.state[:_isolation_flags_weighed] = (length(flags), T(earliest))
+    individual.state[:_isolation_flags_weighed] = length(flags)
+    return nothing
+end
+
+function _is_refused(individual, time)
+    spans = get(individual.state, :_isolation_refused, nothing)
+    spans === nothing && return false
+    return any(span -> span[1] <= time < span[2] || time == span[1], spans)
+end
+function _note_refused!(state, individual, time)
+    span = hasproperty(state, :scratch) ?
+        pop!(state.scratch, _REFUSED_SPAN_KEY, (time, time)) : (time, time)
+    spans = get!(() -> Tuple{Real, Real}[], individual.state, :_isolation_refused)
+    push!(spans, span)
     return nothing
 end
 
@@ -614,8 +651,9 @@ function reinstate_effect!(::Isolation, individual, state, entry)
     return nothing
 end
 
-function _propose_isolation!(
-        iso::Isolation, individual, state, time,
+function _propose_isolation!(iso::Isolation, individual, state, time, duration = nothing)
+    hasproperty(state, :scratch) && delete!(state.scratch, _REFUSED_SPAN_KEY)
+    duration === nothing && (
         duration = _removal_duration(
             iso.duration, state.rng, individual, "`Isolation`'s `duration`"
         )
