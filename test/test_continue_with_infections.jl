@@ -485,10 +485,18 @@ end
                         (first_model === second_model || individuals(state)[from].infection_time > 0.8)
                 )
                 checked += count(id -> is_immune(individuals(state)[id]), happened)
+                # A later step drops a trace that is not on record as in its schedule.
+                in_schedule(state) = Set(
+                    (id, r.via, r.from, r.trace_time)
+                        for (id, records) in EpiBranch._trace_log(state).records
+                        for r in records if r.hit && r.in_schedule && r.not_before <= 1.5
+                )
+                before = in_schedule(state)
                 continue_with_infections!(
                     spec(second_model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 @test all(id -> is_quarantined(individuals(state)[id]), happened)
+                @test issubset(before, in_schedule(state))
             end
             @test checked > 0
         end
