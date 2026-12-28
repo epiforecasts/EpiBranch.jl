@@ -32,7 +32,7 @@ function simulate_once(
         model::NetworkProcess, sim_opts::SimOpts;
         interventions, attributes, progression, observation, recorder, rng
     )
-    from = something(model.from, infectious_from(progression))
+    from = resolved_from(model, progression)
     Tobs = _community_end(model)
     n_initial = sim_opts.n_initial
 
@@ -43,7 +43,7 @@ function simulate_once(
     check_finite_community_end(_external_hazard(model), Tobs)
     sellke_race!(
         state, 1:n, rng, sim_opts;
-        from = from, until = model.until, interventions = interventions,
+        from = from, until = model.window.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched_records(model.edge_kernel),),
         projections = (kernel_projection(model.edge_kernel),), recorder = recorder,
@@ -82,7 +82,7 @@ end
 
 function continuation_transmission(model::NetworkProcess, state, continuation)
     model.edge_kernel === continuation.transmission && return nothing
-    from = something(model.from, infectious_from(state.transitions))
+    from = resolved_from(model, state.transitions)
     window = continuation.rts[1][1]
     return (;
         routes = ((window, _network_targets(model, from)),),
