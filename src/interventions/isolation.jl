@@ -561,7 +561,7 @@ function (c::_IsolateClaim)(individual, time, state)
     return nothing
 end
 
-# Add to `times` the days the unread flags ask for isolation, none before `not_before`.
+# Append to `times` the isolation days requested by the unread flags, none before `not_before`.
 function _add_flag_times!(times, individual, onset, not_before, weighed)
     flags = _isolation_flags(individual)
     flags === nothing && return times
@@ -585,7 +585,7 @@ function on_late_trace!(iso::Isolation, individual::Individual{T}, state) where 
     onset = onset_time(individual)
     isnan(onset) && return nothing
     # Everything before the clock has been played out: the person's contacts
-    # up to it were made while they were not isolated, so a flag already past
+    # up to it were made while they were not isolated. A flag already past
     # isolates at the clock.
     times = T[]
     _add_flag_times!(times, individual, onset, T(state.max_infection_time), weighed)
