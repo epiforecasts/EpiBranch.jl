@@ -155,7 +155,7 @@ end
         for draw in 1:draws
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts_in_time_order!(
-                contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+                contacts, group, bound, bound, pair_rate, check_bound, nothing, open_t, window, rng
             )
             @assert allunique(first.(contacts))
             @assert all(c -> open_t < c[2] <= open_t + window, contacts)
@@ -173,7 +173,7 @@ end
         every = map(1:draws) do _
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts_in_time_order!(
-                contacts, group, bound, nothing, check_bound, open_t, window, rng
+                contacts, group, bound, bound, nothing, check_bound, nothing, open_t, window, rng
             )
             length(contacts)
         end
@@ -181,14 +181,14 @@ end
         @test mean(every) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
     end
 
-    @testset "a long window keeps a shorter one's contacts, and no member twice" begin
+    @testset "a long, unbounded or calendar window keeps a shorter one's contacts" begin
         spec = ModelSpec(HomogeneousProcess(transmission_rate = 0.5, population_size = 60))
         state = simulate(spec; n_initial = 1, max_time = 0.1, rng = Xoshiro(1))
         group, bound, open_t = collect(1:60), 0.3, 5.0
-        function sample(window, rng)
+        function sample(window, rng, calendar = nothing)
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts!(
-                contacts, state, group, bound, bound, false, open_t, window, nothing, rng
+                contacts, state, group, bound, bound, false, open_t, window, calendar, rng
             )
             return contacts
         end
@@ -210,6 +210,25 @@ end
             short = sample(2.0, Xoshiro(seed))
             long = sample(window, Xoshiro(seed))
             @test !isempty(short) && long[1:length(short)] == short
+        end
+
+        # Beyond the part in time order, a shorter window keeps a subset of the
+        # contacts of a longer one, an unbounded one included.
+        for seed in 1:20
+            medium = sample(6.0, Xoshiro(seed))
+            long = sample(window, Xoshiro(seed))
+            unbounded = sample(Inf, Xoshiro(seed))
+            @test issubset(medium, long) && issubset(long, unbounded)
+            @test length(unbounded) == 60
+        end
+
+        # A calendar is thinned against its bound.
+        steps = Steps([8.0], [0.5, 1.0])
+        for seed in 1:20
+            short = sample(2.0, Xoshiro(seed), steps)
+            long = sample(window, Xoshiro(seed), steps)
+            @test long[1:length(short)] == short
+            @test allunique(first.(long))
         end
     end
 
