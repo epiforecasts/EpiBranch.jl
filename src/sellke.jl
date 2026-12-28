@@ -1707,8 +1707,8 @@ function _trace_and_act!(run, cand)
             rts, _open_context(run, cand), scalars.capped_generation, true
         )
     )
-    # `traced` is assigned once because the closure below captures it, and
-    # reassigning a captured variable boxes it on every settled case.
+    # `traced` is assigned once: reassigning a variable that the closure below
+    # captures would box it on every settled case.
     traced = _trace_case!(
         state, ind, run.interventions, run.case_contacts, pos, plan.tracing,
         plan.tracing_source
