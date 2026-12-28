@@ -809,6 +809,8 @@ end
 function _reset_traced!(ind::Individual, owner::Symbol, log = nothing)
     other = _other_tracer(owner)
     other_traced = haskey(ind.state, _own_trace_time_key(other))
+    _note_outside_time!(log, ind)
+    elsewhere = log === nothing ? nothing : get(log.traced_elsewhere, ind.id, nothing)
     owned = Int[]
     claimed = Int[]
     for tracer in (owner, other)
@@ -858,7 +860,10 @@ function _reset_traced!(ind::Individual, owner::Symbol, log = nothing)
         log === nothing && _clear_isolation_flag!(ind)
     end
     log === nothing || _withdraw_logged_flags!(log, ind)
-    ind.state[:traced] = other_traced || (log !== nothing && ind.id in log.traced_elsewhere)
+    if elsewhere !== nothing && elsewhere < _state_real(ind.state, :trace_time, Inf)
+        ind.state[:trace_time] = elsewhere
+    end
+    ind.state[:traced] = other_traced || elsewhere !== nothing
     ind.state[:quarantined] =
         (other_traced && !isempty(get(ind.state, _own_handles_key(other), ()))) ||
         (log !== nothing && !isempty(get(ind.state, :_quarantine_removal_handles, ())))
@@ -996,7 +1001,7 @@ end
 function _record_trace!(
         ct::ContactTracing, state, ind, from, trace_time, remaining, actions, origin, record
     )
-    _note_trace!(ct, ind, from, trace_time, origin, remaining)
+    _note_trace!(ct, state, ind, from, trace_time, origin, remaining)
     if isfinite(trace_time)
         action = _trace_action(ct, ind, trace_time, from, record)
         record === nothing || _note_admission!(record, state, action)
@@ -1016,8 +1021,9 @@ end
 # reading the contact's own state, such as a `Quarantine` `duration` function, can see
 # it. Interventions that act on a traced contact time themselves from this, which is the
 # same whatever the trace action and the contact's own clinical course.
-function _note_trace!(ct::ContactTracing, ind, from, trace_time, origin, remaining)
+function _note_trace!(ct::ContactTracing, state, ind, from, trace_time, origin, remaining)
     _record_tracer!(ind, from, trace_time, origin)
+    _note_outside_time!(_trace_log(state), ind)
     _record_trace_time!(ind, trace_time, :contact)
     ind.state[:traced] = true
 
@@ -1116,8 +1122,9 @@ mutable struct _TraceLog
     const ring_sources::Dict{Tuple{Int, Int}, Vector{Int}}
     # Which isolation flags `ContactTracing` set, as (person, position in their flags).
     const flags::Set{Tuple{Int, Int}}
-    # The people a tracer written outside the package has traced.
-    const traced_elsewhere::Set{Int}
+    # The people a tracer written outside the package has traced, with the earliest
+    # `:trace_time` it wrote, or `Inf` for none.
+    const traced_elsewhere::Dict{Int, Real}
     # Whether the trace action now running is that of a built-in tracer.
     own_action::Bool
     # When the run was paused for the last step, or the first of several in a row. `NaN`
@@ -1147,7 +1154,7 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Set{Int}(), false, NaN, -Inf, false
+        Set{Tuple{Int, Int}}(), Dict{Int, Real}(), false, NaN, -Inf, false
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog
@@ -1175,7 +1182,21 @@ end
 # A tracer written outside the package calls `apply_trace!` itself.
 function _note_traced_elsewhere!(state, ind)
     log = _trace_log(state)
-    log === nothing || log.own_action || push!(log.traced_elsewhere, ind.id)
+    log === nothing || log.own_action || get!(log.traced_elsewhere, ind.id, Inf)
+    return nothing
+end
+
+# Such a tracer writes `:trace_time` itself. A time earlier than those of both built-in
+# tracers is its own, and an earlier trace by one of them would overwrite it.
+_note_outside_time!(::Nothing, ind) = nothing
+function _note_outside_time!(log::_TraceLog, ind)
+    time = _state_real(ind.state, :trace_time, Inf)
+    own = min(
+        _state_real(ind.state, _own_trace_time_key(:contact), Inf),
+        _state_real(ind.state, _own_trace_time_key(:source), Inf)
+    )
+    time < own || return nothing
+    log.traced_elsewhere[ind.id] = min(get(log.traced_elsewhere, ind.id, Inf), time)
     return nothing
 end
 
@@ -1204,6 +1225,8 @@ function _void_traces!(state, ind, flags)
     log === nothing && return nothing
     _number_of_flags(ind) == 0 && foreach(i -> delete!(log.flags, (ind.id, i)), 1:flags)
     foreach(r -> r.hit = false, get(log.records, ind.id, ()))
+    # It withdrew what a tracer written outside the package set as well.
+    delete!(log.traced_elsewhere, ind.id)
     log.withdrawn = true
     return nothing
 end
@@ -1278,7 +1301,7 @@ function _reinstate_traces!(state, ind, records)
     _withdraw_contact_traces!(state, ind)
     for r in records
         r.hit && r.applied && r.opened || continue
-        _note_trace!(r.tracer, ind, r.from, r.trace_time, r.origin, r.remaining)
+        _note_trace!(r.tracer, state, ind, r.from, r.trace_time, r.origin, r.remaining)
         r.stay === nothing ||
             (_held_stays(state, capacity_key(r.tracer.action))[ind.id] = r.stay)
         _run_trace!(r.tracer, ind, state, r.at, r.from, r)
@@ -1329,7 +1352,7 @@ function _ask_again!(state, ind, records)
                 admit_actions!(admitter, state, actions)
             end
         else
-            _note_trace!(r.tracer, ind, r.from, r.trace_time, r.origin, r.remaining)
+            _note_trace!(r.tracer, state, ind, r.from, r.trace_time, r.origin, r.remaining)
         end
     end
     return nothing

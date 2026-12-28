@@ -96,6 +96,26 @@ function EpiBranch.trace_contacts!(o::OutsideTracer, state, infector, contacts, 
     return nothing
 end
 
+# Traces every other contact 0.1 days after it and writes the trace itself, in full or
+# with `apply_trace!`. It stops at `until`.
+struct OwnTimeTracer <: EpiBranch.AbstractIntervention
+    apply::Bool
+    until::Float64
+end
+EpiBranch.traces_contacts(::OwnTimeTracer) = true
+EpiBranch.initialise_individual!(::OwnTimeTracer, ind, state) = nothing
+function EpiBranch.trace_contacts!(o::OwnTimeTracer, state, infector, contacts, not_before)
+    for (contact, t) in zip(contacts, not_before)
+        (contact.id != infector.id && isodd(contact.id)) || continue
+        at = max(infector.infection_time, t) + 0.1
+        at <= o.until || continue
+        contact.state[:trace_time] = min(get(contact.state, :trace_time, Inf), at)
+        o.apply ? EpiBranch.apply_trace!(RecordOnly(), contact, state, at, state.rng) :
+            (contact.state[:traced] = true)
+    end
+    return nothing
+end
+
 @testset "continue_with_infections! on a network" begin
     recover(d) = [Transition(:recovered; from = :infection, delay = d, terminal = true)]
     group_of(ind) = ind.id <= 30 ? :a : :b
@@ -930,6 +950,79 @@ end
             end
             @test checked > 0
         end
+    end
+
+    @testset "a step leaves the trace time another tracer wrote" begin
+        for apply in (true, false), first in (true, false)
+            tracers = [
+                OwnTimeTracer(apply, Inf),
+                ContactTracing(OnSymptomOnset(), 0.6, Dirac(0.4), FlagOnly()),
+            ]
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.9, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0),
+                interventions = [(first ? tracers : reverse(tracers))..., Immune()]
+            )
+            checked = 0
+            for seed in 1:200
+                state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+                state.continuation === nothing && continue
+                happened = Dict{Int, Float64}()
+                for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                    (from != id && isodd(id) && t <= 1.5) || continue
+                    happened[id] = min(get(happened, id, Inf), t + 0.1)
+                end
+                # The second step withdraws nothing, and must not lose the time either.
+                for max_time in (1.6, 1.7)
+                    continue_with_infections!(
+                        model, state, Dict(:all => 0); max_time, group = ind -> :all
+                    )
+                    for (id, due) in happened
+                        ind = individuals(state)[id]
+                        is_infected(ind) && continue
+                        checked += 1
+                        @test is_traced(ind)
+                        @test get(ind.state, :trace_time, Inf) <= due + 1.0e-9
+                    end
+                end
+            end
+            @test checked > 0
+        end
+    end
+
+    @testset "a step brings back no outside trace a schedule withdrew" begin
+        # Traces of contacts before the pause arrive before the schedule starts, and it
+        # withdraws them with every other trace of the person. Those after it are within.
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.9, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0), interventions = [
+                OwnTimeTracer(true, 1.0),
+                Scheduled(
+                    ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), RecordOnly());
+                    start_time = 1.9
+                ), Immune(),
+            ]
+        )
+        withdrawn = 0
+        for seed in 1:300
+            state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            met = Set(
+                id for (from, contacts) in state.continuation.rts[1][2].kept
+                    for (id, t) in contacts if from != id && isodd(id) && t <= 0.9
+            )
+            withdrawn += count(id -> is_traced(individuals(state)[id]), met)
+            continue_with_infections!(
+                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+            )
+            @test !any(met) do id
+                ind = individuals(state)[id]
+                !is_infected(ind) && is_traced(ind)
+            end
+        end
+        @test withdrawn > 0
     end
 
     @testset "a step leaves traces by an action written outside the package" begin
