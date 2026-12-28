@@ -2079,42 +2079,45 @@ end
             progression = recover(6.0),
             interventions = [ContactTracing(OnSymptomOnset(), 0.3, Dirac(0.1), RecordOnly())]
         )
-        ends = 1.1:0.1:2.0
-        # Contacts after the pause with cases from before it and from after it, by cases from
-        # before and after it, and the traces of the new cases: whole run, then in steps.
-        contacts = zeros(Int, 2, 2, 2)
-        traced = zeros(Int, 2)
-        cases = 0
-        for seed in 1:300
-            whole = simulate(followed; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
-            stepped = copy(whole)
-            old = Set(ind.id for ind in individuals(whole) if is_infected(ind))
-            simulate(followed, whole; max_time = 2.0)
-            times = [ind.infection_time for ind in individuals(whole)]
-            for t in ends
-                n = count(x -> t - 0.1 < x <= t, times)
-                continue_with_infections!(
-                    followed, stepped, Dict(:all => n); max_time = t, group = ind -> :all
-                )
-            end
-            cases += count(is_infected, individuals(whole)) - length(old)
-            for (k, state) in enumerate((whole, stepped))
-                people = individuals(state)
-                for (from, met) in state.continuation.rts[1][2].kept, (id, t) in met
-                    # A normal run also lists a case among its own contacts, with no effect.
-                    from != id && 1.0 < t <= 2.0 || continue
-                    people[id].infection_time < t - 1.0e-9 || continue
-                    contacts[1 + (from in old), 1 + (id in old), k] += 1
+        # In one step the contacts can only come from within it. In short steps most are
+        # drawn at the start of a later one.
+        for ends in ([2.0], 1.1:0.1:2.0)
+            # Contacts after the pause with cases from before it and from after it, by cases from
+            # before and after it, and the traces of the new cases: whole run, then in steps.
+            contacts = zeros(Int, 2, 2, 2)
+            traced = zeros(Int, 2)
+            cases = 0
+            for seed in 1:300
+                whole = simulate(followed; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
+                stepped = copy(whole)
+                old = Set(ind.id for ind in individuals(whole) if is_infected(ind))
+                simulate(followed, whole; max_time = 2.0)
+                times = [ind.infection_time for ind in individuals(whole)]
+                for (start, t) in zip([1.0; ends[1:(end - 1)]], ends)
+                    n = count(x -> start < x <= t, times)
+                    continue_with_infections!(
+                        followed, stepped, Dict(:all => n); max_time = t, group = ind -> :all
+                    )
                 end
-                traced[k] += count(people) do ind
-                    is_infected(ind) && !(ind.id in old) && get(ind.state, :trace_time, Inf) <= 2.0
+                cases += count(is_infected, individuals(whole)) - length(old)
+                for (k, state) in enumerate((whole, stepped))
+                    people = individuals(state)
+                    for (from, met) in state.continuation.rts[1][2].kept, (id, t) in met
+                        # A normal run also lists a case among its own contacts, with no effect.
+                        from != id && 1.0 < t <= 2.0 || continue
+                        people[id].infection_time < t - 1.0e-9 || continue
+                        contacts[1 + (from in old), 1 + (id in old), k] += 1
+                    end
+                    traced[k] += count(people) do ind
+                        is_infected(ind) && !(ind.id in old) && get(ind.state, :trace_time, Inf) <= 2.0
+                    end
                 end
             end
+            for a in 1:2, b in 1:2
+                @test isapprox(contacts[a, b, 2], contacts[a, b, 1]; rtol = 0.12)
+            end
+            @test abs(traced[2] - traced[1]) / cases < 0.03
         end
-        for a in 1:2, b in 1:2
-            @test isapprox(contacts[a, b, 2], contacts[a, b, 1]; rtol = 0.12)
-        end
-        @test abs(traced[2] - traced[1]) / cases < 0.03
     end
 
     @testset "a draw that fails leaves no later contact with its person" begin
