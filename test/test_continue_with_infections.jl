@@ -96,6 +96,22 @@ function EpiBranch.trace_contacts!(o::OutsideTracer, state, infector, contacts, 
     return nothing
 end
 
+# Protects everyone with an even id 0.1 days after a case, which nobody knows beforehand.
+struct Shield <: EpiBranch.AbstractIntervention end
+EpiBranch.proposes_actions(::Shield) = true
+EpiBranch.has_competing_risk(::Shield) = true
+EpiBranch.standing_block(::Shield) = true
+EpiBranch.competing_risk(::Shield, parent, contact, state) =
+    Risk(event_time = get(contact.state, :shielded, Inf), block_probability = 1.0)
+function EpiBranch.intervention_actions(::Shield, state, candidates)
+    at = maximum(ind.infection_time for ind in candidates if is_infected(ind)) + 0.1
+    return [
+        EpiBranch.InterventionAction(
+            ind, at, (person, t, st) -> get!(person.state, :shielded, t)
+        ) for ind in individuals(state) if iseven(ind.id)
+    ]
+end
+
 # Traces every other contact 0.1 days after it and writes the trace itself, in full or
 # with `apply_trace!`. It stops at `until`.
 struct OwnTimeTracer <: EpiBranch.AbstractIntervention
@@ -743,7 +759,7 @@ end
                 attributes = clinical_presentation(incubation_period = 0.0), progression,
                 interventions = [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), FlagOnly())]
             )
-            drawn = later = placed = 0
+            drawn = during = later = placed = 0
             for seed in 1:200
                 state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
                 state.continuation === nothing && continue
@@ -754,7 +770,17 @@ end
                         model, state, Dict(:all => 2); max_time = stop, group = ind -> :all
                     )
                 end
-                @test contacts(state, ids) == before
+                after = contacts(state, ids)
+                if progression[1].delay == 6.0
+                    @test after == before
+                else
+                    # Windows without an end were only drawn up to the pause, so the step
+                    # draws the rest of its own time, for pairs that had not met.
+                    @test filter(c -> c[3] <= 1.0, after) == before
+                    @test all(c -> c[3] <= stops[end], after)
+                    @test allunique(c[1:2] for c in after)
+                    during += length(after) - length(before)
+                end
                 simulate(model, state; max_time = 2.4)
                 state.continuation === nothing && continue
                 if progression[1].delay == 6.0
@@ -762,7 +788,6 @@ end
                     @test contacts(state, ids) == before
                     drawn += length(before)
                 else
-                    # Windows without an end were only drawn up to the pause.
                     later += count(c -> c[3] > 1.8, contacts(state, ids))
                 end
                 # Contacts with people the step infected were discarded, and are drawn again.
@@ -774,7 +799,8 @@ end
                 everyone = [c[1:2] for c in contacts(state, infected)]
                 progression[1].delay == 6.0 && @test allunique(everyone)
             end
-            @test drawn + later > 0 && placed > 0
+            @test placed > 0
+            @test progression[1].delay == 6.0 ? drawn > 0 : during > 0 && later > 0
         end
     end
 
@@ -2044,6 +2070,79 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
+    end
+
+    @testset "contacts among infected people are drawn and traced in a step" begin
+        followed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 0.3, Dirac(0.1), RecordOnly())]
+        )
+        ends = 1.1:0.1:2.0
+        # Contacts after the pause with cases from before it and from after it, by cases from
+        # before and after it, and the traces of the new cases: whole run, then in steps.
+        contacts = zeros(Int, 2, 2, 2)
+        traced = zeros(Int, 2)
+        cases = 0
+        for seed in 1:300
+            whole = simulate(followed; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
+            stepped = copy(whole)
+            old = Set(ind.id for ind in individuals(whole) if is_infected(ind))
+            simulate(followed, whole; max_time = 2.0)
+            times = [ind.infection_time for ind in individuals(whole)]
+            for t in ends
+                n = count(x -> t - 0.1 < x <= t, times)
+                continue_with_infections!(
+                    followed, stepped, Dict(:all => n); max_time = t, group = ind -> :all
+                )
+            end
+            cases += count(is_infected, individuals(whole)) - length(old)
+            for (k, state) in enumerate((whole, stepped))
+                people = individuals(state)
+                for (from, met) in state.continuation.rts[1][2].kept, (id, t) in met
+                    # A normal run also lists a case among its own contacts, with no effect.
+                    from != id && 1.0 < t <= 2.0 || continue
+                    people[id].infection_time < t - 1.0e-9 || continue
+                    contacts[1 + (from in old), 1 + (id in old), k] += 1
+                end
+                traced[k] += count(people) do ind
+                    is_infected(ind) && !(ind.id in old) && get(ind.state, :trace_time, Inf) <= 2.0
+                end
+            end
+        end
+        for a in 1:2, b in 1:2
+            @test isapprox(contacts[a, b, 2], contacts[a, b, 1]; rtol = 0.12)
+        end
+        @test abs(traced[2] - traced[1]) / cases < 0.03
+    end
+
+    @testset "a draw that fails leaves no later contact with its person" begin
+        shielded = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), RecordOnly()), Shield(),
+            ]
+        )
+        failed = 0
+        for seed in 1:200
+            state = simulate(shielded; n_initial = 4, max_time = 0.05, rng = StableRNG(hash(seed)))
+            continue_with_infections!(
+                shielded, state, Dict(:all => 3); max_time = 1.0, group = ind -> :all
+            )
+            people = individuals(state)
+            met = Dict{Int, Vector{Float64}}()
+            for contacts in values(state.continuation.rts[1][2].kept), (id, t) in contacts
+                is_infected(people[id]) || push!(get!(met, id, Float64[]), t)
+            end
+            failed += length(met)
+            # Only the contact of the failed draw is on record, and the trace from it.
+            @test all(times -> length(times) == 1, values(met))
+            @test all(((id, t),) -> people[id].state[:trace_time] ≈ t[1] + 0.1, collect(met))
+        end
+        @test failed > 0
     end
 
     @testset "infections are given under source tracing with a capacity" begin

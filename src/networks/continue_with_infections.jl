@@ -476,9 +476,10 @@ function _people_exposed_later(process, route, peek, at_risk)
 end
 
 # The step places its own infections, so contacts drawn for after the pause with people
-# still uninfected never happen. Drop them, and withdraw the traces they left. Contacts
-# with people already infected cannot transmit, and stand. Only cases have contacts, so
-# no other trace rests on one that is withdrawn.
+# still uninfected do not stand: `_meet_target!` draws those with a person it infects. Drop
+# them, and withdraw the traces they left. Contacts with people already infected cannot
+# transmit, and stand. Only cases have contacts, so no other trace rests on one that is
+# withdrawn.
 _discard_contacts_after!(route, state, ivs, t0, after_step) = nothing
 function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, after_step)
     people = _people_to_read(state.individuals)
@@ -505,6 +506,65 @@ function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, afte
     foreach(id -> _reinstate_traces!(state, individuals(state)[id], log.records[id]), withdrawn)
     foreach(id -> _ask_again!(state, individuals(state)[id], log.records[id]), withdrawn)
     _offer_passed_over!(route, state, ivs, log, t0)
+    return nothing
+end
+
+# A step names its infections and draws no other contact. The contacts among people who
+# are infected cannot transmit, but tracing follows them. These functions draw those of the
+# step and trace them. A pair has one contact, so one on record is not drawn again, nor is
+# one that the draw before the step had settled.
+
+# The contacts of case `id` between `t` and `t1` with everyone infected by now.
+_meet_infected!(route, state, ivs, positions, w, id, t, t1) = nothing
+function _meet_infected!(route::_RecordedContacts, state, ivs, positions, w, id, t, t1)
+    people = individuals(state)
+    case = people[id]
+    close_t = _route_close(case, w, ivs)
+    from, to = max(window_open(case, w), t), min(close_t, t1)
+    from < to || return nothing
+    met = copy(_propose_own(route.route, id, state, from, to, false, true, true))
+    filter!(c -> c[1] != id && is_infected(people[c[1]]), met)
+    if isfinite(close_t)
+        _drop_known_contacts!(met, route, id, state)
+    else
+        known = get(route.kept, id, ())
+        filter!(c -> !any(k -> k[1] == c[1], known), met)
+    end
+    _record_contacts!(route, state, ivs, positions, id, met)
+    return nothing
+end
+
+# The contacts of the other cases with `target`, whom `infector` infects at `t`, from then
+# to `t1`.
+_meet_target!(route, state, ivs, positions, w, infectors, infector, target, t, t1) = nothing
+function _meet_target!(
+        route::_RecordedContacts, state, ivs, positions, w, infectors, infector, target, t, t1
+    )
+    m = route.route
+    b = m.group_of[target]
+    for id in infectors
+        (id == infector || id == target) && continue
+        case = individuals(state)[id]
+        from, to = max(window_open(case, w), t), min(_route_close(case, w, ivs), t1)
+        from < to || continue
+        any(c -> c[1] == target, get(route.kept, id, ())) && continue
+        r = m.rate[m.group_of[id], b] * case.infectiousness
+        bound = r * m.max_susceptibility[b]
+        bound > 0 || continue
+        met = valtype(route.kept)()
+        _sample_contacts!(
+            met, state, (target,), r, bound, true, from, to - from, m.calendar,
+            stream(state.rng, (id, target), :step_contact)
+        )
+        _record_contacts!(route, state, ivs, positions, id, met)
+    end
+    return nothing
+end
+
+function _record_contacts!(route, state, ivs, positions, id, met)
+    isempty(met) && return nothing
+    append!(get!(route.kept, id, valtype(route.kept)()), met)
+    _trace_contacts_of!(state, ivs, positions, route, id, met)
     return nothing
 end
 
@@ -624,6 +684,9 @@ function _continue_step!(
     incremental = route isa Function && !acting
     t = t0
     rebuild = true
+    foreach(copy(infectors)) do id
+        _meet_infected!(route, state, all_ivs, positions, w, id, t0, t1)
+    end
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
@@ -702,6 +765,9 @@ function _continue_step!(
             contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             push!(get!(route.kept, infector, valtype(route.kept)()), contact)
             _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
+            _meet_target!(
+                route, state, all_ivs, positions, w, infectors, infector, target, event_time, t1
+            )
         end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
@@ -724,8 +790,11 @@ function _continue_step!(
                         "blocked by a risk whose hazard cannot be listed"
                 )
             )
+            # The later contacts drawn with the target do not happen either.
+            _discard_contacts_after!(route, state, all_ivs, event_time, true)
         else
             push!(infectors, target)
+            _meet_infected!(route, state, all_ivs, positions, w, target, event_time, t1)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
         end
