@@ -50,11 +50,11 @@ Under a branching process each case is keyed by its infector and its place
 among that infector's contacts, and its offspring count and generation times
 come from streams of its own. An intervention that prevents an infection then
 removes only that person's subtree, and the rest of the outbreak is identical
-in both runs. A draw not routed through `stream` — which node is seeded
-first, anything a custom attribute or model reads from `rng` directly — still
-comes from one shared sequence, exactly as for any other `AbstractRNG`, so
-running the same model twice with the same `CommonRandomNumbers` reproduces
-it exactly either way.
+in both runs. The people seeded as index cases and the seed of each replicate
+in a run of many are keyed too. A draw not routed through `stream` (anything a
+custom attribute or model reads from `rng` directly) still comes from one
+shared sequence, as for any other `AbstractRNG`. Running the same model twice
+with the same `CommonRandomNumbers` reproduces it exactly either way.
 """
 struct CommonRandomNumbers{R <: Random.AbstractRNG} <: Random.AbstractRNG
     seed::UInt64
@@ -139,4 +139,9 @@ end
 # replicate that reuses their key. An ordinary generator continues as one
 # sequence.
 _replicate_rng(rng::Random.AbstractRNG, i) = rng
-_replicate_rng(c::CommonRandomNumbers, i) = CommonRandomNumbers(hash((c.seed, i)))
+_replicate_rng(c::CommonRandomNumbers, i) = _seeded_replicate(c, _replicate_seed(c, i))
+
+_replicate_seed(rng::Random.AbstractRNG, i) = rand(rng, UInt64)
+_replicate_seed(c::CommonRandomNumbers, i) = hash((c.seed, i))
+_seeded_replicate(::Random.AbstractRNG, seed) = Random.Xoshiro(seed)
+_seeded_replicate(::CommonRandomNumbers, seed) = CommonRandomNumbers(seed)

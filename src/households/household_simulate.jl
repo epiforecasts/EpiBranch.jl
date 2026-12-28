@@ -98,7 +98,7 @@ function _seed_clique!(
         initial_cases = nothing
     )
     seed_candidates!(
-        (b, m, r) -> (b[rand(r, 1:length(m))] = 0.0),
+        (b, m, r) -> (b[rand(stream(r, :seeds, :initial_cases), 1:length(m))] = 0.0),
         best, members, state, extsrc, Tobs, rng, initial_cases
     )
     return nothing

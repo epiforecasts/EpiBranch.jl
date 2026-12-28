@@ -490,6 +490,31 @@ end
         @test any(late .< none)
     end
 
+    @testset "seeded people and replicate seeds do not move with unrelated draws" begin
+        process = HomogeneousProcess(; transmission_rate = 1.0, population_size = 200)
+        seeded(s) = sort([ind.id for ind in s.individuals if ind.infection_time == 0.0])
+        for seed in 1:5
+            a = CommonRandomNumbers(seed)
+            b = CommonRandomNumbers(seed)
+            rand(b, 7)
+            sa = simulate(process; n_initial = 5, max_time = 0.0, rng = a)
+            sb = simulate(process; n_initial = 5, max_time = 0.0, rng = b)
+            @test seeded(sa) == seeded(sb)
+        end
+        first_sizes(n) = [
+            seeded(s)
+                for s in simulate(
+                    process, n; n_initial = 5, max_time = 0.0, rng = CommonRandomNumbers(3)
+                )
+        ]
+        @test first_sizes(3) == first_sizes(5)[1:3]
+        threaded(n) = EpiBranch._simulate_n_threaded(
+            rng -> seeded(simulate(process; n_initial = 5, max_time = 0.0, rng)),
+            Vector{Int}, n, CommonRandomNumbers(3)
+        )
+        @test threaded(3) == threaded(5)[1:3]
+    end
+
     @testset "copy is independent and keeps positions" begin
         c = CommonRandomNumbers(7)
         rand(c)
