@@ -24,16 +24,24 @@ EpiBranch.has_competing_risk(::ProtectedFrom) = true
 EpiBranch.standing_block(::ProtectedFrom) = true
 EpiBranch.competing_risk(p::ProtectedFrom, parent, contact, state) =
     is_immune(contact) ? Risk(event_time = p.at, block_probability = 1.0) : nothing
-# The same from the start, and counts how often it is asked.
+# The same, and counts how often it is asked.
 struct CountsListings <: EpiBranch.AbstractIntervention
     asked::Base.RefValue{Int}
+    at::Float64
 end
 EpiBranch.has_competing_risk(::CountsListings) = true
 EpiBranch.standing_block(::CountsListings) = true
 function EpiBranch.competing_risk(c::CountsListings, parent, contact, state)
     c.asked[] += 1
-    return EpiBranch.competing_risk(Immune(), parent, contact, state)
+    return EpiBranch.competing_risk(ProtectedFrom(c.at), parent, contact, state)
 end
+# Protects a person from the time a tracer reaches them.
+struct ProtectsTraced <: EpiBranch.AbstractIntervention end
+EpiBranch.has_competing_risk(::ProtectsTraced) = true
+EpiBranch.standing_block(::ProtectsTraced) = true
+EpiBranch.competing_risk(::ProtectsTraced, parent, contact, state) = Risk(
+    event_time = get(contact.state, :trace_time, Inf), block_probability = 1.0
+)
 # The same model without that protection. Stepped with it, people who have met cases without
 # being infected can be infected from the pause on, and their later contacts do not stand.
 exposed(model) = ModelSpec(
@@ -2321,40 +2329,72 @@ end
     end
 
     @testset "an infection that no draw allows is refused at the first" begin
-        # Every draw of a step lists the hazards again.
-        listings = Ref(0)
-        model = ModelSpec(
-            HomogeneousProcess(
-                transmission_rate = 0.5, population_size = 40, from = :infectious
-            );
+        # Protection holds from the start, or from a time within the step known before it.
+        for at in (-Inf, 1.7)
+            # Every draw of a step lists the hazards again.
+            listings = Ref(0)
+            counted = ModelSpec(
+                HomogeneousProcess(
+                    transmission_rate = 0.5, population_size = 40, from = :infectious
+                );
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = [
+                    Transition(:infectious; from = :infection, delay = 0.5),
+                    Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+                ],
+                interventions = [
+                    ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.5), RecordOnly()),
+                    CountsListings(listings, at),
+                ]
+            )
+            state = simulate(counted; n_initial = 4, max_time = 1.0, rng = StableRNG(1))
+            people = individuals(state)
+            case = first(i.id for i in people if is_infected(i))
+            open = [i.id for i in people if !is_infected(i) && !is_immune(i)]
+            immune = first(i.id for i in people if !is_infected(i) && is_immune(i))
+            function listings_of(given; accepted = false)
+                listings[] = 0
+                step() = continue_with_infections!(counted, copy(state), given; max_time = 3.0)
+                accepted ? step() : @test_throws ArgumentError step()
+                return listings[]
+            end
+            first_one = (id = open[1], time = 1.2, infector = case)
+            once = listings_of([first_one]; accepted = true)
+            # The person is protected, whoever infects them.
+            @test listings_of([(id = immune, time = 1.8, infector = case)]) < 3once
+            @test listings_of([first_one, (id = immune, time = 2.0, infector = open[1])]) < 3once
+            # Someone infected in the step is not infectious yet.
+            @test listings_of([first_one, (id = open[2], time = 1.5, infector = open[1])]) < 3once
+        end
+    end
+
+    @testset "a given infection is not refused for protection the step draws" begin
+        # A trace without a delay protects the person from the contact it follows, in the draws
+        # where the tracer finds them.
+        protecting = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 10);
             attributes = clinical_presentation(incubation_period = 0.0),
-            progression = [
-                Transition(:infectious; from = :infection, delay = 0.5),
-                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-            ],
+            progression = recover(6.0),
             interventions = [
-                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.5), RecordOnly()),
-                CountsListings(listings),
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.0), RecordOnly()),
+                ProtectsTraced(),
             ]
         )
-        state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(1))
-        people = individuals(state)
-        case = first(i.id for i in people if is_infected(i))
-        open = [i.id for i in people if !is_infected(i) && !is_immune(i)]
-        immune = first(i.id for i in people if !is_infected(i) && is_immune(i))
-        function listings_of(given; accepted = false)
-            listings[] = 0
-            step() = continue_with_infections!(model, copy(state), given; max_time = 3.0)
-            accepted ? step() : @test_throws ArgumentError step()
-            return listings[]
+        steps = 0
+        for seed in 1:200
+            state = simulate(protecting; n_initial = 1, max_time = 0.1, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            people = individuals(state)
+            case = findfirst(is_infected, people)
+            a, b = Iterators.take(findall(!is_infected, people), 2)
+            # Protected before the pause, so rightly refused.
+            get(people[b].state, :trace_time, Inf) <= 0.1 && continue
+            given = [(id = a, time = 0.2, infector = case), (id = b, time = 3.0, infector = a)]
+            continue_with_infections!(protecting, state, given; max_time = 3.5)
+            steps += 1
+            @test individuals(state)[b].parent_id == a
         end
-        first_one = (id = open[1], time = 1.2, infector = case)
-        once = listings_of([first_one]; accepted = true)
-        # The person is protected, whoever infects them.
-        @test listings_of([(id = immune, time = 1.2, infector = case)]) < 3once
-        @test listings_of([first_one, (id = immune, time = 2.0, infector = open[1])]) < 3once
-        # Someone infected in the step is not infectious yet.
-        @test listings_of([first_one, (id = open[2], time = 1.5, infector = open[1])]) < 3once
+        @test steps > 100
     end
 
     @testset "infections are given under source tracing with a capacity" begin

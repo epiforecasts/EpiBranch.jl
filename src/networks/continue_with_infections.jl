@@ -842,6 +842,15 @@ function _continue_step!(
             end
         end
     end
+    # When protection known before the step starts, for the people given. It is read against a
+    # case, and holds for another infector whose contact gives the same time.
+    known = Dict{Int, Float64}()
+    if given && !isempty(order)
+        case = infections[first(order)].infector
+        for i in infections
+            known[i.id] = _protected_from(protection, case, i.id, state)
+        end
+    end
     met = false
     cases = copy(infectors)
     failed = Dict{Int, Float64}()
@@ -868,7 +877,8 @@ function _continue_step!(
             next += 1
             infector, target, tau, open_t = _check_given(inf, process, route, state, w, t, t1)
             late = _infectious_refusal(inf, state, w, ivs)
-            # A contact this step has drawn can have ended the window through a trace.
+            # A contact this step has drawn can have ended the window through a trace, and the
+            # infector's own isolation can have been drawn in it.
             late === nothing || throw(
                 route isa _RecordedContacts && _infectious_untraced(inf, state, w) ?
                     _StuckStep(late) : late
@@ -937,8 +947,8 @@ function _continue_step!(
             if given
                 refusal = _protected_refusal(infections[order[next - 1]])
                 # Another draw can help only if this step led to the protection.
-                redraw = route isa _RecordedContacts &&
-                    _protected_from(protection, infector, target, state) > t0
+                since = _protected_from(protection, infector, target, state)
+                redraw = route isa _RecordedContacts && since > t0 && since != known[target]
                 throw(redraw ? _StuckStep(refusal) : refusal)
             end
             acting || throw(
