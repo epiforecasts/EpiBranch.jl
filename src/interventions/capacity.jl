@@ -781,6 +781,15 @@ end
 # `keep_active` is inherited from `InterventionWrapper`'s plain forwarding:
 # a ring's growth spends no budget, so capacity has nothing to gate there.
 
+# What admits the follow-up of a trace made under `iv`: its innermost capacity wrapper,
+# or the tracer itself.
+_trace_admitter(iv) = iv
+_trace_admitter(w::InterventionWrapper) = _trace_admitter(wrapped_intervention(w))
+function _trace_admitter(w::_CapacityWrapper)
+    inner = _trace_admitter(w.intervention)
+    return inner isa _CapacityWrapper ? inner : w
+end
+
 # Tracing's own bookkeeping (who was reached, and from when) runs
 # unconditionally, so that ring growth and later eligibility checks, decided
 # before any action is admitted, see it; only the follow-up action it

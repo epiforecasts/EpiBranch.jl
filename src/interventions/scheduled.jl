@@ -632,7 +632,7 @@ function trace_contacts!(s::Scheduled, state, infector, contacts, not_before = n
     else
         trace_contacts!(s.intervention, state, infector, contacts, not_before)
     end
-    if s.time_aware && _checks_traces(state)
+    if s.time_aware
         for c in contacts
             _reset_unless_in_schedule!(s, c, state)
         end

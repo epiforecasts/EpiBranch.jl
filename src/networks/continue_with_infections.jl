@@ -499,43 +499,62 @@ function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, afte
     # What stands goes back for everyone before anyone asks for capacity again.
     foreach(id -> _reinstate_traces!(state, individuals(state)[id], log.records[id]), withdrawn)
     foreach(id -> _ask_again!(state, individuals(state)[id], log.records[id]), withdrawn)
-    _offer_again!(route, state, ivs, log, Set(withdrawn), t0)
+    _offer_passed_over!(route, state, ivs, log, t0)
     return nothing
 end
 
-# A pair is not offered to tracing while the contact's own trace rules it out, and a ring
-# skips a contact its root had already traced. Offer such pairs now that the trace of the
-# contact is withdrawn. Their traces arrive after the pause.
-function _offer_again!(route, state, ivs, log, withdrawn, t0)
-    isempty(withdrawn) && return nothing
+# A ring offers each contact to tracing once, from the first member that has them, and
+# passes over the rest. Where the contact with that member is discarded, offer the next
+# member's. Its trace arrives after the pause.
+function _offer_passed_over!(route, state, ivs, log, t0)
+    isempty(log.ring_sources) && return nothing
+    people = individuals(state)
     tracers = filter(_traces_forward, ivs)
-    pairs = [
-        (id, contact, t) for (id, contacts) in route.kept for (contact, t) in contacts
-            if contact != id && contact in withdrawn
-    ]
     log.earliest = nextfloat(Float64(t0))
     try
-        for (id, contact, t) in sort!(pairs; by = p -> (p[1], p[2]))
-            # A pair already attempted by a tracer the model no longer has gets no other.
-            any(log.records[contact]) do r
-                r.from == id && !any(iv -> _innermost(iv) === r.tracer, tracers)
-            end && continue
-            ind = individuals(state)[contact]
-            standing = log.records[contact]
-            log.records[contact] = _TraceRecord[]
-            for iv in tracers
-                trace_contacts!(iv, state, individuals(state)[id], [ind], [t])
+        for (root, id) in sort!(collect(keys(log.ring_sources)))
+            is_infected(people[id]) && continue
+            sources = log.ring_sources[(root, id)]
+            before = first(sources)
+            met = nothing
+            while !isempty(sources)
+                contacts = get(route.kept, first(sources), ())
+                i = findfirst(c -> c[1] == id, contacts)
+                i === nothing || (met = contacts[i][2]; break)
+                popfirst!(sources)
             end
-            if any(r -> r.hit, standing) && !is_traced(ind)
-                # A schedule refused the new trace, and withdrew the others with it.
-                _reinstate_traces!(state, ind, standing)
-                _ask_again!(state, ind, standing)
-            end
-            prepend!(log.records[contact], standing)
+            met === nothing && (delete!(log.ring_sources, (root, id)); continue)
+            first(sources) == before && continue
+            _offer_from_ring!(state, tracers, log, root, first(sources), id, met)
         end
     finally
         log.earliest = -Inf
     end
+    return nothing
+end
+
+function _offer_from_ring!(state, tracers, log, root, from, id, met)
+    ind, member = individuals(state)[id], individuals(state)[from]
+    standing = get(log.records, id, _TraceRecord[])
+    # A pair already attempted by a tracer the model no longer has gets no other.
+    any(standing) do r
+        r.from == from && !any(iv -> _innermost(iv) === r.tracer, tracers)
+    end && return nothing
+    log.records[id] = _TraceRecord[]
+    # The marks `_walk_ring!` sets on a member it passes through.
+    member.state[:_ring_hop] = true
+    member.state[:_walk_origin] = root
+    for iv in tracers
+        trace_contacts!(iv, state, member, [ind], [met])
+    end
+    delete!(member.state, :_ring_hop)
+    delete!(member.state, :_walk_origin)
+    if any(r -> r.hit, standing) && !is_traced(ind)
+        # A schedule refused the new trace, and withdrew the others with it.
+        _reinstate_traces!(state, ind, standing)
+        _ask_again!(state, ind, standing)
+    end
+    prepend!(log.records[id], standing)
     return nothing
 end
 

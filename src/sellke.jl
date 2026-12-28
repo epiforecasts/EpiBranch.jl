@@ -742,6 +742,9 @@ function _walk_ring!(
     # dispatched; `Individual` alone is a `UnionAll`.
     frontier = typeof(infector)[infector]
     hops = nothing
+    # From whom the walk reached each person, kept once the ring has members of its own.
+    log = _trace_log(state)
+    reached_from = nothing
     while !isempty(frontier)
         src = popfirst!(frontier)
         pending = typeof(infector)[]
@@ -751,7 +754,12 @@ function _walk_ring!(
             cid, t0 = c isa Tuple ? (c[1], c[2]) : (c, -Inf)
             timed |= c isa Tuple
             k = get(pos, cid, 0)
-            (k == 0 || cid in visited) && continue
+            k == 0 && continue
+            if cid in visited
+                log === nothing || reached_from === nothing || cid == infector.id || cid == src.id ||
+                    _note_passed_over!(log, infector.id, cid, reached_from[cid], src.id)
+                continue
+            end
             # A contact tracing reaches is "reached by an intervention" (see
             # `EpiBranch.lazily_populate!`), whether or not transmission ever
             # proposed them one: realise it now, before `trace_contacts!`
@@ -791,6 +799,7 @@ function _walk_ring!(
         end
         for ind in pending
             push!(visited, ind.id)
+            reached_from === nothing || (reached_from[ind.id] = src.id)
         end
         # Which of them the ring grows from is the intervention's call. `is_new`
         # marks contacts a generation step created, and the race has no
@@ -805,6 +814,8 @@ function _walk_ring!(
                 k = get(pos, id, 0)
                 k == 0 && continue
                 hops === nothing && (hops = Dict{Int, Int}(infector.id => 0))
+                log === nothing || reached_from !== nothing ||
+                    (reached_from = Dict(id => infector.id for id in visited))
                 haskey(hops, id) && continue
                 hops[id] = nhop
                 push!(frontier, individuals(state)[id])
