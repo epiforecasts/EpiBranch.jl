@@ -2180,8 +2180,9 @@ function _propose_along!(
         window = close_t - open_t
         capped = !isfinite(window) && isfinite(race.max_time)
         capped && (close_t = nextfloat(race.max_time))
-        proposed = propose_along(
-            route_targets, infector_id, race.state, open_t, close_t, capped, traits
+        proposed = _propose_own(
+            route_targets, infector_id, race.state, open_t, close_t, capped, traits,
+            retrace || race.reinfects || close_t > race.max_time
         )
         retrace && _trace_contacts_of!(
             race.state, race.interventions, race.pos, route_targets, infector_id, proposed
