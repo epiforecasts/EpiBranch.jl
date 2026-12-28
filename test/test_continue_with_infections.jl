@@ -1057,7 +1057,7 @@ end
         )
         for action in (
                 FlagOnly(probability = 0.5, delay = Exponential(1.0)),
-                Quarantine(duration = Gamma(2.0, 5.0)),
+                Quarantine(duration = Gamma(2.0, 5.0)), OnceOnly(),
             )
             state = simulate(spec(action); n_initial = 5, max_time = 9.0, rng = MersenneTwister(1))
             records = reduce(vcat, values(EpiBranch._trace_log(state).records))

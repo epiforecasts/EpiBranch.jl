@@ -1365,7 +1365,7 @@ function _run_trace!(ct::ContactTracing, person, state, at, from, record)
     if record.rng === nothing
         rng = stream(state.rng, (from, person.id), (:trace_action, :contact))
         record.action = _drawn(record.action, rng, person, at)
-        _draws(record.action) && (record.rng = _saved(rng))
+        _can_withdraw(record.action) && _draws(record.action) && (record.rng = _saved(rng))
     else
         rng = _saved(record.rng)
     end
