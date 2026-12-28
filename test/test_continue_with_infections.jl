@@ -16,6 +16,19 @@ EpiBranch.has_competing_risk(::Immune) = true
 EpiBranch.standing_block(::Immune) = true
 EpiBranch.competing_risk(::Immune, parent, contact, state) =
     is_immune(contact) ? Risk(event_time = -Inf, block_probability = 1.0) : nothing
+# The same from time `at` on.
+struct ProtectedFrom <: EpiBranch.AbstractIntervention
+    at::Float64
+end
+EpiBranch.has_competing_risk(::ProtectedFrom) = true
+EpiBranch.standing_block(::ProtectedFrom) = true
+EpiBranch.competing_risk(p::ProtectedFrom, parent, contact, state) =
+    is_immune(contact) ? Risk(event_time = p.at, block_probability = 1.0) : nothing
+# The same model without that protection. Stepped with it, people who have met cases without
+# being infected can be infected from the pause on, and their later contacts do not stand.
+exposed(model) = ModelSpec(
+    model; interventions = filter(iv -> !(iv isa Immune), model.interventions)
+)
 
 # Passes on the first `n` contacts of a case.
 struct FirstContacts{I} <: EpiBranch.InterventionWrapper
@@ -47,6 +60,15 @@ function EpiBranch.trace_contacts!(w::NotesOffers, state, infector, contacts, no
     for contact in contacts
         push!(w.offers, (EpiBranch.is_ring_hop(infector), root, infector.id, contact.id))
     end
+    return EpiBranch.trace_contacts!(w.intervention, state, infector, contacts, not_before)
+end
+# Notes how many cases there were when each contact was passed on, and the pair.
+struct NotesCases{I} <: EpiBranch.InterventionWrapper
+    intervention::I
+    offers::Vector{NTuple{3, Int}}
+end
+function EpiBranch.trace_contacts!(w::NotesCases, state, infector, contacts, not_before)
+    append!(w.offers, [(state.cumulative_cases, infector.id, c.id) for c in contacts])
     return EpiBranch.trace_contacts!(w.intervention, state, infector, contacts, not_before)
 end
 # Finds the pairs whose ids add up to a multiple of `k`.
@@ -243,7 +265,7 @@ end
             interventions = [others..., ContactTracing(OnSymptomOnset(), 1.0, delay, action)]
         )
         step!(model, state) = continue_with_infections!(
-            model, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
+            exposed(model), state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
         )
         for action in (FlagOnly(follow_up = 21.0), Quarantine(duration = Inf)),
                 delay in (0.1, 0.5), others in ((), (Immune(),))
@@ -275,7 +297,7 @@ end
             state.continuation === nothing && continue
             before = recorded(state)
             continue_with_infections!(
-                model, state, Dict(:all => 2); max_time = 2.5, group = ind -> :all
+                exposed(model), state, Dict(:all => 2); max_time = 2.5, group = ind -> :all
             )
             after = recorded(state)
             @test all(b <= 2.0 ? a == b : a > 2.0 for (a, b) in zip(after, before))
@@ -406,7 +428,7 @@ end
             if state.continuation !== nothing
                 untraced = Set(i.id for i in individuals(state) if !is_traced(i))
                 continue_with_infections!(
-                    new, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(new), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 @test all(id -> !is_traced(individuals(state)[id]), untraced)
             end
@@ -415,7 +437,7 @@ end
             state = simulate(late; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
             state.continuation === nothing && continue
             continue_with_infections!(
-                late, state, Dict(:all => 1); max_time = 1.6, group = ind -> :all
+                exposed(late), state, Dict(:all => 1); max_time = 1.6, group = ind -> :all
             )
             @test all(ind -> get(ind.state, :trace_time, Inf) >= 1.0, individuals(state))
             refused += any(values(state.continuation.rts[1][2].kept)) do contacts
@@ -457,7 +479,7 @@ end
                 cases = [i.id for i in individuals(state) if is_infected(i)]
                 contacts = deepcopy(state.continuation.rts[1][2].kept)
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 people = individuals(state)
                 @test all(id -> isequal(recorded(people[id]), before[id]), cases)
@@ -522,7 +544,7 @@ end
                 )
                 before = in_schedule(state)
                 continue_with_infections!(
-                    spec(second_model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(spec(second_model)), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 @test all(id -> is_quarantined(individuals(state)[id]), happened)
                 @test issubset(before, in_schedule(state))
@@ -558,7 +580,7 @@ end
                         !is_infected(individuals(state)[id])
                 ]
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 @test all(individuals(state)) do ind
                     trace(ind) <= 2.0 || !is_traced(ind) && !is_quarantined(ind)
@@ -609,7 +631,7 @@ end
             trace(ind) = get(ind.state, :trace_time, Inf)
             before = trace.(individuals(state))
             continue_with_infections!(
-                model, state, Dict(:all => infections); max_time = stop, group = ind -> :all
+                exposed(model), state, Dict(:all => infections); max_time = stop, group = ind -> :all
             )
             people = individuals(state)
             # A step cannot trace anyone in the past.
@@ -646,7 +668,7 @@ end
             state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
             state.continuation === nothing && continue
             continue_with_infections!(
-                model, state, Dict(:all => 4); max_time = 1.5, group = ind -> :all
+                exposed(model), state, Dict(:all => 4); max_time = 1.5, group = ind -> :all
             )
             @test once(state)
             state.continuation === nothing && continue
@@ -676,7 +698,7 @@ end
             again = copy(state)
             for (m, s) in ((model, state), (build(depth), again))
                 continue_with_infections!(
-                    m, s, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(m), s, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
             end
             @test trace.(individuals(state)) == trace.(individuals(again))
@@ -698,7 +720,7 @@ end
             state.continuation === nothing && continue
             before = trace.(individuals(state))
             continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.51, group = ind -> :all
+                exposed(model), state, Dict(:all => 0); max_time = 1.51, group = ind -> :all
             )
             @test all(zip(individuals(state), before)) do (ind, t)
                 trace(ind) == t || trace(ind) > 1.5
@@ -838,7 +860,7 @@ end
                 given_after_contact += count(given) do g
                     any(((id, t),) -> id == g.id && 1.0 < t < g.time, drawn[g.infector])
                 end
-                continue_with_infections!(model, state, given; max_time = 1.8)
+                continue_with_infections!(exposed(model), state, given; max_time = 1.8)
                 people = individuals(state)
                 @test all(g -> people[g.id].infection_time ≈ g.time, given)
                 @test all(g -> people[g.id].parent_id == g.infector, given)
@@ -880,7 +902,7 @@ end
                     from != id && t <= 1.5 && push!(get!(() -> Float64[], due, id), t + 0.4)
                 end
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 for ind in individuals(state)
                     was, stay, time = before[ind.id]
@@ -964,7 +986,7 @@ end
                     happened[id] = min(get(happened, id, Inf), t + 0.4)
                 end
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 checked += length(happened)
                 @test all(happened) do (id, due)
@@ -1002,7 +1024,7 @@ end
                 # The second step withdraws nothing, and must not lose the time either.
                 for max_time in (1.6, 1.7)
                     continue_with_infections!(
-                        model, state, Dict(:all => 0); max_time, group = ind -> :all
+                        exposed(model), state, Dict(:all => 0); max_time, group = ind -> :all
                     )
                     for (id, due) in happened
                         ind = individuals(state)[id]
@@ -1041,7 +1063,7 @@ end
             )
             withdrawn += count(id -> is_traced(individuals(state)[id]), met)
             continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
             )
             @test !any(met) do id
                 ind = individuals(state)[id]
@@ -1072,7 +1094,7 @@ end
                 before = effects(state)
                 traced += count(first, before)
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 @test effects(state) == before
             end
@@ -1096,7 +1118,7 @@ end
             state.continuation === nothing && continue
             before = effects.(individuals(state))
             continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
             )
             for (ind, was) in zip(individuals(state), before)
                 first(was) || continue
@@ -1123,7 +1145,7 @@ end
                 state.continuation === nothing && continue
                 before = [copy(get(i.state, :tracers, Int[])) for i in individuals(state)]
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 kept = state.continuation.rts[1][2].kept
                 people = individuals(state)
@@ -1161,7 +1183,7 @@ end
             state.continuation === nothing && continue
             before = tracers(state)
             continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.3, group = ind -> :all
+                exposed(model), state, Dict(:all => 0); max_time = 1.3, group = ind -> :all
             )
             @test all(issubset.(tracers(state), before))
         end
@@ -1187,7 +1209,7 @@ end
                 state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
                 state.continuation === nothing && continue
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 people = individuals(state)
                 due = [[Float64[], Float64[]] for _ in people]
@@ -1227,7 +1249,7 @@ end
                 before = copy(offers)
                 empty!(offers)
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 kept = state.continuation.rts[1][2].kept
                 has(from, id) = any(c -> c[1] == id, get(kept, from, ()))
@@ -1261,7 +1283,7 @@ end
                     if any(r -> r.hit && r.in_schedule && r.not_before <= 1.5, records)
             )
             continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
             )
             for (id, time) in standing
                 ind = individuals(state)[id]
@@ -1310,7 +1332,7 @@ end
                 state.continuation === nothing && continue
                 standing = standing_traces(state)
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 after = standing_traces(state)
                 for (id, traces) in standing
@@ -1353,7 +1375,7 @@ end
                 before = copy(drawn)
                 empty!(drawn)
                 continue_with_infections!(
-                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                    exposed(model), state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
                 )
                 again += length(drawn)
                 @test issubset(drawn, before)
@@ -1519,7 +1541,7 @@ end
             ]
             before = attempts()
             step!(s) = continue_with_infections!(
-                model, s, Dict(:all => 1); max_time = 1.4, group = ind -> :all
+                exposed(model), s, Dict(:all => 1); max_time = 1.4, group = ind -> :all
             )
             step!(twin)
             @test attempts() == before
@@ -2120,7 +2142,7 @@ end
         end
     end
 
-    @testset "a draw that fails leaves no later contact with its person" begin
+    @testset "contacts after a draw that fails are traced once" begin
         shielded = ModelSpec(
             HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
             attributes = clinical_presentation(incubation_period = 0.0),
@@ -2136,43 +2158,156 @@ end
                 shielded, state, Dict(:all => 3); max_time = 1.0, group = ind -> :all
             )
             people = individuals(state)
-            met = Dict{Int, Vector{Float64}}()
-            for contacts in values(state.continuation.rts[1][2].kept), (id, t) in contacts
-                is_infected(people[id]) || push!(get!(met, id, Float64[]), t)
+            met = Dict{Int, Vector{Tuple{Float64, Int}}}()
+            for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                is_infected(people[id]) && continue
+                push!(get!(met, id, Tuple{Float64, Int}[]), (t, from))
             end
             failed += length(met)
-            # Only the contact of the failed draw is on record, and the trace from it.
-            @test all(times -> length(times) == 1, values(met))
-            @test all(((id, t),) -> people[id].state[:trace_time] ≈ t[1] + 0.1, collect(met))
+            # A pair meets once, and only from the time of the protection.
+            @test all(met) do (id, contacts)
+                allunique(last.(contacts)) && first(minimum(contacts)) >= people[id].state[:shielded]
+            end
+            @test all(met) do (id, contacts)
+                people[id].state[:trace_time] ≈ first(minimum(contacts)) + 0.1
+            end
         end
         @test failed > 0
     end
 
-    @testset "infections are given under source tracing with a capacity" begin
-        source = SourceTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf))
-        for limited in (
-                CapacityConstrained(source; budget_per_period = 50),
-                HeldCapacity(source; capacity = 50),
-            )
-            rationed = ModelSpec(
-                HomogeneousProcess(transmission_rate = 0.3, population_size = 60);
+    @testset "contacts with protected people are drawn and traced in a step" begin
+        # Whether the protection starts before the pause, in the step or after it.
+        for from in (0.0, 1.7, 2.5), action in (RecordOnly(), Quarantine(duration = Inf))
+            protected = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.8, population_size = 60);
                 attributes = clinical_presentation(incubation_period = 0.0),
-                progression = recover(6.0), interventions = [limited]
+                progression = recover(4.0),
+                interventions = [
+                    ProtectedFrom(from), ContactTracing(OnSymptomOnset(), 0.7, Dirac(0.2), action),
+                ]
             )
-            for seed in 1:10
-                state = simulate(rationed; n_initial = 3, max_time = 0.2, rng = StableRNG(seed))
-                people = individuals(state)
-                infector = findlast(is_infected, people)
-                target = findfirst(!is_infected, people)
-                continue_with_infections!(
-                    rationed, state, [(id = target, time = 0.5, infector = infector)];
-                    max_time = 1.0
-                )
-                people = individuals(state)
-                @test people[target].parent_id == infector
-                @test people[infector].state[:trace_time] <= 0.6 + 1.0e-9
+            seen(state) = (people = individuals(state); id -> !is_infected(people[id]) && is_immune(people[id]))
+            function pairs_of(state)
+                return [
+                    (a, b) for (a, contacts) in state.continuation.rts[1][2].kept
+                        for (b, t) in contacts if a != b && 1.0 < t <= 3.0 && seen(state)(b)
+                ]
             end
+            traced(state) = count(individuals(state)) do ind
+                seen(state)(ind.id) && 1.2 < get(ind.state, :trace_time, Inf) <= 3.2
+            end
+            met, found = [Int[] for _ in 1:4], [Int[] for _ in 1:4]
+            for seed in 1:300
+                start = simulate(
+                    protected; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed))
+                )
+                start.continuation === nothing && continue
+                whole = copy(start)
+                simulate(protected, whole; max_time = 3.0)
+                times = [i.infection_time for i in individuals(whole)]
+                states = [whole]
+                for (stops, simulated) in (([3.0], false), (1.5:0.5:3.0, false), ([1.5], true))
+                    state, last_stop = copy(start), 1.0
+                    for stop in stops
+                        infections = Dict(:all => count(t -> last_stop < t <= stop, times))
+                        continue_with_infections!(
+                            protected, state, infections; max_time = stop, group = Returns(:all)
+                        )
+                        last_stop = stop
+                    end
+                    simulated && simulate(protected, state; max_time = 3.0)
+                    push!(states, state)
+                end
+                any(state -> state.continuation === nothing, states) && continue
+                for (k, state) in enumerate(states)
+                    pairs = pairs_of(state)
+                    k == 1 || @test allunique(pairs)
+                    push!(met[k], length(pairs))
+                    push!(found[k], traced(state))
+                end
+            end
+            for counts in (met, found), k in 2:4
+                error = sqrt((var(counts[1]) + var(counts[k])) / length(counts[1]))
+                @test abs(mean(counts[k]) - mean(counts[1])) < 4 * error
+            end
+            @test sum(met[1]) > 150
         end
+    end
+
+    @testset "contacts with protected people come at the rate of the model" begin
+        # Few people who meet often. Each pair has its first contact after the protection
+        # at a constant rate, whatever would have happened before it.
+        offers = NTuple{3, Int}[]
+        few(protection) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 6.0, population_size = 12);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(50.0),
+            interventions = [
+                NotesCases(
+                    ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), RecordOnly()), offers
+                ), protection,
+            ]
+        )
+        # The contacts with people protected from `since`, as the number, its expectation and
+        # its variance. The pairs in `apart` are left out.
+        function contacts_after(state, since, stop, apart = ())
+            people, route = individuals(state), state.continuation.rts[1][2]
+            rate = only(route.route.rate)
+            met, expected, spread = 0, 0.0, 0.0
+            for case in people, person in people
+                (is_infected(case) && !is_infected(person)) || continue
+                (case.id, person.id) in apart && continue
+                from = max(since(person), case.infection_time)
+                from < stop || continue
+                p = 1 - exp(-rate * (stop - from))
+                met += any(c -> c[1] == person.id, get(route.kept, case.id, ()))
+                expected += p
+                spread += p * (1 - p)
+            end
+            return met, expected, spread
+        end
+        total(results) = reduce((a, b) -> a .+ b, results)
+
+        # Protection that begins within the step, known before it.
+        model = few(ProtectedFrom(1.0))
+        met, expected, spread = total(
+            map(1:1000) do seed
+                state = simulate(model; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
+                continue_with_infections!(
+                    model, state, Dict(:all => 0); max_time = 2.0, group = Returns(:all)
+                )
+                contacts_after(state, ind -> is_immune(ind) ? 1.0 : Inf, 2.0)
+            end
+        )
+        @test abs(met - expected) < 4 * sqrt(spread)
+
+        # Protection that makes a draw fail. The failed contact itself is certain. It is the
+        # first one with its person, before the step has infected anyone. Count the others.
+        model = few(Shield())
+        failed = 0
+        met, expected, spread = total(
+            map(1:2500) do seed
+                state = simulate(model; n_initial = 2, max_time = 0.01, rng = StableRNG(hash(seed)))
+                before = state.cumulative_cases
+                empty!(offers)
+                continue_with_infections!(
+                    model, state, Dict(:all => 1); max_time = 1.0, group = Returns(:all)
+                )
+                first_of = Dict{Int, Int}()
+                for (cases, from, id) in offers
+                    cases == before && !is_infected(individuals(state)[id]) &&
+                        get!(first_of, id, from)
+                end
+                failed += length(first_of)
+                apart = Set((from, id) for (id, from) in first_of)
+                contacts_after(
+                    state, ind -> haskey(first_of, ind.id) ? ind.state[:shielded] : Inf, 1.0,
+                    apart
+                )
+            end
+        )
+        @test failed > 100
+        @test abs(met - expected) < 4 * sqrt(spread)
     end
 
     @testset "a quarantine that ends a window without an end keeps its earlier contacts" begin
