@@ -853,8 +853,9 @@ function _reset_traced!(ind::Individual, owner::Symbol)
 end
 
 function initialise_individual!(::_Tracing, individual, state)
-    individual.state[:traced] = false
-    individual.state[:quarantined] = false
+    # An earlier trace's marks stay when a tracer is added on continuation.
+    get!(individual.state, :traced, false)
+    get!(individual.state, :quarantined, false)
     return nothing
 end
 
