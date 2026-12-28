@@ -1152,6 +1152,26 @@ end
         end
     end
 
+    @testset "a run that ends before `max_time` keeps no record of its traces" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 100);
+            attributes = clinical_presentation(incubation_period = 1.0),
+            progression = recover(6.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 0.6, Dirac(0.4), FlagOnly())]
+        )
+        state = simulate(model; n_initial = 5, max_time = 5.0, rng = StableRNG(1))
+        @test state.continuation !== nothing
+        @test EpiBranch._trace_log(state) !== nothing
+        for ended in (
+                simulate(model, state; max_time = 500.0),
+                simulate(model; n_initial = 5, max_time = 500.0, rng = StableRNG(1)),
+            )
+            @test ended.continuation === nothing
+            @test any(is_traced, individuals(ended))
+            @test EpiBranch._trace_log(ended) === nothing
+        end
+    end
+
     @testset "a discarded contact widens no ring" begin
         # Asymptomatic cases start no ring, so the contacts on record give the hops each
         # person can have left, and the times they can have been traced.

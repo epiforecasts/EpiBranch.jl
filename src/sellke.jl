@@ -1564,6 +1564,8 @@ function _finish_race!(
     end
     if extinct || !cut_by_max_time
         race.state.continuation = nothing
+        # No step can follow, so nothing will discard a contact.
+        delete!(race.state.scratch, _TRACE_LOG_KEY)
         _return_buffers!(race.buffers)
     else
         # A route reporting a pending window but no working `resume_route!`
