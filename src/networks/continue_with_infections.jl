@@ -412,11 +412,28 @@ _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
-# Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1)
+# The people each group has at risk between `t0` and `t1`.
+function _people_at_risk(store, t0, t1)
+    at_risk = Dict{Any, Set{Int}}()
+    for gp in values(store), p in gp.pairs
+        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t0) || continue
+        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
+        union!(get!(() -> Set{Int}(), at_risk, p.group), ids)
+    end
+    return at_risk
+end
+
+# Check what can be checked of the given infections before the step: the time and the
+# person of each, and all of the first.
+function _check_given_first(infections, order, process, route, state, w, ivs, t, t1)
+    isempty(order) && return nothing
     people = _people_to_read(state.individuals)
-    (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
-        throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
+    foreach(k -> _check_time_and_person(infections[k], people, t, t1), order)
+    _check_given(infections[first(order)], process, route, state, w, ivs, t, t1)
+    return nothing
+end
+
+function _check_time_and_person(inf, people, t, t1)
     time = Float64(inf.time)
     (t < time <= t1) || throw(
         ArgumentError(
@@ -427,6 +444,15 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     is_infected(people[inf.id]) && throw(
         ArgumentError("person $(inf.id) is already infected at time $time")
     )
+    return time
+end
+
+# Check one given infection; return its infector, target, time and window opening.
+function _check_given(inf, process, route, state, w, ivs, t, t1)
+    people = _people_to_read(state.individuals)
+    (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
+        throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
+    time = _check_time_and_person(inf, people, t, t1)
     is_infected(people[inf.infector]) || throw(
         ArgumentError("infector $(inf.infector) of person $(inf.id) is not infected")
     )
@@ -514,14 +540,15 @@ end
 # step and trace them. A pair has one contact, so one on record is not drawn again, nor is
 # one that the draw before the step had settled.
 
-# The contacts of case `id` between `t` and `t1` with everyone infected by now.
-_meet_infected!(route, state, ivs, positions, w, id, t, t1) = nothing
+# The contacts of case `id` between `t` and `t1` with everyone infected by now. Returns
+# whether there are any.
+_meet_infected!(route, state, ivs, positions, w, id, t, t1) = false
 function _meet_infected!(route::_RecordedContacts, state, ivs, positions, w, id, t, t1)
     people = individuals(state)
     case = people[id]
     close_t = _route_close(case, w, ivs)
     from, to = max(window_open(case, w), t), min(close_t, t1)
-    from < to || return nothing
+    from < to || return false
     met = copy(_propose_own(route.route, id, state, from, to, false, true, true))
     filter!(c -> c[1] != id && is_infected(people[c[1]]), met)
     if isfinite(close_t)
@@ -531,7 +558,7 @@ function _meet_infected!(route::_RecordedContacts, state, ivs, positions, w, id,
         filter!(c -> !any(k -> k[1] == c[1], known), met)
     end
     _record_contacts!(route, state, ivs, positions, id, met)
-    return nothing
+    return !isempty(met)
 end
 
 # The contacts of the other cases with `target`, whom `infector` infects at `t`, from then
@@ -684,18 +711,12 @@ function _continue_step!(
     incremental = route isa Function && !acting
     t = t0
     rebuild = true
-    foreach(copy(infectors)) do id
-        _meet_infected!(route, state, all_ivs, positions, w, id, t0, t1)
-    end
+    # Infections that cannot happen are refused before anything is drawn.
+    given && _check_given_first(infections, order, process, route, state, w, ivs, t0, t1)
     store = _group_store(
-        _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
+        _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t0), t0
     )
-    at_risk = Dict{Any, Set{Int}}()
-    for gp in values(store), p in gp.pairs
-        _pair_cumhazard(p, t1) > _pair_cumhazard(p, t0) || continue
-        ids = p.target isa _TargetSet ? p.target.ids : (p.target,)
-        union!(get!(() -> Set{Int}(), at_risk, p.group), ids)
-    end
+    at_risk = _people_at_risk(store, t0, t1)
     if !given
         short = [g for (g, r) in counts if r > length(get(at_risk, g, Set{Int}()))]
         if !isempty(short)
@@ -711,6 +732,17 @@ function _continue_step!(
                 )
             end
         end
+    end
+    met = false
+    for id in infectors
+        met |= _meet_infected!(route, state, all_ivs, positions, w, id, t0, t1)
+    end
+    if met
+        # A trace of one of these contacts can end the window of a case.
+        store = _group_store(
+            _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t0), t0
+        )
+        at_risk = _people_at_risk(store, t0, t1)
     end
     next = 1
     while given ? next <= length(order) : any(>(0), values(remaining))

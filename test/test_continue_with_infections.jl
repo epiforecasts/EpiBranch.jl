@@ -2175,6 +2175,34 @@ end
         end
     end
 
+    @testset "a refused step draws no random number" begin
+        followed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.1), RecordOnly())]
+        )
+        state = simulate(followed; n_initial = 4, max_time = 1.0, rng = StableRNG(3))
+        cases = findall(is_infected, individuals(state))
+        well = findall(!is_infected, individuals(state))
+        before = copy(state.rng)
+        for impossible in (
+                Dict(:all => 1000), Dict(:all => -1),
+                [(id = well[1], time = 9.0, infector = cases[1])],
+                [(id = cases[2], time = 1.2, infector = cases[1])],
+                [(id = well[1], time = 1.2, infector = well[2])],
+                [
+                    (id = well[1], time = 1.2, infector = cases[1]),
+                    (id = well[2], time = 9.0, infector = cases[1]),
+                ],
+            )
+            @test_throws ArgumentError continue_with_infections!(
+                followed, state, impossible; max_time = 1.5, group = ind -> :all
+            )
+            @test state.rng == before
+        end
+    end
+
     @testset "other blocks are refused" begin
         partial = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
