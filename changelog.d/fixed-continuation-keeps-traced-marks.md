@@ -1,0 +1,1 @@
+Continuing with a rebuilt model no longer clears `is_traced` for people already traced. A `ContactTracing` that is not `===` to the first counts as added, and initialising it reset `:traced` and `:quarantined` while `:trace_time` stayed. It now leaves existing marks as they are.
