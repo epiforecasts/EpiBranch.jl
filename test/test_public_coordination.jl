@@ -33,6 +33,7 @@ end
 struct RingAwareTracer <: EpiBranch.AbstractIntervention end
 function EpiBranch.trace_contacts!(::RingAwareTracer, state, infector, contacts)
     push!(get!(Vector{Tuple{Int, Bool}}, state.scratch, :ring_calls), (infector.id, EpiBranch.is_ring_hop(infector)))
+    push!(get!(Vector{Int}, state.scratch, :ring_origins), EpiBranch.walk_origin(infector))
     return nothing
 end
 
@@ -92,6 +93,22 @@ end
     @test any(last, calls)
     @test !all(last, calls)
     @test all(!EpiBranch.is_ring_hop, state.individuals)
+end
+
+@testset "walk_origin and walk_hops expose the root and depth of the ring walk" begin
+    @test EpiBranch.walk_origin(Individual(id = 7)) == 7
+    @test EpiBranch.walk_hops(Individual(id = 7)) == 0
+    clinical = clinical_presentation(incubation_period = Dirac(1.0))
+    ct = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.0), FlagOnly(); depth = 3)
+    model = ModelSpec(
+        BranchingProcess(Dirac(2), Dirac(2.0));
+        interventions = [ct, RingAwareTracer()], attributes = clinical
+    )
+    state = simulate(model; max_generations = 3, rng = StableRNG(1))
+    calls = state.scratch[:ring_calls]
+    origins = state.scratch[:ring_origins]
+    @test all(i -> calls[i][2] ? origins[i] != calls[i][1] : origins[i] == calls[i][1], eachindex(calls))
+    @test all(p -> EpiBranch.walk_hops(p) == 0 && EpiBranch.walk_origin(p) == p.id, state.individuals)
 end
 
 @testset "reported_value sets what the line list shows" begin

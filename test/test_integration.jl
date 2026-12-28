@@ -531,21 +531,50 @@ using Dates
             :offspring => [Poisson(0.8), Poisson(1.2)],
             :generation_time => [Exponential(5.0)]
         )
-        res = scenario_sweep(params; n_sim = 50, max_cases = 100, rng = StableRNG(1))
+        res = scenario_sweep(params; n_runs = 50, max_cases = 100, rng = StableRNG(1))
         @test res isa DataFrame
         @test nrow(res) == 2                                   # one row per combination
         @test all(0.0 .<= res.containment_probability .<= 1.0)
 
         # Reproducible with a fresh RNG of the same seed.
-        res2 = scenario_sweep(params; n_sim = 50, max_cases = 100, rng = StableRNG(1))
+        res2 = scenario_sweep(params; n_runs = 50, max_cases = 100, rng = StableRNG(1))
         @test res.containment_probability == res2.containment_probability
 
         # An unrecognised key (a simulation control, not a sweep axis) is rejected
         # rather than silently producing a column that does not affect the run.
         @test_throws ArgumentError scenario_sweep(
             Dict(:offspring => [Poisson(0.8)], :max_cases => [50, 100]);
-            n_sim = 10, rng = StableRNG(1)
+            n_runs = 10, rng = StableRNG(1)
         )
+    end
+
+    @testset "one spelling for runs and no case cap" begin
+        params = Dict(:offspring => [Poisson(0.8)], :generation_time => [Exponential(5.0)])
+        res = scenario_sweep(params; n_runs = 30, max_cases = 100, rng = StableRNG(1))
+        old = @test_deprecated scenario_sweep(params; n_sim = 30, max_cases = 100, rng = StableRNG(1))
+        @test old.containment_probability == res.containment_probability
+
+        m = BranchingProcess(Poisson(0.8), Gamma(2.0, 2.0))
+        states = simulate(m, 50; rng = StableRNG(1), max_cases = nothing)
+        for cap in (nothing, NoCases())
+            @test containment_probability(states; max_cases = cap) ==
+                containment_probability(states)
+            @test containment_probability(m, 20; max_cases = cap, rng = StableRNG(2)) ==
+                containment_probability(m, 20; rng = StableRNG(2), max_cases = nothing)
+            @test containment_difference(states, states; max_cases = cap).difference == 0
+            @test is_extinct(states[1]; max_cases = cap) == states[1].extinct
+        end
+        @test length(simulate(m, 5; rng = StableRNG(1), max_cases = NoCases())) == 5
+        a = simulate(m; rng = StableRNG(3), max_cases = NoCases())
+        b = simulate(m; rng = StableRNG(3), max_cases = nothing)
+        @test a.cumulative_cases == b.cumulative_cases
+        spec = ModelSpec(m)
+        @test length(simulate(spec, 5; rng = StableRNG(1), max_cases = NoCases())) == 5
+        @test SimOpts(max_cases = NoCases()).stopping_rules ==
+            SimOpts(max_cases = nothing).stopping_rules
+        data = ChainSizes([1, 2, 3])
+        @test loglikelihood(data, spec; max_cases = NoCases()) ==
+            loglikelihood(data, spec; max_cases = nothing)
     end
 
     @testset "scenario_sweep over rows" begin
@@ -555,7 +584,7 @@ using Dates
             progression = [Recovery(delay = Exponential(row.delay))],
             attributes = clinical_presentation(incubation_period = LogNormal(1.6, 0.5))
         )
-        res = scenario_sweep(build, rows; n_sim = 50, max_cases = 100, rng = StableRNG(1))
+        res = scenario_sweep(build, rows; n_runs = 50, max_cases = 100, rng = StableRNG(1))
         @test res isa DataFrame
         @test nrow(res) == 2
         @test names(res) == ["r", "delay", "containment_probability"]
@@ -566,14 +595,14 @@ using Dates
         res = scenario_sweep(
             row -> BranchingProcess(Poisson(row.r)), eachrow(draws);
             summary = states -> maximum(s.cumulative_cases for s in states),
-            n_sim = 20, max_cases = 100, rng = StableRNG(2)
+            n_runs = 20, max_cases = 100, rng = StableRNG(2)
         )
         @test names(res) == ["r", "summary"]
 
         # A generator function gives each row the same random numbers.
         same = scenario_sweep(
             _ -> BranchingProcess(Poisson(0.8)), [(; i = 1), (; i = 2)];
-            n_sim = 30, max_cases = 100, rng = () -> CommonRandomNumbers(5)
+            n_runs = 30, max_cases = 100, rng = () -> CommonRandomNumbers(5)
         )
         @test same.containment_probability[1] == same.containment_probability[2]
     end

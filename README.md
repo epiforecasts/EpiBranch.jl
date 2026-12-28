@@ -3,6 +3,7 @@
 
 <!-- badges: start -->
 [![CI](https://github.com/epiforecasts/EpiBranch.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/epiforecasts/EpiBranch.jl/actions/workflows/CI.yml)
+[![docs stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://epiforecasts.github.io/EpiBranch.jl/stable/)
 [![docs dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://epiforecasts.github.io/EpiBranch.jl/dev/)
 [![codecov](https://codecov.io/gh/epiforecasts/EpiBranch.jl/graph/badge.svg)](https://codecov.io/gh/epiforecasts/EpiBranch.jl)
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
@@ -55,7 +56,7 @@ On top of that, the unification gives you:
 
 ### Performance
 
-Benchmark scripts comparing EpiBranch.jl against R equivalents (epichains, ringbp) are in [`benchmarks/`](benchmarks/). See the [benchmarks page](https://epiforecasts.github.io/EpiBranch.jl/dev/benchmarks) in the documentation for details.
+Benchmark scripts comparing EpiBranch.jl against R equivalents (epichains, ringbp) are in [`benchmarks/`](benchmarks/). See the [benchmarks page](https://epiforecasts.github.io/EpiBranch.jl/stable/benchmarks) in the documentation for details.
 
 ## Documentation
 
