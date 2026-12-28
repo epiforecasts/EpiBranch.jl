@@ -79,13 +79,15 @@ Each of the three people is reminded on day 10 and followed up on day 17.
 
 ## When actions run
 
-By default actions run after a newly final case is traced, are offered to the people `action_candidates` chooses, and must work without the infection time of a contact whose infection is not yet final. That needs a model that names contacts (`EpiBranch.supplies_contacts(model) = true`), unless the intervention declares `EpiBranch.needs_contacts(iv) = false`, as group delivery does.
+By default actions run after a newly final case is traced, are offered to the people `action_candidates` chooses, and must work without the infection time of a contact whose infection is not yet final. That needs a model that names contacts (`EpiBranch.supplies_contacts(model) = true`), unless the intervention declares `EpiBranch.needs_contacts(iv) = false`, as group delivery does. Ring delivery, which does need contacts, supports an eligibility window with no end, and an intervention that needs contacts is not offered to a model with its own simulation loop that names none.
 
 `EpiBranch.acts_on_population(iv) = true` opts in to the other way: actions run once, before any case settles, for every member and for each contact a branching process creates. Mass vaccination declares this. Scheduling and capacity work the same either way. On a household model a capacity limit puts every household on one clock, so a finite `period` is counted in calendar order across households.
 
-On continuous-time models, admission affects people whose infection is not yet final and the current case. Earlier cases are not revised, an action dated before the current simulation time has expired and is skipped, and selection and delay functions may use only what is known when the action is proposed.
+On continuous-time models, admission affects people whose infection is not yet final and the current case. Earlier cases are not revised, an action dated before the current simulation time has expired and is skipped, and selection and delay functions may use only what is known when the action is proposed. Protection still uses the risks at the time of each proposal and the recorded delivery and immunity dates. Dose prerequisites are checked against the proposed date before admission.
 
 ## Revising doses
+
+Cases become final in order of infection, not in order of eligibility, so a case can be found eligible before the case that infected it: a secondary case confirmed by a laboratory before its infector, or the first case in a group that is never confirmed. A later search can then find an earlier trigger, and `may_revise` lets the dose follow it.
 
 A group or ring dose for a person whose infection is not yet final moves earlier when a later search finds an earlier trigger. The dose of a person whose infection is final, and a dose another vaccination gave, keep their date.
 
