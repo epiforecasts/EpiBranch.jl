@@ -32,7 +32,7 @@ function simulate_once(
         model::NetworkProcess, sim_opts::SimOpts;
         interventions, attributes, progression, observation, recorder, rng
     )
-    from = something(model.from, infectious_from(progression))
+    from = resolved_from(model, progression)
     Tobs = _community_end(model)
     n_initial = sim_opts.n_initial
 
@@ -61,7 +61,7 @@ function simulate_once(
         ),
         routes = (
             RaceRoute(
-                _network_targets(model, from); from, until = model.until,
+                _network_targets(model, from); from, until = model.window.until,
                 kernel = model.edge_kernel
             ),
         ),
@@ -87,7 +87,7 @@ end
 
 function continuation_transmission(model::NetworkProcess, state, continuation)
     model.edge_kernel === continuation.transmission && return nothing
-    from = something(model.from, infectious_from(state.transitions))
+    from = resolved_from(model, state.transitions)
     old = continuation.routes[1]
     route = RaceRoute(
         old.window, _network_targets(model, from), model.edge_kernel, old.named

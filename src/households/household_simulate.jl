@@ -40,7 +40,7 @@ function simulate_once(
                 "support n_initial; use initial_cases to choose the index cases"
         )
     )
-    from = something(model.from, infectious_from(progression))
+    from = resolved_from(model, progression)
     Tobs = _community_end(model)
 
     check_finite_community_end(_external_hazard(model), Tobs)
@@ -74,7 +74,7 @@ function simulate_once(
                 (inf, st) -> (
                     (oid, state_pair_kernel(model.kernel, inf, oid, st, from))
                         for oid in model.members[model.household_of[inf]] if oid != inf
-                ); from, until = model.until, kernel = model.kernel
+                ); from, until = model.window.until, kernel = model.kernel
             ),
         ),
         # A case's contacts are its household-mates, traced whether or not
@@ -97,7 +97,7 @@ function _seed_clique!(
         initial_cases = nothing
     )
     seed_candidates!(
-        (b, m, r) -> (b[rand(r, 1:length(m))] = 0.0),
+        (b, m, r) -> (b[rand(stream(r, :seeds, :initial_cases), 1:length(m))] = 0.0),
         best, members, state, extsrc, Tobs, rng, initial_cases
     )
     return nothing

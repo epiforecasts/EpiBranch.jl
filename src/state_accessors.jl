@@ -194,6 +194,7 @@ function _clear_isolation_flag!(ind::Individual)
     delete!(ind.state, :_traced_isolation_time)
     delete!(ind.state, :_traced_isolation_windows)
     delete!(ind.state, :_isolation_flags_weighed)
+    delete!(ind.state, :_isolation_refused)
     return nothing
 end
 
@@ -210,6 +211,24 @@ member as a ring member only, as [`ContactTracing`](@ref) does. `false`
 outside the walk.
 """
 is_ring_hop(ind::Individual) = get(ind.state, :_ring_hop, false)::Bool
+
+"""
+    walk_origin(individual) -> Int
+
+The id of the case whose ring walk is running, when `individual` is the
+`infector` passed to [`trace_contacts!`](@ref EpiBranch.trace_contacts!).
+Outside the walk it is `individual.id`.
+"""
+walk_origin(ind::Individual) = get(ind.state, :_walk_origin, ind.id)::Int
+
+"""
+    walk_hops(individual) -> Int
+
+The number of hops from the root of the ring walk to `individual` while the
+walk offers it to [`keep_active`](@ref EpiBranch.keep_active). Outside the
+walk it is `0`.
+"""
+walk_hops(ind::Individual) = get(ind.state, :_walk_hops, 0)::Int
 
 """Whether the person was found by contact tracing."""
 is_traced(ind::Individual) = get(ind.state, :traced, false)::Bool

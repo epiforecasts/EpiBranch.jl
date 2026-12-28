@@ -87,7 +87,7 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
         @test m isa NetworkProcess
         @test length(m.adjacency) == 5
         @test m.adjacency[1] == [5, 2]
-        @test m.from === nothing              # window start derived from the progression
+        @test m.window.from === nothing              # window start derived from the progression
 
         # a Vector{Vector{Int}} is kept as given rather than copied
         @test m.adjacency === ring
@@ -974,8 +974,8 @@ Base.getindex(a::FlatAdjacency, i::Int) = view(a.neighbours, (a.offsets[i] + 1):
             ];
             from = :onset
         )
-        @test mf.windows[1].from === :onset
-        @test mf.windows[2].from === :died
+        @test mf.windows[1].window.from === :onset
+        @test mf.windows[2].window.from === :died
         # routes must agree on the node set, and there must be at least one
         @test_throws ArgumentError RoutedNetwork([w(:a, a), w(:b, ring_adjacency(5))])
         @test_throws ArgumentError RoutedNetwork(RouteWindow[])
