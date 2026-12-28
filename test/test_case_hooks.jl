@@ -636,3 +636,40 @@ end
     end
     @test due_through_flag > 100
 end
+
+@testset "Tracing that waits for an isolation follows it when a flag moves it earlier" begin
+    # `FlagOnly` tracing back flags the infector, whose isolation moves
+    # earlier. Its contacts are traced under `OnIsolation` from that isolation.
+    trace_delay = 0.1
+    model = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.2),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            SourceTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5)),
+            ContactTracing(OnIsolation(), 1.0, trace_delay, RecordOnly()),
+            Isolation(delay = 3.0, duration = Inf),
+        ]
+    )
+    checked = 0
+    late = 0
+    for seed in 1:60
+        state = simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+        people = individuals(state)
+        for person in people
+            is_infected(person) || continue
+            1 <= person.parent_id <= length(people) || continue
+            infector = people[person.parent_id]
+            isfinite(isolation_time(infector)) || continue
+            infector.id in get(person.state, :tracers, Int[]) || continue
+            # A contact is not sought before it exists.
+            due = max(isolation_time(infector), person.infection_time) + trace_delay
+            checked += 1
+            late += person.state[:trace_time] > due + 1.0e-9
+        end
+    end
+    @test checked > 100
+    @test late == 0
+end

@@ -723,19 +723,20 @@ end
 # unspecialised is put on the heap at every call, which is every settled case.
 function _trace_from!(
         state, infector, interventions, contacts::C, pos,
-        tracing = any(traces_contacts, interventions)
+        tracing = any(traces_contacts, interventions), moved = nothing
     ) where {C}
     contacts === nothing && return nothing
     tracing || return nothing
-    return _walk_ring!(state, infector, interventions, contacts, pos)
+    return _walk_ring!(state, infector, interventions, contacts, pos, moved)
 end
 
 # The walk itself, which reports the members it offered to tracing. A ring
 # wider than one hop reaches people the settled case does not neighbour, and
 # the action layer has to be offered those too; which of them a tracing policy
 # actually reached is its own business, and the layer reads that from them.
+# A settled member whose isolation the trace moves earlier is added to `moved`.
 function _walk_ring!(
-        state, infector, interventions, contacts::C, pos
+        state, infector, interventions, contacts::C, pos, moved = nothing
     ) where {C}
     visited = Set{Int}((infector.id,))
     # Concrete element types keep the `trace_contacts!` calls below statically
@@ -770,6 +771,7 @@ function _walk_ring!(
             src.state[:_ring_hop] = true
             src.state[:_walk_origin] = infector.id
         end
+        isolated_from = moved === nothing ? nothing : map(_recorded_isolation_time, pending)
         for iv in interventions
             if timed
                 trace_contacts!(iv, state, src, pending, not_before)
@@ -787,6 +789,12 @@ function _walk_ring!(
             is_settled(state, ind) || continue
             for iv in interventions
                 on_late_trace!(iv, ind, state)
+            end
+        end
+        if moved !== nothing
+            for (ind, from) in zip(pending, isolated_from)
+                is_settled(state, ind) && _recorded_isolation_time(ind) < from &&
+                    push!(moved, ind)
             end
         end
         for ind in pending
@@ -857,6 +865,37 @@ function _sellke_race!(
         state, members, rng, Tuple(interventions), Tuple(state.transitions);
         interventions, kwargs...
     )
+end
+
+# Trace forward from a settled case and back to its infector, then forward again
+# from anyone a trace isolated or isolated earlier; those walks can move others
+# in turn. Without a tracer there is nothing to collect, and building the list
+# would allocate for every settled case. `contacts` is typed to specialise the
+# call, because an unspecialised closure argument is heap-allocated on every call.
+function _trace_case!(
+        state, ind, interventions, contacts::C, pos, tracing, tracing_source
+    ) where {C}
+    (tracing || tracing_source) || return nothing
+    moved = typeof(ind)[]
+    traced = _trace_from!(state, ind, interventions, contacts, pos, tracing, moved)
+    found = _trace_source!(state, ind, interventions, tracing_source)
+    found === nothing || push!(moved, found)
+    if !isempty(moved)
+        while !isempty(moved)
+            retraced = _trace_from!(
+                state, popfirst!(moved), interventions, contacts, pos, tracing, moved
+            )
+            if retraced !== nothing
+                traced = traced === nothing ? retraced : union!(traced, retraced)
+            end
+        end
+        # Those walks can reach `ind` before it counts as settled.
+        _each(interventions) do iv
+            on_late_trace!(iv, ind, state)
+            return nothing
+        end
+    end
+    return traced
 end
 
 function _sellke_race_typed!(
@@ -1444,34 +1483,11 @@ function _sellke_race_typed!(
         self_proposing && (
             capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
         )
-        # `traced` is assigned once, from the `let`: the closure below captures
-        # it, and reassigning a captured variable boxes it on every settled case.
-        traced = let traced = _trace_from!(
-                state, ind, typed_interventions, case_contacts, pos, tracing
-            )
-            found = _trace_source!(state, ind, typed_interventions, tracing_source)
-            # An infector isolated by being traced back becomes eligible for
-            # forward tracing under a rule such as `OnIsolation()` only now. The
-            # walk made when it settled could not see that.
-            if found !== nothing
-                retraced = _trace_from!(
-                    state, found, typed_interventions, case_contacts, pos, tracing
-                )
-                # That walk can reach `ind`, whose interventions were resolved
-                # before it and who does not count as settled until this round
-                # ends.
-                _each(typed_interventions) do iv
-                    on_late_trace!(iv, ind, state)
-                    return nothing
-                end
-                # The action pass picks its candidates from the traced set,
-                # which must therefore include contacts reached from the infector.
-                if retraced !== nothing
-                    traced = traced === nothing ? retraced : union!(traced, retraced)
-                end
-            end
-            traced
-        end
+        # `traced` is assigned once because the closure below captures it, and
+        # reassigning a captured variable boxes it on every settled case.
+        traced = _trace_case!(
+            state, ind, typed_interventions, case_contacts, pos, tracing, tracing_source
+        )
         # A model with nothing in `acting` never calls `admit_actions!`
         # inside `_apply_case_actions!`. Installing the sink anyway, a
         # `Dict{Any, Any}` write and delete per settled case, would cost
