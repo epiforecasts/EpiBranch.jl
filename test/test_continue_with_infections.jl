@@ -2175,6 +2175,54 @@ end
         end
     end
 
+    @testset "a quarantine that ends a window without an end keeps its earlier contacts" begin
+        # Without recovery a case's contacts are drawn only up to the pause. A quarantine due
+        # after it then ends the window.
+        traced = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            interventions = [
+                ContactTracing(
+                    OnSymptomOnset(), 0.4, Dirac(0.8), Quarantine(duration = Inf)
+                ),
+            ]
+        )
+        function contacts_of(state, ids, among)
+            people, kept = individuals(state), state.continuation.rts[1][2].kept
+            return sum(ids; init = 0) do id
+                count(get(kept, id, ())) do (other, time)
+                    other != id && other in among &&
+                        0.5 < time < min(isolation_time(people[id]), 1.0)
+                end
+            end
+        end
+        whole, stepped = 0, 0
+        for seed in 1:1000
+            state = simulate(
+                traced; n_initial = 10, max_time = 0.5, rng = StableRNG(hash(seed))
+            )
+            people = individuals(state)
+            old = Set(i.id for i in people if is_infected(i))
+            endless = Set(
+                o.infector for o in state.continuation.buffers.openings if isinf(o.close_t)
+            )
+            closing = [
+                id for id in old
+                    if id in endless && 0.5 < isolation_time(people[id]) < Inf
+            ]
+            run_on = copy(state)
+            simulate(traced, run_on; max_time = 1.0)
+            infected = count(i -> 0.5 < i.infection_time <= 1.0, individuals(run_on))
+            continue_with_infections!(
+                traced, state, Dict(:all => infected); max_time = 1.0, group = Returns(:all)
+            )
+            whole += contacts_of(run_on, closing, old)
+            stepped += contacts_of(state, closing, old)
+        end
+        @test whole > 50
+        @test abs(stepped - whole) < 4 * sqrt(stepped + whole)
+    end
+
     @testset "a refused step draws no random number" begin
         followed = ModelSpec(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 40);

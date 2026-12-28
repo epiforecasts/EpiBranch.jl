@@ -540,10 +540,13 @@ end
 # step and trace them. A pair has one contact, so one on record is not drawn again, nor is
 # one that the draw before the step had settled.
 
-# The contacts of case `id` between `t` and `t1` with everyone infected by now. Returns
-# whether there are any.
-_meet_infected!(route, state, ivs, positions, w, id, t, t1) = false
-function _meet_infected!(route::_RecordedContacts, state, ivs, positions, w, id, t, t1)
+# The contacts of case `id` between `t` and `t1` with everyone infected by now. `drawn_whole`
+# is whether the case had all its contacts drawn when it was infected. Returns whether there
+# are any.
+_meet_infected!(route, state, ivs, positions, w, id, t, t1, drawn_whole) = false
+function _meet_infected!(
+        route::_RecordedContacts, state, ivs, positions, w, id, t, t1, drawn_whole
+    )
     people = individuals(state)
     case = people[id]
     close_t = _route_close(case, w, ivs)
@@ -551,7 +554,7 @@ function _meet_infected!(route::_RecordedContacts, state, ivs, positions, w, id,
     from < to || return false
     met = copy(_propose_own(route.route, id, state, from, to, false, true, true))
     filter!(c -> c[1] != id && is_infected(people[c[1]]), met)
-    if isfinite(close_t)
+    if drawn_whole
         _drop_known_contacts!(met, route, id, state)
     else
         known = get(route.kept, id, ())
@@ -734,8 +737,13 @@ function _continue_step!(
         end
     end
     met = false
+    # A window without an end was only drawn up to the pause, even if a quarantine has
+    # ended it since.
+    drawn_whole = Set(o.infector for o in original.buffers.openings if isfinite(o.close_t))
     for id in infectors
-        met |= _meet_infected!(route, state, all_ivs, positions, w, id, t0, t1)
+        met |= _meet_infected!(
+            route, state, all_ivs, positions, w, id, t0, t1, id in drawn_whole
+        )
     end
     if met
         # A trace of one of these contacts can end the window of a case.
@@ -826,7 +834,9 @@ function _continue_step!(
             _discard_contacts_after!(route, state, all_ivs, event_time, true)
         else
             push!(infectors, target)
-            _meet_infected!(route, state, all_ivs, positions, w, target, event_time, t1)
+            _meet_infected!(
+                route, state, all_ivs, positions, w, target, event_time, t1, false
+            )
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
         end
