@@ -1336,6 +1336,28 @@ end
         end
     end
 
+    @testset "keeping a record of the traces changes no draw" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 80);
+            attributes = clinical_presentation(incubation_period = 1.0, prob_asymptomatic = 0.5),
+            progression = recover(5.0),
+            interventions = [
+                ContactTracing(
+                    OnSymptomOnset(), 0.6, Exponential(0.5),
+                    FlagOnly(probability = 0.5, delay = Exponential(1.0))
+                ),
+            ]
+        )
+        times(state) = [ind.infection_time for ind in individuals(state)]
+        # Only a run with a finite `max_time` keeps the record.
+        for seed in 1:20
+            @test isequal(
+                times(simulate(model; n_initial = 3, max_time = 1.0e6, rng = StableRNG(seed))),
+                times(simulate(model; n_initial = 3, rng = StableRNG(seed)))
+            )
+        end
+    end
+
     @testset "a paused run keeps no copy of the generator per trace" begin
         spec(action) = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.5, population_size = 500);
