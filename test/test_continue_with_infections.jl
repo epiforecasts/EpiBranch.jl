@@ -67,6 +67,14 @@ function EpiBranch.apply_trace!(::OnceOnly, contact, state, trace_time, rng)
     return nothing
 end
 
+# Counts how often it ran for a person, and blocks no contact.
+struct CountRuns <: EpiBranch.TraceAction end
+function EpiBranch.apply_trace!(::CountRuns, contact, state, trace_time, rng)
+    contact.state[:runs] = get(contact.state, :runs, 0) + 1
+    contact.state[:traced] = true
+    return nothing
+end
+
 # Traces every other contact 0.4 days after it, with no use of the built-in tracers.
 struct OutsideTracer{A} <: EpiBranch.AbstractIntervention
     action::A
@@ -875,6 +883,33 @@ end
             end
             @test traced > 0
         end
+    end
+
+    @testset "a ring offers nothing new to a person with a trace that has to stay" begin
+        # The schedule would withdraw the trace that stands with the one it refuses.
+        tracing = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), CountRuns(); depth = 2)
+        effects(ind) = (is_traced(ind), get(ind.state, :trace_time, Inf), get(ind.state, :runs, 0))
+        traced = 0
+        for cases in (6, 10, 14), seed in 1:300
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+                progression = recover(6.0),
+                interventions = [Scheduled(tracing, s -> s.cumulative_cases < cases), Immune()]
+            )
+            state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            before = effects.(individuals(state))
+            continue_with_infections!(
+                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+            )
+            for (ind, was) in zip(individuals(state), before)
+                first(was) || continue
+                traced += 1
+                @test effects(ind) == was
+            end
+        end
+        @test traced > 0
     end
 
     @testset "a step asks no wrapper about a contact twice" begin

@@ -1074,6 +1074,7 @@ Base.copy(r::_TraceRecord) = _TraceRecord(
 # written outside the package can have set state of its own, which would stay.
 _can_withdraw(::TraceAction) = false
 _can_withdraw(::Union{Quarantine, FlagOnly, RecordOnly}) = true
+_traces_must_stay(records) = any(r -> r.hit && !_can_withdraw(r.tracer.action), records)
 
 # Whether an action draws random numbers when it runs.
 _draws(::TraceAction) = true

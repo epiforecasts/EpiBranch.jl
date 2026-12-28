@@ -486,7 +486,7 @@ function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, afte
     withdrawn = Int[]
     for (id, attempts) in log.records
         is_infected(people[id]) && continue
-        any(r -> r.hit && !_can_withdraw(r.tracer.action), attempts) && continue
+        _traces_must_stay(attempts) && continue
         gone = filter(r -> r.not_before > t0, attempts)
         isempty(gone) && continue
         filter!(r -> r.not_before <= t0, attempts)
@@ -536,6 +536,8 @@ end
 function _offer_from_ring!(state, tracers, log, root, from, id, met)
     ind, member = individuals(state)[id], individuals(state)[from]
     standing = get(log.records, id, _TraceRecord[])
+    # A schedule that refuses the new offer would withdraw these with it.
+    _traces_must_stay(standing) && return nothing
     # A pair already attempted by a tracer the model no longer has gets no other.
     any(standing) do r
         r.from == from && !any(iv -> _innermost(iv) === r.tracer, tracers)
