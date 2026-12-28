@@ -142,6 +142,104 @@ end
         @test shared > 30
     end
 
+    @testset "an unkept stream starts where a kept one does and stores nothing" begin
+        c = CommonRandomNumbers(4)
+        fresh = EpiBranch.unkept_stream(c, (1, 2), :x)
+        @test isempty(c.substreams)
+        @test rand(fresh, 3) == rand(EpiBranch.stream(c, (1, 2), :x), 3)
+        r = Xoshiro(1)
+        @test EpiBranch.unkept_stream(r, 1, :x) === r
+    end
+
+    @testset "only a window that never closes keeps its mass-action stream" begin
+        kept(state, id) = haskey(
+            state.rng.substreams,
+            hash((state.rng.seed, EpiBranch._stream_key(state.rng, id), (:mass_action, 1)))
+        )
+        process = HomogeneousProcess(transmission_rate = 0.6, population_size = 100)
+        attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5))
+        open_window = simulate(
+            ModelSpec(process; attributes); n_initial = 3, max_time = 5.0,
+            rng = CommonRandomNumbers(2)
+        )
+        parents = unique(p.parent_id for p in open_window.individuals if is_infected(p) && p.parent_id > 0)
+        @test !isempty(parents) && all(kept(open_window, id) for id in parents)
+        spec = ModelSpec(
+            process;
+            attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+            interventions = [Isolation(delay = 2.0, duration = Inf)]
+        )
+        closing = simulate(spec; n_initial = 3, max_time = 40.0, rng = CommonRandomNumbers(2))
+        @test count(is_infected, closing.individuals) > 3
+        @test !any(kept(closing, p.id) for p in closing.individuals if is_infected(p))
+        # A window that closes after the time limit can be redrawn on resume.
+        # It keeps its stream.
+        paused = simulate(spec; n_initial = 3, max_time = 3.0, rng = CommonRandomNumbers(2))
+        @test any(kept(paused, p.id) for p in paused.individuals if is_infected(p))
+    end
+
+    @testset "a case that can be reinfected keeps its mass-action stream across episodes" begin
+        spec = ModelSpec(
+            HomogeneousProcess(; transmission_rate = 5.0, population_size = 30);
+            progression = [
+                Transition(:recovered; from = :infection, delay = 1.0),
+                Transition(:susceptible_again; from = :recovered, delay = 0.5),
+            ]
+        )
+        state = simulate(spec; n_initial = 1, max_time = 50.0, rng = CommonRandomNumbers(1))
+        @test any(ind -> !isempty(ind.episodes), individuals(state))
+        # Every window closes within the limit, yet the second episode of a case
+        # continues the stored stream of the first.
+        reinfected = [p for p in individuals(state) if !isempty(p.episodes)]
+        @test all(
+            p -> haskey(
+                state.rng.substreams,
+                hash((state.rng.seed, EpiBranch._stream_key(state.rng, p.id), (:mass_action, 1)))
+            ), reinfected
+        )
+    end
+
+    @testset "a case's contacts with its own group do not move when the rate to the other does" begin
+        function contacts_in_own_group(rate_to_other)
+            spec = ModelSpec(
+                MixingProcess(;
+                    population = Population([60, 60]; groups = ["a", "b"]),
+                    mixing_by = (:age,),
+                    mixing = FrequencyDependent([4.0 rate_to_other; rate_to_other 4.0])
+                );
+                attributes = clinical_presentation(incubation_period = Gamma(2.0, 1.5)),
+                interventions = [Isolation(delay = 1.0, duration = Inf)]
+            )
+            return simulate(
+                spec; n_initial = 1, max_time = 30.0, rng = CommonRandomNumbers(8)
+            ).individuals
+        end
+        # Until the first member of the other group is infected, in either run,
+        # the same members of the case's own group are infected at the same times.
+        function own_group_before_other(people, cut)
+            root = only(p for p in people if is_infected(p) && p.parent_id == 0)
+            return sort!(
+                [
+                    (p.id, p.infection_time) for p in people
+                        if is_infected(p) && p.state[:age] == root.state[:age] &&
+                        p.infection_time < cut
+                ]
+            )
+        end
+        function first_other(people)
+            root = only(p for p in people if is_infected(p) && p.parent_id == 0)
+            return minimum(
+                p.infection_time for p in people
+                    if is_infected(p) && p.state[:age] != root.state[:age]
+            )
+        end
+        low, high = contacts_in_own_group(0.02), contacts_in_own_group(0.1)
+        cut = min(first_other(low), first_other(high))
+        shared = own_group_before_other(low, cut)
+        @test length(shared) > 3
+        @test shared == own_group_before_other(high, cut)
+    end
+
     @testset "contacts sampled in time order follow each pair's own rate" begin
         # Fifty members over a window of 2.0. Odd ids meet the case at rate
         # 0.3 and even ids at half that, so each is contacted with
@@ -155,7 +253,7 @@ end
         for draw in 1:draws
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts_in_time_order!(
-                contacts, group, bound, pair_rate, check_bound, open_t, window, rng
+                contacts, group, bound, bound, pair_rate, check_bound, nothing, open_t, window, rng
             )
             @assert allunique(first.(contacts))
             @assert all(c -> open_t < c[2] <= open_t + window, contacts)
@@ -173,7 +271,7 @@ end
         every = map(1:draws) do _
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts_in_time_order!(
-                contacts, group, bound, nothing, check_bound, open_t, window, rng
+                contacts, group, bound, bound, nothing, check_bound, nothing, open_t, window, rng
             )
             length(contacts)
         end
@@ -181,14 +279,14 @@ end
         @test mean(every) ≈ mean(law) atol = 4 * std(law) / sqrt(draws)
     end
 
-    @testset "a long window keeps a shorter one's contacts, and no member twice" begin
+    @testset "a long, unbounded or calendar window keeps a shorter one's contacts" begin
         spec = ModelSpec(HomogeneousProcess(transmission_rate = 0.5, population_size = 60))
         state = simulate(spec; n_initial = 1, max_time = 0.1, rng = Xoshiro(1))
         group, bound, open_t = collect(1:60), 0.3, 5.0
-        function sample(window, rng)
+        function sample(window, rng, calendar = nothing)
             contacts = Tuple{Int, Float64}[]
             EpiBranch._sample_contacts!(
-                contacts, state, group, bound, bound, false, open_t, window, nothing, rng
+                contacts, state, group, bound, bound, false, open_t, window, calendar, rng
             )
             return contacts
         end
@@ -210,6 +308,25 @@ end
             short = sample(2.0, Xoshiro(seed))
             long = sample(window, Xoshiro(seed))
             @test !isempty(short) && long[1:length(short)] == short
+        end
+
+        # Beyond the part in time order, a shorter window keeps a subset of the
+        # contacts of a longer one, an unbounded one included.
+        for seed in 1:20
+            medium = sample(6.0, Xoshiro(seed))
+            long = sample(window, Xoshiro(seed))
+            unbounded = sample(Inf, Xoshiro(seed))
+            @test issubset(medium, long) && issubset(long, unbounded)
+            @test length(unbounded) == 60
+        end
+
+        # A calendar is thinned against its bound.
+        steps = Steps([8.0], [0.5, 1.0])
+        for seed in 1:20
+            short = sample(2.0, Xoshiro(seed), steps)
+            long = sample(window, Xoshiro(seed), steps)
+            @test long[1:length(short)] == short
+            @test allunique(first.(long))
         end
     end
 
@@ -488,6 +605,31 @@ end
         @test none == no_effect
         @test all(late .<= none)
         @test any(late .< none)
+    end
+
+    @testset "seeded people and replicate seeds do not move with unrelated draws" begin
+        process = HomogeneousProcess(; transmission_rate = 1.0, population_size = 200)
+        seeded(s) = sort([ind.id for ind in s.individuals if ind.infection_time == 0.0])
+        for seed in 1:5
+            a = CommonRandomNumbers(seed)
+            b = CommonRandomNumbers(seed)
+            rand(b, 7)
+            sa = simulate(process; n_initial = 5, max_time = 0.0, rng = a)
+            sb = simulate(process; n_initial = 5, max_time = 0.0, rng = b)
+            @test seeded(sa) == seeded(sb)
+        end
+        first_sizes(n) = [
+            seeded(s)
+                for s in simulate(
+                    process, n; n_initial = 5, max_time = 0.0, rng = CommonRandomNumbers(3)
+                )
+        ]
+        @test first_sizes(3) == first_sizes(5)[1:3]
+        threaded(n) = EpiBranch._simulate_n_threaded(
+            rng -> seeded(simulate(process; n_initial = 5, max_time = 0.0, rng)),
+            Vector{Int}, n, CommonRandomNumbers(3)
+        )
+        @test threaded(3) == threaded(5)[1:3]
     end
 
     @testset "copy is independent and keeps positions" begin

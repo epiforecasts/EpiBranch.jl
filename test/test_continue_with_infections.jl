@@ -177,16 +177,9 @@ end
         end
         @test state.continuation.max_time == 4.0
 
-        # Tracing would miss infections passed in themselves, so they are refused.
+        # A step in which nobody was infected leaves nothing to trace.
         state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
         infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
-        target = findfirst(ind -> !is_infected(ind), individuals(state))
-        @test_throws "would not be traced" continue_with_infections!(
-            tracing, state, [(id = target, time = 3.2, infector = first(infected))]; max_time = 3.4
-        )
-        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
-        @test state.continuation.max_time == 3.0
-        # A step in which nobody was infected leaves nothing to trace.
         none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
         continue_with_infections!(tracing, state, none; max_time = 3.4)
         @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
@@ -762,6 +755,53 @@ end
                 progression[1].delay == 6.0 && @test allunique(everyone)
             end
             @test drawn + later > 0 && placed > 0
+        end
+    end
+
+    @testset "given infections leave only traces of contacts that happened" begin
+        # Everyone is traced 0.4 days after each contact, whoever the contact infected.
+        for action in (RecordOnly(), FlagOnly(), Quarantine(duration = Inf))
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.9, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0), interventions = [
+                    ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), action), Immune(),
+                ]
+            )
+            function due(state)
+                times = fill(Inf, length(individuals(state)))
+                for (from, contacts) in state.continuation.rts[1][2].kept, (id, t) in contacts
+                    from == id || (times[id] = min(times[id], t + 0.4))
+                end
+                return times
+            end
+            trace(ind) = get(ind.state, :trace_time, Inf)
+            given_after_contact = 0
+            for seed in 1:200
+                state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
+                state.continuation === nothing && continue
+                people = individuals(state)
+                free = [i.id for i in people if !is_infected(i) && !is_immune(i)]
+                sources = [i.id for i in people if is_infected(i) && isolation_time(i) > 1.6]
+                (length(free) >= 3 && !isempty(sources)) || continue
+                drawn = state.continuation.rts[1][2].kept
+                given = [
+                    (id = free[k], time = 1.2 + 0.1k, infector = sources[mod1(k, end)])
+                        for k in 1:3
+                ]
+                given_after_contact += count(given) do g
+                    any(((id, t),) -> id == g.id && 1.0 < t < g.time, drawn[g.infector])
+                end
+                continue_with_infections!(model, state, given; max_time = 1.8)
+                people = individuals(state)
+                @test all(g -> people[g.id].infection_time ≈ g.time, given)
+                @test all(g -> people[g.id].parent_id == g.infector, given)
+                @test trace.(people) ≈ due(state)
+                simulate(model, state; max_time = 2.4)
+                state.continuation === nothing ||
+                    @test trace.(individuals(state)) ≈ due(state)
+            end
+            @test given_after_contact > 0
         end
     end
 
@@ -1782,6 +1822,54 @@ end
             later = collect(setdiff(infected_ids(state), during))
             @test !isempty(later)
             @test from_infector(state, later)
+        end
+        # Infections given as `(id, time, infector)` are traced from their infectors,
+        # whether the infector was infected before the pause or in the step.
+        for seed in 1:4
+            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
+            before = infected_ids(state)
+            people = individuals(state)
+            rng = StableRNG(seed)
+            targets = collect(
+                Iterators.take(
+                    (ind.id for ind in people if !is_infected(ind)), 6
+                )
+            )
+            old = rand(rng, collect(before), 3)
+            given = [
+                (id = targets[k], time = 2.0 + 0.1k, infector = old[k]) for k in 1:3
+            ]
+            # The first target also infects the fourth, from within the step.
+            push!(given, (id = targets[4], time = 2.5, infector = targets[1]))
+            continue_with_infections!(traced, state, given; max_time = 3.0)
+            @test infected_ids(state) == union(before, targets[1:4])
+            @test from_infector(state, targets[1:4])
+            simulate(traced, state; max_time = 6.0)
+            later = collect(setdiff(infected_ids(state), before, targets[1:4]))
+            @test !isempty(later)
+            @test from_infector(state, later)
+        end
+        # A step leaves the doses that contacts drawn after the pause led to, and the traces
+        # by an action written outside the package.
+        flagging = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly())
+        for interventions in (
+                [flagging, RingVaccination(leaky_efficacy = 0.0)],
+                [ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), OnceOnly())],
+            )
+            unsupported = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+                attributes = clinical_presentation(incubation_period = 1.0),
+                progression = recover(8.0), interventions
+            )
+            state = simulate(unsupported; n_initial = 3, max_time = 2.0, rng = StableRNG(1))
+            before = infected_ids(state)
+            target = findfirst(!is_infected, individuals(state))
+            @test_throws "such as `RingVaccination`" continue_with_infections!(
+                unsupported, state, [(id = target, time = 2.5, infector = first(before))];
+                max_time = 3.0
+            )
+            @test infected_ids(state) == before
+            @test state.continuation.max_time == 2.0
         end
         # A case quarantined in the step has no contacts after its quarantine starts.
         quarantined = ModelSpec(

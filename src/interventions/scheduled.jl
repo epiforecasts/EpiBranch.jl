@@ -507,7 +507,9 @@ end
 
 function resolve_individual!(s::Scheduled, ind, state)
     s.time_aware || is_active(s, state) || return nothing
-    resolve_individual!(s.intervention, ind, state)
+    _admitting(s, state) do
+        resolve_individual!(s.intervention, ind, state)
+    end
     s.time_aware && _reset_unless_in_schedule!(s, ind, state)
     return nothing
 end
@@ -516,10 +518,20 @@ function on_late_trace!(s::Scheduled, ind, state)
     s.time_aware || is_active(s, state) || return nothing
     s.time_aware || return on_late_trace!(s.intervention, ind, state)
     _late_trace_or_keep!(
-        () -> on_late_trace!(s.intervention, ind, state),
+        () -> _admitting(s, state) do
+            on_late_trace!(s.intervention, ind, state)
+        end,
         () -> _reset_unless_in_schedule!(s, ind, state), s, ind, state
     )
     return nothing
+end
+
+# Checks an effect the wrapped intervention proposes against the schedule as it
+# is admitted, unless a wrapper outside is already admitting.
+function _admitting(f, s::Scheduled, state)
+    key = (:trace_admitter, _innermost(s))
+    (s.time_aware && !haskey(state.scratch, key)) || return f()
+    return _with_scratch(f, state, key, s)
 end
 
 # Undo the wrapped intervention's effect on `ind` unless it falls inside the
