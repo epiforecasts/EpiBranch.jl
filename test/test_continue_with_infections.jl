@@ -567,10 +567,8 @@ end
                 model, state, Dict(:all => infections); max_time = stop, group = ind -> :all
             )
             people = individuals(state)
-            # A step cannot trace anyone in the past, nor give a ring a second chance.
+            # A step cannot trace anyone in the past.
             @test all(((ind, t),) -> trace(ind) == t || trace(ind) > pause, zip(people, before))
-            records = EpiBranch._trace_log(state).records
-            @test all(rs -> allunique((r.from, r.ring) for r in rs), values(records))
             contacts = state.continuation.rts[1][2].kept
             sources = [Int[] for _ in people]
             for (from, reached) in contacts, (id, _) in reached
@@ -585,6 +583,31 @@ end
             end
         end
         @test members > 0
+    end
+
+    @testset "a ring is offered each contact once, in a step and after it" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.4), FlagOnly(); depth = 2), Immune(),
+            ]
+        )
+        once(state) = all(values(EpiBranch._trace_log(state).records)) do attempts
+            allunique((r.from, r.ring) for r in attempts)
+        end
+        for seed in 1:100
+            state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            continue_with_infections!(
+                model, state, Dict(:all => 4); max_time = 1.5, group = ind -> :all
+            )
+            @test once(state)
+            state.continuation === nothing && continue
+            state = simulate(model, state; max_time = 2.5)
+            @test once(state)
+        end
     end
 
     @testset "a contact offered to a ring again is not traced in the past" begin
