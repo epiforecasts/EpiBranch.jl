@@ -136,7 +136,7 @@ end
 # wider than one hop reaches people the settled case does not neighbour, and
 # the action layer has to be offered those too; which of them a tracing policy
 # actually reached is its own business, and the layer reads that from them.
-# A settled member whose isolation the trace moves earlier is added to `moved`.
+# When the trace moves a settled member's isolation earlier, the member is added to `moved`.
 function _walk_ring!(
         state, infector, interventions, contacts::C, pos, moved = nothing
     ) where {C}

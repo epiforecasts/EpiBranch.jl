@@ -233,7 +233,7 @@ function _trace_source!(
         on_late_trace!(intervention, infector, state)
         return nothing
     end
-    # `FlagOnly` moves an isolation without removing, so compare the times.
+    # Compare the times, because `FlagOnly` moves an isolation without removing.
     moved = _recorded_isolation_time(infector) < isolated_from
     return moved || (!was_isolated && removed) ? infector : nothing
 end
