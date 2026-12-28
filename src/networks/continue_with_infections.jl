@@ -446,7 +446,9 @@ _no_draw_found() = ArgumentError(
 
 # Check what can be checked of the given infections before the step: the time and the
 # person of each, and the infector where they are infected already.
-function _check_given_first(infections, order, process, route, state, w, ivs, t, t1)
+function _check_given_first(
+        infections, order, process, route, state, w, ivs, protection, t, t1
+    )
     isempty(order) && return nothing
     people = _people_to_read(state.individuals)
     foreach(k -> _check_time_and_person(infections[k], people, t, t1), order)
@@ -456,6 +458,8 @@ function _check_given_first(infections, order, process, route, state, w, ivs, t,
         _check_given(inf, process, route, state, w, t, t1)
         refusal = _infectious_refusal(inf, state, w, ivs)
         refusal === nothing || throw(refusal)
+        _protected_from(protection, inf.infector, inf.id, state) <= inf.time &&
+            throw(_protected_refusal(inf))
     end
     return nothing
 end
@@ -472,6 +476,17 @@ function _check_time_and_person(inf, people, t, t1)
         ArgumentError("person $(inf.id) is already infected at time $time")
     )
     return time
+end
+
+_protected_refusal(inf) = ArgumentError(
+    "person $(inf.id) cannot be infected by $(inf.infector) at time $(inf.time)"
+)
+
+# Whether the infector of a given infection would be infectious at its time if no
+# intervention had acted on them.
+function _infectious_untraced(inf, state, w)
+    ind = _people_to_read(state.individuals)[inf.infector]
+    return Float64(window_open(ind, w)) <= inf.time < Float64(_route_close(ind, w, ()))
 end
 
 # The error for a given infection whose infector is not infectious at its time, or `nothing`.
@@ -804,7 +819,9 @@ function _continue_step!(
     t = t0
     rebuild = true
     # Infections that cannot happen are refused before anything is drawn.
-    given && _check_given_first(infections, order, process, route, state, w, ivs, t0, t1)
+    given && _check_given_first(
+        infections, order, process, route, state, w, ivs, protection, t0, t1
+    )
     store = _group_store(
         _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t0), t0
     )
@@ -850,9 +867,12 @@ function _continue_step!(
             inf = infections[order[next]]
             next += 1
             infector, target, tau, open_t = _check_given(inf, process, route, state, w, t, t1)
-            # What this step has drawn so far can have ended the window.
             late = _infectious_refusal(inf, state, w, ivs)
-            late === nothing || throw(_StuckStep(late))
+            # A contact this step has drawn can have ended the window through a trace.
+            late === nothing || throw(
+                route isa _RecordedContacts && _infectious_untraced(inf, state, w) ?
+                    _StuckStep(late) : late
+            )
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -914,13 +934,13 @@ function _continue_step!(
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
             # hazards were listed. A block that cannot be listed is refused at listing.
-            given && throw(
-                _StuckStep(
-                    ArgumentError(
-                        "person $target cannot be infected by $infector at time $(infections[order[next - 1]].time)"
-                    )
-                )
-            )
+            if given
+                refusal = _protected_refusal(infections[order[next - 1]])
+                # Another draw can help only if this step led to the protection.
+                redraw = route isa _RecordedContacts &&
+                    _protected_from(protection, infector, target, state) > t0
+                throw(redraw ? _StuckStep(refusal) : refusal)
+            end
             acting || throw(
                 ArgumentError(
                     "the contact drawn from person $infector to $target was " *

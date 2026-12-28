@@ -24,6 +24,16 @@ EpiBranch.has_competing_risk(::ProtectedFrom) = true
 EpiBranch.standing_block(::ProtectedFrom) = true
 EpiBranch.competing_risk(p::ProtectedFrom, parent, contact, state) =
     is_immune(contact) ? Risk(event_time = p.at, block_probability = 1.0) : nothing
+# The same from the start, and counts how often it is asked.
+struct CountsListings <: EpiBranch.AbstractIntervention
+    asked::Base.RefValue{Int}
+end
+EpiBranch.has_competing_risk(::CountsListings) = true
+EpiBranch.standing_block(::CountsListings) = true
+function EpiBranch.competing_risk(c::CountsListings, parent, contact, state)
+    c.asked[] += 1
+    return EpiBranch.competing_risk(Immune(), parent, contact, state)
+end
 # The same model without that protection. Stepped with it, people who have met cases without
 # being infected can be infected from the pause on, and their later contacts do not stand.
 exposed(model) = ModelSpec(
@@ -2308,6 +2318,70 @@ end
         )
         @test failed > 100
         @test abs(met - expected) < 4 * sqrt(spread)
+    end
+
+    @testset "an infection that no draw allows is refused at the first" begin
+        # Every draw of a step lists the hazards again.
+        listings = Ref(0)
+        model = ModelSpec(
+            HomogeneousProcess(
+                transmission_rate = 0.5, population_size = 40, from = :infectious
+            );
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = [
+                Transition(:infectious; from = :infection, delay = 0.5),
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.5), RecordOnly()),
+                CountsListings(listings),
+            ]
+        )
+        state = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(1))
+        people = individuals(state)
+        case = first(i.id for i in people if is_infected(i))
+        open = [i.id for i in people if !is_infected(i) && !is_immune(i)]
+        immune = first(i.id for i in people if !is_infected(i) && is_immune(i))
+        function listings_of(given; accepted = false)
+            listings[] = 0
+            step() = continue_with_infections!(model, copy(state), given; max_time = 3.0)
+            accepted ? step() : @test_throws ArgumentError step()
+            return listings[]
+        end
+        first_one = (id = open[1], time = 1.2, infector = case)
+        once = listings_of([first_one]; accepted = true)
+        # The person is protected, whoever infects them.
+        @test listings_of([(id = immune, time = 1.2, infector = case)]) < 3once
+        @test listings_of([first_one, (id = immune, time = 2.0, infector = open[1])]) < 3once
+        # Someone infected in the step is not infectious yet.
+        @test listings_of([first_one, (id = open[2], time = 1.5, infector = open[1])]) < 3once
+    end
+
+    @testset "infections are given under source tracing with a capacity" begin
+        source = SourceTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf))
+        for limited in (
+                CapacityConstrained(source; budget_per_period = 50),
+                HeldCapacity(source; capacity = 50),
+            )
+            rationed = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.3, population_size = 60);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0), interventions = [limited]
+            )
+            for seed in 1:10
+                state = simulate(rationed; n_initial = 3, max_time = 0.2, rng = StableRNG(seed))
+                people = individuals(state)
+                infector = findlast(is_infected, people)
+                target = findfirst(!is_infected, people)
+                continue_with_infections!(
+                    rationed, state, [(id = target, time = 0.5, infector = infector)];
+                    max_time = 1.0
+                )
+                people = individuals(state)
+                @test people[target].parent_id == infector
+                @test people[infector].state[:trace_time] <= 0.6 + 1.0e-9
+            end
+        end
     end
 
     @testset "a quarantine that ends a window without an end keeps its earlier contacts" begin
