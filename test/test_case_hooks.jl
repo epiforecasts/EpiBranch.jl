@@ -546,6 +546,85 @@ end
     @test quarantined[] > 0
 end
 
+# Counts the late traces passed on for a case still being settled.
+struct UnsettledTraces <: EpiBranch.AbstractIntervention
+    count::Base.RefValue{Int}
+end
+function EpiBranch.on_late_trace!(probe::UnsettledTraces, individual, state)
+    EpiBranch.is_settled(state, individual) || (probe.count[] += 1)
+    return nothing
+end
+
+@testset "A flag from the walk back to a case's own infector is met" begin
+    # Tracing back isolates the infector, who only then becomes eligible for
+    # forward tracing. That walk flags the case being settled, after its own
+    # interventions were resolved. Nobody is isolated except through a flag.
+    met = Bool[]
+    unsettled = UnsettledTraces(Ref(0))
+    for seed in 1:100
+        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}(), Ref(0))
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.2),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                SourceTracing(OnSymptomOnset(), 1.0, 0.1, Quarantine(duration = 1.0)),
+                ContactTracing(OnIsolation(), 1.0, 0.1, FlagOnly(delay = 0.5)),
+                watch, unsettled,
+                Isolation(delay = 3.0, duration = 2.0, test_sensitivity = 0.0),
+                FlagCheck(watch, met),
+            ]
+        )
+        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+    end
+    @test unsettled.count[] > 100
+    @test length(met) > 100
+    @test all(met)
+end
+
+# Sets an effect when a case settles and has a late trace to act on, but does
+# not say how to put the effect back.
+struct EffectWithNoWayBack <: EpiBranch.AbstractIntervention
+    standing_at_late_trace::Vector{Bool}
+end
+EpiBranch.required_fields(::EffectWithNoWayBack) = Symbol[]
+function EpiBranch.resolve_individual!(::EffectWithNoWayBack, individual, state)
+    individual.state[:no_way_back_at] = individual.infection_time + 3.0
+    return nothing
+end
+function EpiBranch.intervention_time(::EffectWithNoWayBack, individual::Individual)
+    return get(individual.state, :no_way_back_at, Inf)
+end
+function EpiBranch.reset!(::EffectWithNoWayBack, individual::Individual)
+    delete!(individual.state, :no_way_back_at)
+    return nothing
+end
+function EpiBranch.on_late_trace!(effect::EffectWithNoWayBack, individual, state)
+    push!(effect.standing_at_late_trace, haskey(individual.state, :no_way_back_at))
+    return nothing
+end
+
+@testset "A schedule passes on no late trace for an effect it could not put back" begin
+    tracing = ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5))
+    for (wrap, passed_on) in (identity => true, (e -> Scheduled(e; start_time = 2.0)) => false)
+        effect = EffectWithNoWayBack(Bool[])
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
+            attributes = clinical_presentation(incubation_period = 0.2),
+            progression = [
+                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+            ],
+            interventions = [tracing, wrap(effect)]
+        )
+        for seed in 1:20
+            simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
+        end
+        @test any(effect.standing_at_late_trace) == passed_on
+    end
+end
+
 @testset "A flag from tracing back isolates the infector" begin
     flag_delay, own_delay = 0.5, 3.0
     model = ModelSpec(
