@@ -244,13 +244,13 @@ model = ModelSpec(BranchingProcess(Poisson(2.0), Exponential(5.0));
     attributes = clinical_presentation(incubation_period = LogNormal(1.5, 0.5)))
 
 ll = loglikelihood(ChainSizes([1, 1, 2, 1, 3, 1, 1, 5, 1, 2]), model;
-    n_sim = 1000,
+    n_runs = 1000,
     max_cases = 100,
     rng = StableRNG(42))
 println("Log-likelihood under isolation: $(round(ll, digits=2))")
 ```
 
-`n_sim` is the number of simulated chains used to estimate the likelihood: more
+`n_runs` is the number of simulated chains used to estimate the likelihood: more
 simulations give a less noisy estimate and take longer. The result is a Monte
 Carlo estimate. It changes slightly from run to run unless you fix `rng`.
 `max_cases` stops a simulated chain at 100 cases; a chain that reaches the cap

@@ -18,7 +18,8 @@ days throughout.
 # Keywords
 - `n_initial`: number of index cases (default 1). `0` starts with no index case.
 - `max_cases`, `max_generations`, `max_time` (days): stop the run once any of
-  these is reached. Set one to `nothing` to remove that limit. The run always
+  these is reached. Set one to `nothing` to remove that limit (`NoCases()` also
+  removes the case cap). The run always
   stops when transmission dies out. Every model settles cases in order of
   infection time, so a run stops at exactly `max_cases` cases (or with the
   index cases, if there are more of them), leaves out any infection after
@@ -105,7 +106,7 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -317,7 +318,7 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -382,7 +383,7 @@ end
 # Separate from the `nthreads() > 1` check so that it can be tested on a single
 # thread.
 function _simulate_n_threaded(run, ::Type{T}, n::Int, rng) where {T}
-    seeds = [rand(rng, UInt64) for _ in 1:n]
+    seeds = [_replicate_seed(rng, i) for i in 1:n]
     results = Vector{T}(undef, n)
     # Outbreak sizes are heavy-tailed. An even split of `1:n` would leave
     # threads idle while one works through the large outbreaks. Each task
@@ -394,7 +395,7 @@ function _simulate_n_threaded(run, ::Type{T}, n::Int, rng) where {T}
             while true
                 i = Threads.atomic_add!(next_index, 1)
                 i > n && break
-                results[i] = run(Random.Xoshiro(seeds[i]))
+                results[i] = run(_seeded_replicate(rng, seeds[i]))
             end
         end
     end

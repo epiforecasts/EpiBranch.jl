@@ -9,7 +9,7 @@
 function _route_close(ind, w::RouteWindow, interventions)
     route_interventions = filter(iv -> risk_applies(iv, w), interventions)
     return _route_close(
-        ind, _time_keys(w.until), removed_by_interventions(w), route_interventions
+        ind, _time_keys(w.window.until), removed_by_interventions(w), route_interventions
     )
 end
 
@@ -125,19 +125,20 @@ end
 # unspecialised is put on the heap at every call, which is every settled case.
 function _trace_from!(
         state, infector, interventions, contacts::C, pos,
-        tracing = any(traces_contacts, interventions)
+        tracing = any(traces_contacts, interventions), moved = nothing
     ) where {C}
     contacts === nothing && return nothing
     tracing || return nothing
-    return _walk_ring!(state, infector, interventions, contacts, pos)
+    return _walk_ring!(state, infector, interventions, contacts, pos, moved)
 end
 
 # The walk itself, which reports the members it offered to tracing. A ring
 # wider than one hop reaches people the settled case does not neighbour, and
 # the action layer has to be offered those too; which of them a tracing policy
 # actually reached is its own business, and the layer reads that from them.
+# A settled member whose isolation the trace moves earlier is added to `moved`.
 function _walk_ring!(
-        state, infector, interventions, contacts::C, pos
+        state, infector, interventions, contacts::C, pos, moved = nothing
     ) where {C}
     visited = Set{Int}((infector.id,))
     # Concrete element types keep the `trace_contacts!` calls below statically
@@ -172,6 +173,7 @@ function _walk_ring!(
             src.state[:_ring_hop] = true
             src.state[:_walk_origin] = infector.id
         end
+        isolated_from = moved === nothing ? nothing : map(_recorded_isolation_time, pending)
         for iv in interventions
             if timed
                 trace_contacts!(iv, state, src, pending, not_before)
@@ -189,6 +191,12 @@ function _walk_ring!(
             is_settled(state, ind) || continue
             for iv in interventions
                 on_late_trace!(iv, ind, state)
+            end
+        end
+        if moved !== nothing
+            for (ind, from) in zip(pending, isolated_from)
+                is_settled(state, ind) && _recorded_isolation_time(ind) < from &&
+                    push!(moved, ind)
             end
         end
         for ind in pending

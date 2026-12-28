@@ -40,7 +40,7 @@ function simulate_once(
                 "support n_initial; use initial_cases to choose the index cases"
         )
     )
-    from = something(model.from, infectious_from(progression))
+    from = resolved_from(model, progression)
     Tobs = _community_end(model)
 
     check_finite_community_end(_external_hazard(model), Tobs)
@@ -63,7 +63,7 @@ function simulate_once(
     # kernel that reads the whole population sees cases in time order.
     sellke_race!(
         state, eachindex(model.household_of), rng, sim_opts;
-        from = from, until = model.until, interventions = interventions,
+        from = from, until = model.window.until, interventions = interventions,
         risks = transmission_risks(model),
         watches = (watched,), projections = (projection,), recorder = recorder,
         seed! = (best, members, r) -> begin
@@ -98,7 +98,7 @@ function _seed_clique!(
         initial_cases = nothing
     )
     seed_candidates!(
-        (b, m, r) -> (b[rand(r, 1:length(m))] = 0.0),
+        (b, m, r) -> (b[rand(stream(r, :seeds, :initial_cases), 1:length(m))] = 0.0),
         best, members, state, extsrc, Tobs, rng, initial_cases
     )
     return nothing

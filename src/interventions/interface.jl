@@ -154,8 +154,10 @@ traces_source(::AbstractIntervention) = false
 For an intervention declaring [`traces_source`](@ref EpiBranch.traces_source):
 whether its backward [`trace_contacts!`](@ref EpiBranch.trace_contacts!) can
 remove the infector it is offered. If it can, the simulation then traces
-forward from an infector that was not already isolated. The default is `true`; a type
-that never removes the infector declares `removes_source(::T) = false`.
+forward from an infector that was not already isolated. It also traces forward
+again from an infector whose isolation moved earlier, whatever this answers.
+The default is `true`; a type that never removes the infector declares
+`removes_source(::T) = false`.
 
 [`SourceTracing`](@ref) asks its [`TraceAction`](@ref EpiBranch.TraceAction),
 and a `TraceAction` answers `true` by default.
@@ -304,7 +306,11 @@ again: a method reads what tracing has recorded on the person.
 `resolve_individual!` ran for the person before the trace. An intervention
 that acts on what a trace records acts on it here. [`Isolation`](@ref) moves
 the isolation of a person flagged with [`flag_for_isolation!`](@ref) to the
-flagged time where that is earlier and not yet past. A person traced before
+flagged time where that is earlier and not yet past. A flag refused by
+[`Scheduled`](@ref), [`CapacityConstrained`](@ref) or [`HeldCapacity`](@ref)
+does not use up the person's later ones. A flag for a time the wrapper would
+admit is proposed again, and a flag inside the refused span is not. A person
+traced before
 their own `resolve_individual!` runs is not passed here. An intervention that moves an effect here also
 defines [`standing_effect`](@ref EpiBranch.standing_effect). Default: does
 nothing.

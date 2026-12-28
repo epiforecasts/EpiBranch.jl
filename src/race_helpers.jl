@@ -36,11 +36,17 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
+function _n_runs(n_runs, n_sim, caller)
+    n_sim === nothing && return n_runs
+    Base.depwarn("`n_sim` is deprecated, use `n_runs`.", caller; force = true)
+    return n_sim
+end
+
 # `missing` becomes the package default on a model that honours the defaults and
 # no cap on one that does not; an explicit value is kept.
 function _resolve_caps(model, max_cases, max_generations)
     honours = honours_termination_controls(model)
-    default(x, d) = x === missing ? (honours ? d : nothing) : x
+    default(x, d) = x === missing ? (honours ? d : nothing) : x isa NoCases ? nothing : x
     return default(max_cases, _DEFAULT_MAX_CASES),
         default(max_generations, _DEFAULT_MAX_GENERATIONS)
 end
@@ -197,8 +203,8 @@ _is_builtin_tracer(iv) = false
 # Offer `case`'s own infector to interventions tracing backward, as the sole
 # contact in `trace_contacts!`'s usual four-argument form. An index case or a
 # community introduction has no infector to offer. The race calls it once a
-# case is settled. It returns the infector when tracing has just isolated it,
-# and `nothing` otherwise.
+# case is settled. It returns the infector when tracing has just isolated it or
+# moved its isolation earlier, and `nothing` otherwise.
 function _trace_source!(
         state::SimulationState, case, interventions,
         tracing_source = any(traces_source, interventions)
@@ -208,6 +214,7 @@ function _trace_source!(
     infector = individuals(state)[case.parent_id]
     contacts = (infector,)
     was_isolated = is_isolated(infector)
+    isolated_from = _recorded_isolation_time(infector)
     removed = false
     _each(interventions) do intervention
         if traces_source(intervention)
@@ -226,9 +233,9 @@ function _trace_source!(
         on_late_trace!(intervention, infector, state)
         return nothing
     end
-    # The infector was settled, and its forward tracing decided, before this
-    # removal. The caller traces forward from it again.
-    return !was_isolated && removed ? infector : nothing
+    # `FlagOnly` moves an isolation without removing, so compare the times.
+    moved = _recorded_isolation_time(infector) < isolated_from
+    return moved || (!was_isolated && removed) ? infector : nothing
 end
 
 """

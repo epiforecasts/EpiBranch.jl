@@ -1,6 +1,5 @@
 module EpiBranch
 
-using CensoredDistributions: double_interval_censored, interval_censored
 using DataAPI: DataAPI
 using DataFrames
 using Dates
@@ -120,6 +119,9 @@ include("attributes.jl")
 include("field_validation.jl")
 include("state_space.jl")
 
+# The infectious window shared by fixed-population processes and routes.
+include("models/fixed_population.jl")
+
 # Transmission-route windows: the unit that lets one case carry several routes,
 # each opening and closing on different states of its natural history. Defined
 # before the race, which dispatches on them.
@@ -139,7 +141,6 @@ include("race_watches.jl")
 include("mass_action.jl")
 include("offspring_route.jl")
 include("contacts_route.jl")
-include("models/fixed_population.jl")
 include("models/homogeneous.jl")
 include("models/mixing.jl")
 

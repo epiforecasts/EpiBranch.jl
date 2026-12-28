@@ -927,21 +927,19 @@ function _trace_pair!(
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
         # The case that started the running walk, set by `_walk_ring!` on a
         # member it passes through; the root of the walk is its origin.
-        origin = get(infector.state, :_walk_origin, infector.id)::Int
+        origin = walk_origin(infector)
         _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
-        # Each tracer offers a contact tracing once. The race walks the
-        # contacts of an infector again when tracing back isolates it, to reach
-        # those it was not yet eligible to trace. A contact already offered
-        # must not get a second draw, because that would raise the tracing
-        # probability above the given one. Stacked tracers each keep their
-        # own offers.
-        offered = get!(() -> Set{Tuple{UInt, Int}}(), infector.state, :_trace_offered)::Set{Tuple{UInt, Int}}
-        if (objectid(ct), ind.id) ∉ offered
-            push!(offered, (objectid(ct), ind.id))
-            base = trigger_time(ct.eligibility, infector, ind, state)
+        # A contact is offered again only when the trace would start earlier
+        # than the one offered before.
+        offered = get!(() -> Dict{Tuple{UInt, Int}, Real}(), infector.state, :_trace_offered)::Dict{Tuple{UInt, Int}, Real}
+        base = trigger_time(ct.eligibility, infector, ind, state)
+        key = (objectid(ct), ind.id)
+        previous = get(offered, key, nothing)
+        if previous === nothing || base < previous
+            offered[key] = base
             _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions, infector.id)
         end
     end
@@ -1179,7 +1177,7 @@ function keep_active(ct::ContactTracing, state, targets, is_new)
     for t in targets
         is_traced(t) || continue
         get(t.state, :_ring_remaining, 0)::Int > 0 || continue
-        get(t.state, :_walk_hops, 0)::Int < ct.depth || continue
+        walk_hops(t) < ct.depth || continue
         push!(ids, t.id)
     end
     return ids
@@ -1217,7 +1215,7 @@ the continuous-time household and network processes and the mass-action pools.
 On those, an infector's contacts already proposed but not yet resolved are
 checked against every intervention's [`competing_risk`](@ref) as each is
 reached. An infector isolated this way is offered to [`ContactTracing`](@ref)
-again, because its isolation began after it settled. Under [`OnIsolation`](@ref)
+again, because its isolation began, or moved earlier, after it settled. Under [`OnIsolation`](@ref)
 its other contacts are then traced forward from the time it is quarantined, as
 for a case that isolated through testing.
 
