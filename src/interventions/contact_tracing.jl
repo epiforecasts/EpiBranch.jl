@@ -1068,6 +1068,11 @@ Base.copy(r::_TraceRecord) = _TraceRecord(
     r.hit, r.applied, r.at, r.opened, r.in_schedule, r.counted, r.rng, r.stay
 )
 
+# Whether a trace by this action can be withdrawn, and its action run again. An action
+# written outside the package can have set state of its own, which would stay.
+_can_withdraw(::TraceAction) = false
+_can_withdraw(::Union{Quarantine, FlagOnly, RecordOnly}) = true
+
 # Whether an action draws random numbers when it runs.
 _draws(::TraceAction) = true
 _draws(q::Quarantine) = !(q.duration isa Real)

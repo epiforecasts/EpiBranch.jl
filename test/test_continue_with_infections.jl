@@ -17,6 +17,17 @@ EpiBranch.standing_block(::Immune) = true
 EpiBranch.competing_risk(::Immune, parent, contact, state) =
     is_immune(contact) ? Risk(event_time = -Inf, block_probability = 1.0) : nothing
 
+# Isolates a contact the first time it is traced, and never again.
+struct OnceOnly <: EpiBranch.TraceAction end
+EpiBranch.capacity_key(::OnceOnly) = :once
+function EpiBranch.apply_trace!(::OnceOnly, contact, state, trace_time, rng)
+    haskey(contact.state, :once) && return nothing
+    contact.state[:once] = true
+    contact.state[:traced] = true
+    set_isolated!(contact, trace_time; release_time = Inf)
+    return nothing
+end
+
 # Traces every other contact 0.4 days after it, with no use of the built-in tracers.
 struct OutsideTracer{A} <: EpiBranch.AbstractIntervention
     action::A
@@ -772,6 +783,35 @@ end
                 end
             end
             @test checked > 0
+        end
+    end
+
+    @testset "a step leaves traces by an action written outside the package" begin
+        # `OnceOnly` keeps a key of its own, which a step does not know of.
+        for wrap in (identity, ct -> HeldCapacity(ct; capacity = 5))
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0), interventions = [
+                    wrap(ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), OnceOnly())), Immune(),
+                ]
+            )
+            effects(state) = [
+                (is_traced(i), get(i.state, :trace_time, Inf), isolation_time(i), haskey(i.state, :once))
+                    for i in individuals(state)
+            ]
+            traced = 0
+            for seed in 1:100
+                state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+                state.continuation === nothing && continue
+                before = effects(state)
+                traced += count(first, before)
+                continue_with_infections!(
+                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                @test effects(state) == before
+            end
+            @test traced > 0
         end
     end
 

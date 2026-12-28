@@ -486,6 +486,7 @@ function _discard_contacts_after!(route::_RecordedContacts, state, ivs, t0, afte
     withdrawn = Int[]
     for (id, attempts) in log.records
         is_infected(people[id]) && continue
+        any(r -> r.hit && !_can_withdraw(r.tracer.action), attempts) && continue
         gone = filter(r -> r.not_before > t0, attempts)
         isempty(gone) && continue
         filter!(r -> r.not_before <= t0, attempts)
