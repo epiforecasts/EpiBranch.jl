@@ -538,10 +538,6 @@ function _offer_from_ring!(state, tracers, log, root, from, id, met)
     standing = get(log.records, id, _TraceRecord[])
     # A schedule that refuses the new offer would withdraw these with it.
     _traces_must_stay(standing) && return nothing
-    # A pair already attempted by a tracer the model no longer has gets no other.
-    any(standing) do r
-        r.from == from && !any(iv -> _innermost(iv) === r.tracer, tracers)
-    end && return nothing
     log.records[id] = _TraceRecord[]
     # The marks `_walk_ring!` sets on a member it passes through.
     member.state[:_ring_hop] = true

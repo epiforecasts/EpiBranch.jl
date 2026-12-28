@@ -618,6 +618,34 @@ end
         end
     end
 
+    @testset "a ring offers the same contacts when the model is built again" begin
+        # An array in the delay makes the rebuilt tracer a different object.
+        build(depth) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(
+                    OnSymptomOnset(), 0.6, DiscreteNonParametric([0.1, 0.3], [0.5, 0.5]),
+                    FlagOnly(); depth
+                ), Immune(),
+            ]
+        )
+        trace(ind) = get(ind.state, :trace_time, Inf)
+        for depth in (2, 3), seed in 1:200
+            model = build(depth)
+            state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            again = copy(state)
+            for (m, s) in ((model, state), (build(depth), again))
+                continue_with_infections!(
+                    m, s, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+            end
+            @test trace.(individuals(state)) == trace.(individuals(again))
+        end
+    end
+
     @testset "a contact offered to a ring again is not traced in the past" begin
         model = ModelSpec(
             HomogeneousProcess(transmission_rate = 3.0, population_size = 40);
