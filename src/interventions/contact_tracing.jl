@@ -1240,6 +1240,8 @@ _traces_forward(iv) = traces_contacts(iv) && _innermost(iv) isa ContactTracing
 function _acts_for_good(iv)
     _reads_contacts(iv) || return false
     tracer = _innermost(iv)
+    # It acts on the infector of a case, whom a step never discards.
+    tracer isa SourceTracing && return false
     return !(traces_contacts(iv) && tracer isa ContactTracing && _can_withdraw(tracer.action))
 end
 

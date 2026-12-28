@@ -2019,6 +2019,33 @@ end
         end
     end
 
+    @testset "infections are given under source tracing with a capacity" begin
+        source = SourceTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf))
+        for limited in (
+                CapacityConstrained(source; budget_per_period = 50),
+                HeldCapacity(source; capacity = 50),
+            )
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.3, population_size = 60);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0), interventions = [limited]
+            )
+            for seed in 1:10
+                state = simulate(model; n_initial = 3, max_time = 0.2, rng = StableRNG(seed))
+                people = individuals(state)
+                infector = findlast(is_infected, people)
+                target = findfirst(!is_infected, people)
+                continue_with_infections!(
+                    model, state, [(id = target, time = 0.5, infector = infector)];
+                    max_time = 1.0
+                )
+                people = individuals(state)
+                @test people[target].parent_id == infector
+                @test people[infector].state[:trace_time] <= 0.6 + 1.0e-9
+            end
+        end
+    end
+
     @testset "other blocks are refused" begin
         partial = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
