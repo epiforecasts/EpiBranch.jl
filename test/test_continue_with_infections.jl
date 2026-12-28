@@ -1315,20 +1315,25 @@ end
                 ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.4), FlagOnly(; delay)), Immune(),
             ]
         )
-        again = 0
-        for seed in 1:100
-            empty!(drawn)
-            state = simulate(model; n_initial = 3, max_time = 1.5, rng = StableRNG(hash(seed)))
-            state.continuation === nothing && continue
-            before = copy(drawn)
-            empty!(drawn)
-            continue_with_infections!(
-                model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
-            )
-            again += length(drawn)
-            @test issubset(drawn, before)
+        # The default generator belongs to the task, so its state has to be copied another way.
+        seeded(seed) = StableRNG(hash(seed))
+        default(seed) = Random.seed!(seed)
+        for generator in (seeded, default)
+            again = 0
+            for seed in 1:100
+                empty!(drawn)
+                state = simulate(model; n_initial = 3, max_time = 1.5, rng = generator(seed))
+                state.continuation === nothing && continue
+                before = copy(drawn)
+                empty!(drawn)
+                continue_with_infections!(
+                    model, state, Dict(:all => 0); max_time = 1.6, group = ind -> :all
+                )
+                again += length(drawn)
+                @test issubset(drawn, before)
+            end
+            @test again > 0
         end
-        @test again > 0
     end
 
     @testset "a paused run keeps no copy of the generator per trace" begin
