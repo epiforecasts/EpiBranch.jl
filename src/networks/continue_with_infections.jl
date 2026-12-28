@@ -13,7 +13,10 @@ struct _StepMarker{T}
 end
 _StepMarker(transmission) = _StepMarker(transmission, nothing)
 
-struct _StuckStep <: Exception end
+# A draw that cannot be finished. `refusal` is the error to raise if no other draw can be.
+struct _StuckStep <: Exception
+    refusal::ArgumentError
+end
 const _MAX_STEP_ATTEMPTS = 200
 
 function continuation_transmission(f::_ForcedStep, state, continuation)
@@ -347,7 +350,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
         )
     )
     ivs = interventions(model)
-    work, levels = nothing, nothing
+    work, levels, refusal = nothing, nothing, nothing
     for _ in 1:_MAX_STEP_ATTEMPTS
         work = copy(state)
         work.rng = state.rng
@@ -358,16 +361,10 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
             break
         catch e
             e isa _StuckStep || rethrow()
-            work = nothing
+            work, refusal = nothing, e.refusal
         end
     end
-    work === nothing && throw(
-        ArgumentError(
-            "no draw of the given infections was found in $_MAX_STEP_ATTEMPTS " *
-                "attempts: some group cannot be reached by `max_time` once the others " *
-                "are infected"
-        )
-    )
+    work === nothing && throw(refusal)
     for name in fieldnames(SimulationState)
         setfield!(state, name, getfield(work, name))
     end
@@ -423,13 +420,25 @@ function _people_at_risk(store, t0, t1)
     return at_risk
 end
 
+_no_draw_found() = ArgumentError(
+    "no draw of the given infections was found in $_MAX_STEP_ATTEMPTS " *
+        "attempts: some group cannot be reached by `max_time` once the others " *
+        "are infected"
+)
+
 # Check what can be checked of the given infections before the step: the time and the
-# person of each, and all of the first.
+# person of each, and the infector where they are infected already.
 function _check_given_first(infections, order, process, route, state, w, ivs, t, t1)
     isempty(order) && return nothing
     people = _people_to_read(state.individuals)
     foreach(k -> _check_time_and_person(infections[k], people, t, t1), order)
-    _check_given(infections[first(order)], process, route, state, w, ivs, t, t1)
+    for (n, k) in enumerate(order)
+        inf = infections[k]
+        (n == 1 || is_infected(people[inf.infector])) || continue
+        _check_given(inf, process, route, state, w, t, t1)
+        refusal = _infectious_refusal(inf, state, w, ivs)
+        refusal === nothing || throw(refusal)
+    end
     return nothing
 end
 
@@ -447,8 +456,19 @@ function _check_time_and_person(inf, people, t, t1)
     return time
 end
 
-# Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1)
+# The error for a given infection whose infector is not infectious at its time, or `nothing`.
+function _infectious_refusal(inf, state, w, ivs)
+    ind = _people_to_read(state.individuals)[inf.infector]
+    time = Float64(inf.time)
+    Float64(window_open(ind, w)) <= time < Float64(_route_close(ind, w, ivs)) && return nothing
+    return ArgumentError(
+        "infector $(inf.infector) is not infectious at time $time, when it infects " *
+            "person $(inf.id)"
+    )
+end
+
+# Check the rest of one given infection; return its infector, target, time and window opening.
+function _check_given(inf, process, route, state, w, t, t1)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
         throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
@@ -459,14 +479,7 @@ function _check_given(inf, process, route, state, w, ivs, t, t1)
     _can_contact(process, route, inf.infector, inf.id) || throw(
         ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
     )
-    ind = people[inf.infector]
-    open_t = Float64(window_open(ind, w))
-    (open_t <= time < Float64(_route_close(ind, w, ivs))) || throw(
-        ArgumentError(
-            "infector $(inf.infector) is not infectious at time $time, when it infects " *
-                "person $(inf.id)"
-        )
-    )
+    open_t = Float64(window_open(people[inf.infector], w))
     return inf.infector, inf.id, min(max(time, nextfloat(t)), prevfloat(t1)), open_t
 end
 
@@ -757,7 +770,10 @@ function _continue_step!(
         if given
             inf = infections[order[next]]
             next += 1
-            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
+            infector, target, tau, open_t = _check_given(inf, process, route, state, w, t, t1)
+            # What this step has drawn so far can have ended the window.
+            late = _infectious_refusal(inf, state, w, ivs)
+            late === nothing || throw(_StuckStep(late))
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -787,7 +803,7 @@ function _continue_step!(
                             join(repr.(collect(keys(filter(>(0) ∘ last, remaining)))), ", ")
                     )
                 )
-                throw(_StuckStep())
+                throw(_StuckStep(_no_draw_found()))
             end
             tau = min(max(tau, nextfloat(t)), prevfloat(t1))
             ps = store[winner].pairs
@@ -798,7 +814,7 @@ function _continue_step!(
         end
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
-        event_time > t || throw(_StuckStep())
+        event_time > t || throw(_StuckStep(_no_draw_found()))
         # As in an uninterrupted race, the contact is recorded and traced before the
         # case it infects settles. The window of that case then ends at its quarantine.
         if route isa _RecordedContacts
@@ -820,8 +836,10 @@ function _continue_step!(
             # A listed contact fails only if an action has protected the target since the
             # hazards were listed. A block that cannot be listed is refused at listing.
             given && throw(
-                ArgumentError(
-                    "person $target cannot be infected by $infector at time $(infections[order[next - 1]].time)"
+                _StuckStep(
+                    ArgumentError(
+                        "person $target cannot be infected by $infector at time $(infections[order[next - 1]].time)"
+                    )
                 )
             )
             acting || throw(

@@ -2223,6 +2223,44 @@ end
         @test abs(stepped - whole) < 4 * sqrt(stepped + whole)
     end
 
+    @testset "a given infection is not refused for what the step draws" begin
+        traced = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.1, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(
+                    OnSymptomOnset(), 0.5, Dirac(0.5), Quarantine(duration = Inf)
+                ),
+            ]
+        )
+        state = simulate(traced; n_initial = 6, max_time = 0.5, rng = StableRNG(hash(2)))
+        run_on = copy(state)
+        old = Set(i.id for i in individuals(state) if is_infected(i))
+        simulate(traced, run_on; max_time = 3.0)
+        given = [
+            (id = i.id, time = i.infection_time, infector = i.parent_id)
+                for i in individuals(run_on) if is_infected(i) && i.id ∉ old
+        ]
+        @test !isempty(given)
+        for seed in 1:100
+            step = copy(state)
+            step.rng = StableRNG(hash(seed))
+            continue_with_infections!(traced, step, given; max_time = 3.0)
+            @test all(i -> individuals(step)[i.id].infection_time ≈ i.time, given)
+        end
+        # No draw allows an infection after the recovery of someone infected in the step.
+        source = first(old)
+        a, b = Iterators.take((i.id for i in individuals(state) if i.id ∉ old), 2)
+        before = [i.infection_time for i in individuals(state)]
+        @test_throws "infector $a is not infectious at time 7.5" continue_with_infections!(
+            traced, state,
+            [(id = a, time = 0.6, infector = source), (id = b, time = 7.5, infector = a)];
+            max_time = 8.0
+        )
+        @test isequal([i.infection_time for i in individuals(state)], before)
+    end
+
     @testset "a refused step draws no random number" begin
         followed = ModelSpec(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
