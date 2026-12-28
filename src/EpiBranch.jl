@@ -108,6 +108,9 @@ include("observation.jl")
 include("simulation.jl")
 include("state_space.jl")
 
+# The infectious window shared by fixed-population processes and routes.
+include("models/fixed_population.jl")
+
 # Transmission-route windows: the unit that lets one case carry several routes,
 # each opening and closing on different states of its natural history. Defined
 # before the race, which dispatches on them.
@@ -123,7 +126,6 @@ include("sellke.jl")
 include("mass_action.jl")
 include("offspring_route.jl")
 include("contacts_route.jl")
-include("models/fixed_population.jl")
 include("models/homogeneous.jl")
 include("models/mixing.jl")
 

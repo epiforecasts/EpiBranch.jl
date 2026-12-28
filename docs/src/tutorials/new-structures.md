@@ -502,9 +502,11 @@ subtypes [`EpiBranch.FixedPopulationProcess`](@ref), which supplies the defaults
 the built-in structures share: the `max_cases` and `max_generations` keyword
 defaults are left off ([`EpiBranch.honours_termination_controls`](@ref)), and
 [`EpiBranch.validate_process_windows`](@ref) warns when the window's `until`
-states miss a terminal state of the progression. The window is read from the
-fields `from` and `until`, or from a method of [`EpiBranch.process_window`](@ref)
-for a process that names them otherwise. Such a model takes `initial_cases`: [`EpiBranch.supports_initial_cases`](@ref) is `true` for it, and [`EpiBranch.validate_initial_cases`](@ref) checks the IDs against [`EpiBranch.host_count`](@ref), which reads `population_size` unless it is not a number, when the structure defines it. Its race seeds the chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref).
+states miss a terminal state of the progression. The window is read from a field
+`window`, an [`EpiBranch.InfectiousWindow`](@ref), or from a method of
+[`EpiBranch.process_window`](@ref) for a process that stores it otherwise;
+[`EpiBranch.resolved_from`](@ref) turns an unset `from` into the state the
+progression implies. Such a model takes `initial_cases`: [`EpiBranch.supports_initial_cases`](@ref) is `true` for it, and [`EpiBranch.validate_initial_cases`](@ref) checks the IDs against [`EpiBranch.host_count`](@ref), which reads `population_size` unless it is not a number, when the structure defines it. Its race seeds the chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref).
 
 To evaluate the likelihood of a simulated outbreak with the pairwise survival likelihood, the model
 subtypes [`InfectionLayer`](@ref) and builds it from the simulated state with

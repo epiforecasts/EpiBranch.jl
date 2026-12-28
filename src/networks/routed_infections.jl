@@ -13,7 +13,7 @@ function infections(
                 "network has $n nodes"
         )
     )
-    derived = something(process.from, infectious_from(model.progression))
+    derived = resolved_from(process.from, model.progression)
     windows = [_start_unset(w, derived) for w in process.windows]
     n_routes = length(windows)
 

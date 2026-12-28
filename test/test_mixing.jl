@@ -7,8 +7,8 @@ using StableRNGs
         m = MixingProcess(; population_size = 100, rate)
         @test m isa MixingProcess
         @test m.mixing_by == ()
-        @test m.from === nothing
-        @test m.until == (:recovered, :died, :isolated)
+        @test m.window.from === nothing
+        @test m.window.until == (:recovered, :died, :isolated)
         @test EpiBranch.population_size(m) == 100
 
         @test_throws ArgumentError MixingProcess(; population_size = 0, rate)
@@ -141,7 +141,7 @@ using StableRNGs
         @test EpiBranch.infectious_from(seir) === :infectious
         # An explicit `from` overrides the derivation.
         m = MixingProcess(; population_size = 10, rate, from = :infection)
-        @test m.from === :infection
+        @test m.window.from === :infection
     end
 
     @testset "termination controls on the structured population" begin

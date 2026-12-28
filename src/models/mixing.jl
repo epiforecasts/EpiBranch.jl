@@ -93,14 +93,13 @@ model = ModelSpec(
 state = simulate(model; n_initial = 5)
 ```
 """
-struct MixingProcess{P <: Union{SinglePopulation, GroupedPopulation}, F, C, I <: Tuple} <: FixedPopulationProcess
+struct MixingProcess{P <: Union{SinglePopulation, GroupedPopulation}, F, C, I <: Tuple, N} <: FixedPopulationProcess
     population::P
     mixing_by::Tuple
     rate::F
     calendar::C
     introductions::I
-    from::Union{Symbol, Nothing}
-    until::Tuple
+    window::InfectiousWindow{N}
 end
 
 function MixingProcess(;
@@ -118,7 +117,7 @@ function MixingProcess(;
     pop = _closed_population(population, population_size)
     rate, pop = _resolve_rate(mixing, rate, q, pop, mixing_by)
     intros = validate_introductions(introductions, total_size(pop))
-    return MixingProcess(pop, mixing_by, rate, calendar, intros, from, Tuple(until))
+    return MixingProcess(pop, mixing_by, rate, calendar, intros, InfectiousWindow(from, until))
 end
 
 population(m::MixingProcess) = m.population
@@ -134,7 +133,7 @@ introductions(m::MixingProcess) = m.introductions
 
 function Base.show(io::IO, m::MixingProcess)
     groups = isempty(m.mixing_by) ? "()" : string(m.mixing_by)
-    from = m.from === nothing ? "" : ", from=:$(m.from)"
+    from = m.window.from === nothing ? "" : ", from=:$(m.window.from)"
     return print(
         io,
         "MixingProcess(population_size=$(population_size(m)), mixing_by=$groups", from, ")"
