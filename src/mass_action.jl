@@ -220,10 +220,7 @@ function _drop_known_contacts!(contacts, r::_RecordedContacts, infector_id, stat
     filter!(contacts) do (id, _)
         any(c -> c[1] == id, known) && return false
         drawn_before(infector_id) || return true
-        return !(
-            drawn_before(id) ||
-                _protected_from(log.protection, infector_id, id, state) <= log.paused_at
-        )
+        return !(drawn_before(id) || _protected_throughout(log, infector_id, id, state))
     end
     return nothing
 end

@@ -1188,8 +1188,8 @@ mutable struct _TraceLog
     # Whether the state has run under an intervention that acts on contacts in a way a
     # step cannot withdraw.
     lasting::Bool
-    # What can protect a person in the model of the last step, set by it.
-    protection::Tuple
+    # What can protect a person in each model the run has had since `paused_at`.
+    const protections::Vector{Tuple}
 end
 # The interventions, the generators and the records of settled cases are never changed in
 # place, so copies share them.
@@ -1198,8 +1198,13 @@ Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), Dict(k => copy(v) for (k, v) in log.ring_sources), copy(log.flags),
     copy(log.settled), copy(log.traced_elsewhere), log.own_action,
-    log.paused_at, log.earliest, log.withdrawn, log.lasting, log.protection
+    log.paused_at, log.earliest, log.withdrawn, log.lasting,
+    copy(log.protections)
 )
+# Whether person `id` was protected from case `from` at the last pause before a step, by
+# every model since. The contacts of the pair drawn before that pause then stand.
+_protected_throughout(log::_TraceLog, from, id, state) =
+    all(p -> _protected_from(p, from, id, state) <= log.paused_at, log.protections)
 _rings_by_contact(::Nothing) = false
 _rings_by_contact(log::_TraceLog) = !isnan(log.paused_at)
 const _TRACE_LOG_KEY = :_trace_log
@@ -1213,7 +1218,7 @@ _start_trace_log!(state) = get!(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
         Set{Tuple{Int, Int}}(), Dict{Int, IndividualState}(), Dict{Int, Real}(), false, NaN,
-        -Inf, false, false, ()
+        -Inf, false, false, Tuple[]
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog

@@ -1216,8 +1216,11 @@ function _sellke_race_typed!(
         # kernel behind mass action is memoryless, so that redraw over the
         # extended window is the same draw as sampling the whole window at
         # once would have been.
-        for (ri, (_, route_targets)) in enumerate(rts)
+        for (ri, (w, route_targets)) in enumerate(rts)
             if redraws
+                _discard_redrawn!(
+                    route_targets, w, state, interventions, risks, resume.max_time, retransmit
+                )
                 _redraw_route!(route_targets, race, ri, resume.max_time, traits)
             else
                 resume_route!(route_targets, race, ri, resume.max_time, traits)

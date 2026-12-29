@@ -2794,6 +2794,62 @@ end
         end
     end
 
+    @testset "contacts after a step follow the protection of the model that continues" begin
+        contact_model(ivs...) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.8, population_size = 60);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+            interventions = [ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.1), RecordOnly()), ivs...]
+        )
+        shielded, open_to_all = contact_model(Immune()), contact_model()
+        new_cases(state, from) = count(i -> i.infection_time > from, individuals(state))
+        # Step through `models`, or run without a step under `shielded`, then continue.
+        function run_through(seed, models, last_model)
+            state = simulate(shielded; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && return nothing
+            stepped = copy(state)
+            for (k, step_model) in enumerate(models)
+                before, now = 1.0 + 0.2 * (k - 1), 1.0 + 0.2 * k
+                simulate(shielded, state; max_time = now)
+                continue_with_infections!(
+                    step_model, stepped, Dict(:all => new_cases(state, before));
+                    max_time = now, group = Returns(:all)
+                )
+            end
+            foreach(s -> simulate(last_model, s; max_time = 3.0), (state, stepped))
+            any(s -> s.continuation === nothing, (state, stepped)) && return nothing
+            return state, stepped
+        end
+        contacts(state) = [
+            (from, id) for (from, met) in state.continuation.rts[1][2].kept
+                for (id, t) in met if t <= 3.0
+        ]
+        agree(x, y) = abs(mean(x) - mean(y)) < 4 * sqrt(var(x) / length(x) + var(y) / length(y))
+
+        # Protection that ends after the step: the people it covered can be infected.
+        runs = filter(!isnothing, [run_through(seed, (shielded,), open_to_all) for seed in 1:300])
+        cases(state) = count(is_infected, individuals(state))
+        traced_people(state) = count(is_traced, individuals(state))
+        for summary in (cases, traced_people, length ∘ contacts)
+            @test agree(summary.(first.(runs)), summary.(last.(runs)))
+        end
+        @test all(allunique ∘ contacts ∘ last, runs)
+
+        # Protection that ends for one step and returns: the contacts of the first cases with
+        # the people it covers are drawn again.
+        runs = filter(
+            !isnothing, [run_through(seed, (shielded, open_to_all, shielded), shielded) for seed in 1:300]
+        )
+        function late(state)
+            people = individuals(state)
+            return sum(state.continuation.rts[1][2].kept) do (from, met)
+                people[from].infection_time == 0 || return 0
+                return count(((id, t),) -> 1.4 < t <= 3.0 && !is_infected(people[id]), met)
+            end
+        end
+        @test agree(late.(first.(runs)), late.(last.(runs)))
+    end
+
     @testset "infectious from onset" begin
         steps = [
             Transition(:onset; from = :infection, delay = Gamma(2, 1)),

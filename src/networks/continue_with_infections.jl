@@ -563,8 +563,11 @@ function _discard_contacts_after!(
         filter!(c -> c[2] <= t0 || cannot_infect(from, c[1]), contacts)
     end
     log = _start_trace_log!(state)
-    log.protection = protection
-    after_step && !isnan(log.paused_at) || (log.paused_at = t0)
+    if !after_step || isnan(log.paused_at)
+        log.paused_at = t0
+        empty!(log.protections)
+    end
+    protection in log.protections || push!(log.protections, protection)
     _note_tracers!(state, ivs)
     withdrawn = Int[]
     for (id, attempts) in log.records
@@ -585,6 +588,20 @@ function _discard_contacts_after!(
     foreach(id -> _ask_again!(state, individuals(state)[id], log.records[id]), withdrawn)
     _offer_passed_over!(route, state, ivs, log, t0)
     return nothing
+end
+
+# Contacts are drawn again when a run continues after a step. The model can have changed, and
+# contacts that could not transmit in the step can do so now.
+_discard_redrawn!(route, w, state, interventions, risks, t0, after_step) = nothing
+function _discard_redrawn!(
+        route::_RecordedContacts, w, state, interventions, risks, t0, after_step
+    )
+    log = _trace_log(state)
+    (log === nothing || isnan(log.paused_at)) && return nothing
+    sources = (risks..., filter(iv -> risk_applies(iv, w), collect(interventions))...)
+    return _discard_contacts_after!(
+        route, state, interventions, _protection(sources), t0, after_step
+    )
 end
 
 # A step names its infections and draws no other contact that could infect. Contacts with
@@ -649,9 +666,10 @@ end
 
 # Whether all contacts of case `id` with `target` were drawn before the first step and
 # stand, because none of them could infect.
-function _all_on_record(windows, protection, id, target, state)
+function _all_on_record(windows, id, target, state)
     id in windows.drawn_whole || return false
-    return _protected_from(protection, id, target, state) <= _trace_log(state).paused_at
+    log = _trace_log(state)
+    return log !== nothing && _protected_throughout(log, id, target, state)
 end
 
 # The contacts of case `id` between `t` and `t1` with everyone infected by now. Returns
@@ -698,7 +716,7 @@ function _meet_target!(
         from < to || continue
         drawn_from[id] = from
         any(c -> c[1] == target, get(route.kept, id, ())) && continue
-        _all_on_record(windows, protection, id, target, state) && continue
+        _all_on_record(windows, id, target, state) && continue
         r = m.rate[m.group_of[id], b] * case.infectiousness
         bound = r * m.max_susceptibility[b]
         bound > 0 || continue
@@ -732,7 +750,7 @@ function _meet_protected!(
         since = _protected_from(protection, id, target, state)
         stop = haskey(failed, target) ? min(to, get(failed[target], id, Inf)) : to
         since < stop || continue
-        _all_on_record(windows, protection, id, target, state) && continue
+        _all_on_record(windows, id, target, state) && continue
         if c[2] >= since
             c[2] < stop && push!(met, c)
             continue
