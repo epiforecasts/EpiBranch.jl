@@ -1109,7 +1109,7 @@ end
 end
 
 @testset "A function calendar integrates and inverts past the daily pieces" begin
-    # Beyond the daily pieces the pieces double, so a peak a couple of months
+    # Beyond the daily pieces the pieces double. A peak a couple of months
     # wide is still found, by the integral and the inverse alike.
     calendar(t) = 1500 <= t < 1560 ? 2.0 : 1.0
     k = EpiBranch._CalendarScaledKernel(Exponential(1000.0), calendar, 0.0)
