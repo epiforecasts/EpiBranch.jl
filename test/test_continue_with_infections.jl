@@ -3132,3 +3132,62 @@ counted_calendar(t) = (CALENDAR_CALLS[] += 1; 1 + 0.7 * sin(2t))
         @test CALENDAR_CALLS[] < 20_000 * state.cumulative_cases
     end
 end
+
+@testset "a step asks a schedule as each case settled" begin
+    tracing(action) = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), action)
+    scheduled_model(schedule, action) = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.8, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.0),
+        progression = [
+            Transition(:recovered; from = :infection, delay = 5.0, terminal = true),
+            Reporting(probability = 0.8, delay = Exponential(0.3)),
+        ],
+        interventions = [schedule(tracing(action))]
+    )
+    # The infections of an uninterrupted run, given to a step.
+    function whole_and_step(model, seed)
+        paused = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
+        paused.continuation === nothing && return nothing
+        whole = copy(paused)
+        whole.rng = StableRNG(hash((seed, 1)))
+        simulate(model, whole; max_time = 2.0)
+        infections = [
+            (id = i.id, time = i.infection_time, infector = i.parent_id)
+                for i in individuals(whole) if 1 < i.infection_time <= 2
+        ]
+        step = copy(paused)
+        step.rng = StableRNG(hash((seed, 2)))
+        continue_with_infections!(model, step, infections; max_time = 2.0)
+        return whole, step
+    end
+
+    # Tracing cases that settled before the schedule opened would quarantine infectors.
+    model = scheduled_model(
+        iv -> Scheduled(iv; start_after = Infections(6)), Quarantine(duration = Inf)
+    )
+    @test all(1:60) do seed
+        try
+            whole_and_step(model, seed)
+            true
+        catch e
+            e isa ArgumentError || rethrow()
+            false
+        end
+    end
+
+    traced(state) = count(i -> get(i.state, :trace_time, Inf) <= 2, individuals(state))
+    for schedule in (
+            iv -> Scheduled(iv; start_after = Infections(12)),
+            iv -> Scheduled(iv, s -> s.cumulative_cases >= 12),
+            iv -> Scheduled(iv; start_after = ReportedCases(8)),
+            iv -> Scheduled(iv; start_after = EpiBranch.After(Infections(6), 0.4)),
+            iv -> Scheduled(iv; start_after = EpiBranch.After(ReportedCases(5), 0.3)),
+        )
+        runs = filter(
+            !isnothing, [whole_and_step(scheduled_model(schedule, RecordOnly()), k) for k in 1:300]
+        )
+        difference = [traced(step) - traced(whole) for (whole, step) in runs]
+        @test abs(mean(difference)) < 4 * std(difference) / sqrt(length(difference))
+        @test sum(traced(whole) for (whole, _) in runs) > 0
+    end
+end

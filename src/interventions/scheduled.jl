@@ -299,6 +299,8 @@ infection_threshold(t::Infections) = t.n
 # always tell is strictly narrower than the plain default on `state`,
 # wrongly calling the two ambiguous.
 function opened_at(t::Infections, state::SimulationState)
+    then = _population_when_asked(state)
+    then === nothing || then.cases >= t.n || return nothing
     cached = get(state.scratch, (t, :opened_at), nothing)
     T = typeof(state.max_infection_time)
     cached === nothing || return cached::T
@@ -321,7 +323,16 @@ end
 # stays made. Read from a log of the reports, so a call costs a binary search
 # however large the run.
 function _reported_cases_due(state::SimulationState)
+    then = _population_when_asked(state)
+    then === nothing ||
+        return count(<=(state.max_infection_time), _report_times(state, then))
     return searchsortedlast(_confirmed_report_log(state).times, state.max_infection_time)
+end
+
+# The reports of the cases that had settled at `then`.
+function _report_times(state, then::_Population)
+    settled = filter(ind -> ind.infection_time <= then.time, individuals(state))
+    return sort!(filter!(isfinite, [Float64(_report_time(ind.state)) for ind in settled]))
 end
 
 # The run's report log, created on first use and brought up to date. The time
@@ -359,8 +370,9 @@ trigger_can_lapse(::ReportedCases) = false
 # `ReportedCases(n)` opened. `state` is left unparametrised, as `Infections`'s
 # own `opened_at` is, for the same reason given there.
 function opened_at(t::ReportedCases, state::SimulationState)
-    log = _confirmed_report_log(state)
-    return length(log.times) >= t.n ? log.times[t.n] : nothing
+    then = _population_when_asked(state)
+    times = then === nothing ? _confirmed_report_log(state).times : _report_times(state, then)
+    return length(times) >= t.n ? times[t.n] : nothing
 end
 
 """
@@ -492,6 +504,12 @@ function _active_at(s::Scheduled, t, state, action = nothing)
         state.max_infection_time = previous_time
     end
 end
+
+# Whether a schedule around an intervention depends on more than the clock.
+_counts_population(iv) = false
+_counts_population(w::InterventionWrapper) = _counts_population(wrapped_intervention(w))
+_counts_population(s::Scheduled) =
+    s.window === nothing || s.window.after > 0 || _counts_population(s.intervention)
 
 # Overrides the plain forwarding from `InterventionWrapper`: a trigger's own
 # fields must be checked too, not only the wrapped intervention's.

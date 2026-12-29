@@ -949,11 +949,12 @@ function _trace_pair!(
         # member it passes through; the root of the walk is its origin.
         origin = walk_origin(infector)
         _trace_attempt!(
-            ct, state, infector, ind, rng, base, remaining, not_before, actions, origin; ring
+            ct, state, infector, ind, rng, base, remaining, not_before, actions, origin; ring,
+            asked = _first_asked(state, origin)
         )
     end
-    base = is_infected(infector) && !is_ring_hop(infector) ?
-        _seed_time(ct.eligibility, infector, ind, state) : nothing
+    base, asked = is_infected(infector) && !is_ring_hop(infector) ?
+        _seed_time(ct.eligibility, infector, ind, state) : (nothing, nothing)
     if base !== nothing
         # A contact is offered again only when the trace would start earlier
         # than the one offered before.
@@ -962,32 +963,37 @@ function _trace_pair!(
         previous = get(offered, key, nothing)
         if previous === nothing || base < previous
             offered[key] = base
-            _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions, infector.id)
+            _trace_attempt!(
+                ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions,
+                infector.id; asked
+            )
         end
     end
     return nothing
 end
 
 # When the trace of contact `ind` of the case `infector` starts, or `nothing` if the rule
-# does not hold. A step can draw a contact after the case settled. It is traced as if it had
-# been drawn before, under the records of the case kept by `_note_settled!`.
+# does not hold, and the population at the time the rule was asked. A step can draw a contact
+# after the case settled. It is traced as if it had been drawn before, under the records of
+# the case kept by `_note_settled!`.
 function _seed_time(rule, infector, ind, state)
     log = _trace_log(state)
-    records = log === nothing || !_can_change(rule) ? nothing :
-        get(log.asked, infector.id, nothing)
-    records === nothing && return _start_under(rule, infector, ind, state)
+    records = log === nothing ? nothing : get(log.asked, infector.id, nothing)
+    records === nothing && return _start_under(rule, infector, ind, state), nothing
     now = infector.state
-    start = nothing
+    start = asked = nothing
     try
         for record in records
-            infector.state = record
+            infector.state = record.case
             time = _start_under(rule, infector, ind, state)
-            time === nothing || (start = start === nothing ? time : min(start, time))
+            if time !== nothing && (start === nothing || time < start)
+                start, asked = time, record.population
+            end
         end
     finally
         infector.state = now
     end
-    return start
+    return start, asked
 end
 _start_under(rule, infector, ind, state) = is_eligible(rule, infector, ind, state) ?
     trigger_time(rule, infector, ind, state) : nothing
@@ -1003,20 +1009,21 @@ _can_change(
 ) = false
 _can_change(rule::Union{AnyOf, AllOf}) = any(_can_change, rule.conditions)
 
-# Keep the record of a case as it settles, for a rule whose answer can change. A case that
-# stays infectious without end has contacts no run has drawn yet, and an uninterrupted run
-# would have read more of them by now, so for its later contacts the rule reads the case as
-# it is then.
+# Keep the record of a case as it settles, for a rule or a schedule whose answer can change.
+# A case that stays infectious without end has contacts no run has drawn yet, and an
+# uninterrupted run would have read more of them by now, so for its later contacts the rule
+# reads the case as it is then.
 function _note_settled!(state, ind, interventions, openings)
     log = _trace_log(state)
     log === nothing && return nothing
     isempty(openings) && return nothing
     opening = last(openings)
     opening.infector == ind.id && isfinite(opening.close_t) || return nothing
-    changes(iv) =
-        _traces_forward(iv) && _can_change((_innermost(iv)::ContactTracing).eligibility)
+    changes(iv) = _traces_forward(iv) && (
+        _can_change((_innermost(iv)::ContactTracing).eligibility) || _counts_population(iv)
+    )
     any(changes, interventions) || return nothing
-    log.asked[ind.id] = [_kept_record(ind)]
+    log.asked[ind.id] = [_AskedRecord(_kept_record(ind), _population_now(state))]
     return nothing
 end
 
@@ -1025,10 +1032,32 @@ function _note_asked_again!(state, ind)
     log = _trace_log(state)
     log === nothing && return nothing
     records = get(log.asked, ind.id, nothing)
-    records === nothing || push!(records, _kept_record(ind))
+    records === nothing ||
+        push!(records, _AskedRecord(_kept_record(ind), _population_now(state)))
     return nothing
 end
 _kept_record(ind) = _detach_removal_history!(copy(ind.state))
+function _first_asked(state, id)
+    log = _trace_log(state)
+    records = log === nothing ? nothing : get(log.asked, id, nothing)
+    return records === nothing ? nothing : first(records).population
+end
+
+# Whether a schedule refused a trace of `ind` at `time` when the rule was asked, but would
+# let it through now, because the population has changed since. An uninterrupted run would
+# not have made it.
+function _refused_when_asked(ct, state, ind, from, time, asked)
+    (asked === nothing || asked.cases == state.cumulative_cases) && return false
+    log = _trace_log(state)
+    (_rings_by_contact(log) && isfinite(time)) || return false
+    i = findfirst(i -> _innermost(log.interventions[i]) === ct, log.current)
+    i === nothing && return false
+    iv = log.interventions[log.current[i]]
+    _counts_population(iv) || return false
+    action = _trace_action(ct, ind, time, from, nothing)
+    return _in_schedules(iv, action, state) &&
+        !_with_population(() -> _in_schedules(iv, action, state), state, asked)
+end
 
 # One attempt to trace `ind` from `infector`, the trace delay running from
 # `base`, leaving the ring `remaining` hops to grow from `ind`. Who was
@@ -1038,7 +1067,7 @@ _kept_record(ind) = _detach_removal_history!(copy(ind.state))
 # or a flag) is queued, so `CapacityConstrained` can still turn it down.
 function _trace_attempt!(
         ct::ContactTracing, state, infector, ind, rng, base, remaining, not_before, actions,
-        origin; ring::Bool = false
+        origin; ring::Bool = false, asked = nothing
     )
     trace_rng = stream(rng, (infector.id, ind.id), :traced)
     hit = !iszero(traces(ct.trace_rate, infector, ind, state, trace_rng))
@@ -1050,6 +1079,9 @@ function _trace_attempt!(
     # before the funeral, so the delay runs from whichever comes later.
     trace_time = hit ? max(base, not_before) + trace_delay : nothing
     hit && log !== nothing && (trace_time = max(trace_time, log.earliest))
+    if hit && _refused_when_asked(ct, state, ind, infector.id, trace_time, asked)
+        hit, trace_time = false, nothing
+    end
     record = _log_trace!(
         state, ct, infector, ind, trace_time, remaining, not_before, origin, ring
     )
@@ -1170,6 +1202,37 @@ end
 _saved(rng::Random.TaskLocalRNG) = copy(rng)
 _saved(rng) = deepcopy(rng)
 
+# The population when a tracing rule was asked about a case: how many cases had settled, the
+# generation of the last one and its infection time.
+struct _Population
+    cases::Int
+    generation::Int
+    time::Float64
+end
+const _POPULATION_KEY = :_population_when_asked
+_population_when_asked(state) =
+    get(state.scratch, _POPULATION_KEY, nothing)::Union{_Population, Nothing}
+_population_now(state) = _Population(
+    state.cumulative_cases, state.current_generation, Float64(state.max_infection_time)
+)
+
+# Run `f` with the counts of the population as they were at `then`.
+function _with_population(f, state, then::_Population)
+    cases, generation = state.cumulative_cases, state.current_generation
+    state.cumulative_cases, state.current_generation = then.cases, then.generation
+    try
+        return _with_scratch(f, state, _POPULATION_KEY, then)
+    finally
+        state.cumulative_cases, state.current_generation = cases, generation
+    end
+end
+
+# A case and the population when a tracing rule was asked about the case.
+struct _AskedRecord
+    case::IndividualState
+    population::_Population
+end
+
 # The attempts to trace each person, kept only by a run that may later discard
 # contacts (see `_discard_contacts_after!`), and the interventions that made them.
 mutable struct _TraceLog
@@ -1185,8 +1248,8 @@ mutable struct _TraceLog
     # Which isolation flags `ContactTracing` set, as (person, position in their flags).
     const flags::Set{Tuple{Int, Int}}
     # The records of each case when its contacts were traced, as it settled and after each
-    # trace that isolated it, if the answer of a tracing rule can change.
-    const asked::Dict{Int, Vector{IndividualState}}
+    # trace that isolated it, if the answer of a tracing rule or a schedule can change.
+    const asked::Dict{Int, Vector{_AskedRecord}}
     # The people a tracer written outside the package has traced, with the earliest
     # `:trace_time` it wrote, or `Inf` for none.
     const traced_elsewhere::Dict{Int, Real}
@@ -1231,7 +1294,7 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Dict{Int, Vector{IndividualState}}(), Dict{Int, Real}(), false, NaN,
+        Set{Tuple{Int, Int}}(), Dict{Int, Vector{_AskedRecord}}(), Dict{Int, Real}(), false, NaN,
         -Inf, false, false, Tuple[]
     ),
     state.scratch, _TRACE_LOG_KEY

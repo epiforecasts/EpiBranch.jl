@@ -1035,8 +1035,11 @@ function _continue_step!(
             push!(infectors, target)
             push!(cases, target)
             opening = findlast(o -> o.infector == target, state.continuation.buffers.openings)
-            opening === nothing ||
-                _note_window!(route, windows, state.continuation.buffers.openings[opening])
+            if opening !== nothing
+                window = state.continuation.buffers.openings[opening]
+                _note_window!(route, windows, window)
+                _note_settled!(state, individuals(state)[target], all_ivs, (window,))
+            end
             _meet_infected!(
                 route, state, all_ivs, positions, windows, target, event_time, t1
             )
