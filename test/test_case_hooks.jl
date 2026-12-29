@@ -459,11 +459,13 @@ end
     @test EpiBranch.held_usage(hc, state, 15.0).held == 1
 end
 
-# Watches, ahead of the isolation, for a late flag that can still be met: one
-# for a time at or after the clock and before the person's isolation.
+# Watches, ahead of the isolation, for a late flag that asks for an earlier
+# isolation than the person has: it can be met at its time, or at the clock
+# where that is already past.
 struct FlagWatch <: EpiBranch.AbstractIntervention
     seen::Dict{Int, Int}
     due::Dict{Int, Float64}
+    quarantined::Base.RefValue{Int}
 end
 # Records, after the isolation, whether the flag the watch found was met.
 struct FlagCheck <: EpiBranch.AbstractIntervention
@@ -482,12 +484,11 @@ function EpiBranch.on_late_trace!(watch::FlagWatch, individual, state)
     watch.seen[individual.id] = length(flags)
     onset = onset_time(individual)
     dues = [max(time, onset) + delay for (time, until, delay) in unread if onset <= until]
-    filter!(>=(state.max_infection_time), dues)
     isempty(dues) && return nothing
-    # A flag does not move the isolation of a person in quarantine.
-    haskey(individual.state, :_quarantine_stretches) && return nothing
-    minimum(dues) < get(individual.state, :_isolation_start, Inf) || return nothing
-    watch.due[individual.id] = minimum(dues)
+    due = max(minimum(dues), state.max_infection_time)
+    due < get(individual.state, :_isolation_start, Inf) || return nothing
+    watch.due[individual.id] = due
+    watch.quarantined[] += is_quarantined(individual)
     return nothing
 end
 function EpiBranch.on_late_trace!(check::FlagCheck, individual, state)
@@ -497,7 +498,7 @@ function EpiBranch.on_late_trace!(check::FlagCheck, individual, state)
     return nothing
 end
 
-@testset "A flag already past does not stand in the way of one that can be met" begin
+@testset "A late flag isolates a person by its time, or from the clock if that is past" begin
     neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
         for i in 1:60, j in (i + 1):60
             rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
@@ -506,27 +507,43 @@ end
     end
     # A ring's second hop flags a contact from the trace time of the case in
     # between, which can be before the clock.
-    tracing = ContactTracing(
+    flagging = ContactTracing(
         OnSymptomOnset(), 0.5, 0.1, FlagOnly(delay = 0.5); depth = 2
     )
-    met = Bool[]
-    for seed in 1:200
-        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
-        model = ModelSpec(
-            NetworkProcess(neighbours, Exponential(2.0));
-            attributes = clinical_presentation(incubation_period = 0.2),
-            progression = [
-                Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-            ],
-            interventions = [
-                tracing, watch, Isolation(delay = 3.0, duration = Inf),
-                FlagCheck(watch, met),
-            ]
+    quarantining = ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0))
+    # Whether a flag counts does not depend on which tracer settled first.
+    quarantined = Ref(0)
+    for (tracers, process, max_time) in (
+            ([flagging], NetworkProcess(neighbours, Exponential(2.0)), 12.0),
+            (
+                [quarantining, flagging],
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30), 8.0,
+            ),
+            (
+                [flagging, quarantining],
+                HomogeneousProcess(transmission_rate = 1.0, population_size = 30), 8.0,
+            ),
         )
-        simulate(model; n_initial = 2, max_time = 12.0, rng = StableRNG(seed))
+        met = Bool[]
+        for seed in 1:200
+            watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}(), quarantined)
+            model = ModelSpec(
+                process;
+                attributes = clinical_presentation(incubation_period = 0.2),
+                progression = [
+                    Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
+                ],
+                interventions = [
+                    tracers..., watch, Isolation(delay = 3.0, duration = Inf),
+                    FlagCheck(watch, met),
+                ]
+            )
+            simulate(model; n_initial = 2, max_time, rng = StableRNG(seed))
+        end
+        @test length(met) > 100
+        @test all(met)
     end
-    @test length(met) > 500
-    @test all(met)
+    @test quarantined[] > 0
 end
 
 # Counts the late traces passed on for a case still being settled.
@@ -545,7 +562,7 @@ end
     met = Bool[]
     unsettled = UnsettledTraces(Ref(0))
     for seed in 1:100
-        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}())
+        watch = FlagWatch(Dict{Int, Int}(), Dict{Int, Float64}(), Ref(0))
         model = ModelSpec(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
             attributes = clinical_presentation(incubation_period = 0.2),
@@ -606,99 +623,6 @@ end
         end
         @test any(effect.standing_at_late_trace) == passed_on
     end
-end
-
-@testset "A late trace moves no isolation to a time already past" begin
-    progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)]
-    attributes = clinical_presentation(incubation_period = 0.2)
-    isolation = Isolation(delay = 3.0, duration = Inf)
-    flagging(probability; depth = 1) = ContactTracing(
-        OnSymptomOnset(), probability, 0.1, FlagOnly(delay = 0.5); depth
-    )
-    neighbours = let rng = StableRNG(7), lists = [Int[] for _ in 1:60]
-        for i in 1:60, j in (i + 1):60
-            rand(rng) < 0.12 && (push!(lists[i], j); push!(lists[j], i))
-        end
-        lists
-    end
-    for (model, max_time) in (
-            # A quarantining tracer beside a flagging one.
-            ModelSpec(
-                HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
-                attributes, progression,
-                interventions = [
-                    ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
-                    flagging(1.0), isolation,
-                ]
-            ) => 8.0,
-            # A ring's second hop flags a contact from the trace time of the
-            # case in between, which can be before the clock.
-            ModelSpec(
-                NetworkProcess(neighbours, Exponential(2.0));
-                attributes, progression,
-                interventions = [flagging(0.5; depth = 2), isolation]
-            ) => 12.0,
-        )
-        infected_while_infector_isolated = 0
-        for seed in 1:60
-            people = individuals(
-                simulate(model; n_initial = 2, max_time, rng = StableRNG(seed))
-            )
-            for person in people
-                is_infected(person) || continue
-                1 <= person.parent_id <= length(people) || continue
-                start = get(people[person.parent_id].state, :_isolation_start, Inf)
-                infected_while_infector_isolated += person.infection_time > start + 1.0e-9
-            end
-        end
-        @test infected_while_infector_isolated == 0
-    end
-end
-
-# Placed either side of an `Isolation`, the pair records each quarantined
-# person's own isolation start before and after a late trace reaches it.
-struct QuarantinedStartProbe <: EpiBranch.AbstractIntervention
-    starts::Dict{Int, Float64}
-    moved::Base.RefValue{Int}
-    seen::Base.RefValue{Int}
-    after::Bool
-end
-function EpiBranch.on_late_trace!(probe::QuarantinedStartProbe, individual, state)
-    start = get(individual.state, :_isolation_start, Inf)
-    if !probe.after
-        delete!(probe.starts, individual.id)
-        EpiBranch._quarantine_stands(individual) && (probe.starts[individual.id] = start)
-        return nothing
-    end
-    before = get(probe.starts, individual.id, nothing)
-    before === nothing && return nothing
-    probe.seen[] += 1
-    probe.moved[] += start != before
-    return nothing
-end
-
-@testset "A late trace leaves a quarantined person's isolation where it is" begin
-    starts, moved, seen = Dict{Int, Float64}(), Ref(0), Ref(0)
-    model = ModelSpec(
-        HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
-        attributes = clinical_presentation(incubation_period = 0.2),
-        progression = [
-            Transition(:recovered; from = :infection, delay = 6.0, terminal = true),
-        ],
-        interventions = [
-            ContactTracing(OnSymptomOnset(), 0.5, 0.1, Quarantine(duration = 1.0)),
-            ContactTracing(OnSymptomOnset(), 1.0, 0.1, FlagOnly(delay = 0.5)),
-            QuarantinedStartProbe(starts, moved, seen, false),
-            Isolation(delay = 3.0, duration = Inf),
-            QuarantinedStartProbe(starts, moved, seen, true),
-        ]
-    )
-    for seed in 1:30
-        empty!(starts)
-        simulate(model; n_initial = 2, max_time = 8.0, rng = StableRNG(seed))
-    end
-    @test seen[] > 0
-    @test moved[] == 0
 end
 
 @testset "A flag from tracing back isolates the infector" begin
