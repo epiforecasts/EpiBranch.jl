@@ -506,10 +506,10 @@ function _active_at(s::Scheduled, t, state, action = nothing)
 end
 
 # Whether a schedule around an intervention depends on more than the clock.
-_counts_population(iv) = false
-_counts_population(w::InterventionWrapper) = _counts_population(wrapped_intervention(w))
-_counts_population(s::Scheduled) =
-    s.window === nothing || s.window.after > 0 || _counts_population(s.intervention)
+_reads_population(iv) = false
+_reads_population(w::InterventionWrapper) = _reads_population(wrapped_intervention(w))
+_reads_population(s::Scheduled) =
+    s.window === nothing || s.window.after > 0 || _reads_population(s.intervention)
 
 # Overrides the plain forwarding from `InterventionWrapper`: a trigger's own
 # fields must be checked too, not only the wrapped intervention's.

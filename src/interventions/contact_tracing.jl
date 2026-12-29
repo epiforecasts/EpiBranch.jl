@@ -1020,7 +1020,7 @@ function _note_settled!(state, ind, interventions, openings)
     opening = last(openings)
     opening.infector == ind.id && isfinite(opening.close_t) || return nothing
     changes(iv) = _traces_forward(iv) && (
-        _can_change((_innermost(iv)::ContactTracing).eligibility) || _counts_population(iv)
+        _can_change((_innermost(iv)::ContactTracing).eligibility) || _reads_population(iv)
     )
     any(changes, interventions) || return nothing
     log.asked[ind.id] = [_AskedRecord(_kept_record(ind), _population_now(state))]
@@ -1053,7 +1053,7 @@ function _refused_when_asked(ct, state, ind, from, time, asked)
     i = findfirst(i -> _innermost(log.interventions[i]) === ct, log.current)
     i === nothing && return false
     iv = log.interventions[log.current[i]]
-    _counts_population(iv) || return false
+    _reads_population(iv) || return false
     action = _trace_action(ct, ind, time, from, nothing)
     return _in_schedules(iv, action, state) &&
         !_with_population(() -> _in_schedules(iv, action, state), state, asked)
