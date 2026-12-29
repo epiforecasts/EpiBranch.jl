@@ -849,9 +849,7 @@ end
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
 
-# Days over which the integral is taken in pieces of one day. Beyond them the
-# pieces double, so a hazard with no end (a decaying calendar) still reaches an
-# infinite bracket in a bounded number of steps.
+# Days integrated in pieces of one day; beyond them the pieces double.
 const _DAILY_PIECES = 1000.0
 
 # Integrate `rate` over `[lo, hi]` by quadrature.
@@ -860,10 +858,8 @@ _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 # Integrate `rate` over `[lo, hi]` through the unit interval, so that a bound
 # holding a dual parameter (an `onset` or `upper` being fitted) enters as part
 # of the integrand, where its boundary term is kept, rather than as an
-# endpoint, which quadrature does not take. The interior breakpoints are one
-# day apart, the pieces the inverter's bracket walks: a peak shorter than a
-# long piece would otherwise fall between its nodes, and a hazard active for a
-# short stretch at the start of a long range would read zero at every node.
+# endpoint, which quadrature does not take. The interior breakpoints are the
+# pieces the inverter's bracket walks.
 # The segments are walked one by one rather than handed to quadgk as
 # breakpoints, which would splat a vector of runtime length and lose the
 # return type on every cumulative-hazard read.
