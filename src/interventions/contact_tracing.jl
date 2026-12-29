@@ -975,10 +975,11 @@ end
 # When the trace of contact `ind` of the case `infector` starts, or `nothing` if the rule
 # does not hold, and the population at the time the rule was asked. A step can draw a contact
 # after the case settled. It is traced as if it had been drawn before, under the records of
-# the case kept by `_note_settled!`.
+# the case kept by `_note_settled!`. For any other contact the rule reads the case as it is now.
 function _seed_time(rule, infector, ind, state)
     log = _trace_log(state)
-    records = log === nothing ? nothing : get(log.asked, infector.id, nothing)
+    late = log !== nothing && _from_scratch(state, _LATE_CONTACTS_KEY) === infector.id
+    records = late ? get(log.asked, infector.id, nothing) : nothing
     records === nothing && return _start_under(rule, infector, ind, state), nothing
     now = infector.state
     start = asked = nothing
@@ -1317,6 +1318,8 @@ _rings_by_contact(log::_TraceLog) = !isnan(log.paused_at)
 const _TRACE_LOG_KEY = :_trace_log
 # Set to the record of a trace while it is made again.
 const _TRACE_REPLAY_KEY = :_trace_replay
+# Set to a case while contacts drawn after it settled are traced.
+const _LATE_CONTACTS_KEY = :_late_contacts_of
 _from_scratch(state, key) =
     hasproperty(state, :scratch) ? get(state.scratch, key, nothing) : nothing
 _trace_log(state) = _from_scratch(state, _TRACE_LOG_KEY)::Union{_TraceLog, Nothing}

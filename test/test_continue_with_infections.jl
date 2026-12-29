@@ -3138,6 +3138,49 @@ counted_calendar(t) = (CALENDAR_CALLS[] += 1; 1 + 0.7 * sin(2t))
     end
 end
 
+# Tracing rules that read the contact, or how many cases there have been.
+struct ContactIsCase <: EpiBranch.TraceEligibility end
+EpiBranch.is_eligible(::ContactIsCase, infector, contact, state) = is_infected(contact)
+struct AfterTwentyCases <: EpiBranch.TraceEligibility end
+EpiBranch.is_eligible(::AfterTwentyCases, infector, contact, state) = state.cumulative_cases >= 20
+
+@testset "a rule is asked about the case as it is now for contacts drawn before" begin
+    traced(state) = count(is_traced, individuals(state))
+    result(state) = [
+        (i.infection_time, get(i.state, :trace_time, Inf), get(i.state, :tracers, Int[]))
+            for i in individuals(state)
+    ]
+    for reads in (ContactIsCase(), AfterTwentyCases()), depth in 1:2
+        rule = OnSymptomOnset() & !PreviouslyTraced() & reads
+        quarantine = Quarantine(duration = Inf)
+        rule_model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.35, population_size = 150);
+            attributes = clinical_presentation(incubation_period = 2.0),
+            progression = [Transition(:recovered; from = :infection, delay = 8.0, terminal = true)],
+            interventions = [
+                ContactTracing(rule, 0.7, Exponential(1.0), quarantine; depth),
+                SourceTracing(OnSymptomOnset(), 0.7, Exponential(1.0), quarantine),
+            ]
+        )
+        run(seed; kwargs...) =
+            simulate(rule_model; n_initial = 3, rng = StableRNG(hash(seed)), kwargs...)
+        difference = map(1:100) do seed
+            whole = run(seed)
+            # A `max_time` that is never reached changes nothing.
+            @test isequal(result(run(seed; max_time = 1000.0)), result(whole))
+            step = run(seed; max_time = 4.0)
+            if step.continuation !== nothing
+                continue_with_infections!(
+                    rule_model, step, Dict(:all => 0); max_time = 4.1, group = Returns(:all)
+                )
+                step.continuation === nothing || simulate(rule_model, step; max_time = 1000.0)
+            end
+            traced(step) - traced(whole)
+        end
+        @test abs(mean(difference)) < 4 * std(difference) / sqrt(length(difference))
+    end
+end
+
 @testset "a step asks a schedule as each case settled" begin
     tracing(action) = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), action)
     scheduled_model(schedule, action) = ModelSpec(

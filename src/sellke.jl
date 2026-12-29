@@ -2193,10 +2193,12 @@ function _trace_contacts_of!(state, interventions, pos, route, infector_id, fres
     isempty(drawn) && return nothing
     infector = individuals(state)[infector_id]
     moved = typeof(infector)[]
-    _walk_ring!(
-        state, infector, interventions,
-        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos, moved
-    )
+    _with_scratch(state, _LATE_CONTACTS_KEY, infector_id) do
+        _walk_ring!(
+            state, infector, interventions,
+            (id, st) -> id == infector_id ? drawn : recorded(id, st), pos, moved
+        )
+    end
     # Trace again from anyone this isolated or isolated earlier, as `_trace_case!` does. An
     # uninterrupted run would do so once every case the trace passes through has settled.
     known_from = fill(infector.infection_time, length(moved))
