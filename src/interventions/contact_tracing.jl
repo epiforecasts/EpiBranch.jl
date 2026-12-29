@@ -1037,6 +1037,32 @@ function _note_asked_again!(state, ind)
     return nothing
 end
 _kept_record(ind) = _detach_removal_history!(copy(ind.state))
+
+# A trace from a contact drawn after its infector settled has isolated the cases in `moved`,
+# or isolated them earlier. An uninterrupted run draws that contact as the infector settles,
+# and would have made the trace at `since`. A case that settles later is then isolated
+# already.
+function _note_known_isolations!(state, moved, since)
+    log = _trace_log(state)
+    log === nothing && return nothing
+    for ind in moved
+        ind.infection_time > since || continue
+        log.known_isolations[ind.id] =
+            min(get(log.known_isolations, ind.id, Inf), isolation_time(ind))
+    end
+    return nothing
+end
+
+# The end of the window of `case` as an uninterrupted run would have it when the case
+# settled. `settled` is its end when it settled in this run. An isolation that leaves the
+# window open does not end it.
+function _close_when_settled(state, case, w, interventions, settled)
+    log = _trace_log(state)
+    log === nothing && return settled
+    isolated = get(log.known_isolations, case.id, Inf)
+    isolated < settled || return settled
+    return _route_close(case, w, interventions) <= isolated ? oftype(settled, isolated) : settled
+end
 function _first_asked(state, id)
     log = _trace_log(state)
     records = log === nothing ? nothing : get(log.asked, id, nothing)
@@ -1250,6 +1276,9 @@ mutable struct _TraceLog
     # The records of each case when its contacts were traced, as it settled and after each
     # trace that isolated it, if the answer of a tracing rule or a schedule can change.
     const asked::Dict{Int, Vector{_AskedRecord}}
+    # The earliest isolation of each case that an uninterrupted run would have known when the
+    # case settled, where the contact behind it was only drawn later.
+    const known_isolations::Dict{Int, Float64}
     # The people a tracer written outside the package has traced, with the earliest
     # `:trace_time` it wrote, or `Inf` for none.
     const traced_elsewhere::Dict{Int, Real}
@@ -1274,7 +1303,8 @@ Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), copy(log.current),
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), Dict(k => copy(v) for (k, v) in log.ring_sources), copy(log.flags),
-    Dict(id => copy(r) for (id, r) in log.asked), copy(log.traced_elsewhere), log.own_action,
+    Dict(id => copy(r) for (id, r) in log.asked), copy(log.known_isolations),
+    copy(log.traced_elsewhere), log.own_action,
     log.paused_at, log.earliest, log.withdrawn, log.lasting,
     copy(log.protections)
 )
@@ -1294,8 +1324,8 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Dict{Int, Vector{_AskedRecord}}(), Dict{Int, Real}(), false, NaN,
-        -Inf, false, false, Tuple[]
+        Set{Tuple{Int, Int}}(), Dict{Int, Vector{_AskedRecord}}(),
+        Dict{Int, Float64}(), Dict{Int, Real}(), false, NaN, -Inf, false, false, Tuple[]
     ),
     state.scratch, _TRACE_LOG_KEY
 )::_TraceLog

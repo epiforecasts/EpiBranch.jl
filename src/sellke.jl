@@ -1223,7 +1223,7 @@ function _sellke_race_typed!(
                 _discard_redrawn!(
                     route_targets, w, state, interventions, risks, resume.max_time, retransmit
                 )
-                _redraw_route!(route_targets, race, ri, resume.max_time, traits)
+                _redraw_route!(route_targets, w, race, ri, resume.max_time, traits)
             else
                 resume_route!(route_targets, race, ri, resume.max_time, traits)
             end
@@ -1682,7 +1682,7 @@ end
 # listed route draws each pair's contact from its own kernel conditional on
 # falling after the time elapsed since the window opened: a proposal that had
 # not happened by the pause is only known to come later, whatever the kernel.
-function _redraw_route!(route_targets, race, ri, old_max_time, traits)
+function _redraw_route!(route_targets, w, race, ri, old_max_time, traits)
     (; buffers, members) = race
     T = typeof(old_max_time)
     opened = Dict{Int, T}()
@@ -1699,18 +1699,22 @@ function _redraw_route!(route_targets, race, ri, old_max_time, traits)
         (infector_id == 0 || infector_id in seen) && continue
         push!(seen, infector_id)
         open_t = max(old_max_time, opened[infector_id])
+        close_t = _close_when_settled(
+            race.state, individuals(race.state)[infector_id], w, race.interventions,
+            opening.close_t
+        )
         opening_id = _store_opening!(
-            members, buffers.openings, infector_id, ri, open_t, opening.close_t
+            members, buffers.openings, infector_id, ri, open_t, close_t
         )
         if proposes_own_contacts(route_targets)
             _propose_along!(
                 route_targets, race, infector_id, opening_id, open_t,
-                opening.close_t, traits, false, ri, true
+                close_t, traits, false, ri, true
             )
         else
             _propose_after!(
                 route_targets, race, infector_id, opening_id, opened[infector_id],
-                old_max_time, opening.close_t, traits, ri
+                old_max_time, close_t, traits, ri
             )
         end
     end
@@ -2193,11 +2197,19 @@ function _trace_contacts_of!(state, interventions, pos, route, infector_id, fres
         state, infector, interventions,
         (id, st) -> id == infector_id ? drawn : recorded(id, st), pos, moved
     )
-    # Trace again from anyone this isolated or isolated earlier, as `_trace_case!` does.
+    # Trace again from anyone this isolated or isolated earlier, as `_trace_case!` does. An
+    # uninterrupted run would do so once every case the trace passes through has settled.
+    known_from = fill(infector.infection_time, length(moved))
+    _note_known_isolations!(state, moved, infector.infection_time)
     while !isempty(moved)
-        again = popfirst!(moved)
+        again, since = popfirst!(moved), popfirst!(known_from)
         _note_asked_again!(state, again)
-        _walk_ring!(state, again, interventions, recorded, pos, moved)
+        since = max(since, again.infection_time)
+        further = empty(moved)
+        _walk_ring!(state, again, interventions, recorded, pos, further)
+        _note_known_isolations!(state, further, since)
+        append!(moved, further)
+        append!(known_from, fill(since, length(further)))
     end
     return nothing
 end

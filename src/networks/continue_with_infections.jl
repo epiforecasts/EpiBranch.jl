@@ -610,14 +610,13 @@ end
 # one that the draw before the step had settled.
 
 # Until when each case meets people. `close` has the end its infectious window had when it
-# settled: a quarantine that ends the window later leaves the contacts after it, unless it
-# is one of those in `preventing`, which stop the meeting itself. `drawn_whole` has the
-# cases whose contacts were all drawn before the first step, and `t0` is the start of the
-# step.
-struct _ContactWindows{W, I, P}
+# settled. A quarantine that ends the window later leaves the contacts after it on record,
+# as in an uninterrupted run. `drawn_whole` has the cases whose contacts were all drawn
+# before the first step, and `t0` is the start of the step.
+struct _ContactWindows{S, W, I}
+    state::S
     w::W
     ivs::I
-    preventing::P
     close::Dict{Int, Float64}
     drawn_whole::Set{Int}
     t0::Float64
@@ -626,7 +625,7 @@ end
 function _ContactWindows(route, state, w, ivs, t0)
     openings = state.continuation.buffers.openings
     windows = _ContactWindows(
-        w, ivs, filter(prevents_contact, ivs), Dict{Int, Float64}(),
+        state, w, ivs, Dict{Int, Float64}(),
         _drawn_whole(route, openings, state), Float64(t0)
     )
     foreach(o -> _note_window!(route, windows, o), openings)
@@ -641,9 +640,9 @@ function _note_window!(::_RecordedContacts, windows, opening)
 end
 
 function _contact_close(windows, case)
-    (; w, ivs, preventing, close) = windows
+    (; state, w, ivs, close) = windows
     settled = get(() -> Float64(_route_close(case, w, ivs)), close, case.id)
-    return min(settled, Float64(_route_close(case, w, preventing)))
+    return _close_when_settled(state, case, w, ivs, settled)
 end
 
 # The cases that can meet people in the step: those in `infectors`, and those whose

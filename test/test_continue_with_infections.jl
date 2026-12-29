@@ -1196,6 +1196,7 @@ end
             ]
         )
         tracers(state) = [copy(get(i.state, :tracers, Int[])) for i in individuals(state)]
+        unmet = 0
         for seed in 1:500
             state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
             state.continuation === nothing && continue
@@ -1203,8 +1204,16 @@ end
             continue_with_infections!(
                 exposed(model), state, Dict(:all => 0); max_time = 1.3, group = ind -> :all
             )
-            @test all(issubset.(tracers(state), before))
+            # A case has further contacts after its own quarantine, and they are traced.
+            people, met_later = individuals(state), Set{Int}()
+            for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
+                time > 1.0 && isolation_time(people[id]) < time && push!(met_later, other)
+            end
+            newly = findall(.!issubset.(tracers(state), before))
+            @test issubset(newly, met_later)
+            unmet += length(people) - length(met_later)
         end
+        @test unmet > 0
     end
 
     @testset "the traces of two tracers stand together after a step" begin
@@ -2498,7 +2507,7 @@ end
         @test abs(stepped - whole) < 4 * sqrt(stepped + whole)
     end
 
-    @testset "a case meets people after a quarantine that prevents no contact" begin
+    @testset "a case has contacts after a quarantine that ends its window" begin
         homebound(prevents_contact) = ModelSpec(
             HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
             attributes = clinical_presentation(incubation_period = 0.0),
@@ -2548,15 +2557,11 @@ end
                     push!(extra[k], met_in_quarantine(state) - last(whole))
                 end
             end
-            # A quarantine that begins in the step and stops the meeting leaves no contact
-            # after it with a person who is not a case.
+            # A contact that a quarantine prevents is on record too, as the other person was
+            # chosen when the case settled.
             for more in extra, j in 1:5
-                if prevents_contact && j == 2
-                    @test all(w[2] + m[2] == 0 for (w, m) in zip(whole, more))
-                elseif !prevents_contact
-                    gap = getindex.(more, j)
-                    @test abs(mean(gap)) < 4 * std(gap) / sqrt(length(gap))
-                end
+                gap = getindex.(more, j)
+                @test abs(mean(gap)) < 4 * std(gap) / sqrt(length(gap))
             end
             @test all(>(50), sum(whole))
         end
@@ -3189,5 +3194,78 @@ end
         difference = [traced(step) - traced(whole) for (whole, step) in runs]
         @test abs(mean(difference)) < 4 * std(difference) / sqrt(length(difference))
         @test sum(traced(whole) for (whole, _) in runs) > 0
+    end
+end
+
+@testset "contacts after a step end where an earlier case's trace ends the window" begin
+    quarantine = Quarantine(duration = Inf)
+    slow(action; kwargs...) = ContactTracing(
+        OnSymptomOnset(), 0.7, Exponential(0.5), action; kwargs...
+    )
+    fast(rule, probability) = ContactTracing(rule, probability, Dirac(0.1), quarantine)
+    outbreak(rate, incubation_period, interventions...) = ModelSpec(
+        HomogeneousProcess(transmission_rate = rate, population_size = 60);
+        attributes = clinical_presentation(; incubation_period, prob_asymptomatic = 0.3),
+        interventions = collect(EpiBranch.AbstractIntervention, interventions),
+        progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)]
+    )
+    onset = Gamma(2.0, 0.7)
+    models = (
+        outbreak(0.9, onset, slow(quarantine)),
+        outbreak(0.9, onset, slow(Quarantine(duration = Inf, prevents_contact = false))),
+        outbreak(0.9, onset, slow(quarantine; depth = 2)),
+        outbreak(0.9, onset, Isolation(delay = 1.0, duration = Inf), slow(FlagOnly())),
+        outbreak(1.5, 0.5, fast(OnSymptomOnset(), 0.5)),
+        # A trace that isolates a case leads to further traces.
+        outbreak(1.5, 0.3, fast(OnSymptomOnset(), 0.3), fast(OnIsolation(), 1.0)),
+    )
+    # Contacts of cases after their isolation: those by day 3, and later ones with people not
+    # infected by then.
+    function met_in_isolation(state)
+        people, met = individuals(state), [0, 0]
+        for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
+            other != id && time > max(1.0, isolation_time(people[id])) || continue
+            time <= 3.0 ? (met[1] += 1) : (met[2] += !is_infected(people[other]))
+        end
+        return met
+    end
+    function in_steps(model, start, times, stops, seed)
+        state, last_stop = copy(start), 1.0
+        state.rng = StableRNG(hash((seed, length(stops))))
+        for stop in stops
+            infections = Dict(:all => count(t -> last_stop < t <= stop, times))
+            continue_with_infections!(
+                model, state, infections; max_time = stop, group = Returns(:all)
+            )
+            last_stop = stop
+        end
+        return simulate(model, state; max_time = nextfloat(3.0))
+    end
+    for model in models, stops in ([3.0], 1.25:0.25:3.0)
+        whole, extra = Vector{Int}[], Vector{Int}[]
+        for seed in 1:250
+            start = simulate(model; n_initial = 4, max_time = 1.0, rng = StableRNG(hash(seed)))
+            start.continuation === nothing && continue
+            run_on = copy(start)
+            simulate(model, run_on; max_time = nextfloat(3.0))
+            run_on.continuation === nothing && continue
+            times = [i.infection_time for i in individuals(run_on)]
+            stepped = try
+                in_steps(model, start, times, stops, seed)
+            catch e
+                # Quarantine can leave the step too few people to infect.
+                e isa ArgumentError || rethrow()
+                continue
+            end
+            stepped.continuation === nothing && continue
+            push!(whole, met_in_isolation(run_on))
+            push!(extra, met_in_isolation(stepped) - last(whole))
+        end
+        @test length(whole) > 225
+        for k in 1:2
+            gap = getindex.(extra, k)
+            @test abs(mean(gap)) < 4 * std(gap) / sqrt(length(gap))
+            @test sum(getindex.(whole, k)) > 0
+        end
     end
 end
