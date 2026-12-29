@@ -420,9 +420,9 @@ end
         # The reads stay inferred, because the pairwise likelihood calls them
         # once per pair.
         @test only(Base.return_types(EpiBranch.cumhazard, (typeof(k), Float64))) == Float64
-        # A decaying hazard is not refined over the tail it has left: each
-        # one-day piece costs a single quadrature rule, so a long range costs
-        # about the evaluations its pieces do and no more.
+        # A decaying hazard is integrated piece by piece over its tail. Each
+        # one-day piece needs a single quadrature rule, so the cost of a long
+        # range is about the sum of the evaluations of its pieces.
         calls = Ref(0)
         decaying = HazardKernel(t -> (calls[] += 1; 0.1 * exp(-t)))
         calls[] = 0
