@@ -2498,6 +2498,70 @@ end
         @test abs(stepped - whole) < 4 * sqrt(stepped + whole)
     end
 
+    @testset "a case meets people after a quarantine that prevents no contact" begin
+        homebound(prevents_contact) = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.0, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = recover(6.0),
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 0.5, Dirac(0.2), RecordOnly()),
+                SourceTracing(
+                    OnSymptomOnset(), 0.7, Dirac(0.2),
+                    Quarantine(; duration = Inf, prevents_contact)
+                ),
+            ]
+        )
+        # Contacts from 1 to 2 of cases already quarantined, by whether the quarantine began
+        # after the pause and whether the other person is a case by 2. Then those before the
+        # infection of the other person.
+        function met_in_quarantine(state)
+            people, met = individuals(state), zeros(Int, 5)
+            for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
+                since = isolation_time(people[id])
+                other != id && 1.0 < time <= 2.0 && since < time || continue
+                infected = people[other].infection_time
+                met[1 + (since > 1.0) + 2 * (infected <= 2.0)] += 1
+                met[5] += since > 1.0 && time < infected <= 2.0
+            end
+            return met
+        end
+        for prevents_contact in (false, true)
+            tracked = homebound(prevents_contact)
+            whole, extra = Vector{Int}[], [Vector{Int}[], Vector{Int}[]]
+            for seed in 1:1000
+                start = simulate(tracked; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed)))
+                start.continuation === nothing && continue
+                run_on = copy(start)
+                simulate(tracked, run_on; max_time = 2.0)
+                run_on.continuation === nothing && continue
+                times = [i.infection_time for i in individuals(run_on)]
+                push!(whole, met_in_quarantine(run_on))
+                for (k, stops) in enumerate(([2.0], 1.25:0.25:2.0))
+                    state, last_stop = copy(start), 1.0
+                    for stop in stops
+                        infections = Dict(:all => count(t -> last_stop < t <= stop, times))
+                        continue_with_infections!(
+                            tracked, state, infections; max_time = stop, group = Returns(:all)
+                        )
+                        last_stop = stop
+                    end
+                    push!(extra[k], met_in_quarantine(state) - last(whole))
+                end
+            end
+            # A quarantine that begins in the step and stops the meeting leaves no contact
+            # after it with a person who is not a case.
+            for more in extra, j in 1:5
+                if prevents_contact && j == 2
+                    @test all(w[2] + m[2] == 0 for (w, m) in zip(whole, more))
+                elseif !prevents_contact
+                    gap = getindex.(more, j)
+                    @test abs(mean(gap)) < 4 * std(gap) / sqrt(length(gap))
+                end
+            end
+            @test all(>(50), sum(whole))
+        end
+    end
+
     @testset "a given infection is not refused for what the step draws" begin
         traced = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.1, population_size = 40);

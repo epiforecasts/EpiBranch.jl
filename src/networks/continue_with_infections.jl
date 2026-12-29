@@ -592,6 +592,50 @@ end
 # functions draw those of the step and trace them. A pair has one contact, so one on record is not drawn again, nor is
 # one that the draw before the step had settled.
 
+# Until when each case meets people. `close` has the end its infectious window had when it
+# settled: a quarantine that ends the window later leaves the contacts after it, unless it
+# is one of those in `preventing`, which stop the meeting itself. `drawn_whole` has the
+# cases whose contacts were all drawn before the first step, and `t0` is the start of the
+# step.
+struct _ContactWindows{W, I, P}
+    w::W
+    ivs::I
+    preventing::P
+    close::Dict{Int, Float64}
+    drawn_whole::Set{Int}
+    t0::Float64
+end
+
+function _ContactWindows(route, state, w, ivs, t0)
+    openings = state.continuation.buffers.openings
+    windows = _ContactWindows(
+        w, ivs, filter(prevents_contact, ivs), Dict{Int, Float64}(),
+        _drawn_whole(route, openings, state), Float64(t0)
+    )
+    foreach(o -> _note_window!(route, windows, o), openings)
+    return windows
+end
+
+_note_window!(route, windows, opening) = nothing
+function _note_window!(::_RecordedContacts, windows, opening)
+    opening.infector > 0 && opening.close_t > windows.t0 &&
+        (windows.close[opening.infector] = Float64(opening.close_t))
+    return nothing
+end
+
+function _contact_close(windows, case)
+    (; w, ivs, preventing, close) = windows
+    settled = get(() -> Float64(_route_close(case, w, ivs)), close, case.id)
+    return min(settled, Float64(_route_close(case, w, preventing)))
+end
+
+# The cases that can meet people in the step: those in `infectors`, and those whose
+# quarantine leaves them contacts that cannot infect.
+_contact_cases(windows, infectors) =
+    vcat(infectors, sort!(setdiff(collect(keys(windows.close)), infectors)))
+
+# A window without an end was only drawn up to the pause, even if a quarantine has ended it
+# since, and the contacts of a case infected in a step are drawn step by step.
 _drawn_whole(route, openings, state) = Set{Int}()
 function _drawn_whole(::_RecordedContacts, openings, state)
     people = _people_to_read(state.individuals)
@@ -603,21 +647,26 @@ function _drawn_whole(::_RecordedContacts, openings, state)
     )
 end
 
-# The contacts of case `id` between `t` and `t1` with everyone infected by now. `drawn_whole`
-# is whether the case had all its contacts drawn when it was infected. Returns whether there
-# are any.
-_meet_infected!(route, state, ivs, positions, w, id, t, t1, drawn_whole) = false
+# Whether all contacts of case `id` with `target` were drawn before the first step and
+# stand, because none of them could infect.
+function _all_on_record(windows, protection, id, target, state)
+    id in windows.drawn_whole || return false
+    return _protected_from(protection, id, target, state) <= _trace_log(state).paused_at
+end
+
+# The contacts of case `id` between `t` and `t1` with everyone infected by now. Returns
+# whether there are any.
+_meet_infected!(route, state, ivs, positions, windows, id, t, t1) = false
 function _meet_infected!(
-        route::_RecordedContacts, state, ivs, positions, w, id, t, t1, drawn_whole
+        route::_RecordedContacts, state, ivs, positions, windows, id, t, t1
     )
     people = individuals(state)
     case = people[id]
-    close_t = _route_close(case, w, ivs)
-    from, to = max(window_open(case, w), t), min(close_t, t1)
+    from, to = max(window_open(case, windows.w), t), min(_contact_close(windows, case), t1)
     from < to || return false
     met = copy(_propose_own(route.route, id, state, from, to, false, true, true))
     filter!(c -> c[1] != id && is_infected(people[c[1]]), met)
-    if drawn_whole
+    if id in windows.drawn_whole
         _drop_known_contacts!(met, route, id, state)
     else
         known = get(route.kept, id, ())
@@ -628,19 +677,28 @@ function _meet_infected!(
 end
 
 # The contacts of the other cases with `target`, whom `infector` infects at `t`, from then
-# to `t1`.
-_meet_target!(route, state, ivs, positions, w, infectors, infector, target, t, t1) = nothing
+# to `t1`. A case that could no longer infect `target` before `t` can have met them since.
+# Returns the time from which it drew the contact of each case.
+_meet_target!(
+    route, state, ivs, positions, windows, protection, cases, infector, target, t, t1
+) = nothing
 function _meet_target!(
-        route::_RecordedContacts, state, ivs, positions, w, infectors, infector, target, t, t1
+        route::_RecordedContacts, state, ivs, positions, windows, protection, cases,
+        infector, target, t, t1
     )
     m = route.route
     b = m.group_of[target]
-    for id in infectors
+    drawn_from = Dict{Int, Float64}()
+    for id in cases
         (id == infector || id == target) && continue
         case = individuals(state)[id]
-        from, to = max(window_open(case, w), t), min(_route_close(case, w, ivs), t1)
+        since = max(min(_protected_from(protection, id, target, state), t), windows.t0)
+        from = max(window_open(case, windows.w), since)
+        to = min(_contact_close(windows, case), t1)
         from < to || continue
+        drawn_from[id] = from
         any(c -> c[1] == target, get(route.kept, id, ())) && continue
+        _all_on_record(windows, protection, id, target, state) && continue
         r = m.rate[m.group_of[id], b] * case.infectiousness
         bound = r * m.max_susceptibility[b]
         bound > 0 || continue
@@ -651,22 +709,20 @@ function _meet_target!(
         )
         _record_contacts!(route, state, ivs, positions, id, met)
     end
-    return nothing
+    return drawn_from
 end
 
-# The contacts of case `id` between `t` and `t1` with uninfected people, from the time each
-# is protected. `failed` has the time of the failed draw of a person, whose later contacts
-# with the cases of that time `_meet_target!` drew.
+# The contacts of case `id` between `t` and `t1` with uninfected people, from the time no
+# contact of the pair can infect. `failed` has the people whose draw failed, with the times
+# from which `_meet_target!` drew their contacts.
 function _meet_protected!(
-        route::_RecordedContacts, state, ivs, positions, w, protection, failed, id, t, t1,
-        drawn_whole
+        route::_RecordedContacts, state, ivs, positions, windows, protection, failed, id, t, t1
     )
     people = individuals(state)
     case = people[id]
-    from, to = max(window_open(case, w), t), min(_route_close(case, w, ivs), t1)
+    from, to = max(window_open(case, windows.w), t), min(_contact_close(windows, case), t1)
     from < to || return nothing
     m = route.route
-    paused_at = _trace_log(state).paused_at
     known = get(route.kept, id, ())
     met = valtype(route.kept)()
     for c in copy(_propose_own(m, id, state, from, to, false, true, true))
@@ -674,15 +730,14 @@ function _meet_protected!(
         (target == id || is_infected(people[target])) && continue
         any(k -> k[1] == target, known) && continue
         since = _protected_from(protection, id, target, state)
-        missed = get(failed, target, Inf)
-        stop = case.infection_time <= missed ? min(to, missed) : to
+        stop = haskey(failed, target) ? min(to, get(failed[target], id, Inf)) : to
         since < stop || continue
-        drawn_whole && since <= paused_at && continue
+        _all_on_record(windows, protection, id, target, state) && continue
         if c[2] >= since
             c[2] < stop && push!(met, c)
             continue
         end
-        # No contact happened before the protection, which could have infected. Draw the
+        # No contact happened before `since`, which could have infected. Draw the
         # first one after it.
         r = m.rate[m.group_of[id], m.group_of[target]] * case.infectiousness
         _sample_contacts!(
@@ -852,15 +907,13 @@ function _continue_step!(
         end
     end
     met = false
-    cases = copy(infectors)
-    failed = Dict{Int, Float64}()
-    # Whose contacts were all drawn before the first step. A window without an end was only
-    # drawn up to the pause, even if a quarantine has ended it since, and the contacts of a
-    # case infected in a step are drawn step by step.
-    drawn_whole = _drawn_whole(route, original.buffers.openings, state)
-    for id in infectors
+    failed = Dict{Int, Dict{Int, Float64}}()
+    drawn_from = nothing
+    windows = _ContactWindows(route, state, w, all_ivs, t0)
+    cases = _contact_cases(windows, infectors)
+    for id in cases
         met |= _meet_infected!(
-            route, state, all_ivs, positions, w, id, t0, t1, id in drawn_whole
+            route, state, all_ivs, positions, windows, id, t0, t1
         )
     end
     if met
@@ -930,8 +983,9 @@ function _continue_step!(
             contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             push!(get!(route.kept, infector, valtype(route.kept)()), contact)
             _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
-            _meet_target!(
-                route, state, all_ivs, positions, w, infectors, infector, target, event_time, t1
+            drawn_from = _meet_target!(
+                route, state, all_ivs, positions, windows, protection, cases, infector,
+                target, event_time, t1
             )
         end
         _step_race!(
@@ -957,12 +1011,15 @@ function _continue_step!(
                         "blocked by a risk whose hazard cannot be listed"
                 )
             )
-            get!(failed, target, event_time)
+            drawn_from === nothing || get!(failed, target, drawn_from)
         else
             push!(infectors, target)
             push!(cases, target)
+            opening = findlast(o -> o.infector == target, state.continuation.buffers.openings)
+            opening === nothing ||
+                _note_window!(route, windows, state.continuation.buffers.openings[opening])
             _meet_infected!(
-                route, state, all_ivs, positions, w, target, event_time, t1, false
+                route, state, all_ivs, positions, windows, target, event_time, t1
             )
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
@@ -990,8 +1047,7 @@ function _continue_step!(
     if route isa _RecordedContacts && !isempty(protection)
         for id in cases
             _meet_protected!(
-                route, state, all_ivs, positions, w, protection, failed, id, t0, t1,
-                id in drawn_whole
+                route, state, all_ivs, positions, windows, protection, failed, id, t0, t1
             )
         end
     end
