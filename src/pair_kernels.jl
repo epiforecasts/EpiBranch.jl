@@ -849,8 +849,12 @@ end
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
 
-# Up to this many days the hazard is integrated in one-day pieces; beyond
-# it the pieces double.
+# Up to this many days the hazard is integrated in one-day pieces, which
+# finds a peak down to a fraction of a day and costs about a millisecond per
+# thousand days. Beyond it the pieces double, because a hazard that never ends
+# would otherwise keep the inverter's bracket growing a day at a time for
+# ever; a peak much shorter than a doubled piece can be missed there, so a
+# calendar that jumps late is better given as a `Steps`.
 const _DAILY_PIECES = 1000.0
 
 # Integrate `rate` over `[lo, hi]` by quadrature.
