@@ -2562,6 +2562,58 @@ end
         end
     end
 
+    @testset "a case quarantined through a contact of the step has its contacts traced" begin
+        chained = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            progression = recover(6.0),
+            interventions = [
+                Isolation(delay = 0.5, duration = Inf),
+                ContactTracing(OnIsolation(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
+            ]
+        )
+        # The contacts of traced and isolated cases, and how many have no trace from them.
+        function untraced(state)
+            people, met, missed = individuals(state), 0, 0
+            for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
+                other != id && time <= 2.0 && is_traced(people[id]) &&
+                    isolation_time(people[id]) < Inf || continue
+                met += 1
+                missed += !(id in get(people[other].state, :tracers, ()))
+            end
+            return [met, missed]
+        end
+        found = [0, 0]
+        for seed in 1:200
+            state = simulate(chained; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            run_on = copy(state)
+            simulate(chained, run_on; max_time = 2.0)
+            infected = count(i -> 1.0 < i.infection_time <= 2.0, individuals(run_on))
+            continue_with_infections!(
+                chained, state, Dict(:all => infected); max_time = 2.0, group = Returns(:all)
+            )
+            found += untraced(state)
+        end
+        @test found[1] > 1000
+        @test found[2] == 0
+        # The same for the contacts drawn when a run without an end goes on.
+        endless = ModelSpec(
+            HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+            interventions = chained.interventions
+        )
+        found = [0, 0]
+        for seed in 1:200
+            state = simulate(endless; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed)))
+            state.continuation === nothing && continue
+            simulate(endless, state; max_time = 2.0)
+            state.continuation === nothing || (found += untraced(state))
+        end
+        @test found[1] > 1000
+        @test found[2] == 0
+    end
+
     @testset "a given infection is not refused for what the step draws" begin
         traced = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.1, population_size = 40);
