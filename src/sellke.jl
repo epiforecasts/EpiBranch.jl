@@ -1495,6 +1495,7 @@ function _sellke_race_typed!(
         self_proposing && (
             capped_generation = _open_routes!(rts, open_ctx, capped_generation, true)
         )
+        self_proposing && tracing && _note_settled!(state, ind, typed_interventions, openings)
         # `traced` is assigned once because the closure below captures it, and
         # reassigning a captured variable boxes it on every settled case.
         traced = _trace_case!(
