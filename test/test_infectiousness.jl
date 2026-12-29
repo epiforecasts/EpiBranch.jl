@@ -420,8 +420,9 @@ end
         # The reads stay inferred, because the pairwise likelihood calls them
         # once per pair.
         @test only(Base.return_types(EpiBranch.cumhazard, (typeof(k), Float64))) == Float64
-        # A decaying hazard is not refined over the tail it has left: a long
-        # range costs about the evaluations a short one does.
+        # A decaying hazard is not refined over the tail it has left: each
+        # one-day piece costs a single quadrature rule, so a long range costs
+        # about the evaluations its pieces do and no more.
         calls = Ref(0)
         decaying = HazardKernel(t -> (calls[] += 1; 0.1 * exp(-t)))
         calls[] = 0
@@ -429,7 +430,7 @@ end
         short = calls[]
         calls[] = 0
         EpiBranch.cumhazard(decaying, 1000.0)
-        @test calls[] <= 2 * short
+        @test calls[] <= 1.5 * (1000 / 50) * short
         # Nor is a steep rise after a faint run-up refined without end.
         calls[] = 0
         rising = HazardKernel(t -> (calls[] += 1; 1 / (1 + exp(-2 * (t - 50.0)))))
