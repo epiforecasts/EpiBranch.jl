@@ -150,7 +150,10 @@ propose_along(m::MassAction, infector_id, state, open_t, close_t, capped, traits
 _propose_own(route, infector_id, state, open_t, close_t, capped, traits, kept) =
     propose_along(route, infector_id, state, open_t, close_t, capped, traits)
 
-function _propose_own(m::MassAction, infector_id, state, open_t, close_t, capped, traits, kept)
+function _propose_own(
+        m::MassAction, infector_id, state, open_t, close_t, capped, traits, kept;
+        in_step = false
+    )
     infector = individuals(state)[infector_id]
     a = m.group_of[infector_id]
     window = close_t - open_t
@@ -171,7 +174,8 @@ function _propose_own(m::MassAction, infector_id, state, open_t, close_t, capped
         rng = kept || capped || isinf(close_t) ? stream(state.rng, infector_id, key) :
             unkept_stream(state.rng, infector_id, key)
         _sample_contacts!(
-            contacts, state, group, r, bound, traits, open_t, window, m.calendar, rng
+            contacts, state, group, r, bound, traits, open_t, window, m.calendar, rng;
+            in_step
         )
     end
     return contacts
@@ -252,7 +256,8 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # `_sample_contacts_in_time_order!`, for the first `_TIME_ORDERED_SPAN /
 # envelope`. Each member not yet contacted then draws its own contact time.
 function _sample_contacts!(
-        contacts, state, group, r, bound, traits, open_t, window, calendar, rng
+        contacts, state, group, r, bound, traits, open_t, window, calendar, rng;
+        in_step = false
     )
     pair_rate(id) = traits ? r * individuals(state)[id].susceptibility : r
     check_bound(rate) = rate <= bound || throw(
@@ -280,11 +285,11 @@ function _sample_contacts!(
         window -= head
     end
     if direct
-        # Inverting a calendar is slow, so a draw is compared with the hazard over the window
-        # first, and only a contact inside it is inverted. The margin covers the error of the
-        # integral.
-        reach = calendar === nothing || !isfinite(window) ? Inf :
-            (1 + 1.0e-6) * cumhazard(_CalendarScaledKernel(Exponential(1.0), calendar, open_t), window)
+        # Inverting a calendar is slow, so a step compares each draw with the hazard over its
+        # window first, and only inverts a contact inside it. The margin covers the error of
+        # the integral.
+        reach = in_step && calendar !== nothing && isfinite(window) ?
+            (1 + 1.0e-6) * _calendar_reach(calendar, open_t, window) : Inf
         for id in group
             rate = pair_rate(id)
             rate > 0 || continue
@@ -330,6 +335,20 @@ function _sample_contacts!(
         push!(contacts, (id, open_t + dt))
     end
     return nothing
+end
+
+# The calendar integrated over a window, a day at a time so that a short peak is not missed.
+function _calendar_reach(calendar, open_t, window)
+    total = 0.0
+    from = 0.0
+    while from < window
+        to = min(from + 1, window)
+        total += cumhazard(
+            _CalendarScaledKernel(Exponential(1.0), calendar, open_t + from), to - from
+        )
+        from = to
+    end
+    return total
 end
 
 # The expected number of contacts per member, at the bounding rate, up to which

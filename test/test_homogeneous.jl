@@ -1321,13 +1321,20 @@ end
         n_initial = 1, max_time = 0.1, rng = StableRNG(1)
     )
     people = 1:60
-    rate = 0.4
-    calendars = (t -> 1 + 0.7 * sin(2t), t -> 2.0 < t < 3.0 ? 0.0 : 1.3, t -> exp(-t / 3))
-    for calendar in calendars, (open, window) in ((0.0, 0.5), (1.5, 1.0), (0.7, 6.0)), seed in 1:3
+    peak(t) = 20 <= t < 20.5 ? 10.0 : 0.5
+    cases = [
+        (calendar, open, window)
+            for calendar in (t -> 1 + 0.7 * sin(2t), t -> 2.0 < t < 3.0 ? 0.0 : 1.3, t -> exp(-t / 3))
+            for (open, window) in ((0.0, 0.5), (1.5, 1.0), (0.7, 6.0))
+    ]
+    # One integral over these windows misses the peak.
+    push!(cases, (peak, 9.2, 14.455), (peak, 9.0, 14.5))
+    rate = 0.1
+    for (calendar, open, window) in cases, seed in 1:3, in_step in (false, true)
         contacts = Tuple{Int, Float64}[]
         EpiBranch._sample_contacts!(
             contacts, state, people, rate, rate, true, open, window, calendar,
-            StableRNG(hash(seed))
+            StableRNG(hash(seed)); in_step
         )
         rng = StableRNG(hash(seed))
         expected = Tuple{Int, Float64}[]

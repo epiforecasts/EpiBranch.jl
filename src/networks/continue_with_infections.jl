@@ -682,7 +682,7 @@ function _meet_infected!(
     case = people[id]
     from, to = max(window_open(case, windows.w), t), min(_contact_close(windows, case), t1)
     from < to || return false
-    met = copy(_propose_own(route.route, id, state, from, to, false, true, true))
+    met = copy(_propose_own(route.route, id, state, from, to, false, true, true; in_step = true))
     filter!(c -> c[1] != id && is_infected(people[c[1]]), met)
     if id in windows.drawn_whole
         _drop_known_contacts!(met, route, id, state)
@@ -723,7 +723,7 @@ function _meet_target!(
         met = valtype(route.kept)()
         _sample_contacts!(
             met, state, (target,), r, bound, true, from, to - from, m.calendar,
-            stream(state.rng, (id, target), :step_contact)
+            stream(state.rng, (id, target), :step_contact); in_step = true
         )
         _record_contacts!(route, state, ivs, positions, id, met)
     end
@@ -743,7 +743,7 @@ function _meet_protected!(
     m = route.route
     known = get(route.kept, id, ())
     met = valtype(route.kept)()
-    for c in copy(_propose_own(m, id, state, from, to, false, true, true))
+    for c in copy(_propose_own(m, id, state, from, to, false, true, true; in_step = true))
         target = c[1]
         (target == id || is_infected(people[target])) && continue
         any(k -> k[1] == target, known) && continue
@@ -760,7 +760,8 @@ function _meet_protected!(
         r = m.rate[m.group_of[id], m.group_of[target]] * case.infectiousness
         _sample_contacts!(
             met, state, (target,), r, r * m.max_susceptibility[m.group_of[target]], true,
-            since, stop - since, m.calendar, stream(state.rng, (id, target), :step_contact)
+            since, stop - since, m.calendar, stream(state.rng, (id, target), :step_contact);
+            in_step = true
         )
     end
     _record_contacts!(route, state, ivs, positions, id, met)
