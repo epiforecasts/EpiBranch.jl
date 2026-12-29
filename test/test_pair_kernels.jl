@@ -1097,3 +1097,11 @@ end
     late = EpiBranch._CalendarScaledKernel(Exponential(1.0), Steps([1000.0], [1.0e-6, 1.0e-6]), 0.0)
     @test invlogccdf(late, -1.0) ≈ 1.0e6
 end
+
+@testset "A function calendar keeps a short peak inside a long window" begin
+    calendar(t) = 20 <= t < 20.5 ? 10.0 : 0.5
+    k = EpiBranch._CalendarScaledKernel(Exponential(1.0), calendar, 0.0)
+    @test -logccdf(k, 30.0) ≈ 19.75 rtol = 1.0e-3
+    @test -logccdf(k, 20.6) ≈ 15.05 rtol = 1.0e-3
+    @test invlogccdf(k, -19.75) ≈ 30.0 rtol = 1.0e-3
+end

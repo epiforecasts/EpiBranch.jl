@@ -849,16 +849,21 @@ end
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
 
+# Days over which the integral is taken in pieces of one day. Beyond them the
+# pieces double, so a hazard with no end (a decaying calendar) still reaches an
+# infinite bracket in a bounded number of steps.
+const _DAILY_PIECES = 1000.0
+
 # Integrate `rate` over `[lo, hi]` by quadrature.
 _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 
 # Integrate `rate` over `[lo, hi]` through the unit interval, so that a bound
 # holding a dual parameter (an `onset` or `upper` being fitted) enters as part
 # of the integrand, where its boundary term is kept, rather than as an
-# endpoint, which quadrature does not take. The interior breakpoints are the
-# doublings the inverter's bracket walks: a hazard active for a short stretch
-# at the start of a long range is otherwise missed by the first pass over the
-# whole range, every node of which reads zero.
+# endpoint, which quadrature does not take. The interior breakpoints are one
+# day apart, the pieces the inverter's bracket walks: a peak shorter than a
+# long piece would otherwise fall between its nodes, and a hazard active for a
+# short stretch at the start of a long range would read zero at every node.
 # The segments are walked one by one rather than handed to quadgk as
 # breakpoints, which would splat a vector of runtime length and lose the
 # return type on every cumulative-hazard read.
@@ -869,7 +874,7 @@ function _hazard_integral_from(rate, lo, hi)
     total = _hazard_integral(g, 0.0, min(1.0, 1.0 / wp))
     reach = 1.0
     while reach < wp
-        nxt = 2reach + 1
+        nxt = reach < _DAILY_PIECES ? reach + 1 : 2reach + 1
         # What is already summed sets an absolute scale for a tail segment,
         # as one quadrature over the whole range would have it: a segment
         # holding a negligible share of a decaying hazard is not refined on
@@ -919,7 +924,7 @@ function _implicit_hazard_step(rate, t, t_acc, target)
     return t + (target - t_acc) / r
 end
 
-# Grow a bracket `[start, hi]` from `start` by doubling its width until the
+# Grow a bracket `[start, hi]` from `start` a day at a time until the
 # integral of `rate` reaches `target` or `hi` meets `upper`, then bisect the
 # last interval. `boundary_is_certain` says what the cumulative hazard is once
 # `hi` reaches `upper` short of `target`: `true` when survival has certainly
@@ -952,7 +957,7 @@ function _invert_hazard(
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc
         lo, acc = hi, hi_acc
-        width *= 2
+        lo - start >= _DAILY_PIECES && (width *= 2)
     end
     return
 end

@@ -1,0 +1,1 @@
+A calendar given as a function no longer loses a peak shorter than a day: the hazard is integrated over pieces of at most a day, so the result does not depend on where the peak falls. Peaks down to about 0.05 days are found; a calendar that jumps is integrated exactly as a `Steps` schedule.
