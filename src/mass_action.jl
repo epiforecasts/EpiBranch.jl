@@ -232,11 +232,10 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # Every pair in `group`, at rate `r` scaled by the member's susceptibility when
 # `traits` is set, sampled by the pairs with a contact in the window. A
 # `calendar` schedule with no `calendar_bound` (a plain function of time)
-# cannot be bounded in advance, so with one in force every pair has a contact
-# to try and each draws its time directly, at O(N) per case; the geometric-skip
-# sampling below, which needs a bound on the rate, does not apply to it. An
-# unbounded window with no calendar is drawn the same way, since every pair is
-# certain to contact eventually.
+# cannot be bounded in advance, so with one in force every pair draws its own
+# survival, at O(N) per case; the geometric-skip sampling below, which needs a
+# bound on the rate, does not apply to it. An unbounded window with no calendar
+# is drawn the same way, since every pair is certain to contact eventually.
 #
 # Otherwise pairs are selected at a `bound` rate (`bound` itself, or `bound`
 # scaled by a `calendar`'s own bound where one is declared): the gap to the next
@@ -281,11 +280,22 @@ function _sample_contacts!(
         window -= head
     end
     if direct
+        # Inverting a calendar is slow, so a draw is compared with the hazard over the window
+        # first, and only a contact inside it is inverted. The margin covers the error of the
+        # integral.
+        reach = calendar === nothing || !isfinite(window) ? Inf :
+            (1 + 1.0e-6) * cumhazard(_CalendarScaledKernel(Exponential(1.0), calendar, open_t), window)
         for id in group
             rate = pair_rate(id)
             rate > 0 || continue
-            dt = calendar === nothing ? randexp(rng) / rate :
-                rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t))
+            if calendar === nothing
+                dt = randexp(rng) / rate
+            else
+                lp = log(rand(rng))
+                -lp > rate * reach && continue
+                kernel = _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t)
+                dt = _time_at_log_survival(kernel, lp)
+            end
             id in earlier || !isfinite(dt) || dt > window || push!(contacts, (id, open_t + dt))
         end
         return nothing

@@ -3105,3 +3105,30 @@ end
     @test result.at_risk[:b] <= 20
     @test keys(result.at_risk) == keys(result.hazard)
 end
+
+# At file level because a step works on a copy of the state, which would copy a counter
+# captured by the calendar.
+const CALENDAR_CALLS = Ref(0)
+counted_calendar(t) = (CALENDAR_CALLS[] += 1; 1 + 0.7 * sin(2t))
+
+@testset "a step under a plain function calendar inverts it only for its contacts" begin
+    model = ModelSpec(
+        HomogeneousProcess(
+            transmission_rate = 0.8, population_size = 100,
+            calendar = counted_calendar
+        );
+        attributes = clinical_presentation(incubation_period = 1.0),
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+        interventions = [ContactTracing(OnSymptomOnset(), 0.6, Exponential(1.0), FlagOnly())]
+    )
+    for seed in 1:3
+        state = simulate(model; n_initial = 5, max_time = 2.0, rng = StableRNG(hash(seed)))
+        CALENDAR_CALLS[] = 0
+        continue_with_infections!(
+            model, state, Dict(1 => 0); max_time = 2.5, group = Returns(1)
+        )
+        @test CALENDAR_CALLS[] > 0
+        # Inverting the draw of every person takes about a million per case.
+        @test CALENDAR_CALLS[] < 20_000 * state.cumulative_cases
+    end
+end

@@ -1308,3 +1308,35 @@ end
         @test_throws ArgumentError simulate(spec; n_initial = -1, rng = StableRNG(1))
     end
 end
+
+@testset "contacts under a calendar match inverting every draw" begin
+    kernel(rate, calendar, open) =
+        EpiBranch._CalendarScaledKernel(Exponential(inv(rate)), calendar, open)
+    state = simulate(
+        ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 60);
+            attributes = (rng, ind) -> (ind.susceptibility = ind.id % 7 == 0 ? 0.0 : rand(rng)),
+            progression = [Transition(:recovered; from = :infection, delay = 1.0, terminal = true)]
+        );
+        n_initial = 1, max_time = 0.1, rng = StableRNG(1)
+    )
+    people = 1:60
+    rate = 0.4
+    calendars = (t -> 1 + 0.7 * sin(2t), t -> 2.0 < t < 3.0 ? 0.0 : 1.3, t -> exp(-t / 3))
+    for calendar in calendars, (open, window) in ((0.0, 0.5), (1.5, 1.0), (0.7, 6.0)), seed in 1:3
+        contacts = Tuple{Int, Float64}[]
+        EpiBranch._sample_contacts!(
+            contacts, state, people, rate, rate, true, open, window, calendar,
+            StableRNG(hash(seed))
+        )
+        rng = StableRNG(hash(seed))
+        expected = Tuple{Int, Float64}[]
+        for id in people
+            r = rate * EpiBranch.individuals(state)[id].susceptibility
+            r > 0 || continue
+            dt = rand(rng, kernel(r, calendar, open))
+            dt <= window && push!(expected, (id, open + dt))
+        end
+        @test contacts == expected
+    end
+end
