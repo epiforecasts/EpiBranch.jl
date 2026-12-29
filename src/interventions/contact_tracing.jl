@@ -970,35 +970,40 @@ end
 
 # When the trace of contact `ind` of the case `infector` starts, or `nothing` if the rule
 # does not hold. A step can draw a contact after the case settled. It is traced as if it had
-# been drawn before, so a rule that held then still does (see `_note_settled!`).
+# been drawn before, under the records of the case kept by `_note_settled!`.
 function _seed_time(rule, infector, ind, state)
-    is_eligible(rule, infector, ind, state) && return trigger_time(rule, infector, ind, state)
     log = _trace_log(state)
-    (log === nothing || !_can_lapse(rule)) && return nothing
-    settled = get(log.settled, infector.id, nothing)
-    settled === nothing && return nothing
+    records = log === nothing || !_can_change(rule) ? nothing :
+        get(log.asked, infector.id, nothing)
+    records === nothing && return _start_under(rule, infector, ind, state)
     now = infector.state
-    infector.state = settled
+    start = nothing
     try
-        is_eligible(rule, infector, ind, state) || return nothing
-        return trigger_time(rule, infector, ind, state)
+        for record in records
+            infector.state = record
+            time = _start_under(rule, infector, ind, state)
+            time === nothing || (start = start === nothing ? time : min(start, time))
+        end
     finally
         infector.state = now
     end
+    return start
 end
+_start_under(rule, infector, ind, state) = is_eligible(rule, infector, ind, state) ?
+    trigger_time(rule, infector, ind, state) : nothing
 
-# Whether `rule` can stop holding for a case, as `!PreviouslyTraced()` does once the case is
-# traced.
-_can_lapse(::TraceEligibility) = true
-_can_lapse(
+# Whether the answer of `rule` for a case can change after the case settles other than by
+# its isolation, after which its contacts are traced again anyway.
+_can_change(::TraceEligibility) = true
+_can_change(
     ::Union{
         OnSymptomOnset, OnLabConfirmation, OnIsolation, TraceEveryone, TraceNobody,
-        PreviouslyTraced, SymptomaticParent,
+        SymptomaticParent,
     }
 ) = false
-_can_lapse(rule::Union{AnyOf, AllOf}) = any(_can_lapse, rule.conditions)
+_can_change(rule::Union{AnyOf, AllOf}) = any(_can_change, rule.conditions)
 
-# Keep the record of a case as it settles, for a rule that can stop holding. A case that
+# Keep the record of a case as it settles, for a rule whose answer can change. A case that
 # stays infectious without end has contacts no run has drawn yet, and an uninterrupted run
 # would have read more of them by now, so for its later contacts the rule reads the case as
 # it is then.
@@ -1008,14 +1013,22 @@ function _note_settled!(state, ind, interventions, openings)
     isempty(openings) && return nothing
     opening = last(openings)
     opening.infector == ind.id && isfinite(opening.close_t) || return nothing
-    lapses(iv) =
-        _traces_forward(iv) && _can_lapse((_innermost(iv)::ContactTracing).eligibility)
-    any(lapses, interventions) || return nothing
-    record = copy(ind.state)
-    _detach_removal_history!(record)
-    log.settled[ind.id] = record
+    changes(iv) =
+        _traces_forward(iv) && _can_change((_innermost(iv)::ContactTracing).eligibility)
+    any(changes, interventions) || return nothing
+    log.asked[ind.id] = [_kept_record(ind)]
     return nothing
 end
+
+# Keep it again when a trace has isolated the case and its contacts are traced again.
+function _note_asked_again!(state, ind)
+    log = _trace_log(state)
+    log === nothing && return nothing
+    records = get(log.asked, ind.id, nothing)
+    records === nothing || push!(records, _kept_record(ind))
+    return nothing
+end
+_kept_record(ind) = _detach_removal_history!(copy(ind.state))
 
 # One attempt to trace `ind` from `infector`, the trace delay running from
 # `base`, leaving the ring `remaining` hops to grow from `ind`. Who was
@@ -1171,8 +1184,9 @@ mutable struct _TraceLog
     const ring_sources::Dict{Tuple{Int, Int}, Vector{Int}}
     # Which isolation flags `ContactTracing` set, as (person, position in their flags).
     const flags::Set{Tuple{Int, Int}}
-    # The record of each case as it settled, when a tracing rule can stop holding.
-    const settled::Dict{Int, IndividualState}
+    # The records of each case when its contacts were traced, as it settled and after each
+    # trace that isolated it, if the answer of a tracing rule can change.
+    const asked::Dict{Int, Vector{IndividualState}}
     # The people a tracer written outside the package has traced, with the earliest
     # `:trace_time` it wrote, or `Inf` for none.
     const traced_elsewhere::Dict{Int, Real}
@@ -1191,13 +1205,13 @@ mutable struct _TraceLog
     # What can protect a person in each model the run has had since `paused_at`.
     const protections::Vector{Tuple}
 end
-# The interventions, the generators and the records of settled cases are never changed in
+# The interventions, the generators and the records of cases are never changed in
 # place, so copies share them.
 Base.deepcopy_internal(log::_TraceLog, ::IdDict) = _TraceLog(
     copy(log.interventions), copy(log.current),
     Dict(id => copy.(r) for (id, r) in log.records),
     copy(log.ring_offers), Dict(k => copy(v) for (k, v) in log.ring_sources), copy(log.flags),
-    copy(log.settled), copy(log.traced_elsewhere), log.own_action,
+    Dict(id => copy(r) for (id, r) in log.asked), copy(log.traced_elsewhere), log.own_action,
     log.paused_at, log.earliest, log.withdrawn, log.lasting,
     copy(log.protections)
 )
@@ -1217,7 +1231,7 @@ _start_trace_log!(state) = get!(
     () -> _TraceLog(
         AbstractIntervention[], Int[], Dict{Int, Vector{_TraceRecord}}(),
         Set{Tuple{Int, Int}}(), Dict{Tuple{Int, Int}, Vector{Int}}(),
-        Set{Tuple{Int, Int}}(), Dict{Int, IndividualState}(), Dict{Int, Real}(), false, NaN,
+        Set{Tuple{Int, Int}}(), Dict{Int, Vector{IndividualState}}(), Dict{Int, Real}(), false, NaN,
         -Inf, false, false, Tuple[]
     ),
     state.scratch, _TRACE_LOG_KEY

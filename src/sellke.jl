@@ -893,8 +893,10 @@ function _trace_case!(
     found === nothing || push!(moved, found)
     if !isempty(moved)
         while !isempty(moved)
+            again = popfirst!(moved)
+            _note_asked_again!(state, again)
             retraced = _trace_from!(
-                state, popfirst!(moved), interventions, contacts, pos, tracing, moved
+                state, again, interventions, contacts, pos, tracing, moved
             )
             if retraced !== nothing
                 traced = traced === nothing ? retraced : union!(traced, retraced)
@@ -2193,7 +2195,9 @@ function _trace_contacts_of!(state, interventions, pos, route, infector_id, fres
     )
     # Trace again from anyone this isolated or isolated earlier, as `_trace_case!` does.
     while !isempty(moved)
-        _walk_ring!(state, popfirst!(moved), interventions, recorded, pos, moved)
+        again = popfirst!(moved)
+        _note_asked_again!(state, again)
+        _walk_ring!(state, again, interventions, recorded, pos, moved)
     end
     return nothing
 end

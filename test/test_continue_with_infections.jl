@@ -2750,14 +2750,15 @@ end
         end
     end
 
-    @testset "a tracing rule that held when a case settled holds for its later contacts" begin
-        # The rule holds for the first case when it settles. Being traced as the source of
-        # another case later must not end the tracing of its contacts.
-        quarantine = Quarantine(duration = Inf, prevents_contact = false)
-        for (rule, action) in (
-                (!PreviouslyTraced(), RecordOnly()), (!OnIsolation(), quarantine),
+    @testset "a tracing rule is asked when a case settles or is isolated by a trace" begin
+        # When the first case settles nobody has traced it. It is traced later, as the source
+        # of another case, which changes the answer for its contacts only by isolating it.
+        not_blocking = Quarantine(duration = Inf, prevents_contact = false)
+        for (rule, action, holds) in (
+                (!PreviouslyTraced(), RecordOnly(), true), (!OnIsolation(), not_blocking, true),
+                (PreviouslyTraced(), RecordOnly(), false), (PreviouslyTraced(), not_blocking, true),
             )
-            traced = ModelSpec(
+            rule_model = ModelSpec(
                 HomogeneousProcess(transmission_rate = 1.0, population_size = 30);
                 attributes = clinical_presentation(incubation_period = 0.0),
                 progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
@@ -2766,22 +2767,24 @@ end
                     SourceTracing(OnSymptomOnset(), 1.0, Dirac(0.2), action),
                 ]
             )
-            met = lapsed = 0
+            met = found = 0
             for seed in 1:100
-                state = simulate(traced; n_initial = 1, max_time = 0.1, rng = StableRNG(hash(seed)))
+                state = simulate(rule_model; n_initial = 1, max_time = 0.1, rng = StableRNG(hash(seed)))
                 state.continuation === nothing && continue
-                continue_with_infections!(traced, state, Dict(:all => 1); max_time = 1.0, group = Returns(:all))
+                continue_with_infections!(rule_model, state, Dict(:all => 1); max_time = 1.0, group = Returns(:all))
                 state = copy(state)
-                simulate(traced, state; max_time = 1.5)
+                simulate(rule_model, state; max_time = 1.5)
                 state.continuation === nothing && continue
                 people = individuals(state)
                 first_case = only(i.id for i in people if i.infection_time == 0)
-                lapsed += is_traced(people[first_case])
+                is_traced(people[first_case]) || continue
+                found += 1
                 for (id, t) in state.continuation.rts[1][2].kept[first_case]
                     t <= 1.5 && id != first_case || continue
                     met += 1
-                    @test first_case in get(people[id].state, :tracers, Int[])
+                    @test (first_case in get(people[id].state, :tracers, Int[])) == holds
                 end
+                rule isa EpiBranch.NoneOf || continue
                 # The cases it infected were traced before they settled, so the rule never
                 # held for them.
                 never = [i.id for i in people if is_infected(i) && i.parent_id == first_case]
@@ -2790,7 +2793,7 @@ end
                 end
             end
             @test met > 100
-            @test lapsed > 20
+            @test found > 20
         end
     end
 
