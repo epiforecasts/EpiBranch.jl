@@ -644,6 +644,39 @@ end
     @test isfinite(grad)
 end
 
+@testset "AD through tracing whose rule can change, stopped by max_time" begin
+    tracing(; kwargs...) = ContactTracing(;
+        probability = 0.6, delay = Exponential(0.5), action = Quarantine(duration = Inf), kwargs...
+    )
+    cases = [
+        "previously traced" => tracing(eligibility = OnSymptomOnset() & !PreviouslyTraced()),
+        "after a number of infections" => Scheduled(tracing(); start_after = Infections(8)),
+        "after a number of reports" => Scheduled(tracing(); start_after = ReportedCases(3)),
+        "predicate" => Scheduled(tracing(), state -> state.cumulative_cases >= 8),
+    ]
+    for (name, intervention) in cases
+        function total_infection_time(β)
+            model = ModelSpec(
+                HomogeneousProcess(transmission_rate = β, population_size = 60);
+                attributes = clinical_presentation(incubation_period = 1.0),
+                progression = [
+                    Transition(:recovered; from = :infection, delay = 5.0, terminal = true),
+                    Reporting(probability = 0.8, delay = Exponential(0.3)),
+                ],
+                interventions = [intervention]
+            )
+            state = simulate(model; n_initial = 5, max_time = 3.0, rng = StableRNG(7))
+            return sum(i.infection_time for i in individuals(state) if is_infected(i))
+        end
+        @testset "$name" begin
+            reference = FiniteDifferences.central_fdm(5, 1; max_range = 1.0e-4)(
+                total_infection_time, 1.5
+            )
+            @test ForwardDiff.derivative(total_infection_time, 1.5) ≈ reference rtol = 1.0e-5
+        end
+    end
+end
+
 # Ring vaccination stores a dual vaccination time (the trace-driven isolation
 # time) and reads it back on both the susceptibility and onward-transmission
 # sides — the `:vaccination_time` reads that were still pinned to Float64.

@@ -210,8 +210,9 @@ function _simulate_mass_action(
     members = 1:N
     mass_action = MassAction(state, members; mixing_by, rate, calendar, from)
     route = any(_reads_contacts, interventions) ? _RecordedContacts(mass_action) : mass_action
-    # Only a run stopped by `max_time` can be continued.
-    route isa _RecordedContacts && isfinite(_max_time(sim_opts)) && _start_trace_log!(state)
+    # Infections can only be added to a `Float64` run stopped by `max_time`.
+    route isa _RecordedContacts && _timetype(state) === Float64 &&
+        isfinite(_max_time(sim_opts)) && _start_trace_log!(state)
     sellke_race!(
         state, members, rng, sim_opts;
         seed! = (best, m, r) -> begin
