@@ -275,7 +275,10 @@ PairKernel((ctx, source, target) ->
 The rate at which one person infects another is the contact-interval
 distribution's hazard at the time since the infector became infectious, times
 the schedule's value on that calendar day. For a step schedule such as `Steps`
-both simulation and the likelihood compute this exactly.
+both simulation and the likelihood compute this exactly. A callable is
+integrated numerically in pieces of at most a day, so it finds a peak down to
+a fraction of a day within the first thousand days; give a calendar that jumps
+as a `Steps` rather than a function.
 
 !!! warning "Records must keep their history"
     The callback must describe a hazard that only changes forwards in time:
