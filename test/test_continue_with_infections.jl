@@ -564,8 +564,9 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
-        # A contact of the pair drawn earlier than the given time has been traced at its own
-        # time. The infection is refused unless it is given at or before that time.
+        # A contact of the pair drawn earlier than the given time did not happen. Its trace is
+        # withdrawn, so the infection can be given at a later time. A dose given for it cannot
+        # be withdrawn, so with ring vaccination the infection is refused.
         stale = ModelSpec(
             HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
             attributes = clinical_presentation(incubation_period = 1.0),
@@ -574,27 +575,44 @@ end
                 ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
             ]
         )
-        state = simulate(stale; n_initial = 3, max_time = 2.0, rng = StableRNG(4))
-        people = individuals(state)
-        kept = state.continuation.rts[1][2].kept
-        infector, target, drawn = first(
-            (a, b, t) for (a, cs) in kept for (b, t) in cs
-                if 2.0 < t < 3.0 && is_infected(people[a]) && !is_infected(people[b])
+        ringed = ModelSpec(
+            HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
+            attributes = clinical_presentation(incubation_period = 1.0),
+            progression = recover(8.0),
+            interventions = [
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.8,
+                    delay_to_immunity = 10.0
+                ),
+            ]
         )
-        before = infected_ids(state)
-        @test_throws "tracing has followed that contact" continue_with_infections!(
-            stale, state, [(id = target, time = drawn + 0.3, infector = infector)];
-            max_time = 3.5
-        )
-        @test infected_ids(state) == before
-        @test state.continuation.max_time == 2.0
-        continue_with_infections!(
-            stale, state, [(id = target, time = drawn, infector = infector)];
-            max_time = 3.5
-        )
-        @test target in infected_ids(state)
-        simulate(stale, state; max_time = 8.0)
-        @test individuals(state)[target].state[:trace_time] >= drawn
+        for (model, refused) in ((stale, false), (ringed, true))
+            state = simulate(model; n_initial = 3, max_time = 2.0, rng = StableRNG(4))
+            people = individuals(state)
+            kept = state.continuation.rts[1][2].kept
+            infector, target, drawn = first(
+                (a, b, t) for (a, cs) in kept for (b, t) in cs
+                    if 2.0 < t < 3.0 && is_infected(people[a]) && !is_infected(people[b])
+            )
+            before = infected_ids(state)
+            late = [(id = target, time = drawn + 0.01, infector = infector)]
+            if refused
+                @test_throws "an intervention has acted on that contact" continue_with_infections!(
+                    model, state, late; max_time = 3.5
+                )
+                @test infected_ids(state) == before
+                @test state.continuation.max_time == 2.0
+                continue_with_infections!(
+                    model, state, [(id = target, time = drawn, infector = infector)];
+                    max_time = 3.5
+                )
+            else
+                continue_with_infections!(model, state, late; max_time = 3.5)
+                simulate(model, state; max_time = 8.0)
+                @test people[target].state[:trace_time] >= drawn + 0.01
+            end
+            @test target in infected_ids(state)
+        end
         # A case quarantined in the step has no contacts after its quarantine starts.
         quarantined = ModelSpec(
             HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
@@ -633,6 +651,35 @@ end
             @test !isempty(later)
             @test from_infector(state, later)
         end
+    end
+
+    @testset "an infection placed in the step is traced from the contact that happened" begin
+        model = ModelSpec(
+            HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+            attributes = clinical_presentation(incubation_period = 0.0),
+            progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            ]
+        )
+        exact = 0
+        total = 0
+        for seed in 1:100
+            state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(hash(seed)))
+            before = Set(i.id for i in individuals(state) if is_infected(i))
+            continue_with_infections!(
+                model, state, Dict(:all => 4); max_time = 2.0, group = i -> :all
+            )
+            for i in individuals(state)
+                is_infected(i) && i.id ∉ before || continue
+                total += 1
+                exact += isapprox(
+                    get(i.state, :trace_time, NaN) - i.infection_time, 0.1; atol = 1.0e-8
+                )
+            end
+        end
+        @test total == 400
+        @test exact == total
     end
 
     @testset "other blocks are refused" begin

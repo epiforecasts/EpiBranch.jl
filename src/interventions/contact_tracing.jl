@@ -1004,11 +1004,30 @@ end
 # admit it the same way they admit a dose.
 function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
     owner = _tracer_owner(t)
-    effect! = (person, at, state) -> _apply_trace!(
+    epoch = _trace_epoch(ind)
+    effect! = (person, at, state) -> _trace_epoch(person) == epoch ? _apply_trace!(
         t.action, person, state, at,
         stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
-    )
+    ) : nothing
     return InterventionAction(ind, trace_time, effect!)
+end
+
+# A trace queued for a person is dropped when it fires if their traces have been withdrawn
+# since (see `_withdraw_traces!`).
+_trace_epoch(ind) = get(ind.state, :_trace_epoch, 0)::Int
+
+# Take back every trace of `ind` and the actions queued for it, and forget that its contacts
+# were offered to tracing, so that the contacts that did happen can be traced again.
+function _withdraw_traces!(ind, interventions, infectors)
+    ind.state[:_trace_epoch] = _trace_epoch(ind) + 1
+    for iv in interventions
+        traces_contacts(iv) && reset!(iv, ind)
+    end
+    for infector in infectors
+        offered = get(infector.state, :_trace_offered, nothing)
+        offered === nothing || filter!(kv -> first(kv)[2] != ind.id, offered)
+    end
+    return nothing
 end
 
 traces_contacts(::ContactTracing) = true

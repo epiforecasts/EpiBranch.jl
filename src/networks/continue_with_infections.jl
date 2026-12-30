@@ -296,8 +296,9 @@ named tuple `(; level, hazard, at_risk)` is returned, with the hazard of a group
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
-On a mass-action model they cannot be given this way with an intervention that reads
-contacts, such as contact tracing or ring vaccination.
+On a mass-action model with ring vaccination, or another intervention that acts on contacts
+but does not trace them, an infection cannot be given at a time after a contact of the same
+pair that was drawn before the pause.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -374,6 +375,26 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
     return levels
 end
 
+# The contacts drawn with a person before the pause and before their infection in the step did
+# not happen, but tracing followed them. Withdraw the traces of the person and return the
+# contacts after the infection, by infector, to be traced again.
+function _withdraw_discarded_traces!(state, interventions, route, target, time)
+    ind = individuals(state)[target]
+    get(ind.state, :traced, false) || return ()
+    people = individuals(state)
+    infectors = Int[]
+    later = Pair{Int, Vector{eltype(valtype(route.kept))}}[]
+    for id in sort!(collect(keys(route.kept)))
+        mine = [c for c in route.kept[id] if c[1] == target]
+        isempty(mine) && continue
+        push!(infectors, id)
+        after = filter(c -> c[2] > time, mine)
+        isempty(after) || push!(later, id => after)
+    end
+    _withdraw_traces!(ind, interventions, (people[id] for id in infectors))
+    return later
+end
+
 # Remove the pairs to the person just infected and add the pairs of the new infector.
 function _update_pairs!(
         store, hazard, process, state::SimulationState, target, w, from, ivs, sources,
@@ -421,7 +442,7 @@ function _stale_contact(route::_RecordedContacts, infector, target, t0, time)
 end
 
 # Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1, t0)
+function _check_given(inf, process, route, state, w, ivs, t, t1, t0, keeps_contacts)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
         throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
@@ -441,11 +462,11 @@ function _check_given(inf, process, route, state, w, ivs, t, t1, t0)
     _can_contact(process, route, inf.infector, inf.id) || throw(
         ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
     )
-    stale = _stale_contact(route, inf.infector, inf.id, t0, time)
+    stale = keeps_contacts ? _stale_contact(route, inf.infector, inf.id, t0, time) : nothing
     stale === nothing || throw(
         ArgumentError(
             "person $(inf.infector) was drawn to contact person $(inf.id) at time " *
-                "$(Float64(stale)), and tracing has followed that contact: give the " *
+                "$(Float64(stale)), and an intervention has acted on that contact: give the " *
                 "infection at or before it, not at time $time"
         )
     )
@@ -502,6 +523,8 @@ function _continue_step!(
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
     all_ivs = Tuple(interventions(model))
+    # Contact tracing is withdrawn from a contact that did not happen, but a vaccination is not.
+    keeps_contacts = any(iv -> _reads_contacts(iv) && !traces_contacts(iv), all_ivs)
     positions = _member_positions(original.members)
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
@@ -566,7 +589,9 @@ function _continue_step!(
         if given
             inf = infections[order[next]]
             next += 1
-            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1, t0)
+            infector, target, tau, open_t = _check_given(
+                inf, process, route, state, w, ivs, t, t1, t0, keeps_contacts
+            )
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -611,9 +636,13 @@ function _continue_step!(
         # As in an uninterrupted race, the contact is recorded and traced before the
         # case it infects settles, so the window of that case ends at its quarantine.
         if route isa _RecordedContacts
+            later = _withdraw_discarded_traces!(state, all_ivs, route, target, event_time)
             contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
             push!(get!(route.kept, infector, valtype(route.kept)()), contact)
             _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
+            for (id, contacts) in later
+                _trace_contacts_of!(state, all_ivs, positions, route, id, contacts)
+            end
         end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
