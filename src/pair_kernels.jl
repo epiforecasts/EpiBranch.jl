@@ -164,10 +164,7 @@ calendar_bound(schedule) = nothing
 
 The width in days of the shortest feature, such as a peak, in a smooth calendar
 `schedule`, which is 1 unless a method says otherwise. The hazard is integrated
-over pieces of this width, so a peak narrower than about a twentieth of it can
-be missed, and halving it doubles the cost. A schedule written outside the
-package adds a method on its own type; for a plain function, use
-[`Smooth`](@ref).
+over pieces of this width. For a plain function, use [`Smooth`](@ref).
 """
 calendar_resolution(schedule) = 1.0
 
@@ -181,10 +178,7 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-Drawing a contact time under a window that never ends needs a `bound`, which
-lets the search run until the target is reached. It does not end for a
-calendar that falls to zero for good: give the window an end, or use a
-[`Steps`](@ref) calendar.
+Drawing a contact time under a window that never ends needs a `bound`.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
@@ -201,7 +195,6 @@ struct Smooth{F, T <: Real, B}
 end
 Smooth(f; resolution::Real = 1.0, bound = nothing) = Smooth(f, resolution, bound)
 
-(s::Smooth)(t::Real) = s.f(t)
 calendar_multiplier(s::Smooth, t::Real) = s.f(t)
 calendar_shape(::Smooth) = SmoothCalendar()
 calendar_resolution(s::Smooth) = float(s.resolution)
