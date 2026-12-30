@@ -285,4 +285,4 @@ discarding the rest, and returns that one.
 
 - [Isolation and contact tracing](interventions.md): isolating cases and tracing and quarantining their contacts
 - [Clinical transitions](transitions.md): clinical progression from symptom onset to reporting, admission, and recovery or death
-- [Extending EpiBranch](extending.md): which tool fits what you want to model. The other tutorials are in the sidebar
+- [Extending EpiBranch](extending.md): choosing the tool that fits your model. The other tutorials are in the sidebar
