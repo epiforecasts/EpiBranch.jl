@@ -236,11 +236,10 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 `(onset, upper)`. `upper` is where the integration stops: the hazard counts
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
-past which it is negligible. Such a draw is then settled at `upper`, where
-with `upper` left unbounded the search for it has to double out to the
-largest float first, about a thousand quadratures of a zero hazard for every
-contact that never happens. A hazard that falls to zero and stays there
-leaves a case uninfectious from then on either way.
+past which it is negligible. With `upper` left unbounded the search for such a
+draw runs in pieces of one day until the hazard has fallen to zero. A hazard
+that falls to zero and stays there leaves a case uninfectious from then on
+either way.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see
@@ -383,7 +382,9 @@ Distributions.partype(::HazardKernel{F, T}) where {F, T} = T
 # stall a flat run-up before it would cause.
 function _hazard_invert(k::HazardKernel, target::Real)
     reach = k.remaining === nothing ? nothing : s -> remaining_hazard(k, s)
-    t, t_acc = _invert_hazard(k.hazard, k.onset, k.upper, false, target; reach)
+    t, t_acc = _invert_hazard(
+        k.hazard, k.onset, k.upper, false, target; reach, stop_when_cleared = true
+    )
     t_acc < target && return oftype(t, Inf)
     return t < k.upper ? _implicit_hazard_step(k.hazard, t, t_acc, target) : t
 end

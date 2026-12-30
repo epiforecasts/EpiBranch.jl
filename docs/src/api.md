@@ -624,6 +624,7 @@ EpiBranch.watched_records
 EpiBranch.kernel_projection
 Steps
 Seasonal
+Smooth
 record_kernel
 PairContext
 LayerHost
@@ -993,6 +994,7 @@ EpiBranch.calendar_multiplier
 EpiBranch.next_calendar_break
 EpiBranch.calendar_shape
 EpiBranch.calendar_bound
+EpiBranch.calendar_resolution
 EpiBranch.remaining_hazard
 EpiBranch.PiecewiseConstantCalendar
 EpiBranch.SmoothCalendar

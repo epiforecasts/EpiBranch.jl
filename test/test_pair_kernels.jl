@@ -227,6 +227,7 @@ function EpiBranch.calendar_multiplier(s::SeasonalSchedule, t)
     return s.rate * (1 + s.amplitude * sin(2π * t / s.period))
 end
 EpiBranch.calendar_shape(::SeasonalSchedule) = EpiBranch.SmoothCalendar()
+EpiBranch.calendar_bound(s::SeasonalSchedule) = s.rate * (1 + abs(s.amplitude))
 # The antiderivative of the multiplier, for analytical cumulative hazards.
 function seasonal_integral(s::SeasonalSchedule, t)
     return s.rate * (t - s.amplitude * s.period / 2π * cos(2π * t / s.period))
@@ -300,7 +301,7 @@ EpiBranch.calendar_multiplier(::BreaklessSchedule, t) = 1.0
     @test EpiBranch.calendar_bound(Steps([1.0, 2.0], [0.4, 1.0, 0.2])) == 1.0
     @test EpiBranch.calendar_bound(Seasonal(; amplitude = 0.3, peak_day = 5.0)) == 1.3
     @test EpiBranch.calendar_bound(t -> 1 + t) === nothing
-    @test EpiBranch.calendar_bound(seasonal) === nothing
+    @test EpiBranch.calendar_bound(RampSchedule()) === nothing
     # A piecewise-constant schedule must say where it breaks.
     breakless = PairKernel(ctx -> Exponential(1.0); calendar = BreaklessSchedule())
     @test_throws MethodError EpiBranch.cumhazard(
@@ -347,7 +348,12 @@ EpiBranch.calendar_multiplier(::BreaklessSchedule, t) = 1.0
     )
     @test EpiBranch.cumhazard(ramp, 2.0) == 0
     @test EpiBranch.cumhazard(ramp, 4.0) ≈ 2.0
-    @test invlogccdf(ramp, -2.0) ≈ 4.0
+    @test_throws ArgumentError invlogccdf(ramp, -2.0)
+    ramp_ended = EpiBranch.pair_kernel(
+        PairKernel(ctx -> HazardKernel(t -> 1.0; upper = 100.0); calendar = RampSchedule()),
+        1, 2, 0.0, 1.0
+    )
+    @test invlogccdf(ramp_ended, -2.0) ≈ 4.0
     @test exp(EpiBranch.loghazard(ramp, 1.0)) == 0
 
     # A survival that never falls below the target has no contact time.
@@ -355,8 +361,13 @@ EpiBranch.calendar_multiplier(::BreaklessSchedule, t) = 1.0
         PairKernel(ctx -> Exponential(1.0); calendar = DecayingSchedule()), 1, 2, 0.0, 0.0
     )
     @test EpiBranch.cumhazard(decaying, 30.0) ≈ 1 - exp(-30.0)
-    @test invlogccdf(decaying, -0.5) ≈ log(2)
-    @test invlogccdf(decaying, -2.0) == Inf
+    @test_throws ArgumentError invlogccdf(decaying, -2.0)
+    ended = EpiBranch.pair_kernel(
+        PairKernel(ctx -> HazardKernel(t -> 1.0; upper = 50.0); calendar = DecayingSchedule()),
+        1, 2, 0.0, 0.0
+    )
+    @test invlogccdf(ended, -0.5) ≈ log(2)
+    @test invlogccdf(ended, -2.0) == Inf
 
     # A bounded profile has no survival past its support, and every contact
     # falls inside it.
@@ -487,7 +498,9 @@ seasonal_integral(s::Seasonal, t) =
     end
     @test d_draw ≈ ForwardDiff.derivative(θ -> invlogccdf(Uniform(0.0, θ), -0.5), 3.0)
     d_run = ForwardDiff.derivative(3.0) do θ
-        moved = PairKernel(context -> Exponential(5.0) + θ; calendar = t -> 1.0)
+        moved = PairKernel(
+            context -> Exponential(5.0) + θ; calendar = Seasonal(amplitude = 0.0, peak_day = 0.0)
+        )
         invlogccdf(EpiBranch.pair_kernel(moved, 1, 2, 0.0, 100.0), -0.5)
     end
     @test isfinite(d_run)
@@ -1070,16 +1083,16 @@ end
         )
         evals[] = 0
         @test invlogccdf(k, -0.6) == Inf
-        # The first thousand days are walked a day at a time, about fifteen
-        # evaluations each, before the pieces double.
-        @test evals[] < 20_000
+        # Every day is walked, about fifteen evaluations each, until the
+        # remaining hazard runs out.
+        @test evals[] < 50_000
     end
     # A target the kernel does reach is unchanged by the bound.
     for target in (0.05, 0.2, 0.4)
         @test invlogccdf(plain, -target) ≈ invlogccdf(HazardKernel(hazard), -target)
         @test invlogccdf(scaled, -target) ≈
             invlogccdf(
-            EpiBranch._CalendarScaledKernel(HazardKernel(hazard), cal, 3.0), -target
+            EpiBranch._CalendarScaledKernel(HazardKernel(hazard; upper = 200.0), cal, 3.0), -target
         )
     end
 end
@@ -1105,16 +1118,66 @@ end
     k = EpiBranch._CalendarScaledKernel(Exponential(1.0), calendar, 0.0)
     @test -logccdf(k, 30.0) ≈ 19.75 rtol = 1.0e-3
     @test -logccdf(k, 20.6) ≈ 15.05 rtol = 1.0e-3
-    @test invlogccdf(k, -19.75) ≈ 30.0 rtol = 1.0e-3
+    # The inverse needs the window to end.
+    @test_throws ArgumentError invlogccdf(k, -19.75)
+    closed = EpiBranch._CalendarScaledKernel(HazardKernel(t -> 1.0; upper = 40.0), calendar, 0.0)
+    @test invlogccdf(closed, -19.75) ≈ 30.0 rtol = 1.0e-3
+    @test invlogccdf(closed, -15.05) ≈ 20.6 rtol = 1.0e-3
 end
 
-@testset "A function calendar integrates and inverts past the daily pieces" begin
-    # Beyond the daily pieces the pieces double. A peak a couple of months
-    # wide is still found, by the integral and the inverse alike.
-    calendar(t) = 1500 <= t < 1560 ? 2.0 : 1.0
-    k = EpiBranch._CalendarScaledKernel(Exponential(1000.0), calendar, 0.0)
-    @test -logccdf(k, 1600.0) ≈ 1.66 rtol = 1.0e-4
-    @test -logccdf(k, 1530.0) ≈ 1.56 rtol = 1.0e-4
-    @test invlogccdf(k, -1.66) ≈ 1600.0 rtol = 1.0e-4
-    @test invlogccdf(k, -1.56) ≈ 1530.0 rtol = 1.0e-4
+@testset "A function calendar keeps a short peak after day 1000" begin
+    # A rate of 1/4000 with a half-day peak at ten times that.
+    calendar(t) = 4000 <= t < 4000.5 ? 10.0 : 1.0
+    exact(τ) = (τ + 9 * clamp(τ - 4000.0, 0.0, 0.5)) / 4000
+    k = EpiBranch._CalendarScaledKernel(Exponential(4000.0), calendar, 0.0)
+    @test -logccdf(k, 5000.0) ≈ exact(5000.0) rtol = 1.0e-6
+    @test -logccdf(k, 4000.25) ≈ exact(4000.25) rtol = 1.0e-6
+    closed = EpiBranch._CalendarScaledKernel(
+        HazardKernel(t -> 1 / 4000; upper = 6000.0), calendar, 0.0
+    )
+    @test -logccdf(closed, 5000.0) ≈ exact(5000.0) rtol = 1.0e-6
+    @test invlogccdf(closed, -exact(4800.0)) ≈ 4800.0 rtol = 1.0e-6
+    @test invlogccdf(closed, -exact(4000.25)) ≈ 4000.25 rtol = 1.0e-6
+end
+
+@testset "A function calendar states its shortest feature through resolution" begin
+    narrow(t) = 20 <= t < 20.02 ? 100.0 : 0.5
+    fine_calendar = Smooth(narrow; resolution = 0.01)
+    total = 0.5 * 30 + 99.5 * 0.02
+    @test EpiBranch.calendar_resolution(narrow) == 1.0
+    @test EpiBranch.calendar_resolution(fine_calendar) == 0.01
+    @test_throws ArgumentError Smooth(narrow; resolution = 0.0)
+    fine = EpiBranch._CalendarScaledKernel(HazardKernel(t -> 1.0; upper = 40.0), fine_calendar, 0.0)
+    @test -logccdf(fine, 30.0) ≈ total rtol = 1.0e-3
+    @test invlogccdf(fine, -total) ≈ 30.0 rtol = 1.0e-3
+    # Declaring the calendar's bound lets an unending window be inverted.
+    bounded = EpiBranch._CalendarScaledKernel(
+        Exponential(1.0), Smooth(narrow; resolution = 0.01, bound = 100.0), 0.0
+    )
+    @test invlogccdf(bounded, -total) ≈ 30.0 rtol = 1.0e-3
+    # A plain function and `Smooth` with the default resolution agree.
+    plain = EpiBranch._CalendarScaledKernel(Exponential(1.0), narrow, 0.0)
+    default = EpiBranch._CalendarScaledKernel(Exponential(1.0), Smooth(narrow), 0.0)
+    @test -logccdf(plain, 10.0) == -logccdf(default, 10.0)
+end
+
+@testset "A function calendar with no window end or bound on the remaining hazard is refused" begin
+    calendar(t) = exp(-t)
+    k = EpiBranch._CalendarScaledKernel(Exponential(1.0), calendar, 0.0)
+    @test_throws ArgumentError invlogccdf(k, -2.0)
+    # A window end settles it.
+    closed = EpiBranch._CalendarScaledKernel(HazardKernel(t -> 1.0; upper = 50.0), calendar, 0.0)
+    @test invlogccdf(closed, -2.0) == Inf
+    @test invlogccdf(closed, -0.5) ≈ log(2)
+    # A hazard that clears ends the search by itself.
+    cleared = HazardKernel(t -> exp(-t))
+    @test invlogccdf(cleared, -2.0) == Inf
+    @test invlogccdf(cleared, -0.5) ≈ log(2)
+end
+
+@testset "A function calendar costs little over a long window" begin
+    calendar(t) = 1.0 + 0.5 * sin(t)
+    k = EpiBranch._CalendarScaledKernel(HazardKernel(t -> 1.0e-5; upper = 1.0e5), calendar, 0.0)
+    logccdf(k, 1.0e5)
+    @test @elapsed(logccdf(k, 1.0e5)) < 5.0
 end

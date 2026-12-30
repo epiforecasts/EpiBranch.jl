@@ -138,7 +138,8 @@ EpiBranch.calendar_shape(::DayOfWeekRamp) = EpiBranch.SmoothCalendar()
 
 [`Seasonal`](@ref) is the smooth schedule the package provides, and a plain
 callable `t -> multiplier` is read as a smooth schedule too, with no
-`calendar_shape` method of its own needed.
+`calendar_shape` method of its own needed. A calendar that jumps is integrated
+exactly as a [`Steps`](@ref) schedule and not as a smooth one.
 """
 calendar_shape(schedule) = PiecewiseConstantCalendar()
 
@@ -157,6 +158,54 @@ schedule's value cannot be bounded in advance, so every pair is sampled
 directly, at a cost per pair instead.
 """
 calendar_bound(schedule) = nothing
+
+"""
+    calendar_resolution(schedule)
+
+The width in days of the shortest feature, such as a peak, in a smooth calendar
+`schedule`, which is 1 unless a method says otherwise. The hazard is integrated
+over pieces of this width, so a peak narrower than about a twentieth of it can
+be missed, and halving it doubles the cost. A schedule written outside the
+package adds a method on its own type; for a plain function, use
+[`Smooth`](@ref).
+"""
+calendar_resolution(schedule) = 1.0
+
+"""
+    Smooth(f; resolution = 1.0, bound = nothing)
+
+A calendar given as the function `f(t)` of calendar time, with the width in days
+of its shortest feature as `resolution` (see
+[`calendar_resolution`](@ref EpiBranch.calendar_resolution)) and, optionally,
+the largest value `f` takes as `bound` (see
+[`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
+`Smooth(f)`.
+
+Drawing a contact time under a window that never ends needs a `bound`, which
+lets the search run until the target is reached. It does not end for a
+calendar that falls to zero for good: give the window an end, or use a
+[`Steps`](@ref) calendar.
+
+```julia
+calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
+```
+"""
+struct Smooth{F, T <: Real, B}
+    f::F
+    resolution::T
+    bound::B
+    function Smooth(f::F, resolution::T, bound::B) where {F, T <: Real, B}
+        resolution > 0 || throw(ArgumentError("resolution must be positive, got $resolution"))
+        return new{F, T, B}(f, resolution, bound)
+    end
+end
+Smooth(f; resolution::Real = 1.0, bound = nothing) = Smooth(f, resolution, bound)
+
+(s::Smooth)(t::Real) = s.f(t)
+calendar_multiplier(s::Smooth, t::Real) = s.f(t)
+calendar_shape(::Smooth) = SmoothCalendar()
+calendar_resolution(s::Smooth) = float(s.resolution)
+calendar_bound(s::Smooth) = s.bound
 
 """
     Seasonal(; amplitude, peak_day, period = 365.2425)
@@ -794,7 +843,9 @@ function _calendar_cumhazard(::SmoothCalendar, k::_CalendarScaledKernel, τ)
     # integrand, where its boundary term -λ(start) start' is picked up,
     # rather than as an endpoint, which quadrature does not take.
     hi <= start && return zero(hi)
-    return _hazard_integral_from(s -> _calendar_hazard(k, s), start, hi)
+    return _hazard_integral_from(
+        s -> _calendar_hazard(k, s), start, hi; resolution = calendar_resolution(k.calendar)
+    )
 end
 
 # Where a profile's hazard is first positive, where its integration stops,
@@ -838,8 +889,22 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
+    if reach === nothing && !isfinite(upper) && bound === nothing
+        throw(
+            ArgumentError(
+                "a calendar given as a function needs the infectious window to end, " *
+                    "or a bound on the hazard still to come, to invert the cumulative " *
+                    "hazard; give the window an end, declare the calendar's bound " *
+                    "with `Smooth`, or use a `Steps` calendar"
+            )
+        )
+    end
     rate = s -> _calendar_hazard(k, s)
-    t, t_acc = _invert_hazard(rate, start, upper, certain, target; reach)
+    t, t_acc = _invert_hazard(
+        rate, start, upper, certain, target;
+        reach, resolution = calendar_resolution(k.calendar),
+        stop_when_cleared = k.profile isa HazardKernel
+    )
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
 end
@@ -852,14 +917,6 @@ end
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
 
-# Up to this many days the hazard is integrated in one-day pieces. These find
-# a peak down to a fraction of a day and cost about a millisecond per thousand
-# days. Beyond it the pieces double, because a hazard that never ends would
-# otherwise keep the bracket of the inverter growing a day at a time for ever.
-# A peak much shorter than a doubled piece can be missed there. Give a
-# calendar that jumps late as a `Steps`.
-const _DAILY_PIECES = 1000.0
-
 # Integrate `rate` over `[lo, hi]` by quadrature.
 _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 
@@ -871,14 +928,14 @@ _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 # The segments are walked one by one rather than handed to quadgk as
 # breakpoints, which would splat a vector of runtime length and lose the
 # return type on every cumulative-hazard read.
-function _hazard_integral_from(rate, lo, hi)
+function _hazard_integral_from(rate, lo, hi; resolution = 1.0)
     w = hi - lo
     wp = _plain(w)
     g = u -> rate(lo + u * w) * w
-    total = _hazard_integral(g, 0.0, min(1.0, 1.0 / wp))
-    reach = 1.0
+    total = _hazard_integral(g, 0.0, wp > resolution ? resolution / wp : 1.0)
+    reach = resolution
     while reach < wp
-        nxt = reach < _DAILY_PIECES ? reach + 1 : 2reach + 1
+        nxt = reach + resolution
         # What is already summed sets an absolute scale for a tail segment,
         # as one quadrature over the whole range would have it: a segment
         # holding a negligible share of a decaying hazard is not refined on
@@ -928,7 +985,7 @@ function _implicit_hazard_step(rate, t, t_acc, target)
     return t + (target - t_acc) / r
 end
 
-# Grow a bracket `[start, hi]` from `start` a day at a time until the
+# Grow a bracket `[start, hi]` from `start` in pieces of `resolution` until the
 # integral of `rate` reaches `target` or `hi` meets `upper`, then bisect the
 # last interval. `boundary_is_certain` says what the cumulative hazard is once
 # `hi` reaches `upper` short of `target`: `true` when survival has certainly
@@ -938,9 +995,13 @@ end
 # of `target` (a `HazardKernel`'s `upper`). `start` must be where `rate` is
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
-# `rate` start flat rule that out once beforehand.
+# `rate` start flat rule that out once beforehand. With `upper` infinite and no
+# `reach`, nothing ends the search for a rate that decays: `stop_when_cleared`
+# ends it at the first piece where the rate has fallen to zero after adding
+# hazard, and otherwise the caller must rule the case out.
 function _invert_hazard(
-        rate, start, upper, boundary_is_certain::Bool, target::Real; reach = nothing
+        rate, start, upper, boundary_is_certain::Bool, target::Real;
+        reach = nothing, resolution = 1.0, stop_when_cleared = false
     )
     # The bracket ends are plain floats: quadrature takes no dual endpoint,
     # and the drawn time keeps its derivative through the integrand and the
@@ -949,7 +1010,7 @@ function _invert_hazard(
     iszero(target) && return start, zero(target)
     lo = start
     acc = zero(target)
-    width = one(lo)
+    width = oftype(lo, resolution)
     while true
         hi = min(lo + width, upper)
         isfinite(hi) || return oftype(target, Inf), oftype(target, Inf)
@@ -957,11 +1018,12 @@ function _invert_hazard(
             acc + _hazard_integral(rate, lo, hi)
         hi_acc >= target && return _hazard_bisect(rate, lo, hi, acc, hi_acc, target)
         hi == upper && return upper, hi_acc
+        stop_when_cleared && reach === nothing && acc > 0 && hi_acc == acc &&
+            iszero(rate(hi)) && return hi, hi_acc
         # `reach(hi)` bounds the hazard still to come after `hi`; once it
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc
         lo, acc = hi, hi_acc
-        lo - start >= _DAILY_PIECES && (width *= 2)
     end
     return
 end
