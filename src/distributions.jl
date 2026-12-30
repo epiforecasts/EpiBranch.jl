@@ -237,9 +237,12 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
 past which it is negligible. With `upper` left unbounded the search for such a
-draw runs in pieces of one day until the hazard has fallen to zero. A hazard
-that falls to zero and stays there leaves a case uninfectious from then on
-either way.
+draw runs in pieces of one day and ends at the first piece where the hazard
+has fallen to zero after adding some. A gap of a day or more in the hazard,
+including a calendar that is zero for a day over it, therefore ends the search
+with `Inf` even if the hazard resumes later; give `upper` or `remaining` for
+such a hazard. A hazard that falls to zero and stays there leaves a case
+uninfectious from then on either way.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see
