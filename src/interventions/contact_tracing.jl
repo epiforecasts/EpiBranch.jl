@@ -1004,15 +1004,12 @@ end
 # admit it the same way they admit a dose.
 function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
     owner = _tracer_owner(t)
-    epoch = _trace_epoch(ind)
-    effect! = (person, at, state) -> _trace_epoch(person) == epoch ? _apply_trace!(
-            t.action, person, state, at,
-            stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
-        ) : nothing
+    effect! = (person, at, state) -> _apply_trace!(
+        t.action, person, state, at,
+        stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
+    )
     return InterventionAction(ind, trace_time, effect!)
 end
-
-_trace_epoch(ind) = get(ind.state, :_trace_epoch, 0)::Int
 
 traces_contacts(::ContactTracing) = true
 
