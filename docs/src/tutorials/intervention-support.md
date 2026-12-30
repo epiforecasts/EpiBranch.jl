@@ -1,6 +1,5 @@
 # Interventions with budgets and schedules
 
-An intervention with a dose budget or a schedule behaves the same in every model that applies it.
 This page describes a model by four components: the sharing of its budget, the timing of its schedule, the treatment of a person the budget turns away, and the groups it reads.
 [`simulate`](@ref) on a model of individuals, such as [`BranchingProcess`](@ref), [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) or a network or household model, applies every intervention.
 The count-level path of `simulate` ([Daily counts without individuals](count-simulation.md)) works on groups of people. It applies only the interventions listed under "Support in models of groups". A model with any other intervention runs as individuals.

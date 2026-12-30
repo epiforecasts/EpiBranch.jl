@@ -133,8 +133,7 @@ whether the measures ended transmission in this outbreak before it reached the c
 
 ## Estimating the containment probability
 
-One outbreak says little; the question is how often the measures work. Simulate
-500 outbreaks:
+To estimate how often the measures work, simulate 500 outbreaks:
 
 ```@example gettingstarted
 rng = StableRNG(42)

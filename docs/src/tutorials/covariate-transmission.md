@@ -178,7 +178,7 @@ provided the contact interval distribution supports them.
 
 A schedule need not be a step function. [`Seasonal`](@ref) is the smooth
 schedule the package provides, rising and falling once a year around a peak
-day. A seasonal network or household model needs only this one extra keyword:
+day. It goes in the rule's `calendar` keyword:
 
 ```@example calendar
 seasonal_kernel = PairKernel(context -> Exponential(4.0);

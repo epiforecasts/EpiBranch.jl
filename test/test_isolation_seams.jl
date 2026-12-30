@@ -693,6 +693,9 @@ EpiBranch.analytic_asymptomatic_share(::_DeclaredOnsetVaccine) = 0.4
         spec([Scheduled(mv; start_time = 5.0), iso])
     )
     @test isfinite(reproduction_number(spec([mv, iso])))
+    # A check for a closed form reads the same refusal as "no" and falls back to simulation.
+    @test !EpiBranch._has_closed_form_law(spec([custom, iso]))
+    @test !EpiBranch._has_closed_form_law(spec([Scheduled(mv; start_time = 5.0), iso]))
     # A vaccine that declares its share is accepted; inside a wrapper it is refused.
     declared = _DeclaredOnsetVaccine(VaccineEffect(leaky_efficacy = 0.5, disease_efficacy = (symptomatic = 0.9,)))
     # The declared 0.4 adds to the baseline asymptomatic share of 0.3.

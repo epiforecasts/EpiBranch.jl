@@ -111,8 +111,8 @@ RouteWindow(name; from = nothing, until = (), kernel, reach = name,
   from its progression. A route whose `from` state is never reached
   contributes nothing: a case who recovers never opens a funeral route.
 - `until` names the states that end the route, which closes at the earliest of
-  their times. **A state listed by one route and not another ends only the
-  first.** This is how a control measure cuts one route and leaves another.
+  their times. A state listed by one route and not another ends only the
+  first, so a control measure can cut one route and leave another.
 - `kernel` is the route's contact-interval distribution, measured from when the
   route opens.
 - `reach` says whom the route reaches; the model turns it into the route's
@@ -184,8 +184,7 @@ the people it lives with until the end of its infectious period.
 `R` remains the reproduction number a case would have if never removed, and
 the realised number depends on which routes were cut and when. The dispersion
 `k` remains the dispersion of the number of secondary cases, kept separate
-from the length of the infectious period, so that R and k keep their usual
-meaning.
+from the length of the infectious period.
 
 ### Reading routes in your own model
 
@@ -235,11 +234,12 @@ reads changes without being declared.
 
 ### A route that finds its own contacts
 
-Listing a route's contacts costs nothing when there are few of them: a
-household, a handful of named neighbours. It costs more when there are many,
-such as a spatial kernel over a large population or contact with everyone in
-an area, where listing them first turns an *O(contacts)* process into an
-*O(candidates)* one. Mass action (`EpiBranch.MassAction`, behind
+A route can sample its own contacts instead of listing every candidate first.
+Listing them makes the cost grow with the number of candidates
+(*O(candidates)*) instead of the number of contacts (*O(contacts)*): little
+for a household or a handful of named neighbours, much more for a spatial
+kernel over a large population or contact with everyone in an area.
+Mass action (`EpiBranch.MassAction`, behind
 [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the package's own
 example: rather than list every member as a candidate contact and discard
 most of them, it samples directly the pairs that do have one, by skipping
@@ -502,9 +502,11 @@ subtypes [`EpiBranch.FixedPopulationProcess`](@ref), which supplies the defaults
 the built-in structures share: the `max_cases` and `max_generations` keyword
 defaults are left off ([`EpiBranch.honours_termination_controls`](@ref)), and
 [`EpiBranch.validate_process_windows`](@ref) warns when the window's `until`
-states miss a terminal state of the progression. The window is read from the
-fields `from` and `until`, or from a method of [`EpiBranch.process_window`](@ref)
-for a process that names them otherwise. Such a model takes `initial_cases`: [`EpiBranch.supports_initial_cases`](@ref) is `true` for it, and [`EpiBranch.validate_initial_cases`](@ref) checks the IDs against [`EpiBranch.host_count`](@ref), which reads `population_size` unless it is not a number, when the structure defines it. Its race seeds the chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref).
+states miss a terminal state of the progression. The window is read from a field
+`window`, an [`EpiBranch.InfectiousWindow`](@ref), or from a method of
+[`EpiBranch.process_window`](@ref) for a process that stores it otherwise;
+[`EpiBranch.resolved_from`](@ref) turns an unset `from` into the state the
+progression implies. Such a model takes `initial_cases`: [`EpiBranch.supports_initial_cases`](@ref) is `true` for it, and [`EpiBranch.validate_initial_cases`](@ref) checks the IDs against [`EpiBranch.host_count`](@ref), which reads `population_size` unless it is not a number, when the structure defines it. Its race seeds the chosen hosts with [`EpiBranch.seed_initial_cases!`](@ref).
 
 To evaluate the likelihood of a simulated outbreak with the pairwise survival likelihood, the model
 subtypes [`InfectionLayer`](@ref) and builds it from the simulated state with
@@ -538,12 +540,12 @@ define one method:
 If a model only sometimes has a closed-form law (a multi-type or
 multi-window model, say, or a single-type offspring with no closed-form
 `chain_size_distribution` method), the default
-[`has_single_type_law`](@ref EpiBranch.has_single_type_law) already handles
-this: it calls `single_type_offspring` and reports `false` when that throws
-or when the result has no `chain_size_distribution` method, so
-`chain_size_distribution` and `loglikelihood(ChainSizes, model)` fall back
-to simulation. Specialise it only if there is a cheaper way to know,
-without calling `single_type_offspring`, that no law is available.
+[`has_single_type_law`](@ref EpiBranch.has_single_type_law) reports `false`
+when the result of `single_type_offspring` has no `chain_size_distribution`
+method, and `chain_size_distribution` and `loglikelihood(ChainSizes, model)`
+then fall back to simulation. An error thrown by your own
+`single_type_offspring` method reaches the user. If the method cannot return a
+law for some models, specialise `has_single_type_law` to return `false` for them.
 
 For **likelihoods** of data that do not go through the offspring
 distribution, define methods of `loglikelihood` directly.
