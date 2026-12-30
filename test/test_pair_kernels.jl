@@ -1155,6 +1155,11 @@ end
         Exponential(1.0), Smooth(narrow; resolution = 0.01, bound = 100.0), 0.0
     )
     @test invlogccdf(bounded, -total) ≈ 30.0 rtol = 1.0e-3
+    # A bound over an unending window ends the search once the calendar has decayed to zero.
+    decaying = EpiBranch._CalendarScaledKernel(
+        Exponential(1.0), Smooth(t -> exp(-t); bound = 1.0), 0.0
+    )
+    @test invlogccdf(decaying, -2.0) == Inf
     # A plain function and `Smooth` with the default resolution agree.
     plain = EpiBranch._CalendarScaledKernel(Exponential(1.0), narrow, 0.0)
     default = EpiBranch._CalendarScaledKernel(Exponential(1.0), Smooth(narrow), 0.0)

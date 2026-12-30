@@ -178,7 +178,10 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-Drawing a contact time under a window that never ends needs a `bound`.
+Drawing a contact time under a window that never ends needs a `bound`. The search
+for a contact then ends at the first day where the hazard has fallen to zero, so a
+calendar that decays without reaching zero over an unending window is not
+supported: give the window an end or use a `Steps` calendar.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
@@ -896,7 +899,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     t, t_acc = _invert_hazard(
         rate, start, upper, certain, target;
         reach, resolution = calendar_resolution(k.calendar),
-        stop_when_cleared = k.profile isa HazardKernel
+        stop_when_cleared = k.profile isa HazardKernel || bound !== nothing
     )
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
