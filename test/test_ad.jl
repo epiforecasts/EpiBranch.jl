@@ -829,7 +829,7 @@ if VERSION >= v"1.11"
     end
 end
 
-# Deliberately non-constant globals: Enzyme forward mode handles them from 0.13.239.
+# Deliberately non-constant globals: Enzyme forward mode supports them from 0.13.239.
 ENZYME_FWD_CP = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2)
 ENZYME_FWD_DURATION = Inf
 if VERSION >= v"1.11"

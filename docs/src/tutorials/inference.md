@@ -556,7 +556,7 @@ This section does not cover gradients of simulated outputs under interventions.
 For a gradient-based sampler, use the likelihood functions with Enzyme or
 Mooncake.
 
-Declare any global a differentiated function reads as `const`. Enzyme's reverse mode throws a `MethodError` in `recursive_add` for non-constant globals.
+Declare any global a differentiated function reads as `const`. Reverse mode in Enzyme throws a `MethodError` in `recursive_add` for non-constant globals.
 
 ## Clusters started by more than one case
 
