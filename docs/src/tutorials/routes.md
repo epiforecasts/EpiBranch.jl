@@ -109,7 +109,7 @@ Without `watches`, the rates of every route are treated as fixed for the whole r
 
 ## A route that finds its own contacts
 
-Listing the contacts of a route costs nothing when there are few of them: a household, a handful of named neighbours. It costs more when there are many, such as a spatial kernel over a large population or contact with everyone in an area, where listing them first turns an *O(contacts)* process into an *O(candidates)* one. Mass action (`EpiBranch.MassAction`, behind [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the example in the package itself: rather than list every member as a candidate contact and discard most of them, it samples directly the pairs that do have one, by skipping ahead through each mixing group at the bound rate of the group.
+A route can sample its own contacts instead of listing every candidate first. Listing them makes the cost grow with the number of candidates (*O(candidates)*) instead of the number of contacts (*O(contacts)*): little for a household or a handful of named neighbours, much more for a spatial kernel over a large population or contact with everyone in an area. Mass action (`EpiBranch.MassAction`, behind [`HomogeneousProcess`](@ref) and [`MixingProcess`](@ref)) is the example in the package itself: rather than list every member as a candidate contact and discard most of them, it samples directly the pairs that do have one, by skipping ahead through each mixing group at the bound rate of the group.
 
 A route of your own takes the same seam. Declare [`EpiBranch.proposes_own_contacts`](@ref) `true` for the type of value held by `reach` in your route, and give it:
 

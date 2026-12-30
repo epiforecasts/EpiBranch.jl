@@ -39,9 +39,8 @@ EpiBranch brings together what five R packages do:
 - [pepbp](https://github.com/sophiemeakin/pepbp): post-exposure prophylaxis.
 
 To these it adds multi-type transmission (for example between age groups, or
-between hosts who transmit more and hosts who transmit less), and one set of
-functions that works on the same model for simulation, exact calculation and
-likelihood.
+between hosts who transmit more and hosts who transmit less). The same model
+is passed to the functions for simulation, exact calculation and likelihood.
 
 ## Transmission from a case
 
