@@ -565,8 +565,8 @@ end
             @test from_infector(state, later)
         end
         # A contact of the pair drawn earlier than the given time did not happen. Its trace is
-        # withdrawn, so the infection can be given at a later time. A dose given for it cannot
-        # be withdrawn, so with ring vaccination the infection is refused.
+        # withdrawn and the infection can be given at a later time. Ring vaccination refuses it
+        # because a dose given for the contact cannot be withdrawn.
         stale = ModelSpec(
             HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
             attributes = clinical_presentation(incubation_period = 1.0),
