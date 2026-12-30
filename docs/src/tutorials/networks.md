@@ -113,8 +113,8 @@ contact shares the same contact-interval distribution.
 
 A contact list built by hand suits small or bespoke structures.
 [Graphs.jl](https://juliagraphs.org/Graphs.jl/), the standard Julia graph
-library, has generators for larger ones. Run `using Graphs` first and you can pass a graph straight to
-`NetworkProcess`: each vertex of the graph becomes a person and its neighbours
+library, has generators for larger ones. After `using Graphs`, you can pass a
+graph straight to `NetworkProcess`: each vertex of the graph becomes a person and its neighbours
 become their contacts. The list and matrix forms above need nothing extra.
 
 ```@example networks

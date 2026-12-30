@@ -94,8 +94,9 @@ households but hold under half of the people. Community contacts reach them
 less than half the time, and each five-person household infects more others.
 
 [`extinction_probability`](@ref) gives the probability that transmission dies
-out without an epidemic when one household is infected, one probability per
-type of the first household, because only the type of the first household is not set by
+out without an epidemic when one household is infected. It returns one
+probability per type of the first household, because only the type of the first
+household is not set by
 who community contacts reach.
 
 ```@example household_reproduction

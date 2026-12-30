@@ -31,7 +31,7 @@ The method is the pairwise survival likelihood of [Kenah
 models](household-fitting.md) also use. Each person is at risk from each of their
 contacts for as long as that contact is infectious. For each case, the
 likelihood counts the combined risk from all their contacts who were
-infectious at the time they were infected.
+infectious when they were infected.
 
 [`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given
