@@ -1006,9 +1006,9 @@ function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
     owner = _tracer_owner(t)
     epoch = _trace_epoch(ind)
     effect! = (person, at, state) -> _trace_epoch(person) == epoch ? _apply_trace!(
-        t.action, person, state, at,
-        stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
-    ) : nothing
+            t.action, person, state, at,
+            stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
+        ) : nothing
     return InterventionAction(ind, trace_time, effect!)
 end
 
