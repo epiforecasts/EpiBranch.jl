@@ -375,23 +375,24 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
     return levels
 end
 
-# The contacts drawn with a person before the pause and before their infection in the step did
-# not happen, but tracing followed them. Withdraw the traces of the person and return the
-# contacts after the infection, by infector, to be traced again.
+# Withdraw the traces of a person infected in the step and return the contacts after the
+# infection, by infector, to be traced again.
 function _withdraw_discarded_traces!(state, interventions, route, target, time)
     ind = individuals(state)[target]
     get(ind.state, :traced, false) || return ()
-    people = individuals(state)
-    infectors = Int[]
+    ind.state[:_trace_epoch] = _trace_epoch(ind) + 1
+    for iv in interventions
+        traces_contacts(iv) && reset!(iv, ind)
+    end
     later = Pair{Int, Vector{eltype(valtype(route.kept))}}[]
     for id in sort!(collect(keys(route.kept)))
         mine = [c for c in route.kept[id] if c[1] == target]
         isempty(mine) && continue
-        push!(infectors, id)
+        offered = get(individuals(state)[id].state, :_trace_offered, nothing)
+        offered === nothing || filter!(kv -> first(kv)[2] != target, offered)
         after = filter(c -> c[2] > time, mine)
         isempty(after) || push!(later, id => after)
     end
-    _withdraw_traces!(ind, interventions, (people[id] for id in infectors))
     return later
 end
 
@@ -523,7 +524,6 @@ function _continue_step!(
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
     all_ivs = Tuple(interventions(model))
-    # Contact tracing is withdrawn from a contact that did not happen, but a vaccination is not.
     keeps_contacts = any(iv -> _reads_contacts(iv) && !traces_contacts(iv), all_ivs)
     positions = _member_positions(original.members)
     marker = original.transmission
