@@ -50,11 +50,11 @@ Under a branching process each case is keyed by its infector and its place
 among that infector's contacts, and its offspring count and generation times
 come from streams of its own. An intervention that prevents an infection then
 removes only that person's subtree, and the rest of the outbreak is identical
-in both runs. A draw not routed through `stream` — which node is seeded
-first, anything a custom attribute or model reads from `rng` directly — still
-comes from one shared sequence, exactly as for any other `AbstractRNG`, so
-running the same model twice with the same `CommonRandomNumbers` reproduces
-it exactly either way.
+in both runs. The people seeded as index cases and the seed of each replicate
+in a run of many are keyed too. A draw not routed through `stream` (anything a
+custom attribute or model reads from `rng` directly) still comes from one
+shared sequence, as for any other `AbstractRNG`. Running the same model twice
+with the same `CommonRandomNumbers` reproduces it exactly either way.
 """
 struct CommonRandomNumbers{R <: Random.AbstractRNG} <: Random.AbstractRNG
     seed::UInt64
@@ -90,6 +90,16 @@ function stream(c::CommonRandomNumbers, id, purpose)
     h = hash((c.seed, _stream_key(c, id), purpose))
     return get!(() -> _seeded_xoshiro(h), c.substreams, h)
 end
+
+"""
+    unkept_stream(rng, id, purpose) -> AbstractRNG
+
+As [`stream`](@ref), but the generator is not stored.
+Asking again repeats the draws.
+"""
+unkept_stream(rng::Random.AbstractRNG, id, purpose) = rng
+unkept_stream(c::CommonRandomNumbers, id, purpose) =
+    _seeded_xoshiro(hash((c.seed, _stream_key(c, id), purpose)))
 
 # `Xoshiro(seed)` passes the seed through SHA-256, which costs more than the
 # rest of a draw for a person or pair. SplitMix64 expands the already hashed
@@ -139,4 +149,9 @@ end
 # replicate that reuses their key. An ordinary generator continues as one
 # sequence.
 _replicate_rng(rng::Random.AbstractRNG, i) = rng
-_replicate_rng(c::CommonRandomNumbers, i) = CommonRandomNumbers(hash((c.seed, i)))
+_replicate_rng(c::CommonRandomNumbers, i) = _seeded_replicate(c, _replicate_seed(c, i))
+
+_replicate_seed(rng::Random.AbstractRNG, i) = rand(rng, UInt64)
+_replicate_seed(c::CommonRandomNumbers, i) = hash((c.seed, i))
+_seeded_replicate(::Random.AbstractRNG, seed) = Random.Xoshiro(seed)
+_seeded_replicate(::CommonRandomNumbers, seed) = CommonRandomNumbers(seed)

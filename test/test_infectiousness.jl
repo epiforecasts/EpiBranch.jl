@@ -234,7 +234,7 @@ EpiBranch.has_effect(::_SeenRoutes) = true
             ]
         )
         @test !EpiBranch.offspring_law_unchanged(spec.process)
-        ll = loglikelihood(ChainSizes([1]), spec; rng = StableRNG(1), n_sim = 500)
+        ll = loglikelihood(ChainSizes([1]), spec; rng = StableRNG(1), n_runs = 500)
         # The smoothed geometric tail puts a little mass on sizes above 1.
         @test isapprox(ll, 0.0; atol = 1.0e-2)
     end
@@ -420,8 +420,9 @@ end
         # The reads stay inferred, because the pairwise likelihood calls them
         # once per pair.
         @test only(Base.return_types(EpiBranch.cumhazard, (typeof(k), Float64))) == Float64
-        # A decaying hazard is not refined over the tail it has left: a long
-        # range costs about the evaluations a short one does.
+        # A decaying hazard is integrated piece by piece over its tail. Each
+        # one-day piece needs a single quadrature rule, so the cost of a long
+        # range is about the sum of the evaluations of its pieces.
         calls = Ref(0)
         decaying = HazardKernel(t -> (calls[] += 1; 0.1 * exp(-t)))
         calls[] = 0
@@ -429,7 +430,7 @@ end
         short = calls[]
         calls[] = 0
         EpiBranch.cumhazard(decaying, 1000.0)
-        @test calls[] <= 2 * short
+        @test calls[] <= 1.5 * (1000 / 50) * short
         # Nor is a steep rise after a faint run-up refined without end.
         calls[] = 0
         rising = HazardKernel(t -> (calls[] += 1; 1 / (1 + exp(-2 * (t - 50.0)))))

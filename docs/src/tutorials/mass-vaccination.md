@@ -121,10 +121,9 @@ state = simulate(ModelSpec(model; interventions = [campaign]);
 
 ## Limited vaccine supply
 
-The scenarios above vaccinate everyone they reach. Real capacity is finite:
-a fixed number of teams, a daily dose limit, a stockpile.
 [`CapacityConstrained`](@ref) limits how many people a ring, group or mass
-vaccination reaches: at most `budget_per_period` people every `period` days.
+vaccination reaches, as a fixed number of teams, a daily dose limit or a
+stockpile would: at most `budget_per_period` people every `period` days.
 People beyond the limit are not vaccinated, and by default those traced first
 are served first:
 
@@ -187,7 +186,7 @@ To give each group its own budget, such as separate dose series for the under 5s
 
 ## Interventions with budgets and schedules
 
-An intervention with a dose budget or a schedule behaves the same in every model that applies it. [`simulate`](@ref) on a model of individuals, such as [`BranchingProcess`](@ref), [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) or a network or household model, applies every intervention. The count-level path of `simulate` ([Daily counts without individuals](count-simulation.md)) works on groups of people and applies only the interventions marked "yes" below. For any other input the model runs as individuals, and the reason names the input.
+[`simulate`](@ref) on a model of individuals, such as [`BranchingProcess`](@ref), [`HomogeneousProcess`](@ref), [`MixingProcess`](@ref) or a network or household model, applies every intervention. The count-level path of `simulate` ([Daily counts without individuals](count-simulation.md)) works on groups of people and applies only the interventions marked "yes" below. For any other input the model runs as individuals, and the reason names the input.
 
 | Input | Individual models | Count-level path |
 |---|---|---|
@@ -227,5 +226,3 @@ process = MixingProcess(
 The groups are those of the population: the `groups` of a grouped population, or `1, 2, ...` when it names none. A group missing from the mapping is an error, and so is an unknown name. To give a group no doses, give it a budget of `0`. A population with no groups has none to name, so `PerGroup` raises an error there.
 
 To split a budget by an attribute that the people carry instead, such as a district set by [`groups`](@ref), name it with `group_key`: `PerGroup(1 => 10.0, 2 => 20.0; group_key = :district)`. A campaign that doses a population from its type counts (a budgeted `MassVaccination`, or the count-level path) reads only `group_key = :type`. `PerGroup` also sets the places of a [`HeldCapacity`](@ref) per group, and works with every intervention with a budget, including one written outside the package.
-
-`test/test_engine_support.jl` runs every kind of model against this page. If a model reads a different input, the test fails until the page is updated.

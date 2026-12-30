@@ -133,9 +133,7 @@ A model is the whole description of how the data arise. It has five parts:
 - **interventions**: what is done about it (isolation, tracing, vaccination);
 - **observation**: how cases are seen. Per-case reporting (the probability that a case is reported and the delay to its report) is a `Reporting` step of the disease progression, so each case records whether and when it was reported. Observation models cover the chain-level recording, such as `MinimumSize` and `ChainDetection`, which turn the true outbreak into the chains that are observed. A case definition classifies each case as confirmed, probable or suspected from the events recorded on it in the same way. An intervention can read the classification of a case at any time during the run. The line list shows it after the run.
 
-These match how epidemiologists describe an outbreak: a pathogen spreads,
-infection causes disease, in a population of people, under a response, watched
-through surveillance. Keeping the five separate, instead of folding the disease
+Keeping the five separate, instead of folding the disease
 or the policy into the transmission model, means each can be replaced on its
 own, and the same disease, interventions or observation can be used with any
 transmission model.
@@ -237,7 +235,7 @@ it opens, and the progression must produce that state. A window that opens at a
 state the progression never produces does not open, and the model warns about
 it.
 
-This brings several mechanisms under one. A funeral route runs between death
+A funeral route runs between death
 and burial, a hospital route between admission and discharge, and isolation
 lowering R is a route cut short by removal. The community route is the
 simplest window (from infection, never cut short), which gives the plain
@@ -350,8 +348,7 @@ a given transmission falls before isolation is G(t_iso) and after it is
 distribution is linked to the epidemic growth rate r by the Euler–Lotka
 equation R = 1/M_g(−r), where M_g is its moment generating function. The same
 two quantities, the generation-time distribution and the censoring time, appear
-both in simulation and in Kenah's pairwise likelihood. Inference within this
-framework therefore fits the same quantities it simulates from.
+both in simulation and in Kenah's pairwise likelihood.
 
 ## References
 

@@ -690,7 +690,7 @@ function _initialise_handoff(
     )
     times = reduce(vcat, [fill(Float64(d - 1), c) for (d, c) in enumerate(counts)])
     ids = _distinct_draw(rng, host_count(process), n)
-    shuffle!(rng, ids)
+    shuffle!(stream(rng, :seeds, :initial_cases), ids)
     opts = SimOpts(;
         initial_cases = ids, initial_times = times, max_cases = nothing,
         max_generations = nothing, max_time = now_

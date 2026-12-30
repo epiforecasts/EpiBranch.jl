@@ -154,8 +154,10 @@ traces_source(::AbstractIntervention) = false
 For an intervention declaring [`traces_source`](@ref EpiBranch.traces_source):
 whether its backward [`trace_contacts!`](@ref EpiBranch.trace_contacts!) can
 remove the infector it is offered. If it can, the simulation then traces
-forward from an infector that was not already isolated. The default is `true`; a type
-that never removes the infector declares `removes_source(::T) = false`.
+forward from an infector that was not already isolated. It also traces forward
+again from an infector whose isolation moved earlier, whatever this answers.
+The default is `true`; a type that never removes the infector declares
+`removes_source(::T) = false`.
 
 [`SourceTracing`](@ref) asks its [`TraceAction`](@ref EpiBranch.TraceAction),
 and a `TraceAction` answers `true` by default.
@@ -292,6 +294,56 @@ passed in, not from `state`. Default: does nothing.
 on_infection_settled!(::AbstractIntervention, individual, state, rng) = nothing
 
 """
+    on_late_trace!(intervention, individual, state)
+
+Continuous-time models only: called for each contact a case offers to tracing
+whose own infection is already settled, which happens when they were infected
+before that case. It is also called for the infector a case is traced back to,
+and for the case itself when that infector's contacts are then traced.
+The trace may not have reached the person, and a later case can offer them
+again: a method reads what tracing has recorded on the person.
+
+`resolve_individual!` ran for the person before the trace. An intervention
+that acts on what a trace records acts on it here. [`Isolation`](@ref) moves
+the isolation of a person flagged with [`flag_for_isolation!`](@ref) to the
+flagged time where that is earlier, or to the current time where the flagged
+time is already past, in quarantine or not. A flag refused by
+[`Scheduled`](@ref), [`CapacityConstrained`](@ref) or [`HeldCapacity`](@ref)
+does not use up the person's later ones. A flag for a time the wrapper would
+admit is proposed again, and a flag inside the refused span is not. A person
+traced before their own `resolve_individual!` runs is not passed here. An
+intervention that moves an effect here also defines
+[`standing_effect`](@ref EpiBranch.standing_effect). Default: does nothing.
+"""
+on_late_trace!(::AbstractIntervention, individual, state) = nothing
+
+"""
+    standing_effect(intervention, individual)
+
+The effect `intervention` has in force on `individual` that
+[`on_late_trace!`](@ref) may move, as a value
+[`reinstate_effect!`](@ref EpiBranch.reinstate_effect!) can put back, or
+`nothing` when there is none. [`Scheduled`](@ref) and the capacity wrappers
+read it before a late trace. When the schedule or the budget refuses the
+moved effect they undo it with [`reset!`](@ref EpiBranch.reset!) and put this
+one back, so that the trace does not cost the person what they had.
+
+An intervention whose `on_late_trace!` moves an effect defines this and
+`reinstate_effect!`. Without them these wrappers pass no late trace on for a
+person whose effect already stands. Default: `nothing`.
+"""
+standing_effect(::AbstractIntervention, individual) = nothing
+
+"""
+    reinstate_effect!(intervention, individual, state, effect)
+
+Put `effect` back on `individual`, as
+[`standing_effect`](@ref EpiBranch.standing_effect) returned it. Called only
+when no effect of `intervention` stands on the person. Default: does nothing.
+"""
+reinstate_effect!(::AbstractIntervention, individual, state, effect) = nothing
+
+"""
     reset!(intervention, individual)
 
 Undo this intervention's effect on a person. [`Scheduled`](@ref) calls it
@@ -401,8 +453,8 @@ Base.@propagate_inbounds function Base.getindex(r::_StretchRisks, i::Int)
 end
 
 """
-    analytic_offspring_effect(intervention, offspring) -> offspring
-    analytic_offspring_effect(intervention, offspring, spec) -> offspring
+    analytic_offspring_effect(intervention, offspring) -> offspring or nothing
+    analytic_offspring_effect(intervention, offspring, spec) -> offspring or nothing
 
 Return the offspring distribution a case draws from under `intervention`, given
 the one a bare process would use (a `Distribution` for a single-type process, a
@@ -423,6 +475,11 @@ intervention whose effect does not depend on the rest of the model need only
 define that one; [`Isolation`](@ref) defines the three-argument form, since its
 effect on R depends on how its timing overlaps the generation time.
 
+Return `nothing` where the effect has a closed form for some settings or
+offspring distributions but not for these. [`chain_size_distribution`](@ref) and
+the chain-size and chain-length likelihoods then simulate, and the functions
+listed below throw. An error thrown by the method reaches the user.
+
 An effect with no closed form at all, such as contact tracing's or ring and
 group vaccination's, has no method of either arity. The generic method throws
 an error, which makes [`extinction_probability`](@ref),
@@ -435,15 +492,17 @@ or a process that stores its own interventions, holding an intervention that
 has no method.
 """
 function analytic_offspring_effect(iv::AbstractIntervention, offspring)
-    throw(
-        ArgumentError(
-            "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
-                "(no `analytic_offspring_effect` method), so this analytical function " *
-                "cannot account for it. Compute the quantity from simulated outbreaks, " *
-                "simulate(spec, n), instead. For containment, " *
-                "containment_probability(spec, n) gives the simulated answer " *
-                "and probability_contain(R, k; ind_control, pop_control) an approximation."
-        )
+    return _refuse_effect(iv, "no `analytic_offspring_effect` method")
+end
+
+function _refuse_effect(iv, why)
+    return _refuse(
+        "$(typeof(iv)) has no closed-form effect on the offspring distribution " *
+            "($why), so this analytical function " *
+            "cannot account for it. Compute the quantity from simulated outbreaks, " *
+            "simulate(spec, n), instead. For containment, " *
+            "containment_probability(spec, n) gives the simulated answer " *
+            "and probability_contain(R, k; ind_control, pop_control) an approximation."
     )
 end
 
@@ -452,14 +511,16 @@ function analytic_offspring_effect(iv::AbstractIntervention, offspring, spec)
 end
 
 """
-    analytic_asymptomatic_share(intervention) -> Real
+    analytic_asymptomatic_share(intervention) -> Real or nothing
 
 The share of cases that `intervention` makes asymptomatic, on top of
 `prob_asymptomatic`, in the closed form of [`Isolation`](@ref). A case with no
 onset time never self-reports, so this share lowers the isolated fraction.
 Define a method for an intervention that removes onsets (a vaccine with a
 `disease_efficacy = (symptomatic = ...)`, say) if its share of cases, not of the population, is exact
-in closed form.
+in closed form. Return `nothing` for settings where it is not: the likelihoods then
+simulate, and the functions with only an analytical answer throw. An error thrown by
+the method reaches the user.
 
 The default returns `0.0` for an intervention that leaves symptoms alone. It
 throws an `ArgumentError` for one that [`removes_onsets`](@ref EpiBranch.removes_onsets),
@@ -469,12 +530,10 @@ for a campaign already complete before the simulation starts.
 """
 function analytic_asymptomatic_share(iv::AbstractIntervention)
     for w in _wrapped_interventions(iv)
-        removes_onsets(w) && throw(
-            ArgumentError(
-                "$(typeof(w)) removes symptom onsets but has no " *
-                    "`analytic_asymptomatic_share` method, so Isolation's analytic " *
-                    "effect cannot account for it; simulate instead."
-            )
+        removes_onsets(w) && _refuse(
+            "$(typeof(w)) removes symptom onsets but has no " *
+                "`analytic_asymptomatic_share` method, so Isolation's analytic " *
+                "effect cannot account for it; simulate instead."
         )
     end
     return 0.0

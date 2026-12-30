@@ -222,6 +222,7 @@ function _arrival_times(cases::IntroducedCases, from::Real, max_time::Real, rng)
     bound === nothing && (bound = 1.1 * maximum(rate_at, range(start, horizon; length = 1001)))
     times = Float64[]
     bound > 0 || return times
+    rng = stream(rng, :introduced_cases, :arrival_times)
     t = start + randexp(rng) / bound
     while t < horizon
         r = rate_at(t)
