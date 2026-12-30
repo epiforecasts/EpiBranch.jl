@@ -1,9 +1,8 @@
 # Network models
 
-How does an outbreak spread when each person can only infect the people they
-are actually in contact with, and how much do isolation and contact tracing
-achieve on that contact structure? `NetworkProcess` answers this for a fixed
-contact network.
+`NetworkProcess` simulates an outbreak on a fixed contact network, in which
+each person can infect only the people they are in contact with. This page
+also shows what isolation and contact tracing achieve on that structure.
 
 The model works as follows:
 
@@ -33,8 +32,7 @@ offspring distribution says how many people each case infects. Here the number
 follows from how many contacts each person has, the contact-interval
 distribution and the infectious period. Because transmission depends on how
 long someone is infectious, ending the infectious period early prevents onward
-transmission, which a model with a fixed per-link probability of transmission
-cannot represent.
+transmission.
 
 ## Defining a network
 
@@ -113,10 +111,9 @@ contact shares the same contact-interval distribution.
 
 ## Generating a network with Graphs.jl
 
-Building a contact list by hand suits small or bespoke structures. For
-realistic contact networks it is easier to use the generators in
+A contact list built by hand suits small or bespoke structures.
 [Graphs.jl](https://juliagraphs.org/Graphs.jl/), the standard Julia graph
-library. Run `using Graphs` first and you can pass a graph straight to
+library, has generators for larger ones. Run `using Graphs` first and you can pass a graph straight to
 `NetworkProcess`: each vertex of the graph becomes a person and its neighbours
 become their contacts. The list and matrix forms above need nothing extra.
 

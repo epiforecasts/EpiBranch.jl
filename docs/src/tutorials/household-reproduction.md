@@ -93,10 +93,9 @@ every housemate is infected. Two-person households are two thirds of the
 households but hold under half of the people. Community contacts reach them
 less than half the time, and each five-person household infects more others.
 
-[`extinction_probability`](@ref) answers the question most often asked of a
-household model: if one household is infected, how likely is it that
-transmission dies out without an epidemic? It gives one probability per type
-of the first household, because only the type of the first household is not set by
+[`extinction_probability`](@ref) gives the probability that transmission dies
+out without an epidemic when one household is infected, one probability per
+type of the first household, because only the type of the first household is not set by
 who community contacts reach.
 
 ```@example household_reproduction

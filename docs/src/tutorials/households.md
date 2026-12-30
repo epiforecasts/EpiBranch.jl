@@ -1,9 +1,9 @@
 # Household models
 
-How far does an infection spread within a household once it gets in, and does
-an outbreak of infected households grow or die out? `HouseholdProcess`
-simulates transmission within households, and the household reproduction
-number R\* and the probability that an introduction dies out follow from it.
+`HouseholdProcess` simulates how far an infection spreads within a household
+once it gets in. The household reproduction number R\* and the probability
+that an introduction dies out follow from it, and say whether an outbreak of
+infected households grows or dies out.
 
 The model works as follows:
 

@@ -1070,7 +1070,9 @@ end
         )
         evals[] = 0
         @test invlogccdf(k, -0.6) == Inf
-        @test evals[] < 2000
+        # The first thousand days are walked a day at a time, about fifteen
+        # evaluations each, before the pieces double.
+        @test evals[] < 20_000
     end
     # A target the kernel does reach is unchanged by the bound.
     for target in (0.05, 0.2, 0.4)
@@ -1096,4 +1098,23 @@ end
     ) < 1.0
     late = EpiBranch._CalendarScaledKernel(Exponential(1.0), Steps([1000.0], [1.0e-6, 1.0e-6]), 0.0)
     @test invlogccdf(late, -1.0) ≈ 1.0e6
+end
+
+@testset "A function calendar keeps a short peak inside a long window" begin
+    calendar(t) = 20 <= t < 20.5 ? 10.0 : 0.5
+    k = EpiBranch._CalendarScaledKernel(Exponential(1.0), calendar, 0.0)
+    @test -logccdf(k, 30.0) ≈ 19.75 rtol = 1.0e-3
+    @test -logccdf(k, 20.6) ≈ 15.05 rtol = 1.0e-3
+    @test invlogccdf(k, -19.75) ≈ 30.0 rtol = 1.0e-3
+end
+
+@testset "A function calendar integrates and inverts past the daily pieces" begin
+    # Beyond the daily pieces the pieces double. A peak a couple of months
+    # wide is still found, by the integral and the inverse alike.
+    calendar(t) = 1500 <= t < 1560 ? 2.0 : 1.0
+    k = EpiBranch._CalendarScaledKernel(Exponential(1000.0), calendar, 0.0)
+    @test -logccdf(k, 1600.0) ≈ 1.66 rtol = 1.0e-4
+    @test -logccdf(k, 1530.0) ≈ 1.56 rtol = 1.0e-4
+    @test invlogccdf(k, -1.66) ≈ 1600.0 rtol = 1.0e-4
+    @test invlogccdf(k, -1.56) ≈ 1530.0 rtol = 1.0e-4
 end
