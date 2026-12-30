@@ -397,8 +397,7 @@ function _update_pairs!(
     return store
 end
 
-# Rebuild the pairs of the infected people among `changed` and their contacts, whose
-# hazards an action may have altered.
+# Rebuild the pairs of the infected people among `changed` and their contacts.
 function _refresh_pairs!(
         store, hazard, process, state::SimulationState, changed, w, from, ivs, sources,
         group, t

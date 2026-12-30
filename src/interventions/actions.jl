@@ -121,7 +121,6 @@ function apply_actions!(iv, state, candidates)
     return nothing
 end
 
-# `continue_with_infections!` lists the people an action reaches under this key.
 const _CHANGED_KEY = :_changed_people
 function _note_changed!(state, id)
     changed = hasproperty(state, :scratch) ? get(state.scratch, _CHANGED_KEY, nothing) : nothing
