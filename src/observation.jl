@@ -266,17 +266,13 @@ which all read the same per-case reporting source.
 function _reporting_probability(progression)
     reporting = filter(_is_reporting, progression)
     isempty(reporting) && return nothing
-    length(reporting) == 1 || throw(
-        ArgumentError(
-            "at most one `Reporting` step in `progression` is supported here; " *
-                "got $(length(reporting))"
-        )
+    length(reporting) == 1 || _refuse(
+        "at most one `Reporting` step in `progression` is supported here; " *
+            "got $(length(reporting))"
     )
     p = reporting_probability(only(reporting))
-    p isa Real || throw(
-        ArgumentError(
-            "a scalar `Reporting` probability is needed here; got $(typeof(p))"
-        )
+    p isa Real || _refuse(
+        "a scalar `Reporting` probability is needed here; got $(typeof(p))"
     )
     return float(p)
 end
@@ -293,11 +289,9 @@ time, or a `from` the closed form cannot read throws an `ArgumentError`.
 function _effective_reporting_probability(progression, attrs)
     ρ = _reporting_probability(progression)
     ρ === nothing && return nothing
-    any(is_terminal, progression) && throw(
-        ArgumentError(
-            "a progression with a terminal step (`Recovery`, `Death` or another) " *
-                "is not read by the closed form; simulate instead."
-        )
+    any(is_terminal, progression) && _refuse(
+        "a progression with a terminal step (`Recovery`, `Death` or another) " *
+            "is not read by the closed form; simulate instead."
     )
     r = only(filter(_is_reporting, progression))
     from = reporting_from(r)
@@ -308,12 +302,10 @@ function _effective_reporting_probability(progression, attrs)
     from isa Symbol && from !== :infection && any(
         t -> any(s -> _resolved_key(s) === _resolved_key(from), produced_states(t)),
         progression
-    ) && throw(
-        ArgumentError(
-            "a progression step also writes the time `Reporting` reports from " *
-                "(`:$(_resolved_key(from))`), which the closed form does not " *
-                "model; simulate instead."
-        )
+    ) && _refuse(
+        "a progression step also writes the time `Reporting` reports from " *
+            "(`:$(_resolved_key(from))`), which the closed form does not " *
+            "model; simulate instead."
     )
     return ρ * reached
 end
@@ -323,19 +315,15 @@ end
 function _infection_to(from::Symbol, attrs)
     from === :infection && return (1.0, nothing)
     _resolved_key(from) === :onset_time && return _infection_to_onset(attrs)
-    throw(
-        ArgumentError(
-            "The closed form supports a Reporting step from " *
-                "infection or onset, not from `:$from`"
-        )
+    return _refuse(
+        "The closed form supports a Reporting step from " *
+            "infection or onset, not from `:$from`"
     )
 end
 function _infection_to(from, attrs)
-    throw(
-        ArgumentError(
-            "The closed form supports a Reporting step from " *
-                "infection or onset, not from a function"
-        )
+    return _refuse(
+        "The closed form supports a Reporting step from " *
+            "infection or onset, not from a function"
     )
 end
 
@@ -346,22 +334,18 @@ function _infection_to_onset(attrs)
     builders = attrs isa NoAttributes ? () :
         attrs isa Union{Tuple, AbstractVector} ? Tuple(attrs) : (attrs,)
     laws = filter(!isnothing, map(onset_law, builders))
-    length(laws) == 1 || throw(
-        ArgumentError(
-            "The closed form reads the onset a Reporting step " *
-                "reports from from the model's clinical_presentation (or another " *
-                "attribute that defines `onset_law`), and needs exactly " *
-                "one; this model has $(length(laws))"
-        )
+    length(laws) == 1 || _refuse(
+        "The closed form reads the onset a Reporting step " *
+            "reports from from the model's clinical_presentation (or another " *
+            "attribute that defines `onset_law`), and needs exactly " *
+            "one; this model has $(length(laws))"
     )
     # Fresh copies, so the probe leaves the model's own builders as they were.
     _check_onset_builders(_fresh_attributes(builders))
     cp = only(laws)
-    cp.prob_asymptomatic isa Real || throw(
-        ArgumentError(
-            "The closed form needs a fixed prob_asymptomatic, not " *
-                "a per-case function"
-        )
+    cp.prob_asymptomatic isa Real || _refuse(
+        "The closed form needs a fixed prob_asymptomatic, not " *
+            "a per-case function"
     )
     return (1 - cp.prob_asymptomatic, _closed_form_incubation(cp, "The closed form"))
 end
@@ -375,18 +359,15 @@ function _check_onset_builders(builders)
         try
             _apply_attributes!(b, rng, probe)
         catch err
-            throw(
-                ArgumentError(
-                    "The closed form could not check the model's " *
-                        "attribute builders for an onset of their own: running them on " *
-                        "a probe case failed with $(sprint(showerror, err))"
-                )
+            err isa InterruptException && rethrow()
+            _refuse(
+                "The closed form could not check the model's " *
+                    "attribute builders for an onset of their own: running them on " *
+                    "a probe case failed with $(sprint(showerror, err))"
             )
         end
-        onset_law(b) !== nothing || isequal(onset(probe), before) || throw(
-            ArgumentError(
-                "the closed form: an attribute builder that does not define `onset_law` records an onset, which this closed form cannot read"
-            )
+        onset_law(b) !== nothing || isequal(onset(probe), before) || _refuse(
+            "the closed form: an attribute builder that does not define `onset_law` records an onset, which this closed form cannot read"
         )
     end
     return nothing
@@ -419,13 +400,7 @@ end
 
 # Whether the closed form can read the progression's `Reporting` step.
 @noinline function _reporting_closed_form_readable(prog, attrs)
-    try
-        _effective_reporting_probability(prog, attrs)
-    catch e
-        e isa ArgumentError && return false
-        rethrow()
-    end
-    return true
+    return _closed_form_probe(() -> _effective_reporting_probability(prog, attrs))
 end
 
 # Use simulation when no exact law is available; propagate errors within exact laws.

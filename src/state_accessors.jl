@@ -121,11 +121,30 @@ A flag with an `until` isolates only a person whose onset is no later than
 triple is kept. A person flagged more than once is isolated through the earliest
 flag whose `until` covers their onset.
 """
-function flag_for_isolation!(ind::Individual, time::Real; until::Real = Inf, delay::Real = 0.0)
+function flag_for_isolation!(
+        ind::Individual{T}, time::Real; until::Real = Inf, delay::Real = 0.0
+    ) where {T}
     ind.state[:_traced_isolation_time] = min(traced_isolation_time(ind), time)
-    windows = get!(() -> Tuple{Real, Real, Real}[], ind.state, :_traced_isolation_windows)
+    windows = _isolation_flags(ind)
+    # Flags are kept in the individual's own time type, so that reading them
+    # needs no dispatch on each one. A value that type cannot hold, such as a
+    # dual number on a `Float64` individual, is kept as it is.
+    fits = promote_type(typeof(time), typeof(until), typeof(delay), T) === T
+    if windows === nothing
+        windows = fits ? Tuple{T, T, T}[] : Tuple{Real, Real, Real}[]
+        ind.state[:_traced_isolation_windows] = windows
+    elseif !fits && windows isa Vector{Tuple{T, T, T}}
+        windows = convert(Vector{Tuple{Real, Real, Real}}, windows)
+        ind.state[:_traced_isolation_windows] = windows
+    end
     push!(windows, (time, until, delay))
     return nothing
+end
+
+function _isolation_flags(ind::Individual{T}) where {T}
+    return get(ind.state, :_traced_isolation_windows, nothing)::Union{
+        Nothing, Vector{Tuple{T, T, T}}, Vector{Tuple{Real, Real, Real}},
+    }
 end
 
 """
@@ -135,7 +154,7 @@ For extension authors: the latest `until` given to [`flag_for_isolation!`](@ref)
 for `individual`, or `Inf` if there is none.
 """
 function traced_isolation_until(ind::Individual{T}) where {T}
-    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows = _isolation_flags(ind)
     windows === nothing && return T(Inf)
     return T(maximum(w -> w[2], windows))
 end
@@ -144,11 +163,15 @@ end
 # earliest flag whose `until` covers the onset, held back to the onset and
 # then delayed. `Inf` if none does. A time set without `flag_for_isolation!` has no limit.
 function _traced_isolation_at(ind::Individual{T}, onset::Real) where {T}
-    windows = get(ind.state, :_traced_isolation_windows, nothing)
+    windows = _isolation_flags(ind)
     windows === nothing && return T(max(traced_isolation_time(ind), onset))
+    return _earliest_flag(windows, onset, T)
+end
+function _earliest_flag(windows, onset, ::Type{T}) where {T}
     best = T(Inf)
     for (time, until, delay) in windows
-        onset <= until && (best = min(best, T(max(time, onset) + delay)))
+        onset <= until || continue
+        best = min(best, T(max(time, onset) + delay))
     end
     return best
 end
@@ -169,6 +192,8 @@ end
 function _clear_isolation_flag!(ind::Individual)
     delete!(ind.state, :_traced_isolation_time)
     delete!(ind.state, :_traced_isolation_windows)
+    delete!(ind.state, :_isolation_flags_weighed)
+    delete!(ind.state, :_isolation_refused)
     return nothing
 end
 
@@ -185,6 +210,24 @@ member as a ring member only, as [`ContactTracing`](@ref) does. `false`
 outside the walk.
 """
 is_ring_hop(ind::Individual) = get(ind.state, :_ring_hop, false)::Bool
+
+"""
+    walk_origin(individual) -> Int
+
+The id of the case whose ring walk is running, when `individual` is the
+`infector` passed to [`trace_contacts!`](@ref EpiBranch.trace_contacts!).
+Outside the walk it is `individual.id`.
+"""
+walk_origin(ind::Individual) = get(ind.state, :_walk_origin, ind.id)::Int
+
+"""
+    walk_hops(individual) -> Int
+
+The number of hops from the root of the ring walk to `individual` while the
+walk offers it to [`keep_active`](@ref EpiBranch.keep_active). Outside the
+walk it is `0`.
+"""
+walk_hops(ind::Individual) = get(ind.state, :_walk_hops, 0)::Int
 
 """Whether the person was found by contact tracing."""
 is_traced(ind::Individual) = get(ind.state, :traced, false)::Bool
@@ -374,9 +417,11 @@ susceptible_again_time(ind::Individual{T}) where {T} =
     is_settled(state, ind) -> Bool
 
 For intervention authors, in the network and household models: whether
-`ind`'s infection, and what interventions do to them, is final for this run,
-so nothing found later will change it. `false` for a person whose infection
-is still undecided, and for the case currently being processed (so its own
+`ind`'s infection is final for this run, and their interventions have been
+resolved. A trace that reaches them later is passed on through
+[`on_late_trace!`](@ref EpiBranch.on_late_trace!), which can still move what
+an intervention did to them. `false` for a person whose infection is still
+undecided, and for the case currently being processed (so its own
 interventions can still be revised)."""
 is_settled(state, ind::Individual) = get(ind.state, :_settled, false)::Bool
 

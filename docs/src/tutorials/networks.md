@@ -1,9 +1,8 @@
 # Network models
 
-How does an outbreak spread when each person can only infect the people they
-are actually in contact with, and how much do isolation and contact tracing
-achieve on that contact structure? `NetworkProcess` answers this for a fixed
-contact network.
+`NetworkProcess` simulates an outbreak on a fixed contact network, in which
+each person can infect only the people they are in contact with. This page
+also shows what isolation and contact tracing achieve on that structure.
 
 The model works as follows:
 
@@ -33,8 +32,7 @@ offspring distribution says how many people each case infects. Here the number
 follows from how many contacts each person has, the contact-interval
 distribution and the infectious period. Because transmission depends on how
 long someone is infectious, ending the infectious period early prevents onward
-transmission, which a model with a fixed per-link probability of transmission
-cannot represent.
+transmission.
 
 ## Defining a network
 
@@ -113,12 +111,11 @@ contact shares the same contact-interval distribution.
 
 ## Generating a network with Graphs.jl
 
-Building a contact list by hand suits small or bespoke structures. For
-realistic contact networks it is easier to use the generators in
+A contact list built by hand suits small or bespoke structures.
 [Graphs.jl](https://juliagraphs.org/Graphs.jl/), the standard Julia graph
-library. Run `using Graphs` first and you can pass a graph straight to
-`NetworkProcess`: each vertex of the graph becomes a person and its neighbours
-become their contacts. The list and matrix forms above need nothing extra.
+library, has generators for larger ones. Run `using Graphs` first and you can
+pass a graph straight to `NetworkProcess`: each vertex of the graph becomes a
+person and its neighbours become their contacts. The list and matrix forms above need nothing extra.
 
 ```@example networks
 using Graphs
@@ -514,9 +511,9 @@ along the network, by someone in their own household or a neighbouring one.
 
 ## Continuing with given infections
 
-To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step and the level of transmission the count implies: the count divided by that hazard. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.
+To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step, the level of transmission the count implies (the count divided by that hazard) and the number of people at risk when the step starts. A count above the number of people reachable in its group throws an error at once. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.
 
-To continue with the infections themselves, pass a vector of named tuples `(id, time, infector)` instead of the counts. They are applied in order of time, with the interventions due in between. The levels and hazards are returned in the same way, under a single group `:all` unless `group` is given. On a mass-action model infections cannot be given this way with an intervention that reads contacts, such as contact tracing or ring vaccination. An infection that is impossible in the state throws an error and leaves the state unchanged. Examples are an infection by an infector who is not yet infectious and an infection of a protected person.
+To continue with the infections themselves, pass a vector of named tuples `(id, time, infector)` instead of the counts. They are applied in order of time, with the interventions due in between. The levels and hazards are returned in the same way, under a single group `:all` unless `group` is given. On a mass-action model with an intervention that reads contacts, such as contact tracing or ring vaccination, an infection cannot be given at a time after a contact of the same pair that was drawn before the pause. Give it at or before the time of that contact. An infection that is impossible in the state throws an error and leaves the state unchanged. Examples are an infection by an infector who is not yet infectious and an infection of a protected person.
 
 ```julia
 state = simulate(model; n_initial = 3, max_time = 4.0)
@@ -552,9 +549,7 @@ The method is the pairwise survival likelihood of [Kenah
 models](households.md) also use. Each person is at risk from each of their
 contacts for as long as that contact is infectious. For each case, the
 likelihood counts the combined risk from all their contacts who were
-infectious at the time they were infected. The simulation and the likelihood
-describe the same model, and fitting a simulated outbreak should recover the
-values it was simulated with.
+infectious at the time they were infected.
 
 [`infections`](@ref) extracts these data from a simulated outbreak,
 and [`pairwise_surv_loglik`](@ref) evaluates the log-likelihood of a given

@@ -18,7 +18,8 @@ days throughout.
 # Keywords
 - `n_initial`: number of index cases (default 1). `0` starts with no index case.
 - `max_cases`, `max_generations`, `max_time` (days): stop the run once any of
-  these is reached. Set one to `nothing` to remove that limit. The run always
+  these is reached. Set one to `nothing` to remove that limit (`NoCases()` also
+  removes the case cap). The run always
   stops when transmission dies out. Every model settles cases in order of
   infection time, so a run stops at exactly `max_cases` cases (or with the
   index cases, if there are more of them), leaves out any infection after
@@ -105,7 +106,7 @@ function simulate(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -317,7 +318,7 @@ function _simulate_each(
         n_initial::Union{Int, Nothing} = nothing,
         initial_cases::Union{AbstractVector{<:Integer}, Nothing} = nothing,
         index_types::Union{AbstractVector{<:Integer}, Distribution, Nothing} = nothing,
-        max_cases::Union{Int, Nothing, Missing} = missing,
+        max_cases::Union{Int, Nothing, NoCases, Missing} = missing,
         max_generations::Union{Int, Nothing, Missing} = missing,
         max_time::Union{Real, Nothing} = nothing,
         stopping_rules::Union{Vector{<:AbstractStoppingRule}, Nothing} = nothing,
@@ -382,7 +383,7 @@ end
 # Separate from the `nthreads() > 1` check so that it can be tested on a single
 # thread.
 function _simulate_n_threaded(run, ::Type{T}, n::Int, rng) where {T}
-    seeds = [rand(rng, UInt64) for _ in 1:n]
+    seeds = [_replicate_seed(rng, i) for i in 1:n]
     results = Vector{T}(undef, n)
     # Outbreak sizes are heavy-tailed. An even split of `1:n` would leave
     # threads idle while one works through the large outbreaks. Each task
@@ -394,7 +395,7 @@ function _simulate_n_threaded(run, ::Type{T}, n::Int, rng) where {T}
             while true
                 i = Threads.atomic_add!(next_index, 1)
                 i > n && break
-                results[i] = run(Random.Xoshiro(seeds[i]))
+                results[i] = run(_seeded_replicate(rng, seeds[i]))
             end
         end
     end
@@ -440,11 +441,17 @@ end
 # and `generation_bound` alone.
 _poll_rules(sim_opts) = filter(!honoured_without_should_stop, sim_opts.stopping_rules)
 
+function _n_runs(n_runs, n_sim, caller)
+    n_sim === nothing && return n_runs
+    Base.depwarn("`n_sim` is deprecated, use `n_runs`.", caller; force = true)
+    return n_sim
+end
+
 # `missing` becomes the package default on a model that honours the defaults and
 # no cap on one that does not; an explicit value is kept.
 function _resolve_caps(model, max_cases, max_generations)
     honours = honours_termination_controls(model)
-    default(x, d) = x === missing ? (honours ? d : nothing) : x
+    default(x, d) = x === missing ? (honours ? d : nothing) : x isa NoCases ? nothing : x
     return default(max_cases, _DEFAULT_MAX_CASES),
         default(max_generations, _DEFAULT_MAX_GENERATIONS)
 end
@@ -601,8 +608,8 @@ _is_builtin_tracer(iv) = false
 # Offer `case`'s own infector to interventions tracing backward, as the sole
 # contact in `trace_contacts!`'s usual four-argument form. An index case or a
 # community introduction has no infector to offer. The race calls it once a
-# case is settled. It returns the infector when tracing has just isolated it,
-# and `nothing` otherwise.
+# case is settled. It returns the infector when tracing has just isolated it or
+# moved its isolation earlier, and `nothing` otherwise.
 function _trace_source!(
         state::SimulationState, case, interventions,
         tracing_source = any(traces_source, interventions)
@@ -612,6 +619,7 @@ function _trace_source!(
     infector = individuals(state)[case.parent_id]
     contacts = (infector,)
     was_isolated = is_isolated(infector)
+    isolated_from = _recorded_isolation_time(infector)
     removed = false
     _each(interventions) do intervention
         if traces_source(intervention)
@@ -624,9 +632,15 @@ function _trace_source!(
         end
         return nothing
     end
-    # The infector was settled, and its forward tracing decided, before this
-    # removal. The caller traces forward from it again.
-    return !was_isolated && removed ? infector : nothing
+    # The infector settled before `case` was infected, so its interventions
+    # were resolved without this trace.
+    _each(interventions) do intervention
+        on_late_trace!(intervention, infector, state)
+        return nothing
+    end
+    # `FlagOnly` moves an isolation without removing, so compare the times.
+    moved = _recorded_isolation_time(infector) < isolated_from
+    return moved || (!was_isolated && removed) ? infector : nothing
 end
 
 """
@@ -1500,18 +1514,29 @@ function _risk_blocks(source, parent, contact, state, transmission_time)
     return _risks_block(risks, parent, contact, state, transmission_time)
 end
 
+# Where a risk's time or probability is drawn from. A number draws nothing,
+# and asks for no stream of its own.
+_risk_stream(::Real, rng, pair, purpose) = rng
+_risk_stream(value, rng, pair, purpose) = stream(rng, pair, purpose)
+
 # A call per kind of answer `competing_risk` gives, so a source that answers
-# with one of a few types has each loop compiled for its own type.
+# with one of a few types has each loop compiled for its own type. A stream's
+# purpose does not name the source: two scenarios that differ in the type of a
+# source, or in a wrapper around it, then draw the same values for a pair.
 function _risks_block(risks, parent, contact, state, transmission_time)
     rng = state.rng
+    pair = (parent.id, contact.id)
     for (i, risk) in enumerate(risks)
-        event_t = _sample_time(risk.event_time, rng, parent, contact, state)
+        event_rng = _risk_stream(risk.event_time, rng, pair, (:risk_event, i))
+        event_t = _sample_time(risk.event_time, event_rng, parent, contact, state)
         _constant_threshold(rng, event_t, 0.0, parent)
         event_t > transmission_time && continue
-        release_t = _sample_time(risk.release_time, rng, parent, contact, state)
+        release_rng = _risk_stream(risk.release_time, rng, pair, (:risk_release, i))
+        release_t = _sample_time(risk.release_time, release_rng, parent, contact, state)
         _constant_threshold(rng, release_t, Inf, parent)
         transmission_time < release_t || continue
-        prob = sample_value(risk.block_probability, rng, parent, contact, state)
+        prob_rng = _risk_stream(risk.block_probability, rng, pair, (:risk_probability, i))
+        prob = sample_value(risk.block_probability, prob_rng, parent, contact, state)
         prob <= 0.0 && continue
         prob >= 1.0 && return true
         # Drawn from `Bernoulli(prob)` rather than compared against a raw
@@ -1519,7 +1544,7 @@ function _risks_block(risks, parent, contact, state, transmission_time)
         # recognises as a distribution parameter (see docs/src/tutorials/
         # inference.md, "Gradients of simulated outcomes") instead of only a
         # `Float64` threshold.
-        _draw_decision(stream(rng, (parent.id, contact.id), (:block, i)), prob) &&
+        _draw_decision(stream(rng, pair, (:block, i)), prob) &&
             return true
     end
     return false

@@ -853,8 +853,8 @@ function _reset_traced!(ind::Individual, owner::Symbol)
 end
 
 function initialise_individual!(::_Tracing, individual, state)
-    individual.state[:traced] = false
-    individual.state[:quarantined] = false
+    get!(individual.state, :traced, false)
+    get!(individual.state, :quarantined, false)
     return nothing
 end
 
@@ -927,21 +927,19 @@ function _trace_pair!(
         remaining = get(infector.state, :_ring_remaining, 0)::Int - 1
         # The case that started the running walk, set by `_walk_ring!` on a
         # member it passes through; the root of the walk is its origin.
-        origin = get(infector.state, :_walk_origin, infector.id)::Int
+        origin = walk_origin(infector)
         _trace_attempt!(ct, state, infector, ind, rng, base, remaining, not_before, actions, origin)
     end
     if is_infected(infector) && is_eligible(ct.eligibility, infector, ind, state) &&
             !is_ring_hop(infector)
-        # Each tracer offers a contact tracing once. The race walks the
-        # contacts of an infector again when tracing back isolates it, to reach
-        # those it was not yet eligible to trace. A contact already offered
-        # must not get a second draw, because that would raise the tracing
-        # probability above the given one. Stacked tracers each keep their
-        # own offers.
-        offered = get!(() -> Set{Tuple{UInt, Int}}(), infector.state, :_trace_offered)::Set{Tuple{UInt, Int}}
-        if (objectid(ct), ind.id) ∉ offered
-            push!(offered, (objectid(ct), ind.id))
-            base = trigger_time(ct.eligibility, infector, ind, state)
+        # A contact is offered again only when the trace would start earlier
+        # than the one offered before.
+        offered = get!(() -> Dict{Tuple{UInt, Int}, Real}(), infector.state, :_trace_offered)::Dict{Tuple{UInt, Int}, Real}
+        base = trigger_time(ct.eligibility, infector, ind, state)
+        key = (objectid(ct), ind.id)
+        previous = get(offered, key, nothing)
+        if previous === nothing || base < previous
+            offered[key] = base
             _trace_attempt!(ct, state, infector, ind, rng, base, ct.depth - 1, not_before, actions, infector.id)
         end
     end
@@ -960,7 +958,9 @@ function _trace_attempt!(
     )
     trace_rng = stream(rng, (infector.id, ind.id), :traced)
     iszero(traces(ct.trace_rate, infector, ind, state, trace_rng)) && return nothing
-    trace_delay = _sample_time(ct.delay, rng, infector)
+    trace_delay = _sample_time(
+        ct.delay, stream(rng, (infector.id, ind.id), :trace_delay), infector
+    )
     # A contact cannot be sought before it exists, such as a funeral contact
     # before the funeral, so the delay runs from whichever comes later.
     trace_time = max(base, not_before) + trace_delay
@@ -974,14 +974,17 @@ function _trace_attempt!(
     _record_trace_time!(ind, trace_time, :contact)
     ind.state[:traced] = true
     if isfinite(trace_time)
-        push!(actions, _trace_action(ct, ind, trace_time))
+        push!(actions, _trace_action(ct, ind, trace_time, infector.id))
     else
         # A trace with no arrival time (`Inf`) follows nobody up, so it is
         # applied directly rather than queued: `InterventionAction` admission
         # always skips a non-finite time (see `admit_actions!`), and this
         # contact is traced, not scheduled or rationed, as `Quarantine`'s own
         # docstring says.
-        _apply_trace!(ct.action, ind, state, trace_time, rng, :contact)
+        _apply_trace!(
+            ct.action, ind, state, trace_time,
+            stream(rng, (infector.id, ind.id), (:trace_action, :contact)), :contact
+        )
     end
 
     # Record how far the ring can still grow from this contact, so a
@@ -999,9 +1002,12 @@ end
 # The `InterventionAction` that follows up `ind` at `trace_time`, exactly as
 # `apply_trace!` always has, so `Scheduled` and `CapacityConstrained` can
 # admit it the same way they admit a dose.
-function _trace_action(t::_Tracing, ind, trace_time)
+function _trace_action(t::_Tracing, ind, trace_time, tracer_id)
     owner = _tracer_owner(t)
-    effect! = (person, at, state) -> _apply_trace!(t.action, person, state, at, state.rng, owner)
+    effect! = (person, at, state) -> _apply_trace!(
+        t.action, person, state, at,
+        stream(state.rng, (tracer_id, person.id), (:trace_action, owner)), owner
+    )
     return InterventionAction(ind, trace_time, effect!)
 end
 
@@ -1171,7 +1177,7 @@ function keep_active(ct::ContactTracing, state, targets, is_new)
     for t in targets
         is_traced(t) || continue
         get(t.state, :_ring_remaining, 0)::Int > 0 || continue
-        get(t.state, :_walk_hops, 0)::Int < ct.depth || continue
+        walk_hops(t) < ct.depth || continue
         push!(ids, t.id)
     end
     return ids
@@ -1209,7 +1215,7 @@ the continuous-time household and network processes and the mass-action pools.
 On those, an infector's contacts already proposed but not yet resolved are
 checked against every intervention's [`competing_risk`](@ref) as each is
 reached. An infector isolated this way is offered to [`ContactTracing`](@ref)
-again, because its isolation began after it settled. Under [`OnIsolation`](@ref)
+again, because its isolation began, or moved earlier, after it settled. Under [`OnIsolation`](@ref)
 its other contacts are then traced forward from the time it is quarantined, as
 for a case that isolated through testing.
 
@@ -1300,7 +1306,9 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         is_eligible(st.eligibility, case, source, state) || continue
         trace_rng = stream(rng, (case.id, source.id), :traced)
         iszero(traces(st.trace_rate, case, source, state, trace_rng)) && continue
-        trace_delay = _sample_time(st.delay, rng, case)
+        trace_delay = _sample_time(
+            st.delay, stream(rng, (case.id, source.id), :trace_delay), case
+        )
         base = trigger_time(st.eligibility, case, source, state)
         nb = not_before === nothing ? -Inf : not_before[i]
         trace_time = max(base, nb) + trace_delay
@@ -1309,9 +1317,12 @@ function trace_contacts!(st::SourceTracing, state, case, contacts, not_before = 
         # `duration` function, can see it.
         _record_trace_time!(source, trace_time, :source)
         if isfinite(trace_time)
-            push!(actions, _trace_action(st, source, trace_time))
+            push!(actions, _trace_action(st, source, trace_time, case.id))
         else
-            _apply_trace!(st.action, source, state, trace_time, rng, :source)
+            _apply_trace!(
+                st.action, source, state, trace_time,
+                stream(rng, (case.id, source.id), (:trace_action, :source)), :source
+            )
         end
         # The reverse of `ContactTracing`'s `:traced_by`: `source` was found
         # through `case`, a later-infected node, so it is kept under its own

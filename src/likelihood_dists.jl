@@ -12,12 +12,12 @@
 # prior or posterior predictive check draws from what the likelihood
 # evaluates rather than from the unobserved simulation. Each stored keyword
 # is forwarded only to the callee that accepts it: `rand` forwards only what
-# `simulate` takes, dropping a likelihood-only keyword such as `n_sim`;
+# `simulate` takes, dropping a likelihood-only keyword such as `n_runs`;
 # `logpdf` forwards only what the `loglikelihood` backend takes, dropping a
 # `rand`-only keyword such as `condition` or `max_attempts`.
 
 # Keywords a stored `kwargs` may carry for the simulation-based `logpdf`
-# fallback (such as `n_sim`) but that `simulate` itself does not accept.
+# fallback (such as `n_runs`) but that `simulate` itself does not accept.
 _simulate_kwargs(kwargs::NamedTuple, accepted) =
     NamedTuple(k => v for (k, v) in pairs(kwargs) if k in accepted)
 
@@ -39,14 +39,14 @@ const _SIMULATE_BATCH_KWARGS = (
 # forwarding a wrapper's stored kwargs to `logpdf` — otherwise the very
 # keyword that makes `rand` work makes `logpdf` throw a `MethodError`.
 const _CHAIN_SIZE_LOGLIK_KWARGS = (
-    :max_cases, :max_generations, :max_time, :stopping_rules, :n_sim, :rng,
+    :max_cases, :max_generations, :max_time, :stopping_rules, :n_runs, :n_sim, :rng,
 )
 const _CHAIN_LENGTH_LOGLIK_KWARGS = (
-    :n_initial, :max_cases, :max_generations, :max_time, :stopping_rules, :n_sim, :rng,
+    :n_initial, :max_cases, :max_generations, :max_time, :stopping_rules, :n_runs, :n_sim, :rng,
 )
 
 # Every keyword `rand` or `logpdf` accepts for each wrapper, so a misspelt
-# keyword (e.g. `n_sims` for `n_sim`) is caught at construction instead of
+# keyword (e.g. `n_sims` for `n_runs`) is caught at construction instead of
 # being silently dropped by each side's own filtering.
 const _CHAIN_SIZE_KWARGS = union(_SIMULATE_ONCE_KWARGS, _CHAIN_SIZE_LOGLIK_KWARGS)
 const _CHAIN_LENGTH_KWARGS = union(_SIMULATE_BATCH_KWARGS, _CHAIN_LENGTH_LOGLIK_KWARGS)
@@ -268,7 +268,7 @@ arguments:
   parameters, so inside a fit compute it from them at each evaluation. When
   simulating, the mixture is taken against the simulated clusters' empirical
   P(X ≥ x) rather than an analytical tail.
-- `n_sim`, …: forwarded to the underlying simulation-based `loglikelihood`
+- `n_runs`, …: forwarded to the underlying simulation-based `loglikelihood`
   when the analytical fast path does not apply.
 - `max_cases`, `max_generations`, `max_time`, `stopping_rules`: a model with
   interventions that is given any of these is simulated. A run stopped at a
@@ -309,7 +309,7 @@ chain-length data, for example in Turing.jl:
 end
 ```
 
-Keywords `n_sim`, `n_initial`, `max_cases`, `max_generations`, `max_time`,
+Keywords `n_runs`, `n_initial`, `max_cases`, `max_generations`, `max_time`,
 `stopping_rules` and `rng` control the simulation used when no exact formula
 exists. Interventions come from the model; add them with a
 [`ModelSpec`](@ref). See [`ChainLengths`](@ref) for the length convention.

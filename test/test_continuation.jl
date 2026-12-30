@@ -539,6 +539,13 @@ end
     end
 end
 
+# Mutable, so a deep copy of it is a different object.
+mutable struct CountingProbe <: EpiBranch.AbstractIntervention
+    seen::Int
+end
+EpiBranch.needs_contacts(::CountingProbe) = false
+EpiBranch.initialise_individual!(p::CountingProbe, individual, state) = (p.seen += 1; nothing)
+
 @testset "copy(state)" begin
     model = ModelSpec(
         HomogeneousProcess(transmission_rate = 0.4, population_size = 2000);
@@ -586,6 +593,35 @@ end
         # as continuing its deepcopy.
         simulate(model, state; max_time = 30.0)
         @test same(state, deep)
+    end
+
+    @testset "a copied continuation shares its interventions and copies its buffers" begin
+        # A plain deep copy would duplicate the probe and the mixture kernel.
+        adjacency = [[mod1(i - 1, 300), mod1(i + 1, 300)] for i in 1:300]
+        probe = CountingProbe(0)
+        probed = ModelSpec(
+            NetworkProcess(
+                adjacency, MixtureModel([Exponential(5.0), Exponential(2.0)], [0.5, 0.5]);
+                until = (:recovered,)
+            );
+            progression = [
+                Transition(:infectious; from = :infection, delay = Gamma(2, 3)),
+                Transition(:recovered; from = :infectious, delay = Gamma(2, 6), terminal = true),
+            ],
+            interventions = [probe]
+        )
+        state = simulate(probed; n_initial = 2, max_time = 10.0, rng = StableRNG(3))
+        c = state.continuation
+        @test deepcopy(c.interventions)[1] !== probe
+        @test deepcopy(c.transmission) !== c.transmission
+        d = deepcopy(c)
+        @test d.interventions[1] === probe
+        @test d.transmission === c.transmission
+        @test d.buffers !== c.buffers
+        for name in (:best, :processed, :represents, :head, :openings, :proposals, :pending_actions)
+            @test getfield(d.buffers, name) !== getfield(c.buffers, name)
+            @test isequal(getfield(d.buffers, name), getfield(c.buffers, name))
+        end
     end
 
     @testset "a copy of a network run shares the contact network" begin
@@ -834,5 +870,26 @@ end
         ]
         @test mean(unchanged) > 1.5 * mean(single)
         @test abs(mean(paused) - mean(single)) < 0.2 * mean(single)
+    end
+end
+
+@testset "Continuing with a rebuilt tracer keeps earlier traces" begin
+    build() = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.0),
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+        interventions = [
+            ContactTracing(
+                OnSymptomOnset(), 0.6, DiscreteNonParametric([0.1, 0.3], [0.5, 0.5]), FlagOnly()
+            ),
+        ]
+    )
+    for next_model in (identity, model -> build())
+        model = build()
+        state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+        simulate(next_model(model), state; max_time = 1.1)
+        timed = filter(i -> isfinite(get(i.state, :trace_time, Inf)), individuals(state))
+        @test !isempty(timed)
+        @test all(is_traced, timed)
     end
 end

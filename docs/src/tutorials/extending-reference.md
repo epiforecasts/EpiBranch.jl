@@ -61,6 +61,8 @@ underscore are internal.
 | `:_removal_entries` | `Vector{Tuple{Int,Symbol,Float64,Float64,Bool,Bool}}` | — | `record_removal!`, `set_isolated!` | Internal. Every stretch ever recorded, as `(handle, key, start, release, isolation_span, unrecorded)`. Each key's merged `removal_stretches` cache is rebuilt from it on a `revise_removal!`/`withdraw_removal!` call; `isolation_span` entries (`set_isolated!`'s) are also folded to recompute `:isolation_time`, `:isolation_release_time` and `:_isolation_unrecorded` |
 | `:_isolation_unrecorded` | `Bool` | `false` | `Isolation`, `ContactTracing`/`SourceTracing` | `resolve_individual!` / `apply_trace!`; internal. The isolation removes the case from transmission without counting as a detection |
 | `:_isolation_handle` | `Int` | — | `Isolation` | `resolve_individual!`; internal. The handle of `Isolation`'s own entry, so `reset!` can withdraw exactly it |
+| `:_isolation_flags_weighed` | `Int` | `0` | `Isolation` | `resolve_individual!` / `on_late_trace!`; internal. The number of the person's flags `Isolation` has weighed. A late trace acts only on flags it has not read |
+| `:_isolation_refused` | `Vector{Tuple{Real, Real}}` | none | `Isolation` | `resolve_individual!` / `on_late_trace!`; internal. The spans of days, from the first up to but not including the second, for which a `Scheduled`, `CapacityConstrained` or `HeldCapacity` refused an isolation. A flag inside a span is not proposed again |
 | `:_quarantine_removal_handles` | `Vector{Int}` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The handles of every entry a quarantine has recorded, so a reset of the shared bookkeeping can withdraw each one. The `reset!` of a tracer withdraws only the entries listed under its own handles key |
 | `:_quarantine_start` | `Float64` | — | `ContactTracing`/`SourceTracing`'s `Quarantine` | `apply_trace!`; internal. The start of the earliest quarantine entry still standing, which is the day a capacity is charged on |
 | `:_trace_offered` | `Set{Tuple{UInt,Int}}` | — | `ContactTracing` | `trace_contacts!`; internal. The `(tracer, contact)` pairs already offered forward tracing. A later walk of the same contacts skips them and draws no new random numbers for them |
@@ -79,9 +81,9 @@ underscore are internal.
 | `:_source_trace_handles` | `Vector{Int}` | — | `SourceTracing` | `reset!`; internal. The handles of the removal entries that `SourceTracing` created when tracing |
 | `:_ring_remaining` | `Int` | `0` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
 | `:_ring_propagated` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | `trace_contacts!`; internal |
-| `:_ring_hop` | `Bool` | `false` | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk; read through `is_ring_hop`. Marks an already-settled case the walk passes through. It is traced from as a ring member only and is not reseeded |
-| `:_walk_origin` | `Int` | — | `ContactTracing` (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk, together with `:_ring_hop`; internal. Holds the id of the case whose walk is running, so that a contact traced through a hopped member takes that case as its `:trace_origin`. A `trace_contacts!` method outside the package can read it with `get(state, :_walk_origin, id)` |
-| `:_walk_hops` | `Int` | `0` | The ring walk (`depth > 1`) | `keep_active` for `ContactTracing`; internal. Set on each member offered to `keep_active` and removed immediately afterwards. It holds the number of hops from the case, and the walk continues from a member only while this is below `depth`. A `keep_active` method outside the package that bounds its own ring can read it with `get(state, :_walk_hops, 0)` |
+| `:_ring_hop` | `Bool` | `false` | The ring walk (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk; read through `is_ring_hop`. Marks an already-settled case the walk passes through. It is traced from as a ring member only and is not reseeded |
+| `:_walk_origin` | `Int` | — | The ring walk (`depth > 1`) | Set and cleared around each `trace_contacts!` call in the ring walk, together with `:_ring_hop`; read through `walk_origin`. Holds the id of the case whose walk is running. `walk_origin` gives `id` outside the walk |
+| `:_walk_hops` | `Int` | `0` | The ring walk (`depth > 1`) | `keep_active` for `ContactTracing`; read through `walk_hops`. Set on each member offered to `keep_active` and removed immediately afterwards. It holds the number of hops from the case, and the walk continues from a member only while this is below `depth`. `walk_hops` gives `0` outside the walk |
 | `:traced_by` | `Int` | — | `ContactTracing` | `trace_contacts!` |
 | `:trace_origin` | `Int` | — | `ContactTracing` | `trace_contacts!`; the case whose detection started the walk that reached the person |
 | `:tracers` | `Vector{Int}` | — | `ContactTracing` | `trace_contacts!`, `compute_trace_level!`; every case whose trace reached the person |
@@ -608,8 +610,8 @@ Leaving it out is unsafe where a pair's contact interval allows unboundedly
 many contacts within the window, as a truncated generation interval does: one
 part that has not declared it stops the simulation reading any release for
 that pair, and a model that ran without this intervention then stops with an
-error with it. Under an unbounded contact interval leaving it out changes
-nothing, so the failure appears only on the models where it matters most.
+error with it. Under an unbounded contact interval, leaving it out changes
+nothing.
 
 A removal that sometimes never lets its person back should also define
 [`infectious_removal_time`](@ref EpiBranch.infectious_removal_time), returning
@@ -766,8 +768,8 @@ happen. Read that way, a transition with probability one would give `-Inf`, so
 it is instead treated as censored at the abort: the probability that it would
 have happened no earlier than the abort,
 `log1p(-p * cdf(delay, aborted - anchor))`, or `logccdf` when `p` is 1. This
-matters most for a transition timed from before onset, since an infection
-ended early has no onset to time from.
+applies in particular to a transition timed from before onset, since an
+infection ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after
@@ -893,8 +895,8 @@ proposal must not record anything; only an admitted action may.
 second callable for that, run once, at admission, on whichever clock
 admission falls on, for bookkeeping a later proposal needs straight away
 rather than waiting until a deferred `effect!` finally runs. Ring and group
-vaccination use it: `claim!` records the dose, exactly as it always has; a
-later trigger then finds an existing one to revise.
+vaccination use it: `claim!` records the dose, and a later trigger then finds
+an existing one to revise.
 
 `Scheduled` checks the proposed action time before delivery. A condition
 function sees that time as `state.max_infection_time`, with the current case
@@ -1027,9 +1029,8 @@ the same way: a contact's trace can be found earlier from a second infector
 whose own isolation came first, so its dose moves to the earliest trace
 found rather than staying at the first.
 
-This moving earlier is itself a method rather than a rule written into the
-intervention. `EpiBranch.may_revise(iv, prior_trigger, new_trigger)` says
-whether a dose already admitted under `prior_trigger` may move to
+`EpiBranch.may_revise(iv, prior_trigger, new_trigger)` decides
+whether a dose already admitted under `prior_trigger` may move earlier to
 `new_trigger`. The default is `false` (an admitted dose keeps its date), and
 group and ring vaccination define it to allow a genuine improvement. An
 intervention of your own wanting the same behaviour defines this method for
@@ -1041,11 +1042,12 @@ first dose and moves an existing one. The move follows
 `EpiBranch.may_move_dose(v, recorded_time, new_time)`, which is `true` by
 default, so the dose goes to the new date whether earlier or later. Group and
 ring vaccination define it to move a dose only earlier.
-`EpiBranch.is_settled(state, ind)` says whether a person's fate is already
-fixed: `true` once a continuous-time model has finished its own round of
-proposals for `ind`, so nothing later can move it, and `false` for a person
-whose infection is not yet final (and for the case being made final, during
-its own round).
+`EpiBranch.is_settled(state, ind)` says whether a person's infection is final
+for this run: `true` once a continuous-time model has finished its own round of
+proposals for `ind`, and `false` for a person whose infection is not yet final
+(and for the case being made final, during its own round). A trace that reaches
+a settled person later is passed on through `EpiBranch.on_late_trace!`, which
+can still move what an intervention did to them.
 
 ## Rules as types with parameters
 
