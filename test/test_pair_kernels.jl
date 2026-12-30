@@ -1155,7 +1155,7 @@ end
         Exponential(1.0), Smooth(narrow; resolution = 0.01, bound = 100.0), 0.0
     )
     @test invlogccdf(bounded, -total) ≈ 30.0 rtol = 1.0e-3
-    # A bound over an unending window ends the search once the calendar has decayed to zero.
+    # With a bound and an unending window, the search ends once the calendar has decayed to zero.
     decaying = EpiBranch._CalendarScaledKernel(
         Exponential(1.0), Smooth(t -> exp(-t); bound = 1.0), 0.0
     )
