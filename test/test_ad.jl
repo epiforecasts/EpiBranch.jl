@@ -829,11 +829,11 @@ if VERSION >= v"1.11"
     end
 end
 
-# Enzyme forward mode gives a wrong gradient for non-constant globals, so these are `const`.
-const ENZYME_FWD_CP = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2)
-const ENZYME_FWD_DURATION = Inf
+# Deliberately non-constant globals: Enzyme forward mode handles them from 0.13.239.
+ENZYME_FWD_CP = clinical_presentation(incubation_period = 3.0, prob_asymptomatic = 0.2)
+ENZYME_FWD_DURATION = Inf
 if VERSION >= v"1.11"
-    @testset "AD (Enzyme forward mode, isolation with const globals)" begin
+    @testset "AD (Enzyme forward mode, isolation with non-constant globals)" begin
         function f(x)
             model = BranchingProcess(Poisson(x[1]), Gamma(2.0, 2.5))
             isolation = Isolation(delay = x[2], duration = ENZYME_FWD_DURATION)
