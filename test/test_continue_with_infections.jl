@@ -512,6 +512,36 @@ end
         end
     end
 
+    @testset "source tracing is accepted, with or without a capacity" begin
+        source = SourceTracing(TraceEveryone(), 1.0, Dirac(0.1), Quarantine(duration = Inf))
+        for tracing in (
+                source, CapacityConstrained(source; budget_per_period = 2, period = 1.0),
+                HeldCapacity(source; capacity = 3),
+            )
+            sourced = ModelSpec(
+                HomogeneousProcess(transmission_rate = 0.5, population_size = 40);
+                attributes = clinical_presentation(incubation_period = 0.0),
+                progression = recover(6.0), interventions = [tracing]
+            )
+            traced = 0
+            for seed in 1:20
+                state = simulate(
+                    sourced; n_initial = 3, max_time = 0.9, rng = StableRNG(hash(seed))
+                )
+                before = state.cumulative_cases
+                continue_with_infections!(
+                    sourced, state, Dict(:all => 2); max_time = 2.0, group = Returns(:all)
+                )
+                @test state.cumulative_cases == before + 2
+                people = individuals(state)
+                infectors = Set(ind.parent_id for ind in people if is_infected(ind))
+                @test all(ind -> !is_traced(ind) || ind.id in infectors, people)
+                traced += count(is_traced, people)
+            end
+            @test traced > 0
+        end
+    end
+
     @testset "tracing under mass action continues with simulate" begin
         infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
         function from_infector(state, ids)
