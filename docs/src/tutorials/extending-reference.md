@@ -54,8 +54,8 @@ happen. Read that way, a transition with probability one would give `-Inf`, so
 it is instead treated as censored at the abort: the probability that it would
 have happened no earlier than the abort,
 `log1p(-p * cdf(delay, aborted - anchor))`, or `logccdf` when `p` is 1. This
-matters most for a transition timed from before onset, since an infection
-ended early has no onset to time from.
+applies in particular to a transition timed from before onset, since an
+infection ended early has no onset to time from.
 
 A transition that does not end the case is cut off by the case's outcome in the
 same way: [`EpiBranch.censor_after_outcome!`](@ref) undoes an event drawn after

@@ -275,7 +275,10 @@ PairKernel((ctx, source, target) ->
 The rate at which one person infects another is the contact-interval
 distribution's hazard at the time since the infector became infectious, times
 the schedule's value on that calendar day. For a step schedule such as `Steps`
-both simulation and the likelihood compute this exactly.
+both simulation and the likelihood compute this exactly. A callable is
+integrated numerically in pieces of at most a day. It finds a peak down to a
+fraction of a day within the first thousand days. Give a calendar that jumps as
+a `Steps` rather than a function.
 
 !!! warning "Records must keep their history"
     The callback must describe a hazard that only changes forwards in time:
@@ -849,6 +852,14 @@ end
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
 
+# Up to this many days the hazard is integrated in one-day pieces. These find
+# a peak down to a fraction of a day and cost about a millisecond per thousand
+# days. Beyond it the pieces double, because a hazard that never ends would
+# otherwise keep the bracket of the inverter growing a day at a time for ever.
+# A peak much shorter than a doubled piece can be missed there. Give a
+# calendar that jumps late as a `Steps`.
+const _DAILY_PIECES = 1000.0
+
 # Integrate `rate` over `[lo, hi]` by quadrature.
 _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 
@@ -856,9 +867,7 @@ _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 # holding a dual parameter (an `onset` or `upper` being fitted) enters as part
 # of the integrand, where its boundary term is kept, rather than as an
 # endpoint, which quadrature does not take. The interior breakpoints are the
-# doublings the inverter's bracket walks: a hazard active for a short stretch
-# at the start of a long range is otherwise missed by the first pass over the
-# whole range, every node of which reads zero.
+# pieces that the inverter bracket walks.
 # The segments are walked one by one rather than handed to quadgk as
 # breakpoints, which would splat a vector of runtime length and lose the
 # return type on every cumulative-hazard read.
@@ -869,7 +878,7 @@ function _hazard_integral_from(rate, lo, hi)
     total = _hazard_integral(g, 0.0, min(1.0, 1.0 / wp))
     reach = 1.0
     while reach < wp
-        nxt = 2reach + 1
+        nxt = reach < _DAILY_PIECES ? reach + 1 : 2reach + 1
         # What is already summed sets an absolute scale for a tail segment,
         # as one quadrature over the whole range would have it: a segment
         # holding a negligible share of a decaying hazard is not refined on
@@ -919,7 +928,7 @@ function _implicit_hazard_step(rate, t, t_acc, target)
     return t + (target - t_acc) / r
 end
 
-# Grow a bracket `[start, hi]` from `start` by doubling its width until the
+# Grow a bracket `[start, hi]` from `start` a day at a time until the
 # integral of `rate` reaches `target` or `hi` meets `upper`, then bisect the
 # last interval. `boundary_is_certain` says what the cumulative hazard is once
 # `hi` reaches `upper` short of `target`: `true` when survival has certainly
@@ -952,7 +961,7 @@ function _invert_hazard(
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc
         lo, acc = hi, hi_acc
-        width *= 2
+        lo - start >= _DAILY_PIECES && (width *= 2)
     end
     return
 end

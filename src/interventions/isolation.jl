@@ -517,22 +517,6 @@ function _read_test_positive!(s::AtTestTime, iso, individual, state)
 end
 function resolve_individual!(iso::Isolation, individual, state)
     _read_test_positive!(iso.test_sensitivity, iso, individual, state)
-    # An isolation already standing on the individual is a quarantine written by
-    # `ContactTracing`: a case's contacts are traced when the *infector* is
-    # settled, which is before the contact itself resolves. Self-isolation from
-    # onset applies on top of it regardless of which started first: `_isolate!`
-    # below records its own entry either way, read back merged with the
-    # quarantine's where they overlap and apart from it where they do not. That
-    # way a quarantine that ends, or never covered anything, before onset still
-    # gets the case isolated.
-    if _isolation_in_force(individual)
-        is_test_positive(individual) || return nothing
-        self_t = _self_isolation_time(iso, individual, state)
-        isfinite(self_t) || return nothing
-        _propose_isolation!(iso, individual, state, self_t)
-        return nothing
-    end
-
     # Three isolation pathways, each independent:
     #   - test_isolation_time:  trigger time + delay, occurs iff test_positive
     #   - traced_isolation_time: set by the FlagOnly action of ContactTracing
@@ -577,14 +561,14 @@ function (c::_IsolateClaim)(individual, time, state)
     return nothing
 end
 
-# Add to `times` the days the unread flags ask for isolation, from `not_before`.
+# Append to `times` the isolation days requested by the unread flags, none before `not_before`.
 function _add_flag_times!(times, individual, onset, not_before, weighed)
     flags = _isolation_flags(individual)
     flags === nothing && return times
     for (time, until, delay) in view(flags, (weighed + 1):length(flags))
         onset <= until || continue
         due = max(time, onset) + delay
-        due >= not_before && push!(times, due)
+        push!(times, max(due, not_before))
     end
     return times
 end
@@ -601,13 +585,11 @@ function on_late_trace!(iso::Isolation, individual::Individual{T}, state) where 
     onset = onset_time(individual)
     isnan(onset) && return nothing
     # Everything before the clock has been played out: the person's contacts
-    # up to it were made while they were not isolated.
+    # up to it were made while they were not isolated. A flag already past
+    # isolates at the clock.
     times = T[]
-    _add_flag_times!(times, individual, onset, state.max_infection_time, weighed)
+    _add_flag_times!(times, individual, onset, T(state.max_infection_time), weighed)
     _note_flags_weighed!(individual)
-    # As in `resolve_individual!`, a quarantine leaves only the isolation a
-    # positive test brings.
-    _quarantine_stands(individual) && return nothing
     current = intervention_time(iso, individual)
     filter!(time -> time < current && !_is_refused(individual, time), times)
     isempty(times) && return nothing
@@ -651,15 +633,6 @@ function _note_refused!(state, individual, time)
     spans = get!(() -> Tuple{Real, Real}[], individual.state, :_isolation_refused)
     push!(spans, span)
     return nothing
-end
-
-# Whether an isolation other than this intervention's own is on record for
-# `individual`, which is a quarantine written by tracing.
-function _quarantine_stands(individual)
-    entries = get(individual.state, :_removal_entries, nothing)
-    entries === nothing && return false
-    own = get(individual.state, :_isolation_handle, nothing)
-    return any(entry -> entry[5] && entry[1] != own, entries)
 end
 
 # The removal entry of the isolation this intervention set, if any.
