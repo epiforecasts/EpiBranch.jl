@@ -906,3 +906,24 @@ end
         @test abs(mean(paused) - mean(single)) < 0.2 * mean(single)
     end
 end
+
+@testset "Continuing with a rebuilt tracer keeps earlier traces" begin
+    build() = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.0),
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+        interventions = [
+            ContactTracing(
+                OnSymptomOnset(), 0.6, DiscreteNonParametric([0.1, 0.3], [0.5, 0.5]), FlagOnly()
+            ),
+        ]
+    )
+    for next_model in (identity, model -> build())
+        model = build()
+        state = simulate(model; n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+        simulate(next_model(model), state; max_time = 1.1)
+        timed = filter(i -> isfinite(get(i.state, :trace_time, Inf)), individuals(state))
+        @test !isempty(timed)
+        @test all(is_traced, timed)
+    end
+end

@@ -853,8 +853,8 @@ function _reset_traced!(ind::Individual, owner::Symbol)
 end
 
 function initialise_individual!(::_Tracing, individual, state)
-    individual.state[:traced] = false
-    individual.state[:quarantined] = false
+    get!(individual.state, :traced, false)
+    get!(individual.state, :quarantined, false)
     return nothing
 end
 
@@ -1274,6 +1274,8 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
+# The only contact it reads is the one with the infector, which every model records.
+needs_contacts(::SourceTracing) = false
 removes_source(st::SourceTracing) = removes_source(st.action)
 
 # Both write `intervention_time` for the isolation they set. They ask for a
