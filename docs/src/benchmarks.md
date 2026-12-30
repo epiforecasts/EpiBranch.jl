@@ -1,6 +1,6 @@
 # Benchmarks
 
-How much faster is EpiBranch.jl than the R packages it draws on? Speed matters when an analysis needs thousands of simulated outbreaks, for example to map the containment probability across values of R, k and tracing coverage, or to fit a model by repeated likelihood evaluation. This page compares timings for the same tasks in EpiBranch.jl and in R. The benchmark scripts are in [`benchmarks/`](https://github.com/epiforecasts/EpiBranch.jl/tree/main/benchmarks), so you can rerun them on your own computer.
+This page compares timings for the same tasks in EpiBranch.jl and in R. The benchmark scripts are in [`benchmarks/`](https://github.com/epiforecasts/EpiBranch.jl/tree/main/benchmarks), so you can rerun them on your own computer.
 
 These timings are indicative only. Both the R and Julia implementations are under active development, so numbers will change over time.
 

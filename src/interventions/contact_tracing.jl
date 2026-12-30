@@ -1277,6 +1277,8 @@ end
 # route instead (see `trace_contacts!`'s docstring).
 traces_contacts(::SourceTracing) = false
 traces_source(::SourceTracing) = true
+# The only contact it reads is the one with the infector, which every model records.
+needs_contacts(::SourceTracing) = false
 removes_source(st::SourceTracing) = removes_source(st.action)
 
 # Both write `intervention_time` for the isolation they set. They ask for a
