@@ -220,9 +220,6 @@ function _pending_pairs(
     return identity.(pairs)
 end
 
-_pending_pairs(process, route::_RecordedContacts, args...) =
-    _pending_pairs(process, route.route, args...)
-
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
     return (inf, st) -> inf == infector ? ((target, Dirac(time_from_open)),) : ()
 end
@@ -268,13 +265,14 @@ risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
-[`MixingProcess`](@ref)), and have no introductions. Interventions may propose
-actions, such as contact tracing and ring vaccination; those due up to each
-drawn infection are applied before the hazards are listed again, the rest at
-`max_time`. A draw fails if an action has protected its person. The next draw
-starts from the time of the failed one. The level is approximate because it
-counts the hazard of contacts with that person up to the failed draw. Any
-contact an intervention blocks must be blocked for good, through an infectious removal time or
+[`MixingProcess`](@ref)), and have no introductions. On a network, interventions
+may propose actions, such as contact tracing and ring vaccination; those due up
+to each drawn infection are applied before the hazards are listed again, the rest
+at `max_time`. A mass-action model with an intervention that reads contacts, as
+these two do, is refused with an `ArgumentError`. A draw fails if an action has
+protected its person. The next draw starts from the time of the failed one. The
+level is approximate because it counts the hazard of contacts with that person
+up to the failed draw. Any contact an intervention blocks must be blocked for good, through an infectious removal time or
 `EpiBranch.standing_block`. Other models, infections where none are due, more
 infections than people at risk and negative counts throw an error, leaving
 `state` unchanged. Afterwards `state` is paused at `max_time`.
@@ -296,8 +294,6 @@ named tuple `(; level, hazard, at_risk)` is returned, with the hazard of a group
 none of the given infections as well. An impossible infection (time outside the step, person
 already infected or protected, infector not infected, not infectious or without contact)
 throws an `ArgumentError` and leaves `state` unchanged.
-On a mass-action model they cannot be given this way with an intervention that reads
-contacts, such as contact tracing or ring vaccination.
 
 ```julia
 given = [(id = 12, time = 4.3, infector = 11), (id = 13, time = 4.7, infector = 12)]
@@ -320,6 +316,22 @@ function continue_with_infections!(
     return _continue_with!(model, state, infections, max_time, group)
 end
 
+# Under mass action a case's contacts are drawn and traced for its whole infectious window
+# when it settles, past the pause. A step replaces those contacts with its own infections,
+# which would leave traces of contacts that never happen.
+_refuse_contact_readers(route, ivs) = nothing
+_refuse_contact_readers(::_RecordedContacts, ivs) = _throw_contact_readers()
+_refuse_contact_readers(::MassAction, ivs) =
+    any(_reads_contacts, ivs) ? _throw_contact_readers() : nothing
+_throw_contact_readers() = throw(
+    ArgumentError(
+        "continue_with_infections! cannot continue a mass-action model with an " *
+            "intervention that reads contacts, such as contact tracing or ring " *
+            "vaccination, in the model or in the run so far. Use a NetworkProcess, or " *
+            "continue with `simulate(model, state; max_time)`"
+    )
+)
+
 function _continue_with!(model, state::SimulationState, infections, max_time, group)
     process = _process(model)
     continuation = state.continuation
@@ -332,6 +344,7 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
                 "NetworkProcess or a model of mass-action mixing, got $(typeof(process))"
         )
     )
+    _refuse_contact_readers(continuation.rts[1][2], interventions(model))
     t0 = Float64(continuation.max_time)
     max_time > t0 || throw(
         ArgumentError("max_time ($max_time) must be past the state's own ($t0)")
@@ -403,25 +416,12 @@ _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
-_can_contact(process::NetworkProcess, route::_RecordedContacts, from, to) =
-    _can_contact_mass_action(route.route, from, to)
-_can_contact(process, route::_RecordedContacts, from, to) =
-    _can_contact_mass_action(route.route, from, to)
 _can_contact_mass_action(route, from, to) =
     haskey(route.group_of, from) && haskey(route.group_of, to) &&
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
-# The earliest contact of the pair drawn between the pause and the given time.
-_stale_contact(route, infector, target, t0, time) = nothing
-function _stale_contact(route::_RecordedContacts, infector, target, t0, time)
-    times = [
-        c[2] for c in get(route.kept, infector, ()) if c[1] == target && t0 < c[2] < time
-    ]
-    return isempty(times) ? nothing : minimum(times)
-end
-
 # Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1, t0)
+function _check_given(inf, process, route, state, w, ivs, t, t1)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
         throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
@@ -440,14 +440,6 @@ function _check_given(inf, process, route, state, w, ivs, t, t1, t0)
     )
     _can_contact(process, route, inf.infector, inf.id) || throw(
         ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
-    )
-    stale = _stale_contact(route, inf.infector, inf.id, t0, time)
-    stale === nothing || throw(
-        ArgumentError(
-            "person $(inf.infector) was drawn to contact person $(inf.id) at time " *
-                "$(Float64(stale)), and tracing has followed that contact: give the " *
-                "infection at or before it, not at time $time"
-        )
     )
     ind = people[inf.infector]
     open_t = Float64(window_open(ind, w))
@@ -476,7 +468,6 @@ function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
 end
 
 function _people_exposed_later(process, route, peek, at_risk)
-    route = route isa _RecordedContacts ? route.route : route
     reached = Set(route.group_of[v] for v in at_risk)
     frontier = collect(reached)
     while !isempty(frontier)
@@ -501,8 +492,6 @@ function _continue_step!(
     ivs = filter(iv -> risk_applies(iv, w), collect(interventions(model)))
     sources = (transmission_risks(process)..., ivs...)
     people = _people_to_read(state.individuals)
-    all_ivs = Tuple(interventions(model))
-    positions = _member_positions(original.members)
     marker = original.transmission
     infectors = marker isa _StepMarker && marker.infectors !== nothing ?
         copy(marker.infectors) : [i for i in eachindex(people) if is_infected(people[i])]
@@ -566,7 +555,7 @@ function _continue_step!(
         if given
             inf = infections[order[next]]
             next += 1
-            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1, t0)
+            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -608,13 +597,6 @@ function _continue_step!(
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
-        # As in an uninterrupted race, the contact is recorded and traced before the
-        # case it infects settles, so the window of that case ends at its quarantine.
-        if route isa _RecordedContacts
-            contact = (target, convert(fieldtype(eltype(valtype(route.kept)), 2), event_time))
-            push!(get!(route.kept, infector, valtype(route.kept)()), contact)
-            _trace_contacts_of!(state, all_ivs, positions, route, infector, (contact,))
-        end
         _step_race!(
             state, model, _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild

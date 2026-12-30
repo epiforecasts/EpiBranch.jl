@@ -67,38 +67,6 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         @test people[2].infection_time < people[3].infection_time <= 5.0
     end
 
-    @testset "a mass-action model with contact tracing continues" begin
-        tracing = ModelSpec(
-            HomogeneousProcess(transmission_rate = 1.5, population_size = 200);
-            attributes = clinical_presentation(incubation_period = 2.0),
-            progression = recover(6.0),
-            interventions = [
-                ContactTracing(probability = 0.5, delay = 1.0, action = Quarantine(duration = 14.0)),
-            ]
-        )
-        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
-        before = Set(ind.id for ind in individuals(state))
-        levels = continue_with_infections!(
-            tracing, state, Dict(:all => 2); max_time = 4.0, group = ind -> :all
-        )
-        @test levels.level[:all] > 0
-        route = state.continuation.rts[1][2]
-        for ind in individuals(state)
-            is_infected(ind) && ind.id ∉ before || continue
-            kept = get(route.kept, ind.parent_id, ())
-            @test any(c -> c[1] == ind.id && c[2] <= 4.0, kept)
-        end
-        @test state.continuation.max_time == 4.0
-
-        # A step in which nobody was infected leaves nothing to trace.
-        state = simulate(tracing; max_time = 3.0, n_initial = 3, rng = StableRNG(1))
-        infected = Set(ind.id for ind in individuals(state) if is_infected(ind))
-        none = @NamedTuple{id::Int, time::Float64, infector::Int}[]
-        continue_with_infections!(tracing, state, none; max_time = 3.4)
-        @test Set(ind.id for ind in individuals(state) if is_infected(ind)) == infected
-        @test state.continuation.max_time == 3.4
-    end
-
     @testset "the level is the count over the summed hazard" begin
         # One person at risk over a step inside the infector's window: the
         # hazard is the rate times the step.
@@ -272,7 +240,7 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
 
     @testset "other blocks are refused alongside actions" begin
         mixed = ModelSpec(
-            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
+            NetworkProcess(band(200, 3), Exponential(5.0));
             progression = recover(6.0),
             interventions = [
                 PartialBlock(),
@@ -510,113 +478,45 @@ end
         @test maximum(carried) > 40
     end
 
-    @testset "tracing at probability 1 reaches every infection from its infector" begin
-        traced = ModelSpec(
-            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
-            progression = recover(6.0),
-            interventions = [
-                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
-            ]
+    @testset "interventions that read contacts are refused" begin
+        tracing = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0))
+        ring = RingVaccination(leaky_efficacy = 0.0)
+        with(process, ivs...) =
+            ModelSpec(process; progression = recover(6.0), interventions = [ivs...])
+        infected_at(state) = [ind.infection_time for ind in individuals(state)]
+        mixing = MixingProcess(;
+            population = Population([100, 100]), mixing_by = (:age_band,),
+            mixing = FrequencyDependent([2.0 0.5; 0.5 2.0])
         )
+        homogeneous = HomogeneousProcess(transmission_rate = 0.6, population_size = 200)
+        # The run and the step may use different models: either one reading contacts is enough.
+        for process in (homogeneous, mixing), (first_ivs, step_ivs) in (
+                    ((tracing,), (tracing,)), ((tracing, ring), (tracing, ring)),
+                    ((tracing,), ()), ((), (tracing,)),
+                )
+            state = simulate(
+                with(process, first_ivs...); n_initial = 3, max_time = 2.0, rng = StableRNG(1)
+            )
+            before = infected_at(state)
+            stepped = with(process, step_ivs...)
+            target = findfirst(!is_infected, individuals(state))
+            infector = findfirst(is_infected, individuals(state))
+            given = [(id = target, time = 2.1, infector = infector)]
+            for infections in (Dict(:all => 2), Dict(:all => 0), given)
+                @test_throws "intervention that reads contacts" continue_with_infections!(
+                    stepped, state, infections; max_time = 3.0, group = Returns(:all)
+                )
+            end
+            @test isequal(infected_at(state), before)
+            @test state.continuation.max_time == 2.0
+        end
+    end
+
+    @testset "tracing under mass action continues with simulate" begin
         infected_ids(state) = Set(ind.id for ind in individuals(state) if is_infected(ind))
         function from_infector(state, ids)
             people = individuals(state)
             return all(id -> people[id].parent_id in people[id].state[:tracers], ids)
-        end
-        for seed in 1:4
-            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
-            before = infected_ids(state)
-            continue_with_infections!(
-                traced, state, Dict(:all => 8); max_time = 4.0, group = ind -> :all
-            )
-            during = infected_ids(state)
-            new = collect(setdiff(during, before))
-            @test !isempty(new)
-            @test from_infector(state, new)
-            simulate(traced, state; max_time = 7.0)
-            later = collect(setdiff(infected_ids(state), during))
-            @test !isempty(later)
-            @test from_infector(state, later)
-        end
-        # Infections given as `(id, time, infector)` are traced from their infectors,
-        # whether the infector was infected before the pause or in the step.
-        for seed in 1:4
-            state = simulate(traced; n_initial = 3, max_time = 2.0, rng = StableRNG(seed))
-            before = infected_ids(state)
-            people = individuals(state)
-            rng = StableRNG(seed)
-            targets = collect(
-                Iterators.take(
-                    (ind.id for ind in people if !is_infected(ind)), 6
-                )
-            )
-            old = rand(rng, collect(before), 3)
-            given = [
-                (id = targets[k], time = 2.0 + 0.1k, infector = old[k]) for k in 1:3
-            ]
-            # The first target also infects the fourth, from within the step.
-            push!(given, (id = targets[4], time = 2.5, infector = targets[1]))
-            continue_with_infections!(traced, state, given; max_time = 3.0)
-            @test infected_ids(state) == union(before, targets[1:4])
-            @test from_infector(state, targets[1:4])
-            simulate(traced, state; max_time = 6.0)
-            later = collect(setdiff(infected_ids(state), before, targets[1:4]))
-            @test !isempty(later)
-            @test from_infector(state, later)
-        end
-        # A contact of the pair drawn earlier than the given time has been traced at its own
-        # time. The infection is refused unless it is given at or before that time.
-        stale = ModelSpec(
-            HomogeneousProcess(transmission_rate = 3.0, population_size = 200);
-            attributes = clinical_presentation(incubation_period = 1.0),
-            progression = recover(8.0),
-            interventions = [
-                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
-            ]
-        )
-        state = simulate(stale; n_initial = 3, max_time = 2.0, rng = StableRNG(4))
-        people = individuals(state)
-        kept = state.continuation.rts[1][2].kept
-        infector, target, drawn = first(
-            (a, b, t) for (a, cs) in kept for (b, t) in cs
-                if 2.0 < t < 3.0 && is_infected(people[a]) && !is_infected(people[b])
-        )
-        before = infected_ids(state)
-        @test_throws "tracing has followed that contact" continue_with_infections!(
-            stale, state, [(id = target, time = drawn + 0.3, infector = infector)];
-            max_time = 3.5
-        )
-        @test infected_ids(state) == before
-        @test state.continuation.max_time == 2.0
-        continue_with_infections!(
-            stale, state, [(id = target, time = drawn, infector = infector)];
-            max_time = 3.5
-        )
-        @test target in infected_ids(state)
-        simulate(stale, state; max_time = 8.0)
-        @test individuals(state)[target].state[:trace_time] >= drawn
-        # A case quarantined in the step has no contacts after its quarantine starts.
-        quarantined = ModelSpec(
-            HomogeneousProcess(transmission_rate = 0.6, population_size = 200);
-            attributes = clinical_presentation(incubation_period = 0.0),
-            interventions = [
-                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
-            ]
-        )
-        for seed in 1:4
-            state = simulate(quarantined; n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
-            before = infected_ids(state)
-            continue_with_infections!(
-                quarantined, state, Dict(:all => 4); max_time = 2.0, group = ind -> :all
-            )
-            placed = setdiff(infected_ids(state), before)
-            @test length(placed) == 4
-            simulate(quarantined, state; max_time = 5.0)
-            people = individuals(state)
-            kept = state.continuation.rts[1][2].kept
-            @test all(placed) do id
-                all(c -> c[2] <= people[id].state[:trace_time], get(kept, id, ()))
-            end
         end
         # A window that never closes is resumed without being redrawn.
         open_window = ModelSpec(
