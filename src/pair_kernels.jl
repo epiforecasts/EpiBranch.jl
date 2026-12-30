@@ -139,7 +139,7 @@ EpiBranch.calendar_shape(::DayOfWeekRamp) = EpiBranch.SmoothCalendar()
 [`Seasonal`](@ref) is the smooth schedule the package provides, and a plain
 callable `t -> multiplier` is read as a smooth schedule too, with no
 `calendar_shape` method of its own needed. A calendar that jumps is integrated
-exactly as a [`Steps`](@ref) schedule and not as a smooth one.
+exactly, like a [`Steps`](@ref) schedule.
 """
 calendar_shape(schedule) = PiecewiseConstantCalendar()
 
@@ -989,9 +989,9 @@ end
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
 # `rate` start flat rule that out once beforehand. With `upper` infinite and no
-# `reach`, nothing ends the search for a rate that decays: `stop_when_cleared`
+# `reach`, nothing ends the search for a decaying rate. `stop_when_cleared`
 # ends it at the first piece where the rate has fallen to zero after adding
-# hazard, and otherwise the caller must rule the case out.
+# hazard; without it the caller must rule the case out.
 function _invert_hazard(
         rate, start, upper, boundary_is_certain::Bool, target::Real;
         reach = nothing, resolution = 1.0, stop_when_cleared = false
