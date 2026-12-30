@@ -327,8 +327,9 @@ _throw_contact_readers() = throw(
     ArgumentError(
         "continue_with_infections! cannot continue a mass-action model with an " *
             "intervention that reads contacts, such as contact tracing or ring " *
-            "vaccination, in the model or in the run so far. Use a NetworkProcess, or " *
-            "continue with `simulate(model, state; max_time)`"
+            "vaccination, in the model or in the run so far. Use a NetworkProcess. A run " *
+            "started with the intervention can also be continued, without given " *
+            "infections, with `simulate(model, state; max_time)`"
     )
 )
 
