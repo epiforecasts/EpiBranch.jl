@@ -1,1 +1,1 @@
-`continue_with_infections!` also continues a paused `HomogeneousProcess` or `MixingProcess` run with a given number of people infected in each group, drawn from the mass-action hazards of the pending contacts.
+`continue_with_infections!` also continues a paused `HomogeneousProcess` or `MixingProcess` run with a given number of people infected in each group, drawn from the mass-action hazards of the pending contacts. A mass-action model with an intervention that reads contacts, such as contact tracing or ring vaccination, is refused with an error.
