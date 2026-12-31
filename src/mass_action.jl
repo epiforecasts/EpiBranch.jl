@@ -309,7 +309,7 @@ function _sample_contacts!(
             # A smooth calendar searches up to the end of the window. A
             # `Steps` calendar keeps the exponential, with its fixed rate cost.
             base = _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
-                   Exponential(inv(rate))
+                Exponential(inv(rate))
             kernel = _CalendarScaledKernel(base, calendar, open_t)
             pk = -expm1(-cumhazard(kernel, window))
             rand(rng) * p < pk || continue
