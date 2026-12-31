@@ -204,10 +204,15 @@ exact = 0.25 * (2 + 0.6 * 365.2425 / 2π *
 ```
 
 Simulation draws contact intervals by inverting that same integrated hazard,
-which keeps the network simulation consistent with its likelihood:
+which keeps the network simulation consistent with its likelihood. Inverting
+a smooth calendar needs the hazard to end somewhere, so the profile here is a
+[`HazardKernel`](@ref) with the same constant rate of 0.25 per day and an
+`upper` of 1000 days. A `Steps` calendar needs no such end:
 
 ```@example calendar
-seasonal_model = ModelSpec(NetworkProcess(adjacency, seasonal_kernel); progression)
+bounded_kernel = PairKernel(context -> HazardKernel(t -> 0.25; upper = 1000.0);
+    calendar = Seasonal(amplitude = 0.6, peak_day = 30.0))
+seasonal_model = ModelSpec(NetworkProcess(adjacency, bounded_kernel); progression)
 seasonal_state = simulate(seasonal_model; rng = Xoshiro(235))
 loglikelihood(infections(seasonal_state, seasonal_model), seasonal_model)
 ```
