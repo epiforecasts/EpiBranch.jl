@@ -1,1 +1,1 @@
-When a run without an end to its infectious windows continues after a pause, a case that a newly drawn contact quarantines now has its own contacts traced, as in an uninterrupted run.
+A resumed run whose infectious windows have no end now traces the contacts of a case quarantined by a newly drawn contact, as an uninterrupted run does.

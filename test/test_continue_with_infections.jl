@@ -930,7 +930,7 @@ end
             ContactTracing(OnIsolation(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
         ]
     )
-    # Contacts of traced and isolated cases: how many have no trace from them, and how many there are.
+    # Returns [missed, met]: the contacts of traced, isolated cases, and the number of them lacking a trace from that case.
     function untraced(state)
         people, missed, met = individuals(state), 0, 0
         for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
