@@ -1,0 +1,1 @@
+`continue_with_infections!` draws each infection time with a few evaluations of the hazard and compacts the stored contact windows within a step, so they no longer grow. A step of 320 infections on a network of 200,000 people runs about three times faster.
