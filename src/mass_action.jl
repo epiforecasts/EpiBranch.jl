@@ -204,6 +204,14 @@ function _propose_own(r::_RecordedContacts, infector_id, state, open_t, close_t,
     return contacts
 end
 
+_refuse_unrecorded_contacts(::MassAction) = throw(
+    ArgumentError(
+        "cannot continue a mass-action run that kept no contacts with an intervention " *
+            "that reads them, such as contact tracing or ring vaccination. Start the run " *
+            "with the intervention wrapped in `Scheduled(intervention; start_time)` instead"
+    )
+)
+
 # Source of a case's contacts for the race: nothing for a route that keeps none.
 _recorded_contacts(::Any) = nothing
 _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())

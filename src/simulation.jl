@@ -211,6 +211,10 @@ function continuation_transmission(process, state, continuation)
     )
 end
 
+# A mass-action run started with no intervention that reads contacts keeps none,
+# so one added on resume would trace nobody.
+_refuse_unrecorded_contacts(route) = nothing
+
 # Shared by both `simulate` continuation methods (a bare process and a
 # `ModelSpec`): resume `state`'s leftover race to `max_time`, with the
 # modelling layers a continuation needs (not `attributes`, `progression` or
@@ -227,6 +231,7 @@ function _continue_sellke!(
                 "($(continuation.max_time)) to continue it"
         )
     )
+    any(_reads_contacts, ivs) && foreach(rt -> _refuse_unrecorded_contacts(rt[2]), continuation.rts)
     changed = continuation_transmission(process, state, continuation)
     extinct = _sellke_race!(
         state, continuation.members, rng;
