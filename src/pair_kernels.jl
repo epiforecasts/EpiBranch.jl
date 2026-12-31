@@ -996,7 +996,7 @@ end
 # `rate` start flat rule that out once beforehand. With `upper` infinite and no
 # `reach`, nothing ends the search for a decaying rate. `stop_when_cleared`
 # throws at the first piece where the rate has fallen to zero after adding
-# hazard, since a decay cannot be told from a gap; without it the caller must
+# hazard, because a decay cannot be told from a gap. Without it the caller must
 # rule the case out.
 function _invert_hazard(
         rate, start, upper, boundary_is_certain::Bool, target::Real;

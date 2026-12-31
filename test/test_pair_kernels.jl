@@ -320,8 +320,8 @@ EpiBranch.calendar_multiplier(::BreaklessSchedule, t) = 1.0
             @test exp(EpiBranch.loghazard(interval, τ)) ≈
                 profile_rate * EpiBranch.calendar_multiplier(seasonal, opening + τ)
         end
-        # An unending window cannot be inverted under a function calendar, so
-        # the same hazard is given an end.
+        # The same hazard is given an end, because an unending window cannot be
+        # inverted under a function calendar.
         closed = EpiBranch.pair_kernel(
             PairKernel(ctx -> HazardKernel(t -> profile_rate; upper = 1000.0); calendar = seasonal),
             1, 2, 0.0, opening

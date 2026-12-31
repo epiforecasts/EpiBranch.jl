@@ -237,9 +237,9 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
 past which it is negligible. With `upper` left unbounded and no `remaining`, the search for such a
-draw runs in pieces of one day. It cannot tell a hazard that has decayed to
-zero from a gap that resumes later, so at the first piece where the hazard has
-fallen to zero after adding some it throws an `ArgumentError` asking for an
+draw runs in pieces of one day. The search cannot tell a hazard that has decayed
+to zero from a gap that resumes later. At the first piece where the hazard has
+fallen to zero after adding some, it throws an `ArgumentError` asking for an
 `upper` or a `remaining`. A draw whose target the hazard reaches first needs
 neither.
 
