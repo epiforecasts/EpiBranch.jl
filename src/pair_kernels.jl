@@ -179,9 +179,9 @@ the largest value `f` takes as `bound` (see
 `Smooth(f)`.
 
 Drawing a contact time under a window that never ends needs a `bound`. A day
-where the hazard is zero then throws an error, as it cannot be told whether the
-hazard resumes: give the window an end or use a `Steps` calendar for a calendar
-with gaps or one that decays to zero.
+with zero hazard then throws an error, because the draw cannot tell whether the
+hazard resumes. For a calendar with gaps or one that decays to zero, give the
+window an end or use a `Steps` calendar.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)

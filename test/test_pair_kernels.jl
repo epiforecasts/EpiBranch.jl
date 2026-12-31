@@ -1155,8 +1155,8 @@ end
         Exponential(1.0), Smooth(narrow; resolution = 0.01, bound = 100.0), 0.0
     )
     @test invlogccdf(bounded, -total) ≈ 30.0 rtol = 1.0e-3
-    # With a bound and an unending window, a day of zero hazard is refused, not
-    # read as the end of infectiousness: the hazard may resume after it.
+    # With a bound and an unending window, a day of zero hazard throws an
+    # error, because the hazard may resume after it.
     gap = EpiBranch._CalendarScaledKernel(
         Exponential(1.0), Smooth(t -> 2 <= t < 3.5 ? 0.0 : 1.0; bound = 1.0), 0.0
     )
