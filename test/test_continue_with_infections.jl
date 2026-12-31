@@ -925,9 +925,9 @@ end
     rng = StableRNG(7)
     pairs = [
         EpiBranch._PendingPair(
-                i, i, i % 2 == 0 ? Exponential(20.0) : Gamma(2, 5), 5 + 3 * rand(rng),
-                i % 3 == 0 ? 8.5 : 30.0, 0.5 + rand(rng), 1
-            ) for i in 1:60
+            i, i, i % 2 == 0 ? Exponential(20.0) : Gamma(2, 5), 5 + 3 * rand(rng),
+            i % 3 == 0 ? 8.5 : 30.0, 0.5 + rand(rng), 1
+        ) for i in 1:60
     ]
     pairs = identity.(pairs)
     t, t1 = 8.0, 9.0
