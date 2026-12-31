@@ -306,7 +306,9 @@ function _sample_contacts!(
             rate = traits ? pair_rate(id) : r
             traits && check_bound(rate)
             rate > 0 || continue
-            kernel = _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t)
+            # The window gives the search an end, which a function calendar
+            # needs to invert its cumulative hazard.
+            kernel = _CalendarScaledKernel(HazardKernel(t -> rate; upper = window), calendar, open_t)
             pk = -expm1(-cumhazard(kernel, window))
             rand(rng) * p < pk || continue
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))

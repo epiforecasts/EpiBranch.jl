@@ -236,13 +236,12 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 `(onset, upper)`. `upper` is where the integration stops: the hazard counts
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
-past which it is negligible. With `upper` left unbounded the search for such a
-draw runs in pieces of one day and ends at the first piece where the hazard
-has fallen to zero after adding some. A gap of a day or more in the hazard,
-including a calendar that is zero for a day over it, therefore ends the search
-with `Inf` even if the hazard resumes later; give `upper` or `remaining` for
-such a hazard. A hazard that falls to zero and stays there leaves a case
-uninfectious from then on either way.
+past which it is negligible. With `upper` left unbounded and no `remaining`, the search for such a
+draw runs in pieces of one day. It cannot tell a hazard that has decayed to
+zero from a gap that resumes later, so at the first piece where the hazard has
+fallen to zero after adding some it throws an `ArgumentError` asking for an
+`upper` or a `remaining`. A draw whose target the hazard reaches first needs
+neither.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see

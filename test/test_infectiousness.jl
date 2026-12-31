@@ -361,8 +361,8 @@ end
         # not the user bounded the integration, rather than growing the
         # bracket until the calendar's phase overflows.
         cal = Seasonal(amplitude = 0.5, peak_day = 0.0, period = 365.0)
-        count_kids(upper) = begin
-            kernel = ind -> HazardKernel(t -> 0.1 * exp(-t); upper)
+        count_kids(upper; remaining = nothing) = begin
+            kernel = ind -> HazardKernel(t -> 0.1 * exp(-t); upper, remaining)
             w = Infectiousness(Poisson(10.0); kernel, calendar = cal)
             s = simulate(
                 ModelSpec(BranchingProcess(w));
@@ -373,16 +373,16 @@ end
         # The multiplier is about 1.5 over the few days the hazard lasts.
         expected = 10 * (1 - exp(-0.15))
         @test isapprox(count_kids(50.0) / 200, expected; rtol = 0.15)
-        @test isapprox(count_kids(Inf) / 200, expected; rtol = 0.15)
+        @test isapprox(count_kids(Inf; remaining = t -> 0.1 * exp(-t)) / 200, expected; rtol = 0.15)
         # The race's scaled draw takes the kernel's `Inf` as the answer rather
         # than bisecting a survival that never reaches the target.
         k = HazardKernel(t -> 0.1 * exp(-t); upper = 50.0)
         @test EpiBranch._time_at_log_survival(k, -0.5) == Inf
         @test EpiBranch._time_at_log_survival(k, -0.05) ≈ invlogccdf(k, -0.05)
-        # An unbounded kernel under the calendar is trusted too, rather than
+        # An unbounded kernel with a `remaining` under the calendar is trusted too, rather than
         # bisected again to overflow: the search itself is the whole cost.
         calls = Ref(0)
-        counted = HazardKernel(t -> (calls[] += 1; 0.1 * exp(-t)))
+        counted = HazardKernel(t -> (calls[] += 1; 0.1 * exp(-t)); remaining = t -> 0.1 * exp(-t))
         ck = EpiBranch._CalendarScaledKernel(counted, cal, 0.0)
         calls[] = 0
         direct = invlogccdf(ck, -0.5)
@@ -395,13 +395,13 @@ end
     @testset "a bound on the integration leaves the realised R unchanged" begin
         # A hazard that integrates to 0.1 infects about a tenth of the
         # contacts it is offered, whether or not the user wrote a bound.
-        count_kids(upper) = begin
-            k = HazardKernel(t -> 0.1 * exp(-t); upper)
+        count_kids(upper; remaining = nothing) = begin
+            k = HazardKernel(t -> 0.1 * exp(-t); upper, remaining)
             m = ModelSpec(BranchingProcess(Infectiousness(Poisson(10.0); kernel = k)))
             s = simulate(m; n_initial = 200, max_generations = 1, rng = StableRNG(3))
             count(i -> i.parent_id != 0 && is_infected(i), individuals(s))
         end
-        bounded, unbounded = count_kids(50.0), count_kids(Inf)
+        bounded, unbounded = count_kids(50.0), count_kids(Inf; remaining = t -> 0.1 * exp(-t))
         @test isapprox(bounded / 200, 10 * (1 - exp(-0.1)); rtol = 0.15)
         @test bounded == unbounded
     end
