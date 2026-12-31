@@ -132,9 +132,12 @@ proposes_own_contacts(::MassAction) = true
 # function, inverting the cumulative hazard needs the end of the window. A
 # contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
 # unbounded window keeps the exponential. The inversion refuses it unless the
-# calendar declares a bound.
-function _window_kernel(rate, window)
-    isfinite(window) || return Exponential(inv(rate))
+# calendar declares a bound. A `Steps` or `Seasonal` calendar needs no window
+# end, so it keeps the exponential and the cost a fixed rate allows.
+_needs_window_end(calendar) = calendar_bound(calendar) === nothing || calendar isa Smooth
+
+function _contact_window_kernel(rate, window, calendar)
+    isfinite(window) && _needs_window_end(calendar) || return Exponential(inv(rate))
     return HazardKernel(
         t -> rate; upper = window, remaining = t -> rate * max(window - t, zero(window))
     )
@@ -276,7 +279,7 @@ function _sample_contacts!(
             rate = pair_rate(id)
             rate > 0 || continue
             dt = calendar === nothing ? randexp(rng) / rate :
-                rand(rng, _CalendarScaledKernel(_window_kernel(rate, window), calendar, open_t))
+                rand(rng, _CalendarScaledKernel(_contact_window_kernel(rate, window, calendar), calendar, open_t))
             id in earlier || !isfinite(dt) || dt > window || push!(contacts, (id, open_t + dt))
         end
         return nothing
