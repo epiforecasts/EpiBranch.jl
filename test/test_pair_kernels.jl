@@ -1178,6 +1178,14 @@ end
     cleared = HazardKernel(t -> exp(-t))
     @test invlogccdf(cleared, -2.0) == Inf
     @test invlogccdf(cleared, -0.5) ≈ log(2)
+    # So does it under a function calendar, with no window end.
+    scaled = EpiBranch._CalendarScaledKernel(
+        HazardKernel(t -> t < 5 ? 1.0 : 0.0), t -> 1 + 0.5sin(t), 0.0
+    )
+    total = 5 + 0.5 * (1 - cos(5.0))
+    @test invlogccdf(scaled, -(total + 1)) == Inf
+    t = invlogccdf(scaled, -1.0)
+    @test t + 0.5 * (1 - cos(t)) ≈ 1.0 atol = 1.0e-6
 end
 
 @testset "A function calendar costs little over a long window" begin
