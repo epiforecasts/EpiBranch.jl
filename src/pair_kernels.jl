@@ -178,10 +178,10 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-Drawing a contact time under a window that never ends needs a `bound`. The search
-for a contact then ends at the first day where the hazard has fallen to zero.
-A calendar that decays without reaching zero over an unending window is
-unsupported: give the window an end or use a `Steps` calendar.
+Drawing a contact time under a window that never ends needs a `bound`. A day
+where the hazard is zero then throws an error, as it cannot be told whether the
+hazard resumes: give the window an end or use a `Steps` calendar for a calendar
+with gaps or one that decays to zero.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
@@ -901,7 +901,8 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     t, t_acc = _invert_hazard(
         rate, start, upper, certain, target;
         reach, resolution = calendar_resolution(k.calendar),
-        stop_when_cleared = k.profile isa HazardKernel || bound !== nothing
+        stop_when_cleared = !isfinite(upper) && (k.profile isa HazardKernel || bound !== nothing),
+        gap_is_error = !(k.profile isa HazardKernel)
     )
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
@@ -996,10 +997,12 @@ end
 # `rate` start flat rule that out once beforehand. With `upper` infinite and no
 # `reach`, nothing ends the search for a decaying rate. `stop_when_cleared`
 # ends it at the first piece where the rate has fallen to zero after adding
-# hazard; without it the caller must rule the case out.
+# hazard, or throws there if `gap_is_error`; without it the caller must rule
+# the case out.
 function _invert_hazard(
         rate, start, upper, boundary_is_certain::Bool, target::Real;
-        reach = nothing, resolution = 1.0, stop_when_cleared = false
+        reach = nothing, resolution = 1.0, stop_when_cleared = false,
+        gap_is_error = false
     )
     # The bracket ends are plain floats: quadrature takes no dual endpoint,
     # and the drawn time keeps its derivative through the integrand and the
@@ -1016,8 +1019,17 @@ function _invert_hazard(
             acc + _hazard_integral(rate, lo, hi)
         hi_acc >= target && return _hazard_bisect(rate, lo, hi, acc, hi_acc, target)
         hi == upper && return upper, hi_acc
-        stop_when_cleared && reach === nothing && acc > 0 && hi_acc == acc &&
-            iszero(rate(hi)) && return hi, hi_acc
+        if stop_when_cleared && reach === nothing && acc > 0 && hi_acc == acc &&
+                iszero(rate(hi))
+            gap_is_error && throw(
+                ArgumentError(
+                    "the hazard is zero from $lo to $hi under a window that never ends, " *
+                        "so it cannot be told whether it resumes; give the window an end " *
+                        "or use a `Steps` calendar"
+                )
+            )
+            return hi, hi_acc
+        end
         # `reach(hi)` bounds the hazard still to come after `hi`; once it
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc

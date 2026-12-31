@@ -1155,11 +1155,21 @@ end
         Exponential(1.0), Smooth(narrow; resolution = 0.01, bound = 100.0), 0.0
     )
     @test invlogccdf(bounded, -total) ≈ 30.0 rtol = 1.0e-3
-    # With a bound and an unending window, the search ends once the calendar has decayed to zero.
+    # With a bound and an unending window, a day of zero hazard is refused, not
+    # read as the end of infectiousness: the hazard may resume after it.
+    gap = EpiBranch._CalendarScaledKernel(
+        Exponential(1.0), Smooth(t -> 2 <= t < 3.5 ? 0.0 : 1.0; bound = 1.0), 0.0
+    )
+    @test_throws ArgumentError invlogccdf(gap, -4.0)
     decaying = EpiBranch._CalendarScaledKernel(
         Exponential(1.0), Smooth(t -> exp(-t); bound = 1.0), 0.0
     )
-    @test invlogccdf(decaying, -2.0) == Inf
+    @test_throws ArgumentError invlogccdf(decaying, -2.0)
+    # A window end handles the same gap.
+    gap_closed = EpiBranch._CalendarScaledKernel(
+        HazardKernel(t -> 1.0; upper = 50.0), Smooth(t -> 2 <= t < 3.5 ? 0.0 : 1.0; bound = 1.0), 0.0
+    )
+    @test invlogccdf(gap_closed, -4.0) ≈ 5.5
     # A plain function and `Smooth` with the default resolution agree.
     plain = EpiBranch._CalendarScaledKernel(Exponential(1.0), narrow, 0.0)
     default = EpiBranch._CalendarScaledKernel(Exponential(1.0), Smooth(narrow), 0.0)
