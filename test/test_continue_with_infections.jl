@@ -920,3 +920,35 @@ end
     @test result.at_risk[:b] <= 20
     @test keys(result.at_risk) == keys(result.hazard)
 end
+
+@testset "a resumed mass-action run traces the contacts of a case a new contact quarantines" begin
+    endless = ModelSpec(
+        HomogeneousProcess(transmission_rate = 1.5, population_size = 40);
+        attributes = clinical_presentation(incubation_period = 0.0, prob_asymptomatic = 0.5),
+        interventions = [
+            Isolation(delay = 0.5, duration = Inf),
+            ContactTracing(OnIsolation(), 1.0, Dirac(0.1), Quarantine(duration = Inf)),
+        ]
+    )
+    # Contacts of traced and isolated cases: how many have no trace from them, and how many there are.
+    function untraced(state)
+        people, missed, met = individuals(state), 0, 0
+        for (id, contacts) in state.continuation.rts[1][2].kept, (other, time) in contacts
+            case = people[id]
+            (other != id && time <= 2.0 && is_traced(case) && isolation_time(case) < Inf) ||
+                continue
+            met += 1
+            missed += !(id in get(people[other].state, :tracers, ()))
+        end
+        return [missed, met]
+    end
+    found = [0, 0]
+    for seed in 1:200
+        state = simulate(endless; n_initial = 5, max_time = 1.0, rng = StableRNG(hash(seed)))
+        state.continuation === nothing && continue
+        simulate(endless, state; max_time = 2.0)
+        state.continuation === nothing || (found += untraced(state))
+    end
+    @test found[2] > 1000
+    @test found[1] == 0
+end
