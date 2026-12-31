@@ -861,8 +861,8 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
     end
 
     @testset "a bounded calendar thins under an unending window" begin
-        # `Seasonal` and `Steps` need no window end, so an infinite window keeps
-        # their closed-form cumulative hazard instead of walking it in pieces.
+        # `Seasonal` and `Steps` need no window end. An infinite window therefore
+        # uses their closed-form cumulative hazard, with no piecewise walk.
         N = 10
         for schedule in (
                 Seasonal(; amplitude = 0.6, peak_day = 0.0, period = 20.0),
