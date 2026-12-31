@@ -204,9 +204,9 @@ exact = 0.25 * (2 + 0.6 * 365.2425 / 2π *
 ```
 
 Simulation draws contact intervals by inverting that same integrated hazard,
-which keeps the network simulation consistent with its likelihood. Inverting
-a smooth calendar needs the hazard to end somewhere, so the profile here is a
-[`HazardKernel`](@ref) with the same constant rate of 0.25 per day and an
+which keeps the network simulation consistent with its likelihood. A smooth
+calendar can only be inverted if the hazard ends somewhere. The profile here is
+a [`HazardKernel`](@ref) with the same constant rate of 0.25 per day and an
 `upper` of 1000 days. A `Steps` calendar needs no such end:
 
 ```@example calendar
