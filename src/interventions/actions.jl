@@ -121,9 +121,17 @@ function apply_actions!(iv, state, candidates)
     return nothing
 end
 
+const _CHANGED_KEY = :_changed_people
+function _note_changed!(state, id)
+    changed = hasproperty(state, :scratch) ? get(state.scratch, _CHANGED_KEY, nothing) : nothing
+    changed === nothing || push!(changed, id)
+    return nothing
+end
+
 function admit_actions!(iv::AbstractIntervention, state, actions, admitter = iv)
     for action in actions
         isfinite(action.time) || continue
+        _note_changed!(state, action.individual.id)
         action.claim! === nothing || action.claim!(action.individual, action.time, state)
         _run_action!(admitter, state, action)
     end
@@ -164,6 +172,7 @@ end
 # span of running this one (see `_with_action_sink`) if it is itself to be
 # deferred.
 function _fire_action!(admitter, state, action)
+    _note_changed!(state, action.individual.id)
     further = action.effect!(action.individual, action.time, state)
     _is_further_actions(further) && admit_actions!(admitter, state, further, admitter)
     return nothing

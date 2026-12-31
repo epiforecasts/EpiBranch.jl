@@ -1,0 +1,1 @@
+`continue_with_infections!` on a network with contact tracing or ring vaccination no longer lists every pending contact again after each infection. It updates only the contacts of the infected person and of the people an action has reached, and a step runs several times faster.

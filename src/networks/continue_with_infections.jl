@@ -411,6 +411,40 @@ function _update_pairs!(
     return store
 end
 
+# Rebuild the pairs of the infected people among `changed` and their contacts.
+function _refresh_pairs!(
+        store, hazard, process, state::SimulationState, changed, w, from, ivs, sources,
+        group, t
+    )
+    peek = _people_to_read(state.individuals)
+    affected = Set{Int}()
+    for c in changed
+        1 <= c <= length(peek) || continue
+        is_infected(peek[c]) && push!(affected, c)
+        for nb in _contacts(process.adjacency, c)
+            is_infected(peek[nb]) && push!(affected, nb)
+        end
+    end
+    isempty(affected) && return store
+    for (g, gp) in store
+        any(p -> p.infector in affected, gp.pairs) || continue
+        _add_hazard_to!(hazard, g, gp, t)
+        filter!(p -> p.infector ∉ affected, gp.pairs)
+        gp.draw = NaN
+    end
+    fresh = _PendingPair[]
+    for i in affected
+        _infector_pairs!(fresh, process, state, i, w, from, ivs, sources, group, t)
+    end
+    for p in fresh
+        gp = get!(() -> _GroupPairs(typeof(p)[], t, NaN), store, p.group)
+        _add_hazard_to!(hazard, p.group, gp, t)
+        gp.pairs = _push_pair(gp.pairs, p)
+        gp.draw = NaN
+    end
+    return store
+end
+
 _can_contact(process::NetworkProcess, route, from, to) =
     to in _contacts(process.adjacency, from)
 _can_contact(process::NetworkProcess, route::MassAction, from, to) =
@@ -523,7 +557,8 @@ function _continue_step!(
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
     acting = any(proposes_actions, ivs)
-    incremental = route isa Function && !acting
+    incremental = route isa Function
+    changed = Set{Int}()
     t = t0
     rebuild = true
     store = _group_store(
@@ -551,6 +586,7 @@ function _continue_step!(
             end
         end
     end
+    acting && incremental && (state.scratch[_CHANGED_KEY] = changed)
     next = 1
     while given ? next <= length(order) : any(>(0), values(remaining))
         if given
@@ -625,9 +661,15 @@ function _continue_step!(
             haskey(store, winner) && (store[winner].draw = NaN)
         end
         if incremental
-            _update_pairs!(
+            is_infected(individuals(state)[target]) && _update_pairs!(
                 store, hazard, process, state, target, w, from, ivs, sources, group, t
             )
+            if acting
+                _refresh_pairs!(
+                    store, hazard, process, state, changed, w, from, ivs, sources, group, t
+                )
+                empty!(changed)
+            end
         else
             for (g, gp) in store
                 _add_hazard_to!(hazard, g, gp, t)
@@ -637,6 +679,7 @@ function _continue_step!(
             )
         end
     end
+    delete!(state.scratch, _CHANGED_KEY)
     for (g, gp) in store
         _add_hazard_to!(hazard, g, gp, t1)
     end

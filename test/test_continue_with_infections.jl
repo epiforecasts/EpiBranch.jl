@@ -196,6 +196,39 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         end
     end
 
+    @testset "actions leave the hazard of a given infection as when every pair is listed again" begin
+        adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+        model = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(5.0); from = :onset, until = (:recovered,)
+            );
+            progression = [
+                Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+                Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+            ],
+            interventions = [
+                ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+                RingVaccination(
+                    leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.5,
+                    delay_to_immunity = 0.5
+                ),
+            ]
+        )
+        # Hazards and case counts from a step that listed every pair again after each infection.
+        expected = Dict(2 => (4.313142336011663, 11), 3 => (6.830659442288985, 13), 4 => (7.111231709066264, 11))
+        for (seed, (hazard, cases)) in expected
+            state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+            candidates = [
+                (a, b) for a in 1:200 for b in adjacency[a]
+                    if is_infected(individuals(state)[a]) && !is_infected(individuals(state)[b])
+            ]
+            given = [(id = candidates[1][2], time = 4.3, infector = candidates[1][1])]
+            result = continue_with_infections!(model, state, given; max_time = 6.0)
+            @test result.hazard[:all] ≈ hazard rtol = 1.0e-8
+            @test state.cumulative_cases == cases
+        end
+    end
+
     @testset "an action applied mid-step protects its person from later draws" begin
         adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
         model = ModelSpec(
