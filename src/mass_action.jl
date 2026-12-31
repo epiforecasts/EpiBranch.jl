@@ -143,6 +143,13 @@ function _contact_window_kernel(rate, window, calendar)
     )
 end
 
+# Built in its own function so the closure captures a variable that is never
+# reassigned; captured inside `_sample_contacts!`, where `rate` is reassigned,
+# it would be boxed and slow the whole function.
+_pair_base_kernel(rate, window, calendar) =
+    _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
+    Exponential(inv(rate))
+
 function route_pair_kernel(m::MassAction, infector_id, target_id, state)
     r = m.rate[m.group_of[infector_id], m.group_of[target_id]]
     r > 0 || return nothing
@@ -308,9 +315,7 @@ function _sample_contacts!(
             rate > 0 || continue
             # A smooth calendar searches up to the end of the window. A
             # `Steps` calendar keeps the exponential, with its fixed rate cost.
-            base = _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
-                Exponential(inv(rate))
-            kernel = _CalendarScaledKernel(base, calendar, open_t)
+            kernel = _CalendarScaledKernel(_pair_base_kernel(rate, window, calendar), calendar, open_t)
             pk = -expm1(-cumhazard(kernel, window))
             rand(rng) * p < pk || continue
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))
