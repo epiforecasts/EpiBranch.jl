@@ -144,8 +144,8 @@ function _contact_window_kernel(rate, window, calendar)
 end
 
 # Built in its own function so the closure captures a variable that is never
-# reassigned; captured inside `_sample_contacts!`, where `rate` is reassigned,
-# it would be boxed and slow the whole function.
+# reassigned. Inside `_sample_contacts!`, where `rate` is reassigned, the
+# captured variable would be boxed and slow the whole function.
 _pair_base_kernel(rate, window, calendar) =
     _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
     Exponential(inv(rate))
