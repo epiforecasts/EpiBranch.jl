@@ -132,9 +132,9 @@ proposes_own_contacts(::MassAction) = true
 # function, inverting the cumulative hazard needs the end of the window. A
 # contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
 # unbounded window keeps the exponential. The inversion refuses it unless the
-# calendar declares a bound. A `Steps` or `Seasonal` calendar needs no window
-# end. It keeps the exponential and its fixed-rate cost.
-_needs_window_end(calendar) = calendar_bound(calendar) === nothing || calendar isa Smooth
+# calendar declares a bound. A `Steps` calendar needs no window end. It keeps
+# the exponential and its fixed-rate cost.
+_needs_window_end(calendar) = calendar_shape(calendar) isa SmoothCalendar
 
 function _contact_window_kernel(rate, window, calendar)
     isfinite(window) && _needs_window_end(calendar) || return Exponential(inv(rate))
@@ -306,9 +306,11 @@ function _sample_contacts!(
             rate = traits ? pair_rate(id) : r
             traits && check_bound(rate)
             rate > 0 || continue
-            # The window gives the search an end, which a function calendar
-            # needs to invert its cumulative hazard.
-            kernel = _CalendarScaledKernel(HazardKernel(t -> rate; upper = window), calendar, open_t)
+            # A smooth calendar needs the window as the end of its search; a
+            # `Steps` calendar keeps the exponential and its fixed-rate cost.
+            base = _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
+                   Exponential(inv(rate))
+            kernel = _CalendarScaledKernel(base, calendar, open_t)
             pk = -expm1(-cumhazard(kernel, window))
             rand(rng) * p < pk || continue
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))

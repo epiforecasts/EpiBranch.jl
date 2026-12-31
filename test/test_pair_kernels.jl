@@ -291,6 +291,7 @@ EpiBranch.calendar_multiplier(::BreaklessSchedule, t) = 1.0
 @testset "Smooth calendar schedules" begin
     seasonal = SeasonalSchedule(0.5, 0.8, 10.0)
     @test EpiBranch.calendar_shape(seasonal) === EpiBranch.SmoothCalendar()
+    @test Smooth(t -> 2t)(3.0) == 6.0
     @test EpiBranch.calendar_shape(Steps([1.0], [1.0, 2.0])) ===
         EpiBranch.PiecewiseConstantCalendar()
     @test EpiBranch.calendar_multiplier(Steps([1.0], [1.0, 2.0]), 1.0) == 2.0

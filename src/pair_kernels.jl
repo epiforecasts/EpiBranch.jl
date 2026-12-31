@@ -198,6 +198,7 @@ end
 Smooth(f; resolution::Real = 1.0, bound = nothing) = Smooth(f, resolution, bound)
 
 calendar_multiplier(s::Smooth, t::Real) = s.f(t)
+(s::Smooth)(t::Real) = calendar_multiplier(s, t)
 calendar_shape(::Smooth) = SmoothCalendar()
 calendar_resolution(s::Smooth) = float(s.resolution)
 calendar_bound(s::Smooth) = s.bound
