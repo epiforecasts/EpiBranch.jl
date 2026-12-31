@@ -133,7 +133,7 @@ proposes_own_contacts(::MassAction) = true
 # contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
 # unbounded window keeps the exponential. The inversion refuses it unless the
 # calendar declares a bound. A `Steps` or `Seasonal` calendar needs no window
-# end, so it keeps the exponential and the cost a fixed rate allows.
+# end. It keeps the exponential and its fixed-rate cost.
 _needs_window_end(calendar) = calendar_bound(calendar) === nothing || calendar isa Smooth
 
 function _contact_window_kernel(rate, window, calendar)
