@@ -128,6 +128,18 @@ end
 
 proposes_own_contacts(::MassAction) = true
 
+# A constant contact rate over a window that ends. Under a calendar given as a
+# function, inverting the cumulative hazard needs the window's end, and a
+# contact after it is dropped anyway, so a draw past `window` is `Inf`. A window
+# that never ends keeps the exponential, which the inversion refuses unless the
+# calendar declares a bound.
+function _window_kernel(rate, window)
+    isfinite(window) || return Exponential(inv(rate))
+    return HazardKernel(
+        t -> rate; upper = window, remaining = t -> rate * max(window - t, zero(window))
+    )
+end
+
 function route_pair_kernel(m::MassAction, infector_id, target_id, state)
     r = m.rate[m.group_of[infector_id], m.group_of[target_id]]
     r > 0 || return nothing
@@ -264,7 +276,7 @@ function _sample_contacts!(
             rate = pair_rate(id)
             rate > 0 || continue
             dt = calendar === nothing ? randexp(rng) / rate :
-                rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t))
+                rand(rng, _CalendarScaledKernel(_window_kernel(rate, window), calendar, open_t))
             id in earlier || !isfinite(dt) || dt > window || push!(contacts, (id, open_t + dt))
         end
         return nothing
