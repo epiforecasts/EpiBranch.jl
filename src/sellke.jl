@@ -2173,7 +2173,6 @@ function _trace_contacts_of!(state, interventions, pos, route, infector_id, fres
         state, infector, interventions,
         (id, st) -> id == infector_id ? drawn : recorded(id, st), pos, moved
     )
-    # Trace again from anyone this isolated or isolated earlier, as `_trace_case!` does.
     while !isempty(moved)
         _walk_ring!(state, popfirst!(moved), interventions, recorded, pos, moved)
     end
