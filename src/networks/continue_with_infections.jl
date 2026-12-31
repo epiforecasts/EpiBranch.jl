@@ -150,8 +150,7 @@ function _invert_group_hazard(ps, t, t1, v)
     lo, hi = t, t1
     f_lo, f_hi = -target, total - target
     tol = 1.0e-9 * (t1 - t)
-    # False position with the Illinois correction: the same bracket as bisection,
-    # reached in a few evaluations of the summed hazard instead of about thirty.
+    # False position with the Illinois correction.
     side = 0
     while hi - lo > tol && nextfloat(lo) < hi
         x = lo + (hi - lo) * (f_lo / (f_lo - f_hi))
@@ -664,8 +663,6 @@ function _continue_step!(
         # Rebuild again when actions are queued, because they can pass the next contact.
         rebuild = acting
         t = event_time
-        # Each resumed race stores a fresh opening for every open infector, so without
-        # this the openings, and the cost of the next call, grow with the infections placed.
         _compact_openings!(state.continuation.buffers.openings, t)
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
