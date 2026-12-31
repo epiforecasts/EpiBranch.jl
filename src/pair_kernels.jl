@@ -178,10 +178,9 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-Drawing a contact time under a window that never ends needs a `bound`. A day
-with zero hazard then throws an error, because the draw cannot tell whether the
-hazard resumes. For a calendar with gaps or one that decays to zero, give the
-window an end or use a `Steps` calendar.
+Drawing a contact time under a window that never ends throws an error, even with
+a `bound`, because the calendar may fade to zero or the hazard may resume after
+a gap. Give the window an end, or use a `Steps` calendar.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
