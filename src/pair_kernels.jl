@@ -885,7 +885,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
-    # A `HazardKernel` ends the search itself, at the first cleared piece.
+    # A `HazardKernel` ends its own search at the first cleared piece.
     if reach === nothing && !isfinite(upper) && bound === nothing &&
             !(k.profile isa HazardKernel)
         throw(
