@@ -1184,6 +1184,9 @@ end
         HazardKernel(t -> 1.0; upper = 50.0), Smooth(t -> 2 <= t < 3.5 ? 0.0 : 1.0; bound = 1.0), 0.0
     )
     @test invlogccdf(gap_closed, -4.0) ≈ 5.5
+    # A gapped `HazardKernel` with a finite `upper` runs on past the gap.
+    gapped = HazardKernel(t -> (t < 1 || t > 5) ? 1.0 : 0.0; upper = 20.0)
+    @test invlogccdf(gapped, -3.0) ≈ 7.0
     # A plain function and `Smooth` with the default resolution agree.
     plain = EpiBranch._CalendarScaledKernel(Exponential(1.0), narrow, 0.0)
     default = EpiBranch._CalendarScaledKernel(Exponential(1.0), Smooth(narrow), 0.0)

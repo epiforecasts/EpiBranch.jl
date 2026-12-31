@@ -385,7 +385,7 @@ Distributions.partype(::HazardKernel{F, T}) where {F, T} = T
 function _hazard_invert(k::HazardKernel, target::Real)
     reach = k.remaining === nothing ? nothing : s -> remaining_hazard(k, s)
     t, t_acc = _invert_hazard(
-        k.hazard, k.onset, k.upper, false, target; reach, stop_when_cleared = true
+        k.hazard, k.onset, k.upper, false, target; reach, stop_when_cleared = !isfinite(k.upper)
     )
     t_acc < target && return oftype(t, Inf)
     return t < k.upper ? _implicit_hazard_step(k.hazard, t, t_acc, target) : t
