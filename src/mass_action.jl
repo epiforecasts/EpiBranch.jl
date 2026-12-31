@@ -129,9 +129,9 @@ end
 proposes_own_contacts(::MassAction) = true
 
 # A constant contact rate over a window that ends. Under a calendar given as a
-# function, inverting the cumulative hazard needs the window's end, and a
-# contact after it is dropped anyway, so a draw past `window` is `Inf`. A window
-# that never ends keeps the exponential, which the inversion refuses unless the
+# function, inverting the cumulative hazard needs the end of the window. A
+# contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
+# unbounded window keeps the exponential. The inversion refuses it unless the
 # calendar declares a bound.
 function _window_kernel(rate, window)
     isfinite(window) || return Exponential(inv(rate))
