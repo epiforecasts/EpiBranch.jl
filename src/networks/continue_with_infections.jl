@@ -133,16 +133,38 @@ function _group_hazard(ps, t, s)
     return total
 end
 
+function _cumhazard_sum(ps, s)
+    total = 0.0
+    for p in ps
+        total += _pair_cumhazard(p, s)
+    end
+    return total
+end
+
 # The time in `(t, t1]` at which the hazard of the group reaches fraction `v` of its total,
 # to within `1e-9 * (t1 - t)`.
 function _invert_group_hazard(ps, t, t1, v)
-    base = sum(p -> _pair_cumhazard(p, t), ps)
-    target = v * _group_hazard(ps, t, t1)
+    base = _cumhazard_sum(ps, t)
+    total = _group_hazard(ps, t, t1)
+    target = v * total
     lo, hi = t, t1
+    f_lo, f_hi = -target, total - target
     tol = 1.0e-9 * (t1 - t)
+    # False position with the Illinois correction.
+    side = 0
     while hi - lo > tol && nextfloat(lo) < hi
-        mid = (lo + hi) / 2
-        (sum(p -> _pair_cumhazard(p, mid), ps) - base) < target ? (lo = mid) : (hi = mid)
+        x = lo + (hi - lo) * (f_lo / (f_lo - f_hi))
+        x = clamp(x, nextfloat(lo), prevfloat(hi))
+        f = _cumhazard_sum(ps, x) - base - target
+        if f < 0
+            lo, f_lo = x, f
+            side == -1 && (f_hi /= 2)
+            side = -1
+        else
+            hi, f_hi = x, f
+            side == 1 && (f_lo /= 2)
+            side = 1
+        end
     end
     return hi
 end
@@ -641,6 +663,7 @@ function _continue_step!(
         # Rebuild again when actions are queued, because they can pass the next contact.
         rebuild = acting
         t = event_time
+        _compact_openings!(state.continuation.buffers.openings, t)
         if !is_infected(individuals(state)[target])
             # A listed contact fails only if an action has protected the target since the
             # hazards were listed. A block that cannot be listed is refused at listing.

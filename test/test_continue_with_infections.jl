@@ -952,3 +952,21 @@ end
     @test found[2] > 1000
     @test found[1] == 0
 end
+
+@testset "the time of an infection inverts the hazard of a group's pending contacts" begin
+    rng = StableRNG(7)
+    pairs = [
+        EpiBranch._PendingPair(
+            i, i, i % 2 == 0 ? Exponential(20.0) : Gamma(2, 5), 5 + 3 * rand(rng),
+            i % 3 == 0 ? 8.5 : 30.0, 0.5 + rand(rng), 1
+        ) for i in 1:60
+    ]
+    pairs = identity.(pairs)
+    t, t1 = 8.0, 9.0
+    total = EpiBranch._group_hazard(pairs, t, t1)
+    for v in (1.0e-6, 0.1, 0.5, 0.9, 1 - 1.0e-6)
+        s = EpiBranch._invert_group_hazard(pairs, t, t1, v)
+        @test t < s <= t1
+        @test EpiBranch._group_hazard(pairs, t, s) ≈ v * total rtol = 1.0e-6
+    end
+end
