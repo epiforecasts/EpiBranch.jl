@@ -2167,10 +2167,15 @@ function _trace_contacts_of!(state, interventions, pos, route, infector_id, fres
     any(traces_contacts, interventions) || return nothing
     drawn = collect(fresh)
     isempty(drawn) && return nothing
+    infector = individuals(state)[infector_id]
+    moved = typeof(infector)[]
     _walk_ring!(
-        state, individuals(state)[infector_id], interventions,
-        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos
+        state, infector, interventions,
+        (id, st) -> id == infector_id ? drawn : recorded(id, st), pos, moved
     )
+    while !isempty(moved)
+        _walk_ring!(state, popfirst!(moved), interventions, recorded, pos, moved)
+    end
     return nothing
 end
 
