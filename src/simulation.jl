@@ -227,6 +227,14 @@ function _continue_sellke!(
                 "($(continuation.max_time)) to continue it"
         )
     )
+    any(_reads_contacts, ivs) && any(rt -> rt[2] isa MassAction, continuation.rts) &&
+        throw(
+        ArgumentError(
+            "cannot continue a mass-action run that kept no contacts with an intervention " *
+                "that reads them, such as contact tracing or ring vaccination. Start the run " *
+                "with the intervention wrapped in `Scheduled(intervention; start_time)` instead"
+        )
+    )
     changed = continuation_transmission(process, state, continuation)
     extinct = _sellke_race!(
         state, continuation.members, rng;

@@ -893,3 +893,25 @@ end
         @test all(is_traced, timed)
     end
 end
+
+@testset "Adding contact tracing to a mass-action run that kept no contacts is refused" begin
+    build(ivs) = ModelSpec(
+        HomogeneousProcess(transmission_rate = 0.5, population_size = 60);
+        attributes = clinical_presentation(incubation_period = 0.0),
+        progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)],
+        interventions = ivs
+    )
+    tracing = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0))
+    ring = RingVaccination(leaky_efficacy = 0.9)
+    for added in (tracing, Scheduled(tracing; start_time = 1.0), ring)
+        state = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+        @test state.continuation !== nothing
+        @test_throws "Scheduled" simulate(build([added]), state; max_time = 3.0)
+        @test state.continuation.max_time == 1.0
+    end
+    # A run started with tracing, or one that adds an intervention reading no contacts, resumes.
+    started = simulate(build([tracing]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+    @test simulate(build([tracing]), started; max_time = 2.0) === started
+    plain = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+    @test simulate(build([]), plain; max_time = 2.0) === plain
+end

@@ -1,0 +1,1 @@
+Continuing a mass-action run that kept no contacts, with contact tracing or ring vaccination added, now throws an error pointing to `Scheduled(intervention; start_time)`. Previously it traced nobody and gave no warning.
