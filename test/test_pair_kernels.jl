@@ -645,12 +645,11 @@ function stateful_test_race(
         )
             for j in 1:n if j != i && !is_infected(individuals(st)[j])
     )
-    EpiBranch._sellke_race!(
+    race!(
         state, collect(1:n), rng;
         seed! = (best, members, r) -> copyto!(best, initial_times),
         targets, from = :infection, until = (:recovered,), interventions,
-        introduction, watches = (EpiBranch.watched_records(kernel),),
-        projections = (EpiBranch.kernel_projection(kernel),)
+        introduction, kernel
     )
     return state
 end
@@ -922,12 +921,11 @@ function reinfecting_test_race(kernel, initial_times; interventions = (), seed =
         )
             for j in 1:n if j != i
     )
-    EpiBranch._sellke_race!(
+    race!(
         state, collect(1:n), rng;
         seed! = (best, members, r) -> copyto!(best, initial_times),
         targets, from = :infection, until = (), interventions, max_time = 20.0,
-        watches = (EpiBranch.watched_records(kernel),),
-        projections = (EpiBranch.kernel_projection(kernel),)
+        kernel
     )
     return state
 end
@@ -994,9 +992,6 @@ end
     @test_throws "`Symbol`s" PairKernel(
         (c, a, b) -> Exponential(1.0); state = tick_state, watches = ("tick",)
     )
-    # A race needs one declaration per route, in route order.
-    @test_throws ArgumentError EpiBranch._route_watch_keys(((:tick,),), 2)
-
     # Every opening takes a slot whether or not its route is watched, so an
     # opening's position in `openings` is its position in the watch.
     watch = EpiBranch._LiveWatch(3, 2)

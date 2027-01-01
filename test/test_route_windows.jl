@@ -777,25 +777,14 @@ EpiBranch.records_contacts(::AlwaysRecord, parent, contact, state, t) = true
         end
     end
 
-    @testset "the race takes routes or the shorthand, not both" begin
+    @testset "the race needs a seeding unless it resumes" begin
         state = EpiBranch.new_state(
             BranchingProcess(Poisson(1.0), Exponential(1.0)),
             AbstractClinicalTransition[], nothing, StableRNG(1)
         )
-        seed! = (best, members, r) -> nothing
-        w = RouteWindow(:c; until = (:recovered,), kernel = Dirac(1.0))
-        targets = (inf, st) -> ()
+        routes = (EpiBranch.RaceRoute((inf, st) -> ()),)
         @test_throws ArgumentError EpiBranch._sellke_race!(
-            state, Int[], StableRNG(1);
-            seed!, routes = ((w, targets),), until = (:recovered,)
-        )
-        @test_throws ArgumentError EpiBranch._sellke_race!(
-            state, Int[], StableRNG(1);
-            seed!, routes = ((w, targets),), targets
-        )
-        @test_throws ArgumentError EpiBranch._sellke_race!(
-            state, Int[], StableRNG(1);
-            seed!
+            state, Int[], StableRNG(1); routes
         )
     end
 end
@@ -875,7 +864,7 @@ end
     )
     interventions = [ProtectTo(1)]
     EpiBranch.add_individuals!(state, 1, interventions)
-    @test EpiBranch._sellke_race!(
+    @test race!(
         state, [1], rng;
         from = :infection, until = (), interventions,
         introduction = (Exponential(1.0), Inf), targets = (i, st) -> (),
@@ -896,7 +885,7 @@ end
     )
     interventions = [ProtectTo(1)]
     EpiBranch.add_individuals!(state, 1, interventions)
-    @test EpiBranch._sellke_race!(
+    @test race!(
         state, [1], rng;
         from = :infection, until = (), interventions,
         introduction = (Exponential(1.0), Inf), targets = (i, st) -> (),
@@ -945,7 +934,7 @@ end
     )
     interventions = [ProtectTo(1)]
     EpiBranch.add_individuals!(state, 1, interventions)
-    @test_throws ArgumentError EpiBranch._sellke_race!(
+    @test_throws ArgumentError race!(
         state, [1], rng;
         from = :infection, until = (), interventions,
         introduction = (Exponential(1.0), Inf), targets = (i, st) -> (),
@@ -1080,7 +1069,7 @@ end
         targets = (i, st) -> (
             (j, Exponential(3.0)) for j in 1:20 if j != i && !is_infected(individuals(st)[j])
         )
-        extinct = EpiBranch._sellke_race!(
+        extinct = race!(
             state, collect(1:20), rng; targets, from = :infection,
             until = (:recovered,), seed! = (best, _, _) -> (best[1] = 0.0),
             contacts = (i, st) -> [j for j in 1:20 if j != i],
@@ -1099,12 +1088,8 @@ end
     end
     for seed in 1:10
         absent = fixed_race(seed)
-        @test isequal(absent, fixed_race(seed; watches = ((),), projections = (nothing,)))
-        @test isequal(absent, fixed_race(seed; watches = ((),)))
-        @test isequal(absent, fixed_race(seed; projections = (nothing,)))
+        @test isequal(absent, fixed_race(seed; kernel = Exponential(1.0)))
     end
-    @test_throws ArgumentError fixed_race(1; watches = ())
-    @test_throws ArgumentError fixed_race(1; projections = ())
 end
 
 @testset "Offspring history survives scheduling-buffer reuse" begin
@@ -1283,7 +1268,7 @@ end
         )
         interventions = [ProtectTo(1)]
         EpiBranch.add_individuals!(state, 1, interventions)
-        EpiBranch._sellke_race!(
+        race!(
             state, [1], rng;
             from = :infection, until = (), interventions,
             introduction = (Exponential(1.0), Inf), targets = (i, st) -> (),
@@ -1298,7 +1283,11 @@ end
     @test !is_infected(seeded_race(nothing))
     @test !is_infected(seeded_race(Int[]))
     # a route that watches host records still takes the seeded opening
-    watched = seeded_race([1]; watches = ((:tag,),))
+    tagged = PairKernel(
+        (c, a, b) -> Exponential(1.0);
+        state = ind -> (tag = get(ind.state, :tag, 0.0)::Float64,), watches = (:tag,)
+    )
+    watched = seeded_race([1]; kernel = tagged)
     @test is_infected(watched) && watched.state[:seeded]
 end
 

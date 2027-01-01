@@ -282,22 +282,23 @@ function simulate_once(
 
     sellke_race!(
         state, collect(1:model.n), rng, sim_opts;
-        routes = routes, interventions = interventions,
-        watches = Tuple(watched_records(w.kernel) for w in windows),
-        projections = Tuple(kernel_projection(w.kernel) for w in windows),
+        routes = map(((w, targets),) -> RaceRoute(w, targets), routes),
+        interventions = interventions,
         risks = transmission_risks(model), recorder = recorder,
-        seed! = (best, members, r) -> begin
-            _seed_network!(
-                best, members, state, _external_hazard(model), sim_opts.n_initial, Tobs, r;
-                initial_cases = sim_opts.initial_cases,
-                n_initial_given = sim_opts.n_initial_given
-            )
-            seed_observed_cases!(best, sim_opts)
-        end,
-        introduction = _race_introduction(model),
-        arrivals = introduction_arrivals(model, sim_opts, rng),
-        introduced = _find_introduction(IntroducedCases, model),
-        seeded = sim_opts.initial_cases,
+        seeding = RaceSeeding(
+            (best, members, r) -> begin
+                _seed_network!(
+                    best, members, state, _external_hazard(model), sim_opts.n_initial, Tobs, r;
+                    initial_cases = sim_opts.initial_cases,
+                    n_initial_given = sim_opts.n_initial_given
+                )
+                seed_observed_cases!(best, sim_opts)
+            end;
+            introduction = _race_introduction(model),
+            arrivals = introduction_arrivals(model, sim_opts, rng),
+            introduced = _find_introduction(IntroducedCases, model),
+            seeded = sim_opts.initial_cases
+        ),
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng
         )

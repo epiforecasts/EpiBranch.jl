@@ -230,8 +230,8 @@ function _simulate_contacts_of(
     seeds = [is_infected(ind) for ind in individuals(state)]
     sellke_race!(
         state, _Grown(length(individuals(state))), rng, sim_opts;
-        seed! = (best, _, _) -> (best[seeds] .= zero(T)),
-        routes = ((_contacts_window(), route),), interventions,
+        seeding = RaceSeeding((best, _, _) -> (best[seeds] .= zero(T))),
+        routes = (RaceRoute(_contacts_window(), route),), interventions,
         contacts = (id, state) -> get(route.reached, id, ()),
         risks = transmission_risks(model), recorder
     )

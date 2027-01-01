@@ -749,6 +749,8 @@ EpiBranch.model_generation_time
 EpiBranch.transmission_time
 EpiBranch.transmission_risks
 EpiBranch.sellke_race!
+EpiBranch.RaceRoute
+EpiBranch.RaceSeeding
 EpiBranch.infectious_from
 EpiBranch.make_contact!
 susceptible_fraction
