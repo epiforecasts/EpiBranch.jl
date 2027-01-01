@@ -894,7 +894,7 @@ end
     end
 end
 
-@testset "Adding contact tracing to a mass-action run that kept no contacts is refused" begin
+@testset "Adding contact tracing to a mass-action run that kept no contacts traces the resumed contacts" begin
     build(ivs) = ModelSpec(
         HomogeneousProcess(transmission_rate = 0.5, population_size = 60);
         attributes = clinical_presentation(incubation_period = 0.0),
@@ -902,16 +902,24 @@ end
         interventions = ivs
     )
     tracing = ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0))
-    ring = RingVaccination(leaky_efficacy = 0.9)
-    for added in (tracing, Scheduled(tracing; start_time = 1.0), ring)
-        state = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
-        @test state.continuation !== nothing
-        @test_throws "Scheduled" simulate(build([added]), state; max_time = 3.0)
-        @test state.continuation.max_time == 1.0
+    new_and_traced(first_ivs, added) = sum(1:20) do seed
+        state = simulate(build(first_ivs); n_initial = 3, max_time = 1.0, rng = StableRNG(seed))
+        state.continuation === nothing && return [0, 0]
+        simulate(build(added), state; max_time = 3.0)
+        new = filter(i -> 1.0 < i.infection_time <= 3.0, individuals(state))
+        return [length(new), count(is_traced, new)]
     end
-    # A run started with tracing, or one that adds an intervention reading no contacts, resumes.
-    started = simulate(build([tracing]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
-    @test simulate(build([tracing]), started; max_time = 2.0) === started
+    for added in ([tracing], [Scheduled(tracing; start_time = 1.0)])
+        n_new, n_traced = new_and_traced([], added)
+        @test n_new > 100
+        @test n_traced == n_new
+    end
+    # Ring vaccination reads the same record and resumes.
+    state = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+    @test simulate(build([RingVaccination(leaky_efficacy = 0.9)]), state; max_time = 3.0) === state
+    # A run that adds nothing reading contacts resumes as before.
     plain = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
     @test simulate(build([]), plain; max_time = 2.0) === plain
+    started = simulate(build([tracing]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
+    @test simulate(build([tracing]), started; max_time = 2.0) === started
 end
