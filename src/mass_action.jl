@@ -131,10 +131,11 @@ proposes_own_contacts(::MassAction) = true
 # A constant contact rate over a window that ends. Under a calendar given as a
 # function, inverting the cumulative hazard needs the end of the window. A
 # contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
-# unbounded window keeps the exponential. The inversion refuses it unless the
-# calendar declares a bound. A `Steps` calendar needs no window end and keeps
-# the exponential, with its fixed rate cost.
-_needs_window_end(calendar) = calendar_shape(calendar) isa SmoothCalendar
+# unbounded window keeps the exponential. The inversion refuses it, as it is
+# given no end to search to. A `Steps` calendar and a calendar that repeats
+# (`Seasonal`) need no window end and keep the exponential.
+_needs_window_end(calendar) =
+    calendar_shape(calendar) isa SmoothCalendar && !_calendar_recurs(calendar)
 
 function _contact_window_kernel(rate, window, calendar)
     isfinite(window) && _needs_window_end(calendar) || return Exponential(inv(rate))

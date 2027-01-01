@@ -180,7 +180,9 @@ the largest value `f` takes as `bound` (see
 
 Drawing a contact time under a window that never ends throws an error, even with
 a `bound`, because the calendar may fade to zero or the hazard may resume after
-a gap. Give the window an end, or use a `Steps` calendar.
+a gap. Give the window an end, such as a recovery transition, or use a `Steps`
+calendar. [`Seasonal`](@ref) repeats every period, so over a constant hazard
+such as `Exponential` it needs no window end.
 
 ```julia
 calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
@@ -673,10 +675,23 @@ end
 # exact wherever the profile's own hazard is. A smooth schedule integrates the
 # scaled hazard by quadrature and inverts it by bisection.
 
-struct _CalendarScaledKernel{P, S, T <: Real} <: ContinuousUnivariateDistribution
+# `window` is the time since `opening` at which the infectious window ends, or
+# `Inf`. A contact drawn after it is dropped, so a smooth calendar's inverse
+# stops its search there (see `_calendar_invlogccdf`).
+struct _CalendarScaledKernel{P, S, T <: Real, W <: Real} <: ContinuousUnivariateDistribution
     profile::P
     calendar::S
     opening::T
+    window::W
+end
+_CalendarScaledKernel(profile, calendar, opening) =
+    _CalendarScaledKernel(profile, calendar, opening, Inf)
+
+# The kernel with the end of the infectious window, `window` days after its
+# opening, made known to it. Any other kernel is returned as it is.
+_within_window(kernel, window) = kernel
+function _within_window(k::_CalendarScaledKernel, window::Real)
+    return _CalendarScaledKernel(k.profile, k.calendar, k.opening, min(k.window, window))
 end
 
 function SurvivalDistributions.cumhazard(k::_CalendarScaledKernel, τ::Real)
@@ -877,6 +892,12 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # hazard that has run out to working precision rules the target out.
     bound = calendar_bound(k.calendar)
     start, upper, certain = _profile_bounds(k.profile)
+    # The end of the infectious window ends the search like the profile's own
+    # upper end, but short of a certain end of survival: a contact after the
+    # window is dropped, so a target the window cannot meet gives `Inf`.
+    if k.window < upper
+        upper, certain = _plain(float(k.window)), false
+    end
     left = remaining_hazard(k.profile, start)
     reach = if left === nothing
         nothing
@@ -886,7 +907,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
-    if reach === nothing && !isfinite(upper)
+    if reach === nothing && !isfinite(upper) && !_always_ends(k)
         throw(
             ArgumentError(
                 "a calendar given as a function needs the infectious window to end, " *
@@ -903,6 +924,13 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
 end
+
+# A periodic calendar over a constant hazard adds the same positive hazard every
+# period, so the cumulative hazard passes any target and the search ends without
+# a window end.
+_always_ends(k::_CalendarScaledKernel) = k.profile isa Exponential && _calendar_recurs(k.calendar)
+_calendar_recurs(schedule) = false
+_calendar_recurs(::Seasonal) = true
 
 # ── Shared quadrature hazard inversion ───────────────────────────────
 #

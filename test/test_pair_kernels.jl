@@ -1231,3 +1231,85 @@ end
     logccdf(k, 1.0e5)
     @test @elapsed(logccdf(k, 1.0e5)) < 5.0
 end
+
+@testset "A window end lets a function calendar invert" begin
+    calendar(t) = 1.0 + 0.5 * sin(t)
+    open_ended = EpiBranch._CalendarScaledKernel(Exponential(1.0), calendar, 0.0)
+    @test_throws ArgumentError invlogccdf(open_ended, -1.0)
+    ended = EpiBranch._within_window(open_ended, 20.0)
+    t = invlogccdf(ended, -1.0)
+    @test t + 0.5 * (1 - cos(t)) ≈ 1.0 atol = 1.0e-6
+    @test invlogccdf(ended, -100.0) == Inf
+    # A shorter window takes precedence, and a longer one does not extend it.
+    @test EpiBranch._within_window(ended, 30.0).window == 20.0
+    @test EpiBranch._within_window(ended, 3.0).window == 3.0
+    @test EpiBranch._within_window(Exponential(1.0), 3.0) == Exponential(1.0)
+
+    # `Seasonal` repeats, so a constant hazard reaches any target without a window end.
+    seasonal = Seasonal(; amplitude = 0.5, peak_day = 0.0, period = 20.0)
+    recurring = EpiBranch._CalendarScaledKernel(Exponential(1.0), seasonal, 0.0)
+    for target in (0.5, 5.0, 60.0)
+        t = invlogccdf(recurring, -target)
+        @test isfinite(t)
+        @test -logccdf(recurring, t) ≈ target rtol = 1.0e-6
+    end
+    # It does not end a search for a hazard that decays.
+    decaying = EpiBranch._CalendarScaledKernel(Weibull(0.5, 1.0), seasonal, 0.0)
+    @test_throws ArgumentError invlogccdf(decaying, -1.0)
+end
+
+@testset "A calendar runs on homogeneous, network and household models" begin
+    adjacency = [[2, 3], [1, 3], [1, 2, 4], [3, 5], [4]]
+    recovery = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+    seasonal = Seasonal(; amplitude = 0.5, peak_day = 0.0, period = 20.0)
+    wave(t) = 1.0 + 0.5 * cos(2π * t / 20.0)
+    builders = (
+        homogeneous = c -> HomogeneousProcess(;
+            transmission_rate = 0.5, calendar = c, population_size = 5
+        ),
+        network = c -> NetworkProcess(adjacency, Exponential(2.0); calendar = c),
+        household = c -> HouseholdProcess([5], Exponential(2.0); calendar = c),
+    )
+    attacked(model, rng; kwargs...) = count(
+        is_infected,
+        simulate(model; initial_cases = [1], rng, kwargs...).individuals
+    )
+    for (name, build) in pairs(builders), calendar in (seasonal, wave)
+        # With recovery the window ends, for either calendar.
+        model = ModelSpec(build(calendar); progression = recovery)
+        @test 1 <= attacked(model, StableRNG(1)) <= 5
+        # Without it `Seasonal` still runs, and a plain function throws unless the
+        # run has a time limit to end the window at, as mass action has.
+        open_model = ModelSpec(build(calendar))
+        if calendar === seasonal
+            @test 1 <= attacked(open_model, StableRNG(1); max_time = 30.0) <= 5
+        elseif name === :homogeneous
+            @test 1 <= attacked(open_model, StableRNG(1); max_time = 30.0) <= 5
+            @test_throws ArgumentError attacked(open_model, StableRNG(1))
+        else
+            @test_throws ArgumentError attacked(open_model, StableRNG(1); max_time = 30.0)
+        end
+    end
+end
+
+@testset "A function calendar under a window end matches the model without one" begin
+    adjacency = [[2, 3], [1, 3], [1, 2, 4], [3, 5], [4]]
+    recovery = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+    reps = 400
+    attacked(process, seed) = count(
+        is_infected,
+        simulate(
+            ModelSpec(process; progression = recovery);
+            initial_cases = [1], rng = StableRNG(seed)
+        ).individuals
+    )
+    for build in (
+            c -> NetworkProcess(adjacency, Exponential(2.0); calendar = c),
+            c -> HouseholdProcess([5], Exponential(2.0); calendar = c),
+        )
+        with_calendar = [attacked(build(t -> 1.0), s) for s in 1:reps]
+        without = [attacked(build(nothing), s) for s in 10_000 .+ (1:reps)]
+        se = sqrt(var(with_calendar) / reps + var(without) / reps)
+        @test abs(mean(with_calendar) - mean(without)) < 4 * se
+    end
+end

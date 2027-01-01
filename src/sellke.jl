@@ -295,6 +295,7 @@ function _next_contact(
         rng::AbstractRNG, kernel, m::Real, dt, end_dt, certain_until = nothing
     )
     m <= 0 && return Inf
+    kernel = _within_window(kernel, end_dt)
     ls = logccdf(kernel, dt)
     isfinite(ls) || return Inf
     # An opaque risk may block forever. Rejection sampling is supported only
@@ -1707,7 +1708,8 @@ function _propose_after!(
     (; state, rng, pos, processed) = race
     infector = individuals(state)[infector_id]
     elapsed = max(paused - open_t, zero(paused))
-    for (target_id, kernel) in route_targets(infector_id, state)
+    for (target_id, pair_kernel) in route_targets(infector_id, state)
+        kernel = _within_window(pair_kernel, close_t - open_t)
         k = get(pos, target_id, 0)
         (k == 0 || processed[k]) && continue
         m = traits ?
@@ -2244,8 +2246,8 @@ function _propose_along!(
         m = traits ?
             infector.infectiousness * _realised!(state, target_id).susceptibility : 1.0
         cand = _contact_time(
-            rng, race.max_time, pair_rng, kernel, m, open_t, close_t, infector_id,
-            target_id, race.best[k]
+            rng, race.max_time, pair_rng, _within_window(kernel, close_t - open_t), m,
+            open_t, close_t, infector_id, target_id, race.best[k]
         )
         cand < close_t || continue
         _propose!(race, k, opening_id, cand)
@@ -2823,7 +2825,9 @@ function _redraw_moved!(
         opening = openings[oi]
         source = individuals(state)[opening.infector]
         passed_since = _passed_since(pops, passed, oi)
-        for (id, kernel) in _on_route((_, t) -> t(opening.infector, state), rts, opening.route)
+        for (id, pair_kernel) in
+            _on_route((_, t) -> t(opening.infector, state), rts, opening.route)
+            kernel = _within_window(pair_kernel, opening.close_t - opening.open_t)
             j = get(pos, id, 0)
             (j == 0 || (processed[j] && !reinfects)) && continue
             members_hit === nothing || j in members_hit || continue
