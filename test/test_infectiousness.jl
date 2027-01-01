@@ -543,7 +543,7 @@ end
         # Per case under a calendar, through the calendar-scaled wrapper.
         cal = Seasonal(amplitude = 0.5, peak_day = 0.0, period = 365.0)
         w = Infectiousness(
-            Poisson(3.0); kernel = ind -> truncated(HazardKernel(t -> 2.0), 0.0, 5.0),
+            Poisson(3.0); kernel = ind -> truncated(HazardKernel(t -> 2.0; upper = 100.0), 0.0, 5.0),
             calendar = cal
         )
         s2 = simulate(
@@ -557,7 +557,7 @@ end
         # are not pushed past the short stretch just after it.
         late = Infectiousness(
             Poisson(3.0);
-            kernel = ind -> truncated(HazardKernel(t -> 2.0; onset = 15.0), 0.0, 20.0),
+            kernel = ind -> truncated(HazardKernel(t -> 2.0; onset = 15.0, upper = 100.0), 0.0, 20.0),
             calendar = t -> 1.0
         )
         s3 = simulate(

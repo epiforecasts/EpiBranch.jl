@@ -924,9 +924,13 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # alone reaches `target / floor`.
     lowest = calendar_minimum(k.calendar)
     if named && lowest !== nothing && lowest > 0
-        cap = _plain(float(_time_at_log_survival(
-            k.profile, -(_cumhazard(k.profile, start) + target * (1 + 1.0e-6) / lowest)
-        )))
+        cap = _plain(
+            float(
+                _time_at_log_survival(
+                    k.profile, -(_cumhazard(k.profile, start) + target * (1 + 1.0e-6) / lowest)
+                )
+            )
+        )
         cap < upper && ((upper, certain) = (cap, false))
     end
     # The end of the infectious window ends the search like the upper end of the
