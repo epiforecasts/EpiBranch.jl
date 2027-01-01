@@ -1,0 +1,1 @@
+The clinical transitions tutorial now opens with the five ready-made events, the line list they produce and a timeline of one case. Testing moved to the asymptomatic cases tutorial, and the section on timing transmission from a latent and infectious period moved to the infectiousness tutorial.
