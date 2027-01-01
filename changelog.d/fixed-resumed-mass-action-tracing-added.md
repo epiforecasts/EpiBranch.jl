@@ -1,1 +1,1 @@
-`simulate(model, state; max_time)` on a mass-action run that kept no contacts now records the contacts it draws from the resume onwards, so contact tracing or ring vaccination added at the resume acts on them. Previously it traced nobody and gave no warning.
+`simulate(model, state; max_time)` on a mass-action run that kept no contacts now records the contacts it draws from the resume onwards. Contact tracing or ring vaccination added at the resume now acts on them. Before, nobody was traced and there was no warning.
