@@ -1,0 +1,1 @@
+The documentation has a "How it works" page with two diagrams, one of what happens to a case and one of the parts of a model, and the home page now opens with the quick start and a map of the documentation.
