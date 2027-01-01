@@ -509,6 +509,31 @@ The line list's `index` column is `true` for cases with no infector in the
 network: here, the community introductions. The other cases were infected
 along the network, by someone in their own household or a neighbouring one.
 
+## Transmission between people who are not contacts
+
+A network spreads infection only along its listed contacts. To let infectious people also infect others outside their contacts, such as people in another town, give the `NetworkProcess` a `mixing` kernel. It is the contact interval between an infectious person and everyone who is not one of their listed contacts, in any form the network's own `kernel` takes except a per-contact vector. A [`PairKernel`](@ref) can read the attributes of both people and the calendar day.
+
+```julia
+town(id) = id <= 500 ? 1 : 2
+mixing = PairKernel(ctx -> Exponential(town(ctx.infector) == town(ctx.susceptible) ? 1.0e9 : 1.0e6))
+model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); mixing);
+    progression = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)])
+```
+
+The pairs are not listed, so each infectious person draws a contact time for everyone else, which costs time in proportion to the population for each case. Mixing shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. `infections(state, model)` reads such a run as a [`RoutedInfections`](@ref) with the two routes, and `loglikelihood` evaluates it, building a list of everyone else for each person.
+
+A [`BackgroundHazard`](@ref) gives each person a rate of infection that does not depend on who is infectious. Its rate can differ between people and days and can read a summary of the run so far, such as the number of earlier infections in the person's town.
+
+```julia
+counts(state, day) = Dict(g => count(p -> is_infected(p) && town(p.id) == g, individuals(state)) for g in 1:2)
+background = BackgroundHazard((person, day, c) -> 1.0e-4 * c[town(person.id)]; summary = counts)
+model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); background);
+    progression = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)])
+state = simulate(model; initial_cases = [1], max_time = 30.0)
+```
+
+The rate is read at the start of each day and held for the day, and a run needs a finite `max_time`. A person infected by it has `:infection_route = :background`. The likelihood does not read it. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected.
+
 ## Continuing with given infections
 
 To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step, the level of transmission the count implies (the count divided by that hazard) and the number of people at risk when the step starts. A count above the number of people reachable in its group throws an error at once. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.

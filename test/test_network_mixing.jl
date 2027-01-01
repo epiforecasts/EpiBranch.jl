@@ -118,6 +118,7 @@ _routes(state) = filter(!ismissing, linelist(state).infection_route)
     end
 
     @testset "contact tracing reaches listed contacts only" begin
+        households = _two_towns(n; extra = 0)
         clinical = clinical_presentation(
             incubation_period = LogNormal(0.0, 0.3), prob_asymptomatic = 0.0
         )
@@ -126,16 +127,26 @@ _routes(state) = filter(!ismissing, linelist(state).infection_route)
             ContactTracing(probability = 1.0, delay = Exponential(0.2), action = FlagOnly()),
         ]
         traced_model = ModelSpec(
-            NetworkProcess(adjacency, Exponential(10.0); mixing = Exponential(300.0));
+            NetworkProcess(households, Exponential(4.0); mixing = Exponential(1.0e3));
             progression = _MIXING_PROGRESSION, interventions = ivs, attributes = clinical
         )
-        state = simulate(traced_model; initial_cases = [1], max_time = 25.0, rng = StableRNG(4))
-        infected = [i.id for i in individuals(state) if is_infected(i)]
-        listed = Set(reduce(vcat, (adjacency[i] for i in infected)))
-        traced = [i.id for i in individuals(state) if is_traced(i)]
-        @test !isempty(traced)
-        @test issubset(traced, listed)
-        @test any(get(i.state, :infection_route, nothing) === :mixing for i in individuals(state))
+        mixing_cases = 0
+        traced_cases = 0
+        for seed in 1:8
+            state = simulate(
+                traced_model; initial_cases = [1], max_time = 25.0, rng = StableRNG(seed)
+            )
+            infected = [i.id for i in individuals(state) if is_infected(i)]
+            listed = Set(reduce(vcat, (households[i] for i in infected)))
+            traced = [i.id for i in individuals(state) if is_traced(i)]
+            @test issubset(traced, listed)
+            traced_cases += length(traced)
+            mixing_cases += count(
+                i -> get(i.state, :infection_route, nothing) === :mixing, individuals(state)
+            )
+        end
+        @test mixing_cases > 0
+        @test traced_cases > 0
     end
 
     @testset "a continued run agrees with one run straight through" begin

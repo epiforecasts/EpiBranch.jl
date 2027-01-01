@@ -87,7 +87,8 @@ kernel, so `kernel` must be a distribution, a function of the pair or a
   are, `:network`. Contact tracing reaches listed contacts only.
 - `background` is a [`BackgroundHazard`](@ref).
 
-Each node is created only once an infectious neighbour proposes it a contact
+With `mixing` or a `background` hazard every person is at risk, so every node is created.
+Otherwise each node is created only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
 infected or not), drawing its population characteristics from the same
 per-person streams used for every other draw. Run time scales with

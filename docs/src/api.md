@@ -60,6 +60,7 @@ household_sizes
 household_members
 IntroducedCases
 IntroductionHazard
+BackgroundHazard
 introductions
 ModelSpec
 single_type_offspring
