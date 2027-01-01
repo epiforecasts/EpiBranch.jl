@@ -1,0 +1,1 @@
+The count-simulation conditions are a table, the explanations of `LogNormal` parameters and the contact interval are in the glossary, and developer material moved out of the user tutorials into the design and extending pages.

@@ -14,8 +14,7 @@ The first time you load EpiBranch, and the first time you call a function in a
 new session, Julia compiles code, which can take from a few seconds to a minute.
 Later calls in the same session run at full speed.
 
-You do not need R to use EpiBranch. [Julia for R users](julia-for-r-users.md)
-explains the syntax used in these pages.
+You do not need R to use EpiBranch.
 
 ## Installing EpiBranch
 
