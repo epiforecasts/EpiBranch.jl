@@ -520,7 +520,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); mixing);
     progression = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)])
 ```
 
-The pairs are not listed, so each infectious person draws a contact time for everyone else, which costs time in proportion to the population for each case. Mixing shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. `infections(state, model)` reads such a run as a [`RoutedInfections`](@ref) with the two routes, and `loglikelihood` evaluates it, building a list of everyone else for each person.
+The pairs are not listed. Each infectious person draws a contact time for everyone else, so the cost of each case grows with the population. Mixing shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. `infections(state, model)` reads such a run as a [`RoutedInfections`](@ref) with the two routes, and `loglikelihood` evaluates it, building a list of everyone else for each person.
 
 A [`BackgroundHazard`](@ref) gives each person a rate of infection that does not depend on who is infectious. Its rate can differ between people and days and can read a summary of the run so far, such as the number of earlier infections in the person's town.
 
@@ -532,7 +532,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); background);
 state = simulate(model; initial_cases = [1], max_time = 30.0)
 ```
 
-The rate is read at the start of each day and held for the day, and a run needs a finite `max_time`. A person infected by it has `:infection_route = :background`. The likelihood does not read it. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected.
+The rate is read at the start of each day and held for that day. A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`. The likelihood does not read it. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected.
 
 ## Continuing with given infections
 

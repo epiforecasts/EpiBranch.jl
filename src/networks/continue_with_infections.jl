@@ -338,10 +338,10 @@ The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
 [`MixingProcess`](@ref)), and have no introductions. A network's `mixing` pairs and
 `background` hazard are read like its listed contacts: a person at risk only through
-either can be infected. The background rate on each day of the step is read at the start of the step and again
-after each infection, with its summary taken then. An infection it causes has
-`:infection_route = :background`. Given infections name an infector, so cannot be
-background ones. On a network, interventions
+either can be infected. The background rate on each day of the step is read at the
+start of the step and again after each infection, with its summary taken then. An
+infection it causes has `:infection_route = :background`. A given infection names an
+infector, so it cannot be a background one. On a network, interventions
 may propose actions, such as contact tracing and ring vaccination; those due up
 to each drawn infection are applied before the hazards are listed again, the rest
 at `max_time`. A mass-action model with an intervention that reads contacts, as

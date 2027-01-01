@@ -78,13 +78,13 @@ kernel, so `kernel` must be a distribution, a function of the pair or a
 
 - `mixing` is the contact interval between an infectious person and everyone
   outside their listed contacts, in any form `kernel` takes except a per-contact
-  vector. A [`PairKernel`](@ref) can read both people's attributes and the
-  calendar day. The pairs are not listed, so each infectious person draws a
-  contact time for every other person, which costs time in proportion to the
-  population per case. The infectious window and the interventions that close it
+  vector. A [`PairKernel`](@ref) can read the attributes of both people and the
+  calendar day. The pairs are not listed. Each infectious person draws a
+  contact time for every other person, so the cost of each case grows with the
+  population. The infectious window and the interventions that close it
   are those of the network, and `calendar` does not apply to it. A person
-  infected this way has `:infection_route = :mixing` and, as listed contacts then
-  are, `:network`. Contact tracing reaches listed contacts only.
+  infected this way has `:infection_route = :mixing`, and one infected along a
+  listed contact has `:network`. Contact tracing reaches listed contacts only.
 - `background` is a [`BackgroundHazard`](@ref).
 
 With `mixing` or a `background` hazard every person is at risk, so every node is created.
