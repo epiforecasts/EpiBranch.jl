@@ -1,6 +1,6 @@
 # Clinical transitions
 
-Each case follows a disease timeline after infection: symptom onset, reporting,
+Each case follows a natural history after infection: symptom onset, reporting,
 maybe admission to hospital, and recovery or death. Each event happens a delay
 after an earlier one. You describe the timeline as a list of events called
 `progression` and give it to a [`ModelSpec`](@ref) alongside the transmission
@@ -80,7 +80,7 @@ is a case, with the date of each event it reached and its final outcome.
 `Reporting` and `Hospitalisation` draw their own time independently of
 `Death` and `Recovery`, so a draw can fall after the case's outcome. An
 admission cannot happen to a person who has died. When the outcome ends the
-clinical course ([`ends_clinical_course`](@ref), true of `Death` only by
+natural history ([`ends_clinical_course`](@ref), true of `Death` only by
 default), the simulation resets such an event to "did not occur" (`:admitted`
 back to `false`, its time back to `Inf`). A recovery or a terminal
 `Transition` leaves later admissions standing. No outcome cancels a report; see
@@ -291,7 +291,7 @@ This is one choice among many. For many pathogens load and symptoms are only loo
 
 ## Combining with multi-type models and population characteristics
 
-The disease timeline is separate from the transmission model. A
+The natural history is separate from the transmission model. A
 [multi-type model](multi-type.md) with age or risk groups can have outcomes
 that differ by type. A rule can look up the case's type, `ind.state[:type]`
 (1 for the first type, 2 for the second, in the order of the next-generation
@@ -479,7 +479,7 @@ println("Mean cases per case across generations: ", round(mean(ratios), digits =
 
 The realised intervals are shorter than the 9.6 days put in, because recovery removes the contacts that would have come late in a long infectious period. The ratios scatter around `implied_R` rather than around 2.5; with a dispersion of 0.16 a few superspreading cases dominate each generation, and the ratios vary from run to run.
 
-## Likelihood of the clinical timeline
+## Likelihood of the natural history
 
 To fit reporting or outcome delays to observed cases, you need the likelihood
 of each case's timeline. [`progression_loglik`](@ref) gives the log-likelihood
@@ -506,7 +506,7 @@ which fit the timelines better, with higher values fitting better.
 [`pairwise_surv_loglik`](@ref) gives the likelihood of who was infected and
 when, summed over everyone who could have infected each case. The two added
 together are the log-likelihood of the whole outbreak, infection times and
-clinical timelines, including the parts that are not directly observed. Cases that never reached the event an
+natural histories, including the parts that are not directly observed. Cases that never reached the event an
 event is timed from (an asymptomatic case for an event timed from onset)
 contribute nothing.
 

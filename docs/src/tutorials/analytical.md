@@ -1,4 +1,4 @@
-# Analytical functions
+# Exact results
 
 For a branching process, the extinction and epidemic probabilities, the share
 of transmission from the most infectious cases, and the distribution of chain

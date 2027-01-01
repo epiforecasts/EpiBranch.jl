@@ -41,7 +41,7 @@ makedocs(;
             "Line lists and contacts" => "tutorials/linelist.md",
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
-                "Analytical functions" => "tutorials/analytical.md",
+                "Exact results" => "tutorials/analytical.md",
                 "Parameter sweeps across processes" => "tutorials/parameter-sweeps.md",
             ],
             "Inference" => [

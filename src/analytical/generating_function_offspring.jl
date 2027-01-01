@@ -3,7 +3,7 @@
 # An intervention whose effect on the offspring distribution is a mixture over
 # some random quantity (isolation's effect over the isolation time, say) is
 # generally not a negative binomial or a Poisson. It is still a law the
-# analytical functions can use, through its probability generating function
+# exact-result functions can use, through its probability generating function
 # alone: `extinction_probability` and `probability_contain` only ever read a
 # law through `_pgf` and its mean.
 

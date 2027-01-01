@@ -1,7 +1,7 @@
 # ── Progression likelihood ────────────────────────────────────────────
 #
 # The natural-history counterpart to `pairwise_surv_loglik`: the
-# log-likelihood of a case's clinical timeline (onset given infection,
+# log-likelihood of a case's natural history (onset given infection,
 # reporting given onset, and so on) under a `ModelSpec`'s `progression`,
 # rather than the infection layer the pairwise likelihood evaluates. Together
 # they give the log-density of the full augmented data for a simulated or
@@ -10,7 +10,7 @@
 """
     progression_loglik(spec::ModelSpec, individuals; followup_end = Inf, truncated = false) -> Float64
 
-The log-likelihood of the cases' clinical timelines under the steps of the
+The log-likelihood of the cases' natural histories under the steps of the
 model's `progression` (reporting, hospitalisation, death or recovery, each
 measured from the time it starts from). Use it to estimate the delays in
 those steps, such as a reporting delay, from a line list with event times.
@@ -53,7 +53,7 @@ and `:outcome_time` counts as the other outcome not having happened by then,
 whether or not a candidate time for it is recorded: `p f_D(t) S_R(t)` for a
 death at `t`, and `f_R(t) (1 - p + p S_D(t))` for a recovery.
 
-An `:outcome` that ends the clinical course ([`ends_clinical_course`](@ref))
+An `:outcome` that ends the natural history ([`ends_clinical_course`](@ref))
 caps later events of other steps at the outcome time. Simulation records this
 as `:outcome_ends_course`. For an individual with an `:outcome` but no such
 key, the likelihood derives it, for that evaluation only, from the terminal step
