@@ -64,4 +64,4 @@ EpiBranch brings together the functions of five R packages:
 - [superspreading](https://github.com/epiverse-trace/superspreading): exact results for overdispersed transmission;
 - [pepbp](https://github.com/sophiemeakin/pepbp): post-exposure prophylaxis.
 
-To these it adds multi-type transmission, and one set of functions that works on the same model for simulation, exact calculation and likelihood.
+To these it adds multi-type transmission. The same model is passed to the functions for simulation, exact calculation and likelihood.
