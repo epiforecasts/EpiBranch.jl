@@ -550,7 +550,7 @@ _from_key(from) = nothing
 # key: present already when `from` names an attribute-produced state
 # (`:onset_time`), or once the start-up validator has primed a probe
 # individual with every transition's own `initialise_individual!` (see
-# `_transition_probe` in simulation.jl) when `from` names another
+# `_transition_probe` in population_building.jl) when `from` names another
 # transition's output instead.
 _from_required(s::Symbol) = s === :infection ? Symbol[] : [_resolved_key(s)]
 _from_required(_) = Symbol[]
