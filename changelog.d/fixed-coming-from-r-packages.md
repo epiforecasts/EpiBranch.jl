@@ -1,0 +1,1 @@
+The "Coming from R packages" page now corrects the mappings for simulist, epichains, superspreading and ringbp, and adds the missing rows. The `containment_probability` docstring no longer describes ringbp's old extinction rule.

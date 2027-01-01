@@ -9,9 +9,11 @@ EpiBranch covers what four R packages do: simulist (line lists and contacts), ep
 | A line list | `sim_linelist()` | [`simulate`](@ref) a [`ModelSpec`](@ref), then [`linelist`](@ref) |
 | A contact table | `sim_contacts()` | `simulate`, then [`contacts`](@ref) |
 | Both from one outbreak | `sim_outbreak()` | one `simulate`, then both `linelist` and `contacts` |
-| Contacts per case | `contact_distribution` | the offspring distribution, the first argument of `BranchingProcess` |
+| Contacts per case | `contact_distribution` | the offspring distribution, the first argument of `BranchingProcess` with `susceptibility = prob_infection`, see the recipe below; the simulist default `"adjusted"` network equals it only for Poisson |
 | Contacts that are not always infected | `prob_infection` | `transmission_traits(susceptibility = p)`, see the recipe below |
-| The infectious period | `infectious_period` | the generation time, the second argument of `BranchingProcess` |
+| The infectious period | `infectious_period` | no direct counterpart; the generation time is about half of it, for example `Uniform(0, infectious_period)` as the second argument of `BranchingProcess` |
+| The type of each case, such as suspected, probable or confirmed | `case_type_probs` | `case_definition` in `ModelSpec` |
+| Rounding the dates of a line list to a reporting interval | `censor_linelist()` | [`censor_linelist`](@ref)`(linelist(state))` |
 | Delay from onset to hospitalisation, and the risk of it | `onset_to_hosp`, `hosp_risk` | [`Hospitalisation`](@ref)`(delay = ..., probability = ...)` |
 | Delay from onset to death, and the risk of it | `onset_to_death`, `hosp_death_risk`, `non_hosp_death_risk` | [`Death`](@ref)`(delay = ..., probability = ...)`; the probability can be a function of the case, see [Clinical transitions](tutorials/transitions.md) |
 | Delay from onset to recovery | `onset_to_recovery` | [`Recovery`](@ref)`(delay = ...)` |
@@ -25,13 +27,17 @@ EpiBranch covers what four R packages do: simulist (line lists and contacts), ep
 | To model | epichains | EpiBranch |
 |---|---|---|
 | Transmission chains, with who infected whom | `simulate_chains()` | `simulate` a [`BranchingProcess`](@ref), then `linelist` (`parent_id` is the infector) |
-| One row per chain: size and length | `simulate_chain_stats()`, `summary()` | `simulate`, then [`chain_statistics`](@ref) |
+| One row per chain: size and length | `simulate_chain_stats()`, `summary()` | `simulate`, then [`chain_statistics`](@ref). Its `length` is one lower than the epichains `chain_length`: add 1 to compare |
 | The likelihood of observed chains | `likelihood()` | `loglikelihood(ChainSizes(sizes), offspring)`, see [Chain statistics, likelihood, and fitting](tutorials/chains.md) |
+| The likelihood of observed chain lengths | `likelihood()` with chain lengths | `loglikelihood(ChainLengths(lengths), offspring)`, with lengths one lower than those of epichains |
 | The number of chains | `n_chains` | `n_initial` in `simulate(model; n_initial = ...)`, or `simulate(model, n)` for `n` separate runs |
 | The offspring distribution | `offspring_dist` | the first argument of `BranchingProcess`, a Distributions.jl distribution such as `NegBin(R, k)` or `Poisson(R)` |
 | The chain statistic and the threshold at which to stop | `statistic`, `stat_threshold` | `chain_statistics` gives `size` and `length` for each chain; `max_cases` and `max_generations` in `simulate` set the threshold |
 | The generation time | `generation_time` | the second argument of `BranchingProcess` |
-| An immune share of the population | `percent_immune` | see the recipe below |
+| The size of a finite population | `pop` | `BranchingProcess(...; population_size = n)`, see the recipe below |
+| The time at which to stop | `tf` | `max_time` in `simulate` |
+| The share of cases that are observed | `obs_prob` | [`ChainDetection`](@ref) as the `observation` of a `ModelSpec` detects whole chains; for each case on its own, add a [`Reporting`](@ref) step with `probability = obs_prob` |
+| An immune share of the population | `percent_immune` | not the same model, see the recipe below |
 
 ## ringbp 1.0.0
 
@@ -49,7 +55,11 @@ ringbp takes its distributions as sampling functions, such as `\(n) rnbinom(n = 
 | The incubation period | `delay_opts(incubation_period = ...)` | `clinical_presentation(incubation_period = ...)` |
 | A delay from onset to isolation | `delay_opts(onset_to_isolation = ...)` | `Isolation(delay = ...)` |
 | The share of cases that are asymptomatic | `event_prob_opts(asymptomatic = ...)` | `clinical_presentation(prob_asymptomatic = ...)` |
-| The share of symptomatic cases whose contacts are traced | `event_prob_opts(symptomatic_traced = ...)` | `ContactTracing(probability = ...)` |
+| The probability that each contact of a symptomatic case is traced | `event_prob_opts(symptomatic_traced = ...)` | `ContactTracing(probability = ..., delay = 0, action = ...)`; `probability` is per contact, and `delay = 0` and an `action` reproduce ringbp |
+| The generation time, derived from the infector's incubation period | `generation_time` | [`incubation_linked_generation_time`](@ref) as the second argument of `BranchingProcess`, the closest equivalent |
+| The sensitivity of the test that ends isolation | `test_sensitivity` | `Isolation(test_sensitivity = ...)` |
+| Self-isolation, with or without quarantine of contacts | `intervention_opts(quarantine = FALSE)` | `Isolation` alone, with no `ContactTracing` and no `Quarantine` action |
+| A latent period | `latent_period` | no separate argument: truncate or shift the generation time, for example `truncated(gt, lower, Inf)` |
 | Quarantine of traced contacts | `intervention_opts(quarantine = ...)` | `ContactTracing(action = Quarantine(duration = ...))` |
 | Limits on the run | `sim_opts(cap_max_days = ..., cap_cases = ...)` | `max_time`, `max_cases` in `simulate` |
 
@@ -57,13 +67,16 @@ ringbp takes its distributions as sampling functions, such as `\(n) rnbinom(n = 
 
 | To model | superspreading | EpiBranch |
 |---|---|---|
-| The probability of a large outbreak | `probability_epidemic()` | [`epidemic_probability`](@ref) for one introduction, or `1 - extinction_probability(R, k)^n` for `n` |
+| The probability of a large outbreak | `probability_epidemic()` | [`epidemic_probability`](@ref)`(R, k; n_initial = n)` |
+| The same with control | `probability_epidemic(ind_control = ..., pop_control = ...)` | `1 - `[`probability_contain`](@ref)`(R, k; ind_control = ..., pop_control = ..., n_initial = n)` |
+| The probability that a mutant starts an outbreak | `probability_emergence()` | [`emergence_probability`](@ref) |
+| The reproduction number with variation in contacts | `calc_network_R()` | [`heterogeneous_contact_R`](@ref) |
 | The probability that an outbreak dies out | `probability_extinct()` | [`extinction_probability`](@ref) |
 | The probability that an outbreak is contained | `probability_contain()` | [`probability_contain`](@ref) |
 | The number of introductions | `num_init_infect` | `n_initial` in `probability_contain` |
 | Control that acts on individuals, or on the population | `ind_control`, `pop_control` | `ind_control`, `pop_control` in `probability_contain` |
-| The share of transmission from the top fraction of cases | `proportion_transmission()` | [`proportion_transmission`](@ref) |
-| The fraction of cases behind a share of transmission | `proportion_transmission()` | [`proportion_cases_individual`](@ref) or [`proportion_cases_offspring`](@ref) |
+| The share of transmission from the top fraction of cases | `proportion_transmission(method = "t_20")` | [`proportion_transmission`](@ref) |
+| The fraction of cases behind a share of transmission | `proportion_transmission()` with its default `p_80` | [`proportion_cases_offspring`](@ref); `proportion_cases_individual` has no superspreading counterpart |
 | The share of cases in clusters of a given size | `proportion_cluster_size()` | [`proportion_cluster_size`](@ref) |
 
 ## Recipes
@@ -133,7 +146,7 @@ Here the community and asymptomatic offspring distributions are `NegBin(2.5, 0.1
 
 ### Immune individuals (epichains `percent_immune`)
 
-Either give every contact a probability `1 - p` of being susceptible:
+This differs from the epichains model, in which a finite `pop` is depleted as cases occur (use `population_size` in `BranchingProcess`) and `pop = Inf` ignores `percent_immune`. These recipes fix the immune share instead. Either give every contact a probability `1 - p` of being susceptible:
 
 ```@example fromr
 p = 0.3
