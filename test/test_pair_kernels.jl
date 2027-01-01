@@ -1240,12 +1240,12 @@ end
     t = invlogccdf(ended, -1.0)
     @test t + 0.5 * (1 - cos(t)) ≈ 1.0 atol = 1.0e-6
     @test invlogccdf(ended, -100.0) == Inf
-    # A shorter window takes precedence, and a longer one does not extend it.
+    # A shorter window takes precedence; a longer one does not extend it.
     @test EpiBranch._within_window(ended, 30.0).window == 20.0
     @test EpiBranch._within_window(ended, 3.0).window == 3.0
     @test EpiBranch._within_window(Exponential(1.0), 3.0) == Exponential(1.0)
 
-    # `Seasonal` repeats, so a constant hazard reaches any target without a window end.
+    # `Seasonal` repeats. A constant hazard then reaches any target without a window end.
     seasonal = Seasonal(; amplitude = 0.5, peak_day = 0.0, period = 20.0)
     recurring = EpiBranch._CalendarScaledKernel(Exponential(1.0), seasonal, 0.0)
     for target in (0.5, 5.0, 60.0)
@@ -1253,7 +1253,7 @@ end
         @test isfinite(t)
         @test -logccdf(recurring, t) ≈ target rtol = 1.0e-6
     end
-    # It does not end a search for a hazard that decays.
+    # A decaying hazard still needs a window end.
     decaying = EpiBranch._CalendarScaledKernel(Weibull(0.5, 1.0), seasonal, 0.0)
     @test_throws ArgumentError invlogccdf(decaying, -1.0)
 end
@@ -1278,8 +1278,8 @@ end
         # With recovery the window ends, for either calendar.
         model = ModelSpec(build(calendar); progression = recovery)
         @test 1 <= attacked(model, StableRNG(1)) <= 5
-        # Without it `Seasonal` still runs, and a plain function throws unless the
-        # run has a time limit to end the window at, as mass action has.
+        # Without recovery `Seasonal` still runs. A plain function throws unless a
+        # time limit ends the window, as on mass action.
         open_model = ModelSpec(build(calendar))
         if calendar === seasonal
             @test 1 <= attacked(open_model, StableRNG(1); max_time = 30.0) <= 5
