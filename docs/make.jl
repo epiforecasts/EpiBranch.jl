@@ -16,20 +16,25 @@ makedocs(;
         devurl = "dev"
     ),
     pages = [
-        "Home" => "index.md",
-        "Installation" => "installation.md",
-        "Julia for R users" => "julia-for-r-users.md",
-        "Coming from R packages" => "from-r-packages.md",
-        "Tutorials" => [
+        "Get started" => [
+            "Home" => "index.md",
+            "Installation" => "installation.md",
             "Getting started" => "tutorials/getting-started.md",
+            "Julia for R users" => "julia-for-r-users.md",
+            "Coming from R packages" => "from-r-packages.md",
+        ],
+        "Tutorials" => [
             "Interventions" => [
                 "Isolation and contact tracing" => "tutorials/interventions.md",
                 "Vaccination" => "tutorials/vaccination.md",
                 "Interventions with budgets and schedules" => "tutorials/intervention-support.md",
             ],
-            "Clinical transitions" => "tutorials/transitions.md",
-            "Asymptomatic cases and infectiousness" => "tutorials/asymptomatic.md",
-            "Making cases more or less infectious" => "tutorials/infectiousness.md",
+            "Cases" => [
+                "Clinical transitions" => "tutorials/transitions.md",
+                "Asymptomatic cases and infectiousness" => "tutorials/asymptomatic.md",
+                "Making cases more or less infectious" => "tutorials/infectiousness.md",
+                "Line lists and contacts" => "tutorials/linelist.md",
+            ],
             "Transmission models" => [
                 "Multi-type models" => "tutorials/multi-type.md",
                 "Network models" => "tutorials/networks.md",
@@ -38,7 +43,6 @@ makedocs(;
                 "Covariates and time-varying transmission" => "tutorials/covariate-transmission.md",
                 "Daily counts without individuals" => "tutorials/count-simulation.md",
             ],
-            "Line lists and contacts" => "tutorials/linelist.md",
             "Analysis" => [
                 "Chain statistics" => "tutorials/chains.md",
                 "Analytical functions" => "tutorials/analytical.md",
@@ -48,20 +52,22 @@ makedocs(;
                 "Choosing an inference method" => "tutorials/inference-overview.md",
                 "Inference" => "tutorials/inference.md",
             ],
-            "Extending EpiBranch" => [
-                "Extending EpiBranch" => "tutorials/extending.md",
-                "Writing an intervention" => "tutorials/writing-interventions.md",
-                "New transmission structures" => "tutorials/new-structures.md",
-                "Extension reference" => "tutorials/extending-reference.md",
-            ],
         ],
-        "Design" => "design.md",
-        "Benchmarks" => "benchmarks.md",
-        "Glossary" => "glossary.md",
-        "Notes for contributors" => "contributing.md",
-        "Release process" => "developer/release-process.md",
-        "Gradients through the race" => "developer/stochasticad-design.md",
-        "API reference" => "api.md",
+        "Reference" => [
+            "API reference" => "api.md",
+            "Glossary" => "glossary.md",
+            "Benchmarks" => "benchmarks.md",
+        ],
+        "Developers" => [
+            "Design" => "design.md",
+            "Extending EpiBranch" => "tutorials/extending.md",
+            "Writing an intervention" => "tutorials/writing-interventions.md",
+            "New transmission structures" => "tutorials/new-structures.md",
+            "Extension reference" => "tutorials/extending-reference.md",
+            "Gradients of simulated outcomes" => "developer/stochasticad-design.md",
+            "Notes for contributors" => "contributing.md",
+            "Release process" => "developer/release-process.md",
+        ],
     ]
 )
 

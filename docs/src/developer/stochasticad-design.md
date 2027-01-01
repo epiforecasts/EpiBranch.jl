@@ -1,4 +1,4 @@
-# Design: unbiased gradients through the race
+# Design: gradients of simulated outcomes
 
 Pathwise derivatives (a dual kernel, rate or external-hazard parameter, as `test/test_ad.jl` checks) hold the outbreak structure fixed. Who infected whom does not change, so outcomes that jump with the structure (containment probability, final size, peak incidence) have a pathwise derivative of zero. This page sets out how the race can give unbiased gradients of such outcomes with [StochasticAD.jl](https://github.com/gaurav-arya/StochasticAD.jl). The first slice, the probability decisions, and the window test for a pair's contact kernel are in `decision_gradient`, described in the next section. The rest is a design: no code follows from it yet.
 
