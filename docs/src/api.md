@@ -534,7 +534,7 @@ distribution or with one per case.
 For maximum-likelihood estimation, maximise `loglikelihood` with an optimiser
 such as Optim.jl, or use Turing's `maximum_likelihood`; the same Turing model
 containing `data ~ chain_size_distribution(model)` works for both. See the
-[chains tutorial](@ref "Chain statistics, likelihood, and fitting") for
+[likelihood of chain data tutorial](@ref "Likelihood of chain data") for
 examples.
 
 ### Distributions for Bayesian fitting

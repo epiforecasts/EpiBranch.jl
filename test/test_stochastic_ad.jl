@@ -40,7 +40,7 @@ using StableRNGs
 #    one risk; wiring it into the engine's own short-circuiting loop, so a
 #    `ModelSpec` with interventions gets a working gradient through
 #    `simulate` itself, is follow-up work (see
-#    docs/src/tutorials/inference.md, "Gradients of simulated outcomes").
+#    docs/src/tutorials/gradients.md).
 
 @testset "Offspring distributions compose with StochasticAD" begin
     R0, k0 = 2.5, 0.5

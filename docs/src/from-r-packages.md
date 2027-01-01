@@ -26,7 +26,7 @@ EpiBranch covers what four R packages do: simulist (line lists and contacts), ep
 |---|---|---|
 | Transmission chains, with who infected whom | `simulate_chains()` | `simulate` a [`BranchingProcess`](@ref), then `linelist` (`parent_id` is the infector) |
 | One row per chain: size and length | `simulate_chain_stats()`, `summary()` | `simulate`, then [`chain_statistics`](@ref) |
-| The likelihood of observed chains | `likelihood()` | `loglikelihood(ChainSizes(sizes), offspring)`, see [Chain statistics, likelihood, and fitting](tutorials/chains.md) |
+| The likelihood of observed chains | `likelihood()` | `loglikelihood(ChainSizes(sizes), offspring)`, see [Likelihood of chain data](tutorials/chain-likelihood.md) |
 | The number of chains | `n_chains` | `n_initial` in `simulate(model; n_initial = ...)`, or `simulate(model, n)` for `n` separate runs |
 | The offspring distribution | `offspring_dist` | the first argument of `BranchingProcess`, a Distributions.jl distribution such as `NegBin(R, k)` or `Poisson(R)` |
 | The chain statistic and the threshold at which to stop | `statistic`, `stat_threshold` | `chain_statistics` gives `size` and `length` for each chain; `max_cases` and `max_generations` in `simulate` set the threshold |

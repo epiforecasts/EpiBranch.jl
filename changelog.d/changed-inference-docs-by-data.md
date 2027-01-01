@@ -1,0 +1,1 @@
+The inference tutorials are organised by the data in hand, with "Choosing an inference method" as a decision tree. Household and network fitting, fitting under interventions, filtering and gradients have their own pages under Inference. The household reproduction number has its own page under Household models.
