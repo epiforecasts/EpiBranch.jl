@@ -227,20 +227,23 @@ function _continue_sellke!(
                 "($(continuation.max_time)) to continue it"
         )
     )
-    any(_reads_contacts, ivs) && any(rt -> rt[2] isa MassAction, continuation.rts) &&
-        throw(
-        ArgumentError(
-            "cannot continue a mass-action run that kept no contacts with an intervention " *
-                "that reads them, such as contact tracing or ring vaccination. Start the run " *
-                "with the intervention wrapped in `Scheduled(intervention; start_time)` instead"
-        )
-    )
     changed = continuation_transmission(process, state, continuation)
+    routes = changed === nothing ? continuation.rts : changed.routes
+    contacts = continuation.contacts
+    if any(_reads_contacts, ivs) && any(rt -> rt[2] isa MassAction, routes)
+        routes = map(routes) do (window, route)
+            (window, route isa MassAction ? _RecordedContacts(route) : route)
+        end
+        kept = [route for (_, route) in routes if route isa _RecordedContacts]
+        contacts = (id, _) -> foldl(
+            (found, r) -> isempty(found) ? get(r.kept, id, ()) : found, kept; init = ()
+        )
+    end
     extinct = _sellke_race!(
         state, continuation.members, rng;
-        routes = changed === nothing ? continuation.rts : changed.routes,
+        routes,
         interventions = isempty(ivs) ? () : _without_mass_campaigns(state, ivs),
-        contacts = continuation.contacts, risks,
+        contacts, risks,
         introduction = continuation.introduction,
         introduced = continuation.introduced,
         watches = changed === nothing ? continuation.watches : changed.watches,
