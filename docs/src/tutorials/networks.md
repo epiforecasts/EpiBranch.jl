@@ -532,7 +532,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); background);
 state = simulate(model; initial_cases = [1], max_time = 30.0)
 ```
 
-The rate is read at the start of each day and held for that day. A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`. The likelihood does not read it. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected. Each step lists the mixing pairs of every infectious person and the background rate of every uninfected person again, so its cost grows with the population and the number of infectious people, and is too high for populations of millions.
+The rate is read at the start of each day and held for that day. A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`. The likelihood does not read it. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected. Each step lists the mixing pairs of every infectious person and the background rate of every uninfected person again. The cost grows with the population and the number of infectious people, and populations of millions are too large to run.
 
 ## Continuing with given infections
 
