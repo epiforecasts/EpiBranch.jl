@@ -1296,7 +1296,7 @@ end
     # profile alone reaches the target over the minimum.
     kernel = EpiBranch._CalendarScaledKernel(Exponential(4.0), Smooth(wave; minimum = 0.5), 0.0)
     @test invlogccdf(kernel, -3.0) <= 3.0 * 4.0 / 0.5
-    # A plain function, or a zero minimum, still needs a window end, and the error names `Smooth`.
+    # A plain function, or a zero minimum, still needs a window end; the error names `Smooth`.
     for calendar in (wave, Smooth(wave), Smooth(wave; minimum = 0.0))
         open_ended = EpiBranch._CalendarScaledKernel(LogNormal(1.6, 0.5), calendar, 0.0)
         @test_throws "Smooth(f; minimum" invlogccdf(open_ended, -1.0)

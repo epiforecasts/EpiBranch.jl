@@ -171,11 +171,11 @@ calendar_resolution(schedule) = 1.0
 """
     calendar_minimum(schedule)
 
-The smallest value a calendar `schedule`'s multiplier takes, or `nothing` if none
-is known. With a minimum above zero, the hazard of a contact is at least the
-minimum times the profile's own, so a search for a contact time ends by the time
-the profile alone reaches the target divided by the minimum, and no window end is
-needed. [`Seasonal`](@ref) declares `1 - amplitude`; a function declares it
+The smallest value the multiplier of a calendar `schedule` takes, or `nothing` if
+none is known. With a minimum above zero, the hazard of a contact is at least the
+minimum times the hazard of the profile. A search for a contact time then ends by
+the time the profile alone reaches the target divided by the minimum, without a
+window end. [`Seasonal`](@ref) declares `1 - amplitude`; a function declares it
 through [`Smooth`](@ref).
 """
 calendar_minimum(schedule) = nothing
@@ -190,10 +190,10 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-A `minimum` above zero, the smallest value `f` takes (see
-[`calendar_minimum`](@ref EpiBranch.calendar_minimum)), ends the search for a
-contact time at the latest where the profile's own hazard alone reaches the
-target divided by `minimum`, so no window end is needed. Without a `minimum`,
+A `minimum` above zero is the smallest value `f` takes (see
+[`calendar_minimum`](@ref EpiBranch.calendar_minimum)). It ends the search for a
+contact time at the latest where the hazard of the profile alone reaches the
+target divided by `minimum`, without a window end. Without a `minimum`,
 drawing a contact time under a window that never ends throws an error, even with
 a `bound`, because the calendar may fade to zero or the hazard may resume after
 a gap. Give the window an end, such as a recovery transition, declare a
@@ -920,7 +920,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # A named distribution has no `remaining` and a survival that certainly ends.
     named = certain && left === nothing
     # A calendar that never falls below `floor` adds at least `floor` times the
-    # profile's own hazard, which reaches the target by the time the profile
+    # hazard of the profile. That reaches the target by the time the profile
     # alone reaches `target / floor`.
     lowest = calendar_minimum(k.calendar)
     if named && lowest !== nothing && lowest > 0
@@ -963,7 +963,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
 end
 
 # A periodic calendar over a named distribution, whose survival falls to zero,
-# adds hazard without end: the cumulative hazard passes any target, and the
+# adds hazard without end. The cumulative hazard passes any target, so the
 # search ends without a window end.
 _calendar_recurs(schedule) = false
 _calendar_recurs(::Seasonal) = true
