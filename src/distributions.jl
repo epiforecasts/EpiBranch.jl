@@ -236,12 +236,10 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 `(onset, upper)`. `upper` is where the integration stops: the hazard counts
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
-past which it is negligible. With `upper` left unbounded and no `remaining`, the search for such a
-draw runs in pieces of one day. The search cannot tell a hazard that has decayed
-to zero from a gap that resumes later. At the first piece where the hazard has
-fallen to zero after adding some, it throws an `ArgumentError` asking for an
-`upper` or a `remaining`. A draw whose target the hazard reaches first needs
-neither.
+past which it is negligible. With `upper` left unbounded and no `remaining`, nothing ends the search for
+a contact time, because a hazard that has decayed to zero looks the same as a
+gap that resumes later. Drawing a contact time then throws an `ArgumentError`
+asking for an `upper` or a `remaining`, whatever the draw.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see
@@ -383,10 +381,17 @@ Distributions.partype(::HazardKernel{F, T}) where {F, T} = T
 # it grows through territory that integrates cleanly rather than risking the
 # stall a flat run-up before it would cause.
 function _hazard_invert(k::HazardKernel, target::Real)
+    if k.remaining === nothing && !isfinite(k.upper)
+        throw(
+            ArgumentError(
+                "a `HazardKernel` with no `upper` or `remaining` has nothing to end " *
+                    "the search for a contact time, since a hazard that has decayed " *
+                    "looks the same as a gap; give it an `upper` or a `remaining`"
+            )
+        )
+    end
     reach = k.remaining === nothing ? nothing : s -> remaining_hazard(k, s)
-    t, t_acc = _invert_hazard(
-        k.hazard, k.onset, k.upper, false, target; reach, stop_when_cleared = !isfinite(k.upper)
-    )
+    t, t_acc = _invert_hazard(k.hazard, k.onset, k.upper, false, target; reach)
     t_acc < target && return oftype(t, Inf)
     return t < k.upper ? _implicit_hazard_step(k.hazard, t, t_acc, target) : t
 end

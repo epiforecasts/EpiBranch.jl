@@ -886,9 +886,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
-    # A `HazardKernel` throws from the search itself at the first piece of zero
-    # hazard, which tells it apart from a hazard that goes on.
-    if reach === nothing && !isfinite(upper) && !(k.profile isa HazardKernel)
+    if reach === nothing && !isfinite(upper)
         throw(
             ArgumentError(
                 "a calendar given as a function needs the infectious window to end, " *
@@ -900,8 +898,7 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     rate = s -> _calendar_hazard(k, s)
     t, t_acc = _invert_hazard(
         rate, start, upper, certain, target;
-        reach, resolution = calendar_resolution(k.calendar),
-        stop_when_cleared = !isfinite(upper)
+        reach, resolution = calendar_resolution(k.calendar)
     )
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
@@ -994,13 +991,11 @@ end
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
 # `rate` start flat rule that out once beforehand. With `upper` infinite and no
-# `reach`, nothing ends the search for a decaying rate. `stop_when_cleared`
-# throws at the first piece where the rate has fallen to zero after adding
-# hazard, because a decay cannot be told from a gap. Without it the caller must
-# rule the case out.
+# `reach`, nothing ends the search for a decaying rate, so the caller must
+# rule that case out beforehand.
 function _invert_hazard(
         rate, start, upper, boundary_is_certain::Bool, target::Real;
-        reach = nothing, resolution = 1.0, stop_when_cleared = false
+        reach = nothing, resolution = 1.0
     )
     # The bracket ends are plain floats: quadrature takes no dual endpoint,
     # and the drawn time keeps its derivative through the integrand and the
@@ -1017,17 +1012,6 @@ function _invert_hazard(
             acc + _hazard_integral(rate, lo, hi)
         hi_acc >= target && return _hazard_bisect(rate, lo, hi, acc, hi_acc, target)
         hi == upper && return upper, hi_acc
-        if stop_when_cleared && reach === nothing && acc > 0 && hi_acc == acc &&
-                iszero(rate(hi))
-            throw(
-                ArgumentError(
-                    "the hazard is zero from $lo to $hi with no `upper` or `remaining` " *
-                        "to end the search, so it cannot be told whether it resumes; " *
-                        "give a `HazardKernel` an `upper` or a `remaining`, or the " *
-                        "window an end"
-                )
-            )
-        end
         # `reach(hi)` bounds the hazard still to come after `hi`; once it
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc

@@ -290,7 +290,7 @@ end
 @testset "HazardKernel" begin
     @testset "a constant hazard matches the corresponding exponential" begin
         rate = 0.4
-        k = HazardKernel(t -> rate)
+        k = HazardKernel(t -> rate; upper = 200.0)
         e = Exponential(1 / rate)
         for tau in (0.1, 1.0, 5.0)
             @test EpiBranch.cumhazard(k, tau) ≈ EpiBranch.cumhazard(e, tau)
@@ -323,7 +323,7 @@ end
         @test EpiBranch.hazard(k, 16.0) == 2.0
         # A calendar-scaled window integrates the kernel's own hazard rather
         # than its `cumhazard`, so the onset has to hold there as well.
-        kernel = HazardKernel(t -> 2.0; onset = 15.0)
+        kernel = HazardKernel(t -> 2.0; onset = 15.0, upper = 100.0)
         window = Infectiousness(
             Poisson(3.0); kernel,
             calendar = Seasonal(amplitude = 0.5, peak_day = 0.0, period = 365.0)
@@ -462,15 +462,15 @@ end
         end
         @test d_upper_cal ≈ 2 * EpiBranch.calendar_multiplier(cal, 3.0)
         # Drawing through a dual bound runs, the bound's derivative aside.
-        @test isfinite(ForwardDiff.derivative(θ -> quantile(HazardKernel(t -> 2.0; onset = θ), 0.5), 1.0))
+        @test isfinite(ForwardDiff.derivative(θ -> quantile(HazardKernel(t -> 2.0; onset = θ, upper = 100.0), 0.5), 1.0))
         # The truncation the `offspring` form builds holds a dual too.
         d_rate = ForwardDiff.derivative(2.0) do θ
-            quantile(truncated(HazardKernel(t -> θ), 0.0, 3.0), 0.5)
+            quantile(truncated(HazardKernel(t -> θ; upper = 100.0), 0.0, 3.0), 0.5)
         end
         # Against the closed form of the exponential truncated at 3.
         @test d_rate ≈ ForwardDiff.derivative(θ -> -log1p(-0.5 * (1 - exp(-3θ))) / θ, 2.0)
-        @test isfinite(ForwardDiff.derivative(θ -> quantile(truncated(HazardKernel(t -> 2.0; onset = θ), 0.0, 3.0), 0.5), 1.0))
-        @test isfinite(ForwardDiff.derivative(θ -> quantile(truncated(HazardKernel(t -> 2.0), 0.0, θ), 0.5), 3.0))
+        @test isfinite(ForwardDiff.derivative(θ -> quantile(truncated(HazardKernel(t -> 2.0; onset = θ, upper = 100.0), 0.0, 3.0), 0.5), 1.0))
+        @test isfinite(ForwardDiff.derivative(θ -> quantile(truncated(HazardKernel(t -> 2.0; upper = 100.0), 0.0, θ), 0.5), 3.0))
     end
 
     @testset "rejects a non-positive upper" begin
@@ -479,7 +479,7 @@ end
 
     @testset "cdf and logcdf match the corresponding exponential" begin
         rate = 0.4
-        k = HazardKernel(t -> rate)
+        k = HazardKernel(t -> rate; upper = 200.0)
         e = Exponential(1 / rate)
         for tau in (0.1, 1.0, 5.0)
             @test cdf(k, tau) ≈ cdf(e, tau)
@@ -489,7 +489,7 @@ end
 
     @testset "logpdf and pdf match the corresponding exponential" begin
         rate = 0.4
-        k = HazardKernel(t -> rate)
+        k = HazardKernel(t -> rate; upper = 200.0)
         e = Exponential(1 / rate)
         for tau in (0.1, 1.0, 5.0)
             @test logpdf(k, tau) ≈ logpdf(e, tau)
@@ -516,7 +516,7 @@ end
     end
 
     @testset "a truncated kernel is a Distribution, so every seam reaches it" begin
-        tk = truncated(HazardKernel(t -> 2.0), 0.0, 5.0)
+        tk = truncated(HazardKernel(t -> 2.0; upper = 100.0), 0.0, 5.0)
         @test tk isa Distribution
         te = truncated(Exponential(0.5), 0.0, 5.0)
         for tau in (0.1, 1.0, 4.9)
@@ -576,7 +576,7 @@ end
         # Both implied_R and the `offspring` form of transmission_timing call
         # `cdf`/`truncated` on `contact_interval` directly.
         rate = 0.4
-        k = HazardKernel(t -> rate)
+        k = HazardKernel(t -> rate; upper = 200.0)
         e = Exponential(1 / rate)
         offspring = NegBin(3.0, 0.5)
         infectious_period = Gamma(5.0, 2.0)
@@ -596,7 +596,7 @@ end
         # The `contacts` form leaves `contact_interval` as the window's own
         # kernel, rather than closing over it per case. This is the only
         # path that exercises a `HazardKernel` sitting there directly.
-        k = HazardKernel(t -> 0.4)
+        k = HazardKernel(t -> 0.4; upper = 200.0)
         timing = transmission_timing(k; contacts = NegBin(3.0, 0.5))
         model = ModelSpec(BranchingProcess(timing.window))
         s = simulate(model; n_initial = 200, max_generations = 1, rng = StableRNG(1))
@@ -608,7 +608,7 @@ end
         # `truncated` picks `quantile` over `invlogccdf` once the truncation
         # probability isn't tiny; a short infectious period relative to the
         # kernel's rate forces that here.
-        k = HazardKernel(t -> 2.0)
+        k = HazardKernel(t -> 2.0; upper = 200.0)
         timing = transmission_timing(
             k;
             offspring = NegBin(3.0, 0.5),
@@ -623,7 +623,7 @@ end
 
     @testset "onset shifts where the hazard switches on" begin
         switch_on = 15.0
-        k = HazardKernel(t -> 2.0; onset = switch_on)
+        k = HazardKernel(t -> 2.0; onset = switch_on, upper = 200.0)
         m = quantile(k, 0.5)
         @test isfinite(m)
         @test m ≈ switch_on + quantile(Exponential(0.5), 0.5)
@@ -638,7 +638,7 @@ end
     end
 
     @testset "a window that closes before the onset draws no contact" begin
-        k = HazardKernel(t -> 2.0; onset = 10.0)
+        k = HazardKernel(t -> 2.0; onset = 10.0, upper = 200.0)
         tk = truncated(k, 0.0, 5.0)
         @test rand(StableRNG(1), tk) == Inf
         @test cdf(tk, 3.0) == 0.0
@@ -651,7 +651,7 @@ end
         # infectious period ends before its kernel switches on; it must then
         # infect nobody rather than place every contact at the opening.
         timing = transmission_timing(
-            ind -> HazardKernel(t -> 2.0; onset = ind.state[:switch_on]);
+            ind -> HazardKernel(t -> 2.0; onset = ind.state[:switch_on], upper = 200.0);
             offspring = Poisson(3.0), infectious_period = Gamma(2.0, 0.5)
         )
         attributes = (rng, ind) -> ind.state[:switch_on] = 10.0
@@ -688,7 +688,7 @@ end
         # given to the kernel as its onset: the window's own kernel reads it
         # back off the individual, so no contact can be timed before it.
         attributes = (rng, ind) -> ind.state[:switch_on] = rand(rng, Uniform(1.0, 6.0))
-        kernel = ind -> HazardKernel(t -> 2.0; onset = ind.state[:switch_on])
+        kernel = ind -> HazardKernel(t -> 2.0; onset = ind.state[:switch_on], upper = 200.0)
         m = ModelSpec(
             BranchingProcess(Infectiousness(NegBin(3.0, 0.5); kernel));
             attributes

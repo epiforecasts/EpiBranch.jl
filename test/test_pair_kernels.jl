@@ -1105,7 +1105,7 @@ end
     end
     # A target the kernel does reach is unchanged by the bound.
     for target in (0.05, 0.2, 0.4)
-        @test invlogccdf(plain, -target) ≈ invlogccdf(HazardKernel(hazard), -target)
+        @test invlogccdf(plain, -target) ≈ invlogccdf(HazardKernel(hazard; upper = 200.0), -target)
         @test invlogccdf(scaled, -target) ≈
             invlogccdf(
             EpiBranch._CalendarScaledKernel(HazardKernel(hazard; upper = 200.0), cal, 3.0), -target
@@ -1202,20 +1202,26 @@ end
     closed = EpiBranch._CalendarScaledKernel(HazardKernel(t -> 1.0; upper = 50.0), calendar, 0.0)
     @test invlogccdf(closed, -2.0) == Inf
     @test invlogccdf(closed, -0.5) ≈ log(2)
-    # A `HazardKernel` with neither `upper` nor `remaining` throws once its
-    # hazard is zero for a piece, rather than ending the search there.
-    cleared = HazardKernel(t -> exp(-t))
-    @test_throws ArgumentError invlogccdf(cleared, -2.0)
-    @test invlogccdf(cleared, -0.5) ≈ log(2)
+    # A `HazardKernel` with neither `upper` nor `remaining` throws whatever the
+    # draw, whether its hazard decays to zero or only thins out.
+    for hazard in (t -> exp(-t), t -> 1 / (1 + t)^2), lp in (-0.01, -2.0)
+        @test_throws ArgumentError invlogccdf(HazardKernel(hazard), lp)
+    end
     @test invlogccdf(HazardKernel(t -> exp(-t); upper = 50.0), -2.0) == Inf
     @test invlogccdf(HazardKernel(t -> exp(-t); remaining = t -> exp(-t)), -2.0) == Inf
     # The same holds under a function calendar with no window end.
     scaled = EpiBranch._CalendarScaledKernel(
         HazardKernel(t -> t < 5 ? 1.0 : 0.0), t -> 1 + 0.5sin(t), 0.0
     )
+    for lp in (-1.0, -6.0)
+        @test_throws ArgumentError invlogccdf(scaled, lp)
+    end
+    ended = EpiBranch._CalendarScaledKernel(
+        HazardKernel(t -> t < 5 ? 1.0 : 0.0; upper = 20.0), t -> 1 + 0.5sin(t), 0.0
+    )
     total = 5 + 0.5 * (1 - cos(5.0))
-    @test_throws ArgumentError invlogccdf(scaled, -(total + 1))
-    t = invlogccdf(scaled, -1.0)
+    @test invlogccdf(ended, -(total + 1)) == Inf
+    t = invlogccdf(ended, -1.0)
     @test t + 0.5 * (1 - cos(t)) ≈ 1.0 atol = 1.0e-6
 end
 
