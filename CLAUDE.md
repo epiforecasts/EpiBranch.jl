@@ -37,7 +37,7 @@ design.md to high-level concepts: it names no hook signatures, and the concrete
 contracts (those signatures, the reserved keys table for `Individual.state`,
 worked examples) are in the extending guide under `docs/src/tutorials/`:
 [`writing-interventions.md`](docs/src/tutorials/writing-interventions.md),
-[`new-structures.md`](docs/src/tutorials/new-structures.md) and
+[`writing-transmission-model.md`](docs/src/tutorials/writing-transmission-model.md) and
 [`extending-reference.md`](docs/src/tutorials/extending-reference.md) (the
 reserved keys table).
 

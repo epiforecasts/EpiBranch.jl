@@ -78,6 +78,8 @@ df = linelist(state)
 There are 300 index cases, one per household, and the secondary cases are the
 housemates infected after them.
 
+To infect chosen people first instead, pass their ids as `initial_cases`; see [Choosing initial cases](networks.md#Choosing-initial-cases).
+
 ## The disease timeline
 
 The disease timeline works as for [`BranchingProcess`](@ref):
