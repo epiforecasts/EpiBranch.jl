@@ -24,8 +24,10 @@ makedocs(;
             "Getting started" => "tutorials/getting-started.md",
             "Interventions" => [
                 "Isolation and contact tracing" => "tutorials/interventions.md",
-                "Vaccination" => "tutorials/vaccination.md",
-                "Interventions with budgets and schedules" => "tutorials/intervention-support.md",
+                "Ring vaccination" => "tutorials/ring-vaccination.md",
+                "Mass and group vaccination" => "tutorials/mass-vaccination.md",
+                "Vaccine effects" => "tutorials/vaccine-effects.md",
+                "Dose schedules and refusal" => "tutorials/dose-schedules.md",
             ],
             "Clinical transitions" => "tutorials/transitions.md",
             "Asymptomatic cases and infectiousness" => "tutorials/asymptomatic.md",

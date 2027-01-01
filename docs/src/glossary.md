@@ -81,7 +81,7 @@ ring and mass vaccination, post-exposure prophylaxis, and others. Each
 potential infection goes ahead only if no measure prevents it first; survival
 analysis calls this competing risks. See
 [Isolation and contact tracing](tutorials/interventions.md) and
-[Vaccination](tutorials/vaccination.md).
+[Ring vaccination](tutorials/ring-vaccination.md).
 
 **Containment probability.** The proportion of simulated outbreaks in which
 transmission stopped before reaching the case cap (`max_cases`), the
