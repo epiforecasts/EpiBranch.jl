@@ -236,10 +236,10 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 `(onset, upper)`. `upper` is where the integration stops: the hazard counts
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
-past which it is negligible. With `upper` left unbounded and no `remaining`, nothing ends the search for
+past which it is negligible. Without an `upper` or a `remaining`, nothing ends the search for
 a contact time, because a hazard that has decayed to zero looks the same as a
-gap that resumes later. Drawing a contact time then throws an `ArgumentError`
-asking for an `upper` or a `remaining`, whatever the draw.
+gap that resumes later. Drawing a contact time then throws an `ArgumentError`,
+whatever the draw.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see

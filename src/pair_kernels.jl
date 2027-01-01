@@ -991,8 +991,8 @@ end
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
 # `rate` start flat rule that out once beforehand. With `upper` infinite and no
-# `reach`, nothing ends the search for a decaying rate, so the caller must
-# rule that case out beforehand.
+# `reach`, nothing ends the search for a decaying rate. The caller must rule
+# that case out beforehand.
 function _invert_hazard(
         rate, start, upper, boundary_is_certain::Bool, target::Real;
         reach = nothing, resolution = 1.0
