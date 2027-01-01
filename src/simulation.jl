@@ -235,12 +235,9 @@ function _continue_sellke!(
             (window, route isa MassAction ? _RecordedContacts(route) : route)
         end
         kept = [route for (_, route) in routes if route isa _RecordedContacts]
-        contacts = (id, st) -> begin
-            for r in kept
-                haskey(r.kept, id) && return r.kept[id]
-            end
-            return ()
-        end
+        contacts = (id, _) -> foldl(
+            (found, r) -> isempty(found) ? get(r.kept, id, ()) : found, kept; init = ()
+        )
     end
     extinct = _sellke_race!(
         state, continuation.members, rng;
