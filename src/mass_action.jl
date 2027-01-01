@@ -128,6 +128,29 @@ end
 
 proposes_own_contacts(::MassAction) = true
 
+# A constant contact rate over a window that ends. Under a calendar given as a
+# function, inverting the cumulative hazard needs the end of the window. A
+# contact after the end is dropped anyway, so a draw past `window` is `Inf`. An
+# unbounded window keeps the exponential. The inversion refuses that window
+# because it has no end to search to. A `Steps` calendar and a calendar that repeats
+# (`Seasonal`) need no window end and keep the exponential.
+_needs_window_end(calendar) =
+    calendar_shape(calendar) isa SmoothCalendar && !_calendar_recurs(calendar)
+
+function _contact_window_kernel(rate, window, calendar)
+    isfinite(window) && _needs_window_end(calendar) || return Exponential(inv(rate))
+    return HazardKernel(
+        t -> rate; upper = window, remaining = t -> rate * max(window - t, zero(window))
+    )
+end
+
+# Built in its own function so the closure captures a variable that is never
+# reassigned. Inside `_sample_contacts!`, where `rate` is reassigned, the
+# captured variable would be boxed and slow the whole function.
+_pair_base_kernel(rate, window, calendar) =
+    _needs_window_end(calendar) ? HazardKernel(t -> rate; upper = window) :
+    Exponential(inv(rate))
+
 function route_pair_kernel(m::MassAction, infector_id, target_id, state)
     r = m.rate[m.group_of[infector_id], m.group_of[target_id]]
     r > 0 || return nothing
@@ -264,7 +287,7 @@ function _sample_contacts!(
             rate = pair_rate(id)
             rate > 0 || continue
             dt = calendar === nothing ? randexp(rng) / rate :
-                rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t))
+                rand(rng, _CalendarScaledKernel(_contact_window_kernel(rate, window, calendar), calendar, open_t))
             id in earlier || !isfinite(dt) || dt > window || push!(contacts, (id, open_t + dt))
         end
         return nothing
@@ -291,7 +314,9 @@ function _sample_contacts!(
             rate = traits ? pair_rate(id) : r
             traits && check_bound(rate)
             rate > 0 || continue
-            kernel = _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t)
+            # A smooth calendar searches up to the end of the window. A
+            # `Steps` calendar keeps the exponential, with its fixed rate cost.
+            kernel = _CalendarScaledKernel(_pair_base_kernel(rate, window, calendar), calendar, open_t)
             pk = -expm1(-cumhazard(kernel, window))
             rand(rng) * p < pk || continue
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))

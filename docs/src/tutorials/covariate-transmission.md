@@ -204,10 +204,15 @@ exact = 0.25 * (2 + 0.6 * 365.2425 / 2π *
 ```
 
 Simulation draws contact intervals by inverting that same integrated hazard,
-which keeps the network simulation consistent with its likelihood:
+which keeps the network simulation consistent with its likelihood. A smooth
+calendar can only be inverted if the hazard ends somewhere. The profile here is
+a [`HazardKernel`](@ref) with the same constant rate of 0.25 per day and an
+`upper` of 1000 days. A `Steps` calendar needs no such end:
 
 ```@example calendar
-seasonal_model = ModelSpec(NetworkProcess(adjacency, seasonal_kernel); progression)
+bounded_kernel = PairKernel(context -> HazardKernel(t -> 0.25; upper = 1000.0);
+    calendar = Seasonal(amplitude = 0.6, peak_day = 30.0))
+seasonal_model = ModelSpec(NetworkProcess(adjacency, bounded_kernel); progression)
 seasonal_state = simulate(seasonal_model; rng = Xoshiro(235))
 loglikelihood(infections(seasonal_state, seasonal_model), seasonal_model)
 ```
@@ -221,6 +226,25 @@ plain_kernel = PairKernel(context -> Exponential(4.0); calendar = seasonal)
 SurvivalDistributions.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 100.0), 2.0) ==
     SurvivalDistributions.cumhazard(seasonal_interval, 2.0)
 ```
+
+Drawing a contact interval under a smooth calendar needs a search that ends. The
+search ends at the end of the infectious window, such as a recovery transition.
+Over a standard distribution such as `Exponential`, `Gamma`, `LogNormal` or
+`Weibull`, a `Seasonal` calendar ends it without a window end, because its
+multiplier repeats every period. A plain function has no such guarantee,
+because it may fade to zero or the hazard may resume after a gap. Without a
+window end it throws an error, unless [`Smooth`](@ref) declares the smallest
+value the function takes. The search then ends at the latest where the hazard
+of the profile alone reaches the target divided by that minimum:
+
+```julia
+calendar = Smooth(t -> 1 + 0.5 * sin(t / 10); minimum = 0.5)
+BranchingProcess(Poisson(3.0), LogNormal(1.6, 0.5); calendar)
+```
+
+A function is integrated in pieces of one day. `Smooth` also takes a
+`resolution`, the width in days of the shortest feature such as a peak, for a
+calendar with features shorter than a day.
 
 Any type with its own
 [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method can also be

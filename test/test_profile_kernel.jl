@@ -9,7 +9,7 @@ using EpiBranch: cumhazard, hazard, loghazard
     k = ProfileKernel(β, profile)
 
     @testset "agrees with a HazardKernel of the same hazard" begin
-        reference = HazardKernel(t -> β * pdf(profile, t))
+        reference = HazardKernel(t -> β * pdf(profile, t); upper = 200.0)
         for τ in (0.3, 1.0, 4.0, 12.0)
             @test logccdf(k, τ) ≈ logccdf(reference, τ) rtol = 1.0e-6
             @test loghazard(k, τ) ≈ loghazard(reference, τ)
@@ -195,7 +195,7 @@ using EpiBranch: cumhazard, hazard, loghazard
     @testset "under a smooth calendar, a profile that starts late keeps its hazard" begin
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
         late = ProfileKernel(2.0, Uniform(20.0, 20.5))
-        reference = HazardKernel(t -> 2.0 * pdf(Uniform(20.0, 20.5), t); onset = 20.0)
+        reference = HazardKernel(t -> 2.0 * pdf(Uniform(20.0, 20.5), t); onset = 20.0, upper = 100.0)
         scaled(k) = EpiBranch._CalendarScaledKernel(k, calendar, 3.0)
         @test minimum(late) == 20.0
         @test cumhazard(scaled(late), 30.0) ≈ cumhazard(scaled(reference), 30.0) rtol = 1.0e-6
@@ -220,7 +220,7 @@ using EpiBranch: cumhazard, hazard, loghazard
         # quadrature over [0, Inf) misses the narrow bump at day 200, so only
         # a search from the onset finds the contact
         calendar = Seasonal(amplitude = 0.3, peak_day = 10.0)
-        late = HazardKernel(t -> exp(-t) + 5 * pdf(Normal(200.0, 1.0), t))
+        late = HazardKernel(t -> exp(-t) + 5 * pdf(Normal(200.0, 1.0), t); upper = 400.0)
         scaled = EpiBranch._CalendarScaledKernel(late, calendar, 3.0)
         τ = invlogccdf(scaled, -2.0)
         @test 190.0 < τ < 210.0

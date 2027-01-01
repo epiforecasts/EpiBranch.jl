@@ -220,7 +220,7 @@ function _pending_pairs(
             r > 0 || continue
             kernel = Exponential(inv(r))
             route.calendar === nothing ||
-                (kernel = _CalendarScaledKernel(kernel, route.calendar, open_t))
+                (kernel = _CalendarScaledKernel(kernel, route.calendar, open_t, close_t - open_t))
             cells = Dict{Tuple{Any, Float64}, _TargetSet}()
             for id in members
                 is_infected(peek[id]) && continue

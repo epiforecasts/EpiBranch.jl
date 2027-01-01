@@ -1,1 +1,1 @@
-A calendar given as a function no longer loses a peak shorter than a day: the hazard is integrated over pieces of at most a day.
+A calendar given as a function no longer loses a short peak. The hazard is integrated in pieces of one day over the whole range, with no limit on the horizon. `Smooth(f; resolution, bound)` and `calendar_resolution` set the width of the pieces for a calendar with shorter features.

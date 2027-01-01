@@ -134,7 +134,7 @@
 
     @testset "a kernel that leaves pairs without a contact is conditioned on one" begin
         profile = ProfileKernel(0.5, Gamma(4.0, 1.0))
-        hazard = HazardKernel(t -> 0.5 * pdf(Gamma(4.0, 1.0), t))
+        hazard = HazardKernel(t -> 0.5 * pdf(Gamma(4.0, 1.0), t); upper = 200.0)
         a = Individual(id = 1)
         fixed(k) = serial_interval(
             ModelSpec(BranchingProcess(Poisson(1.0), k); attributes = clinical), a, a

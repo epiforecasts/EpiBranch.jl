@@ -860,6 +860,27 @@ EpiBranch.individuals(s::PeopleOnlyState) = s.people
         @test abs(mean(bounded) - mean(direct)) < 4 * se
     end
 
+    @testset "a bounded calendar thins under an unending window" begin
+        # `Seasonal` and `Steps` need no window end. An infinite window therefore
+        # uses their closed-form cumulative hazard, with no piecewise walk.
+        N = 10
+        for schedule in (
+                Seasonal(; amplitude = 0.6, peak_day = 0.0, period = 20.0),
+                Steps([1.5], [1.0, 0.25]),
+            )
+            process = HomogeneousProcess(;
+                transmission_rate = 1.0, calendar = schedule, population_size = N
+            )
+            state = EpiBranch.new_state(process, Transition[], NoAttributes(), StableRNG(1))
+            contacts = Tuple{Int, Float64}[]
+            EpiBranch._sample_contacts!(
+                contacts, state, collect(1:N), 1.0, 1.0, false, 0.0, Inf, schedule, state.rng
+            )
+            @test length(contacts) == N
+            @test all(isfinite(c[2]) for c in contacts)
+        end
+    end
+
     @testset "a blocked mass-action contact redraws against the same calendar" begin
         # `route_pair_kernel` is asked only once a proposed contact is blocked
         # by a competing risk, to redraw the pair's next one; with a calendar

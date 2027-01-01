@@ -281,7 +281,7 @@ Maximise `loglik` over `θ`, on a grid or with an optimiser.
 | Asymptomatic infection is shorter | the `delay` of a `Transition`, `(rng, ind) -> delay`, with `until` on the window |
 | Onset linked to infectiousness, no trajectory | `incubation_linked_generation_time`, or any `ind -> Distribution` as the generation time; `incubation_period` of `clinical_presentation` can be `(rng, ind) -> value` to give asymptomatic cases their own |
 | Trajectory drives onset, infectiousness or both | `within_host` to store the trajectory, an attribute builder that also sets `:asymptomatic` and `:incubation_period` where symptoms follow it, and a `HazardKernel` that reads it with `trajectory_value` |
-| Onset as a hazard on the load | an attribute builder that draws `rand(rng, HazardKernel(t -> k * load(t)))` |
+| Onset as a hazard on the load | an attribute builder that draws `rand(rng, HazardKernel(t -> k * load(t); upper = 60.0))` |
 | Test positivity depends on the load at the test | `test_sensitivity = AtTestTime((rng, ind, t) -> probability)` of `Isolation` |
 
 ## Testing and classification

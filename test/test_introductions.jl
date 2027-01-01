@@ -372,7 +372,9 @@ end
     @testset "the calendar scales the rate as a schedule of β did" begin
         # A multiplier of 0.5 halves the rate of every contact: the mean time to
         # a contact on a one-edge network doubles.
-        half = NetworkProcess([[2], [1]], Exponential(1.0); calendar = t -> 0.5)
+        half = NetworkProcess(
+            [[2], [1]], HazardKernel(t -> 1.0; upper = 1.0e4); calendar = t -> 0.5
+        )
         spec = ModelSpec(half; progression = [Transition(:recovered; delay = 1.0e6, terminal = true)])
         times = [
             individuals(simulate(spec; initial_cases = [1], rng = StableRNG(s)))[2].infection_time

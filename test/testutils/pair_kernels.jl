@@ -84,7 +84,7 @@ function test_calendar_simulation(make_process, extract)
             ),
         )
         for (schedule, rate_at, integrated) in schedules
-            calendar_kernel = PairKernel(ctx -> Exponential(1.0); calendar = schedule)
+            calendar_kernel = PairKernel(ctx -> HazardKernel(t -> 1.0; upper = 10.0); calendar = schedule)
             spec = ModelSpec(make_process(calendar_kernel); progression)
             state = simulate(spec; rng = StableRNG(234))
             data = extract(state, spec)

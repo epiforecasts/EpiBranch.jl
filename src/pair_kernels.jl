@@ -138,7 +138,8 @@ EpiBranch.calendar_shape(::DayOfWeekRamp) = EpiBranch.SmoothCalendar()
 
 [`Seasonal`](@ref) is the smooth schedule the package provides, and a plain
 callable `t -> multiplier` is read as a smooth schedule too, with no
-`calendar_shape` method of its own needed.
+`calendar_shape` method of its own needed. A calendar that jumps is integrated
+exactly, like a [`Steps`](@ref) schedule.
 """
 calendar_shape(schedule) = PiecewiseConstantCalendar()
 
@@ -157,6 +158,75 @@ schedule's value cannot be bounded in advance, so every pair is sampled
 directly, at a cost per pair instead.
 """
 calendar_bound(schedule) = nothing
+
+"""
+    calendar_resolution(schedule)
+
+The width in days of the shortest feature, such as a peak, in a smooth calendar
+`schedule`, which is 1 unless a method says otherwise. The hazard is integrated
+over pieces of this width. For a plain function, use [`Smooth`](@ref).
+"""
+calendar_resolution(schedule) = 1.0
+
+"""
+    calendar_minimum(schedule)
+
+The smallest value the multiplier of a calendar `schedule` takes, or `nothing` if
+none is known. With a minimum above zero, the hazard of a contact is at least the
+minimum times the hazard of the profile. A search for a contact time then ends by
+the time the profile alone reaches the target divided by the minimum, without a
+window end. [`Seasonal`](@ref) declares `1 - amplitude`; a function declares it
+through [`Smooth`](@ref).
+"""
+calendar_minimum(schedule) = nothing
+
+"""
+    Smooth(f; resolution = 1.0, bound = nothing, minimum = nothing)
+
+A calendar given as the function `f(t)` of calendar time, with the width in days
+of its shortest feature as `resolution` (see
+[`calendar_resolution`](@ref EpiBranch.calendar_resolution)) and, optionally,
+the largest value `f` takes as `bound` (see
+[`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
+`Smooth(f)`.
+
+A `minimum` above zero is the smallest value `f` takes (see
+[`calendar_minimum`](@ref EpiBranch.calendar_minimum)). It ends the search for a
+contact time at the latest where the hazard of the profile alone reaches the
+target divided by `minimum`, without a window end. Without a `minimum`,
+drawing a contact time under a window that never ends throws an error, even with
+a `bound`, because the calendar may fade to zero or the hazard may resume after
+a gap. Give the window an end, such as a recovery transition, declare a
+`minimum`, or use a `Steps` calendar. [`Seasonal`](@ref) declares its own minimum
+and needs no window end over a standard distribution such as `Exponential`,
+`Gamma`, `LogNormal` or `Weibull`.
+
+```julia
+calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25, minimum = 0.5)
+```
+"""
+struct Smooth{F, T <: Real, B, M}
+    f::F
+    resolution::T
+    bound::B
+    floor::M
+    function Smooth(f::F, resolution::T, bound::B, floor::M) where {F, T <: Real, B, M}
+        resolution > 0 || throw(ArgumentError("resolution must be positive, got $resolution"))
+        floor === nothing || floor >= 0 ||
+            throw(ArgumentError("minimum must be non-negative, got $floor"))
+        return new{F, T, B, M}(f, resolution, bound, floor)
+    end
+end
+function Smooth(f; resolution::Real = 1.0, bound = nothing, minimum = nothing)
+    return Smooth(f, resolution, bound, minimum)
+end
+
+calendar_multiplier(s::Smooth, t::Real) = s.f(t)
+(s::Smooth)(t::Real) = calendar_multiplier(s, t)
+calendar_shape(::Smooth) = SmoothCalendar()
+calendar_resolution(s::Smooth) = float(s.resolution)
+calendar_bound(s::Smooth) = s.bound
+calendar_minimum(s::Smooth) = s.floor
 
 """
     Seasonal(; amplitude, peak_day, period = 365.2425)
@@ -196,6 +266,7 @@ end
 calendar_multiplier(s::Seasonal, t::Real) = 1 + s.amplitude * cos(2π * (t - s.peak_day) / s.period)
 calendar_shape(::Seasonal) = SmoothCalendar()
 calendar_bound(s::Seasonal) = 1 + s.amplitude
+calendar_minimum(s::Seasonal) = 1 - s.amplitude
 
 # A plain function read as a calendar schedule: `calendar = t -> multiplier`
 # for forcing of any shape, with no breaks to declare.
@@ -628,10 +699,23 @@ end
 # exact wherever the profile's own hazard is. A smooth schedule integrates the
 # scaled hazard by quadrature and inverts it by bisection.
 
-struct _CalendarScaledKernel{P, S, T <: Real} <: ContinuousUnivariateDistribution
+# `window` is the time since `opening` at which the infectious window ends, or
+# `Inf`. A contact drawn after it is dropped. The inverse of a smooth calendar
+# stops its search there (see `_calendar_invlogccdf`).
+struct _CalendarScaledKernel{P, S, T <: Real, W <: Real} <: ContinuousUnivariateDistribution
     profile::P
     calendar::S
     opening::T
+    window::W
+end
+_CalendarScaledKernel(profile, calendar, opening) =
+    _CalendarScaledKernel(profile, calendar, opening, Inf)
+
+# The kernel told the end of the infectious window, `window` days after its
+# opening. Any other kernel is returned unchanged.
+_within_window(kernel, window) = kernel
+function _within_window(k::_CalendarScaledKernel, window::Real)
+    return _CalendarScaledKernel(k.profile, k.calendar, k.opening, min(k.window, window))
 end
 
 function SurvivalDistributions.cumhazard(k::_CalendarScaledKernel, τ::Real)
@@ -794,7 +878,9 @@ function _calendar_cumhazard(::SmoothCalendar, k::_CalendarScaledKernel, τ)
     # integrand, where its boundary term -λ(start) start' is picked up,
     # rather than as an endpoint, which quadrature does not take.
     hi <= start && return zero(hi)
-    return _hazard_integral_from(s -> _calendar_hazard(k, s), start, hi)
+    return _hazard_integral_from(
+        s -> _calendar_hazard(k, s), start, hi; resolution = calendar_resolution(k.calendar)
+    )
 end
 
 # Where a profile's hazard is first positive, where its integration stops,
@@ -823,6 +909,7 @@ end
 _plain(x::Real) = x
 
 function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target)
+    iszero(target) && return zero(float(target))
     # A target beyond what the calendar can still add to the profile's
     # remaining hazard is never reached; searching for it would grow the
     # bracket without end. Under a calendar with no bound, only a remaining
@@ -830,6 +917,28 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     bound = calendar_bound(k.calendar)
     start, upper, certain = _profile_bounds(k.profile)
     left = remaining_hazard(k.profile, start)
+    # A named distribution has no `remaining` and a survival that certainly ends.
+    named = certain && left === nothing
+    # A calendar that never falls below `floor` adds at least `floor` times the
+    # hazard of the profile. That reaches the target by the time the profile
+    # alone reaches `target / floor`.
+    lowest = calendar_minimum(k.calendar)
+    if named && lowest !== nothing && lowest > 0
+        cap = _plain(
+            float(
+                _time_at_log_survival(
+                    k.profile, -(_cumhazard(k.profile, start) + target * (1 + 1.0e-6) / lowest)
+                )
+            )
+        )
+        cap < upper && ((upper, certain) = (cap, false))
+    end
+    # The end of the infectious window ends the search like the upper end of the
+    # profile, but without a certain end of survival. A contact after the window
+    # is dropped, so a target beyond the window gives `Inf`.
+    if k.window < upper
+        upper, certain = _plain(float(k.window)), false
+    end
     reach = if left === nothing
         nothing
     elseif bound === nothing
@@ -838,11 +947,30 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
+    if reach === nothing && !isfinite(upper) && !(named && _calendar_recurs(k.calendar))
+        throw(
+            ArgumentError(
+                "a calendar given as a function needs the infectious window to end, " *
+                    "a lower limit on its values, or a bound on the hazard still to " *
+                    "come, to invert the cumulative hazard; give the window an end, " *
+                    "declare `Smooth(f; minimum = ...)` or use a `Steps` calendar"
+            )
+        )
+    end
     rate = s -> _calendar_hazard(k, s)
-    t, t_acc = _invert_hazard(rate, start, upper, certain, target; reach)
+    t, t_acc = _invert_hazard(
+        rate, start, upper, certain, target;
+        reach, resolution = calendar_resolution(k.calendar)
+    )
     t_acc < target && return oftype(t, Inf)
     return _implicit_hazard_step(rate, t, t_acc, target)
 end
+
+# A periodic calendar over a named distribution, whose survival falls to zero,
+# adds hazard without end. The cumulative hazard passes any target, so the
+# search ends without a window end.
+_calendar_recurs(schedule) = false
+_calendar_recurs(::Seasonal) = true
 
 # ── Shared quadrature hazard inversion ───────────────────────────────
 #
@@ -851,14 +979,6 @@ end
 # closed form for their cumulative hazard or its inverse. Both find a time
 # from a target cumulative hazard the same way, so they share the machinery
 # below rather than each doubling and bisecting on their own.
-
-# Up to this many days the hazard is integrated in one-day pieces. These find
-# a peak down to a fraction of a day and cost about a millisecond per thousand
-# days. Beyond it the pieces double, because a hazard that never ends would
-# otherwise keep the bracket of the inverter growing a day at a time for ever.
-# A peak much shorter than a doubled piece can be missed there. Give a
-# calendar that jumps late as a `Steps`.
-const _DAILY_PIECES = 1000.0
 
 # Integrate `rate` over `[lo, hi]` by quadrature.
 _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
@@ -871,14 +991,14 @@ _hazard_integral(rate, lo, hi) = first(quadgk(rate, lo, hi))
 # The segments are walked one by one rather than handed to quadgk as
 # breakpoints, which would splat a vector of runtime length and lose the
 # return type on every cumulative-hazard read.
-function _hazard_integral_from(rate, lo, hi)
+function _hazard_integral_from(rate, lo, hi; resolution = 1.0)
     w = hi - lo
     wp = _plain(w)
     g = u -> rate(lo + u * w) * w
-    total = _hazard_integral(g, 0.0, min(1.0, 1.0 / wp))
-    reach = 1.0
+    total = _hazard_integral(g, 0.0, wp > resolution ? resolution / wp : 1.0)
+    reach = resolution
     while reach < wp
-        nxt = reach < _DAILY_PIECES ? reach + 1 : 2reach + 1
+        nxt = reach + resolution
         # What is already summed sets an absolute scale for a tail segment,
         # as one quadrature over the whole range would have it: a segment
         # holding a negligible share of a decaying hazard is not refined on
@@ -928,7 +1048,7 @@ function _implicit_hazard_step(rate, t, t_acc, target)
     return t + (target - t_acc) / r
 end
 
-# Grow a bracket `[start, hi]` from `start` a day at a time until the
+# Grow a bracket `[start, hi]` from `start` in pieces of `resolution` until the
 # integral of `rate` reaches `target` or `hi` meets `upper`, then bisect the
 # last interval. `boundary_is_certain` says what the cumulative hazard is once
 # `hi` reaches `upper` short of `target`: `true` when survival has certainly
@@ -938,9 +1058,12 @@ end
 # of `target` (a `HazardKernel`'s `upper`). `start` must be where `rate` is
 # positive: from a flat start the bracket cannot tell a rate about to resume
 # from one that never will, and grows all the way to `upper`. Callers that let
-# `rate` start flat rule that out once beforehand.
+# `rate` start flat rule that out once beforehand. With `upper` infinite and no
+# `reach`, nothing ends the search for a decaying rate. The caller must rule
+# that case out beforehand.
 function _invert_hazard(
-        rate, start, upper, boundary_is_certain::Bool, target::Real; reach = nothing
+        rate, start, upper, boundary_is_certain::Bool, target::Real;
+        reach = nothing, resolution = 1.0
     )
     # The bracket ends are plain floats: quadrature takes no dual endpoint,
     # and the drawn time keeps its derivative through the integrand and the
@@ -949,7 +1072,7 @@ function _invert_hazard(
     iszero(target) && return start, zero(target)
     lo = start
     acc = zero(target)
-    width = one(lo)
+    width = oftype(lo, resolution)
     while true
         hi = min(lo + width, upper)
         isfinite(hi) || return oftype(target, Inf), oftype(target, Inf)
@@ -961,7 +1084,6 @@ function _invert_hazard(
         # cannot make up the target, the total falls short of it.
         reach === nothing || !(hi_acc + reach(hi) < target) || return hi, hi_acc
         lo, acc = hi, hi_acc
-        lo - start >= _DAILY_PIECES && (width *= 2)
     end
     return
 end

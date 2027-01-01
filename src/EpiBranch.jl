@@ -321,7 +321,7 @@ export GeneratingFunctionOffspring
 export end_of_outbreak_probability, end_of_outbreak_inputs
 # Pairwise survival likelihood over a contact structure
 export IntroducedCases, IntroductionHazard, introductions
-export PairKernel, PairContext, Steps, Seasonal, record_kernel, LayerHost
+export PairKernel, PairContext, Steps, Seasonal, Smooth, record_kernel, LayerHost
 export RoutedInfections, RoutedMassActionHazard
 export InfectionLayer, PairwiseSurvivalData, ContactPairsLayout, MassActionHazard, SumHazard
 export compile_contact_pairs, pairwise_surv_loglik, pairwise_surv_loglik_by_component

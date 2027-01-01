@@ -236,11 +236,10 @@ calls to `hazard`. It should be inexpensive to evaluate and non-negative through
 `(onset, upper)`. `upper` is where the integration stops: the hazard counts
 as zero beyond it, and a draw the total hazard up to there cannot reach is
 `Inf`, a contact that never happens. Give a hazard that clears an `upper`
-past which it is negligible. Such a draw is then settled at `upper`, where
-with `upper` left unbounded the search for it has to double out to the
-largest float first, about a thousand quadratures of a zero hazard for every
-contact that never happens. A hazard that falls to zero and stays there
-leaves a case uninfectious from then on either way.
+past which it is negligible. Without an `upper` or a `remaining`, nothing ends the search for
+a contact time, because a hazard that has decayed to zero looks the same as a
+gap that resumes later. Drawing a contact time then throws an `ArgumentError`,
+whatever the draw.
 
 The `remaining` keyword takes a function `t -> bound` giving an upper bound on
 the hazard the kernel still adds after `t` (see
@@ -382,6 +381,15 @@ Distributions.partype(::HazardKernel{F, T}) where {F, T} = T
 # it grows through territory that integrates cleanly rather than risking the
 # stall a flat run-up before it would cause.
 function _hazard_invert(k::HazardKernel, target::Real)
+    if k.remaining === nothing && !isfinite(k.upper)
+        throw(
+            ArgumentError(
+                "a `HazardKernel` with no `upper` or `remaining` has nothing to end " *
+                    "the search for a contact time, since a hazard that has decayed " *
+                    "looks the same as a gap; give it an `upper` or a `remaining`"
+            )
+        )
+    end
     reach = k.remaining === nothing ? nothing : s -> remaining_hazard(k, s)
     t, t_acc = _invert_hazard(k.hazard, k.onset, k.upper, false, target; reach)
     t_acc < target && return oftype(t, Inf)
