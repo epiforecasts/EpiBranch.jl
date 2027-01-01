@@ -186,6 +186,7 @@ include("serial_interval.jl")
 # population of households, each on the shared continuous-time race.
 include("networks/network_process.jl")
 include("networks/routed_network.jl")
+include("networks/mixing_network.jl")
 include("networks/network_simulate.jl")
 include("networks/continue_with_infections.jl")
 include("networks/likelihood.jl")
@@ -336,7 +337,7 @@ export serial_interval
 
 # Network and household models. `NetworkProcess(graph, kernel)` for a
 # Graphs.jl graph is in ext/EpiBranchGraphsExt.jl.
-export NetworkProcess, RoutedNetwork
+export NetworkProcess, RoutedNetwork, BackgroundHazard
 export infections, NetworkInfections
 export network_infections, routed_network_infections
 export HouseholdProcess, household_sizes, household_members

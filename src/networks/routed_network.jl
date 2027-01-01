@@ -257,8 +257,14 @@ function Base.show(io::IO, m::RoutedNetwork)
     )
 end
 
-function simulate_once(
-        model::RoutedNetwork, sim_opts::SimOpts; interventions, attributes,
+function simulate_once(model::RoutedNetwork, sim_opts::SimOpts; kwargs...)
+    return _simulate_routed(model, nothing, sim_opts; kwargs...)
+end
+
+# `background` is a `BackgroundHazard` a model with routes of its own carries
+# (see `NetworkProcess`), or `nothing`.
+function _simulate_routed(
+        model::RoutedNetwork, background, sim_opts::SimOpts; interventions, attributes,
         progression, observation, recorder, rng
     )
     # Every route that did not name its own start takes the model's, or the one
@@ -297,6 +303,7 @@ function simulate_once(
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
         introduced = _find_introduction(IntroducedCases, model),
+        background = _background_run(background),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng

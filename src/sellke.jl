@@ -92,6 +92,24 @@ _innermost(iv::AbstractIntervention) = iv
 const _SEEDED_ROUTE = -1
 # The `route` of the opening an arrival comes through.
 const _ARRIVAL_ROUTE = -2
+# The `route` of the opening a background hazard's infections come through.
+const _BACKGROUND_ROUTE = -3
+
+# The day of the last tick of a `BackgroundHazard`, so that a tick queued twice
+# runs once.
+mutable struct _BackgroundClock
+    last::Float64
+end
+
+# A run's background hazard and its clock.
+struct _Background{H}
+    hazard::H
+    clock::_BackgroundClock
+end
+_background_run(::Nothing) = nothing
+_background_run(h) = _Background(h, _BackgroundClock(-1.0))
+Base.deepcopy_internal(b::_Background, seen::IdDict) =
+    _Background(b.hazard, _BackgroundClock(b.clock.last))
 
 # One case's window on one route: who it is, which route, and when that window
 # opened and closes. Every proposal a case makes along a route shares one of
@@ -908,7 +926,7 @@ function _sellke_race_typed!(
         max_time = Inf, max_generation = typemax(Int), stopping_rules = (),
         recorder::ContactRecorder = NoContactRecorder(), resume = nothing,
         seeded = nothing, arrivals = (), introduced = nothing, transmission = nothing,
-        retransmit = false, rebuild = true
+        retransmit = false, rebuild = true, background = nothing
     )
     # A model either passes `routes`, a collection of `(RouteWindow, targets)`
     # pairs, or the single-route shorthand `from`/`until`/`targets`. The
@@ -1154,6 +1172,15 @@ function _sellke_race_typed!(
         push!(openings, _RouteOpening(0, _ARRIVAL_ROUTE, zero(T), T(Inf)))
         live && _watch_opening!(watch, 0, false)
     end
+    if background !== nothing
+        isfinite(max_time) || throw(
+            ArgumentError("a BackgroundHazard needs a finite time limit: pass `max_time`")
+        )
+        if resume === nothing
+            push!(openings, _RouteOpening(0, _BACKGROUND_ROUTE, zero(T), T(Inf)))
+            live && _watch_opening!(watch, 0, false)
+        end
+    end
     seeded_ids = seeded === nothing ? nothing : Set{Int}(seeded)
     # Proposals a redraw has unlinked, which stay in `proposals` and the heap
     # until they are compacted away.
@@ -1176,12 +1203,22 @@ function _sellke_race_typed!(
         queue, proposals, head, best, represents, processed, pos, state, rng, members,
         openings, watch, snapshot, watched_keys, may_block, max_time, reinfects,
         route_projections, full_snapshot, interventions = typed_interventions,
-        creating, buffers, transmission,
+        creating, buffers, transmission, background,
     )
     # What tracing and the interventions' actions read as a case's contacts. A
     # route that creates contacts as it goes creates a ring member's when the
     # ring reaches it.
     case_contacts = _case_contacts(contacts, rts, race, max_generation)
+    if background !== nothing
+        # The first tick not yet run. It may be queued already, or a step of
+        # `continue_with_infections!` may have emptied the queue;
+        # `_background_tick!` skips a day it has run.
+        first_tick = max(
+            background.clock.last + 1,
+            resume === nothing ? 0.0 : ceil(Float64(resume.max_time))
+        )
+        _enqueue!(queue, _Event(T(first_tick), 0, -2))
+    end
     if resume === nothing
         for t in arrivals
             _enqueue!(queue, _Event(T(t), 0, -1))
@@ -1242,7 +1279,13 @@ function _sellke_race_typed!(
         # return); those belong on this same queue too, so the sink is
         # reinstalled for the span of executing it.
         if j == 0 && p < 0
-            _arrive!(race, bt)
+            if p == -1
+                _arrive!(race, bt)
+            elseif p == -2
+                race.background === nothing || _background_tick!(race, bt)
+            else
+                _background_infection!(race, bt, -p - 2)
+            end
             continue
         end
         if j == 0
@@ -1301,7 +1344,8 @@ function _sellke_race_typed!(
             _discard_proposal!(members, best, j)
             continue
         end
-        if checks && !is_seeded && (infector_id != 0 || introduction !== nothing)
+        is_background = opening.route == _BACKGROUND_ROUTE
+        if checks && !is_seeded && (infector_id != 0 || introduction !== nothing || is_background)
             blocked, prevented, permanent, certain_release = _proposal_blocked(
                 state, source, ind, bt, risks,
                 opening.route <= 0 ? introduction_interventions :
@@ -1309,6 +1353,16 @@ function _sellke_race_typed!(
                 opening.route <= 0 ? _sellke_builtin_risk_blocks :
                     _on_route((_, rt) -> _route_builtin_blocks(rt), rts, opening.route)
             )
+            if blocked && is_background
+                # The hazard's next event in the day, if any, is a proposal of its own.
+                if may_block
+                    proposals[p] = _at(proposals[p], T(Inf))
+                    _requeue!(queue, proposals, head, best, represents, j)
+                else
+                    _discard_proposal!(members, best, j)
+                end
+                continue
+            end
             if blocked
                 # The contact did not transmit. The pair goes on meeting unless
                 # the block is `permanent`; `recorder` sees every blocked
@@ -1414,6 +1468,8 @@ function _sellke_race_typed!(
             ind.state[:seeded] = true
         elseif opening.route == _ARRIVAL_ROUTE
             ind.state[:infection_route] = :arrival
+        elseif is_background
+            ind.state[:infection_route] = :background
         elseif introduction !== nothing
             ind.state[:infection_route] = :external
         end
@@ -1593,7 +1649,7 @@ function _finish_race!(
             projections, max_generation, stopping_rules,
             capped_generation, convert(_timetype(race.state), stop_t), race.buffers,
             race.may_block, cut_by_max_time, race.interventions, race.transmission,
-            introduced
+            introduced, race.background
         )
     end
     return extinct
@@ -1639,7 +1695,8 @@ function _reset_proposals!(
         w = represents[k]
         (processed[k] || w == 0) && continue
         o = lists ? proposals[w].opening : w
-        openings[o].infector != 0 && continue
+        # A background hazard's draws are the continuation's to make.
+        (openings[o].infector != 0 || openings[o].route == _BACKGROUND_ROUTE) && continue
         push!(kept, (k, o, best[k]))
     end
     empty!(proposals)
@@ -1804,6 +1861,7 @@ struct _RaceContinuation{T <: Real, RT, M, C, I, W, J, SR} <: AbstractRaceContin
     interventions::Tuple
     transmission::Any
     introduced::Any
+    background::Any
 end
 
 # A copy shares the interventions and the transmission, because a continued run
@@ -1833,7 +1891,8 @@ function Base.deepcopy_internal(c::_RaceContinuation, seen::IdDict)
         c.cut_by_max_time,
         c.interventions,
         c.transmission,
-        Base.deepcopy_internal(c.introduced, seen)
+        Base.deepcopy_internal(c.introduced, seen),
+        Base.deepcopy_internal(c.background, seen)
     )
 end
 
@@ -1898,6 +1957,42 @@ function _arrive!(race, t)
     end
     arrival = findfirst(o -> o.route == _ARRIVAL_ROUTE, race.openings)
     return _propose!(race, k, arrival, t)
+end
+
+# At the start of each day, every uninfected member is exposed to the
+# background hazard at its rate that day, as the events of a Poisson process
+# through the day. The rate is read once, so an infection later in the day does
+# not change it. The next day's tick is queued now.
+function _background_tick!(race, t)
+    bg = race.background
+    day = Float64(_time_value(t))
+    day > bg.clock.last || return nothing
+    bg.clock.last = day
+    T = eltype(race.best)
+    _enqueue!(race.queue, _Event(T(day + 1), 0, -2))
+    opening = findfirst(o -> o.route == _BACKGROUND_ROUTE, race.openings)
+    summary = _background_summary(bg.hazard, race.state, day)
+    for k in eachindex(race.processed)
+        race.processed[k] && continue
+        ind = _member!(race.members, race, k)
+        rate = _background_rate(bg.hazard, ind, day, summary)
+        rate > 0 || continue
+        rng = stream(race.rng, (:background, race.members[k]), Int(day))
+        when = day + randexp(rng) / rate
+        while when < day + 1
+            _propose!(race, k, opening, T(when))
+            race.may_block || break
+            when += randexp(rng) / rate
+        end
+    end
+    return nothing
+end
+
+# An infection of member `id` by the background hazard at time `t`, for a step
+# of `continue_with_infections!` that has drawn it.
+function _background_infection!(race, t, id)
+    opening = findfirst(o -> o.route == _BACKGROUND_ROUTE, race.openings)
+    return _propose!(race, race.pos[id], opening, t)
 end
 
 # Each member's position in `members`, by id.

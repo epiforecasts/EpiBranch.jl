@@ -61,6 +61,8 @@ function infections(
         model::ModelSpec{<:NetworkProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
     )
+    _has_mixing(model.process) &&
+        return _mixing_infections(state, model, community_end, followup_end, host_times)
     adjacency = model.process.adjacency
     n = length(adjacency)
     length(individuals(state)) == n || throw(
@@ -101,6 +103,13 @@ function Distributions.loglikelihood(
         data::NetworkInfections, model::NetworkProcess;
         condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
         layout::Union{Nothing, ContactPairsLayout} = nothing
+    )
+    _refuse_background(model)
+    _has_mixing(model) && throw(
+        ArgumentError(
+            "the data of a NetworkProcess with `mixing` lists contacts on two routes: " *
+                "read it with `infections(state, model)`, which gives a `RoutedInfections`"
+        )
     )
     model.edge_kernel isa DiscreteUnivariateDistribution && throw(
         ArgumentError(

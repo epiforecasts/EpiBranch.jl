@@ -22,7 +22,7 @@ _contacts(adjacency, i) = Int.(adjacency[i])
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), introductions = nothing,
-                   calendar = nothing)
+                   calendar = nothing, mixing = nothing, background = nothing)
 
 Transmission over a fixed contact network: who can infect whom is set by the
 network, and each infectious person infects a neighbour after a random delay,
@@ -73,6 +73,20 @@ day, as the `calendar` of a [`PairKernel`](@ref) does. It is built into the
 kernel, so `kernel` must be a distribution, a function of the pair or a
 `PairKernel` without a calendar of its own.
 
+`mixing` adds transmission between people who are not listed contacts, and
+`background` a hazard on each person that does not depend on who is infectious:
+
+- `mixing` is the contact interval between an infectious person and everyone
+  outside their listed contacts, in any form `kernel` takes except a per-contact
+  vector. A [`PairKernel`](@ref) can read both people's attributes and the
+  calendar day. The pairs are not listed, so each infectious person draws a
+  contact time for every other person, which costs time in proportion to the
+  population per case. The infectious window and the interventions that close it
+  are those of the network, and `calendar` does not apply to it. A person
+  infected this way has `:infection_route = :mixing` and, as listed contacts then
+  are, `:network`. Contact tracing reaches listed contacts only.
+- `background` is a [`BackgroundHazard`](@ref).
+
 Each node is created only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
 infected or not), drawing its population characteristics from the same
@@ -90,11 +104,13 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple, N} <: FixedPopulationProcess
+struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple, N, M, B} <: FixedPopulationProcess
     adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
+    mixing::M                        # kernel for pairs outside the adjacency, or nothing
+    background::B                    # BackgroundHazard, or nothing
 end
 
 function NetworkProcess(
@@ -103,13 +119,21 @@ function NetworkProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         introductions = nothing,
-        calendar = nothing, kwargs...
+        calendar = nothing, mixing = nothing, background = nothing, kwargs...
     )
     _reject_removed_keywords("NetworkProcess", kwargs)
     edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
     intros = validate_introductions(introductions, length(adjacency))
+    mixing = _validate_mixing(mixing, adjacency)
+    background isa Union{Nothing, BackgroundHazard} || throw(
+        ArgumentError(
+            "`background` must be a BackgroundHazard or nothing, not $(typeof(background))"
+        )
+    )
 
-    return NetworkProcess(adjacency, edge_kernel, InfectiousWindow(from, until), intros)
+    return NetworkProcess(
+        adjacency, edge_kernel, InfectiousWindow(from, until), intros, mixing, background
+    )
 end
 
 """
@@ -139,7 +163,10 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
 end
 
 function _time_type(m::NetworkProcess)
-    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(_external_hazard(m)))
+    return promote_type(
+        _kernel_time_type(m.edge_kernel), _external_time_type(_external_hazard(m)),
+        _kernel_time_type(m.mixing)
+    )
 end
 
 # The population is the graph; there is no separate finite susceptible pool.
@@ -159,7 +186,8 @@ function Base.show(io::IO, m::NetworkProcess)
     from = m.window.from === nothing ? "" : ", from=:$(m.window.from)"
     return print(
         io, "NetworkProcess(nodes=$n", n_edges === nothing ? "" : ", edges=$n_edges",
-        ", kernel=$kstr", from,
+        ", kernel=$kstr", from, m.mixing === nothing ? "" : ", mixing",
+        m.background === nothing ? "" : ", background",
         community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end

@@ -32,6 +32,10 @@ function simulate_once(
         model::NetworkProcess, sim_opts::SimOpts;
         interventions, attributes, progression, observation, recorder, rng
     )
+    _has_mixing(model) && return _simulate_routed(
+        _routed_view(model), model.background, sim_opts;
+        interventions, attributes, progression, observation, recorder, rng
+    )
     from = resolved_from(model, progression)
     Tobs = _community_end(model)
     n_initial = sim_opts.n_initial
@@ -58,6 +62,7 @@ function simulate_once(
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
         introduced = _find_introduction(IntroducedCases, model),
+        background = _background_run(model.background),
         seeded = sim_opts.initial_cases,
         targets = _network_targets(model, from),
         transmission = model.edge_kernel,
@@ -81,6 +86,7 @@ function _network_targets(model::NetworkProcess, from)
 end
 
 function continuation_transmission(model::NetworkProcess, state, continuation)
+    _has_mixing(model) && return _marked_transmission(continuation)
     model.edge_kernel === continuation.transmission && return nothing
     from = resolved_from(model, state.transitions)
     window = continuation.rts[1][1]
@@ -89,6 +95,7 @@ function continuation_transmission(model::NetworkProcess, state, continuation)
         watches = (watched_records(model.edge_kernel),),
         projections = (kernel_projection(model.edge_kernel),),
         transmission = model.edge_kernel,
+        background = continuation.background,
     )
 end
 
