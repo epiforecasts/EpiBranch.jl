@@ -131,6 +131,7 @@ public pair_kernel
 # either `next_calendar_break` (piecewise constant, the default shape) or a
 # `calendar_shape` method returning `SmoothCalendar()`.
 public calendar_multiplier, next_calendar_break, calendar_shape, calendar_resolution,
+    calendar_minimum,
     PiecewiseConstantCalendar, SmoothCalendar
 public infection_likelihood_compatible
 # Traits the closed forms ask instead of matching `Reporting` and

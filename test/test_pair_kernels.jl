@@ -1253,9 +1253,54 @@ end
         @test isfinite(t)
         @test -logccdf(recurring, t) ≈ target rtol = 1.0e-6
     end
-    # A decaying hazard still needs a window end.
-    decaying = EpiBranch._CalendarScaledKernel(Weibull(0.5, 1.0), seasonal, 0.0)
-    @test_throws ArgumentError invlogccdf(decaying, -1.0)
+end
+
+@testset "Seasonal reaches any target over a standard distribution, with no window end" begin
+    seasonal = Seasonal(; amplitude = 0.5, peak_day = 3.0, period = 20.0)
+    # A midpoint sum over fine steps of the hazard times the multiplier, a reference
+    # that shares no code with the quadrature.
+    function reference(profile, t)
+        n = 200_000
+        h = t / n
+        return sum(
+            (pdf(profile, (i - 0.5) * h) / ccdf(profile, (i - 0.5) * h)) *
+                EpiBranch.calendar_multiplier(seasonal, (i - 0.5) * h) for i in 1:n
+        ) * h
+    end
+    for profile in (LogNormal(1.6, 0.5), Gamma(2.0, 3.0), Weibull(0.5, 4.0), Exponential(4.0))
+        kernel = EpiBranch._CalendarScaledKernel(profile, seasonal, 0.0)
+        for target in (0.3, 3.0, 8.0)
+            t = invlogccdf(kernel, -target)
+            @test isfinite(t)
+            @test reference(profile, t) ≈ target rtol = 1.0e-3
+        end
+    end
+end
+
+@testset "Smooth minimum ends the search without a window end" begin
+    wave(t) = 1.0 + 0.5 * sin(t)
+    @test EpiBranch.calendar_minimum(Smooth(wave)) === nothing
+    @test EpiBranch.calendar_minimum(Smooth(wave; minimum = 0.5)) == 0.5
+    @test EpiBranch.calendar_minimum(wave) === nothing
+    @test EpiBranch.calendar_minimum(Seasonal(; amplitude = 0.25, peak_day = 0.0)) == 0.75
+    @test_throws ArgumentError Smooth(wave; minimum = -1.0)
+    for profile in (LogNormal(1.6, 0.5), Gamma(2.0, 3.0), Exponential(4.0))
+        kernel = EpiBranch._CalendarScaledKernel(profile, Smooth(wave; minimum = 0.5), 0.0)
+        for target in (0.3, 3.0, 8.0)
+            t = invlogccdf(kernel, -target)
+            @test isfinite(t)
+            @test -logccdf(kernel, t) ≈ target rtol = 1.0e-5
+        end
+    end
+    # The declared minimum ends the search: the draw is no later than where the
+    # profile alone reaches the target over the minimum.
+    kernel = EpiBranch._CalendarScaledKernel(Exponential(4.0), Smooth(wave; minimum = 0.5), 0.0)
+    @test invlogccdf(kernel, -3.0) <= 3.0 * 4.0 / 0.5
+    # A plain function, or a zero minimum, still needs a window end, and the error names `Smooth`.
+    for calendar in (wave, Smooth(wave), Smooth(wave; minimum = 0.0))
+        open_ended = EpiBranch._CalendarScaledKernel(LogNormal(1.6, 0.5), calendar, 0.0)
+        @test_throws "Smooth(f; minimum" invlogccdf(open_ended, -1.0)
+    end
 end
 
 @testset "A calendar runs on homogeneous, network and household models" begin
@@ -1312,4 +1357,25 @@ end
         se = sqrt(var(with_calendar) / reps + var(without) / reps)
         @test abs(mean(with_calendar) - mean(without)) < 4 * se
     end
+end
+
+@testset "BranchingProcess and observed cases run under a calendar with no window end" begin
+    recovery = [Transition(:recovered; from = :infection, delay = 3.0, terminal = true)]
+    seasonal = Seasonal(; amplitude = 0.5, peak_day = 10.0, period = 20.0)
+    smooth = Smooth(t -> 1.0 + 0.5 * sin(t / 10); minimum = 0.5)
+    cases = DataFrame(id = [1, 2], parent_id = [missing, 1], infection_time = [0.0, 2.0])
+    for generation_time in (LogNormal(1.6, 0.5), Exponential(5.0)), calendar in (seasonal, smooth)
+        model = BranchingProcess(Poisson(1.2), generation_time; calendar)
+        for spec in (ModelSpec(model), ModelSpec(model; progression = recovery))
+            state = simulate(spec; max_time = 60.0, max_cases = 200, rng = StableRNG(1))
+            @test state.cumulative_cases >= 1
+            @test all(i.infection_time <= 60.0 for i in individuals(state) if is_infected(i))
+            observed = state_from_cases(spec, cases; now = 5.0, rng = StableRNG(2))
+            simulate(spec, observed; max_time = 60.0, rng = StableRNG(3))
+            @test observed.cumulative_cases >= 2
+        end
+    end
+    # A plain function has neither a window end nor a minimum.
+    model = BranchingProcess(Poisson(1.2), LogNormal(1.6, 0.5); calendar = t -> 1.0)
+    @test_throws ArgumentError simulate(ModelSpec(model); max_time = 60.0, rng = StableRNG(1))
 end

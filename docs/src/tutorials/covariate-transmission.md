@@ -227,6 +227,25 @@ SurvivalDistributions.cumhazard(EpiBranch.pair_kernel(plain_kernel, 1, 2, 0.0, 1
     SurvivalDistributions.cumhazard(seasonal_interval, 2.0)
 ```
 
+Drawing a contact interval under a smooth calendar needs a search that ends. It
+ends at the end of the infectious window, such as a recovery transition. A
+`Seasonal` calendar ends it without one over a standard distribution such as
+`Exponential`, `Gamma`, `LogNormal` or `Weibull`, because its multiplier
+repeats every period. A plain function has no such guarantee, since it may fade
+to zero or the hazard may resume after a gap. Without a window end it throws an
+error, unless [`Smooth`](@ref) declares the smallest value the function takes.
+The search then ends at the latest where the profile's hazard alone reaches the
+target divided by that minimum:
+
+```julia
+calendar = Smooth(t -> 1 + 0.5 * sin(t / 10); minimum = 0.5)
+BranchingProcess(Poisson(3.0), LogNormal(1.6, 0.5); calendar)
+```
+
+A function is integrated in pieces of one day. `Smooth` also takes a
+`resolution`, the width in days of the shortest feature such as a peak, for a
+calendar with features shorter than a day.
+
 Any type with its own
 [`calendar_multiplier`](@ref EpiBranch.calendar_multiplier) method can also be
 a `calendar`, and one that declares itself smooth through

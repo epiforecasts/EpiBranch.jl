@@ -169,7 +169,19 @@ over pieces of this width. For a plain function, use [`Smooth`](@ref).
 calendar_resolution(schedule) = 1.0
 
 """
-    Smooth(f; resolution = 1.0, bound = nothing)
+    calendar_minimum(schedule)
+
+The smallest value a calendar `schedule`'s multiplier takes, or `nothing` if none
+is known. With a minimum above zero, the hazard of a contact is at least the
+minimum times the profile's own, so a search for a contact time ends by the time
+the profile alone reaches the target divided by the minimum, and no window end is
+needed. [`Seasonal`](@ref) declares `1 - amplitude`; a function declares it
+through [`Smooth`](@ref).
+"""
+calendar_minimum(schedule) = nothing
+
+"""
+    Smooth(f; resolution = 1.0, bound = nothing, minimum = nothing)
 
 A calendar given as the function `f(t)` of calendar time, with the width in days
 of its shortest feature as `resolution` (see
@@ -178,32 +190,43 @@ the largest value `f` takes as `bound` (see
 [`calendar_bound`](@ref EpiBranch.calendar_bound)). A plain function is read as
 `Smooth(f)`.
 
-Drawing a contact time under a window that never ends throws an error, even with
+A `minimum` above zero, the smallest value `f` takes (see
+[`calendar_minimum`](@ref EpiBranch.calendar_minimum)), ends the search for a
+contact time at the latest where the profile's own hazard alone reaches the
+target divided by `minimum`, so no window end is needed. Without a `minimum`,
+drawing a contact time under a window that never ends throws an error, even with
 a `bound`, because the calendar may fade to zero or the hazard may resume after
-a gap. Give the window an end, such as a recovery transition, or use a `Steps`
-calendar. [`Seasonal`](@ref) repeats every period and needs no window end over a
-constant hazard such as `Exponential`.
+a gap. Give the window an end, such as a recovery transition, declare a
+`minimum`, or use a `Steps` calendar. [`Seasonal`](@ref) declares its own minimum
+and needs no window end over a standard distribution such as `Exponential`,
+`Gamma`, `LogNormal` or `Weibull`.
 
 ```julia
-calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25)
+calendar = Smooth(t -> 20 <= t < 20.5 ? 10.0 : 0.5; resolution = 0.25, minimum = 0.5)
 ```
 """
-struct Smooth{F, T <: Real, B}
+struct Smooth{F, T <: Real, B, M}
     f::F
     resolution::T
     bound::B
-    function Smooth(f::F, resolution::T, bound::B) where {F, T <: Real, B}
+    floor::M
+    function Smooth(f::F, resolution::T, bound::B, floor::M) where {F, T <: Real, B, M}
         resolution > 0 || throw(ArgumentError("resolution must be positive, got $resolution"))
-        return new{F, T, B}(f, resolution, bound)
+        floor === nothing || floor >= 0 ||
+            throw(ArgumentError("minimum must be non-negative, got $floor"))
+        return new{F, T, B, M}(f, resolution, bound, floor)
     end
 end
-Smooth(f; resolution::Real = 1.0, bound = nothing) = Smooth(f, resolution, bound)
+function Smooth(f; resolution::Real = 1.0, bound = nothing, minimum = nothing)
+    return Smooth(f, resolution, bound, minimum)
+end
 
 calendar_multiplier(s::Smooth, t::Real) = s.f(t)
 (s::Smooth)(t::Real) = calendar_multiplier(s, t)
 calendar_shape(::Smooth) = SmoothCalendar()
 calendar_resolution(s::Smooth) = float(s.resolution)
 calendar_bound(s::Smooth) = s.bound
+calendar_minimum(s::Smooth) = s.floor
 
 """
     Seasonal(; amplitude, peak_day, period = 365.2425)
@@ -243,6 +266,7 @@ end
 calendar_multiplier(s::Seasonal, t::Real) = 1 + s.amplitude * cos(2π * (t - s.peak_day) / s.period)
 calendar_shape(::Seasonal) = SmoothCalendar()
 calendar_bound(s::Seasonal) = 1 + s.amplitude
+calendar_minimum(s::Seasonal) = 1 - s.amplitude
 
 # A plain function read as a calendar schedule: `calendar = t -> multiplier`
 # for forcing of any shape, with no breaks to declare.
@@ -892,13 +916,25 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     # hazard that has run out to working precision rules the target out.
     bound = calendar_bound(k.calendar)
     start, upper, certain = _profile_bounds(k.profile)
+    left = remaining_hazard(k.profile, start)
+    # A named distribution has no `remaining` and a survival that certainly ends.
+    named = certain && left === nothing
+    # A calendar that never falls below `floor` adds at least `floor` times the
+    # profile's own hazard, which reaches the target by the time the profile
+    # alone reaches `target / floor`.
+    lowest = calendar_minimum(k.calendar)
+    if named && lowest !== nothing && lowest > 0
+        cap = _plain(float(_time_at_log_survival(
+            k.profile, -(_cumhazard(k.profile, start) + target * (1 + 1.0e-6) / lowest)
+        )))
+        cap < upper && ((upper, certain) = (cap, false))
+    end
     # The end of the infectious window ends the search like the upper end of the
     # profile, but without a certain end of survival. A contact after the window
     # is dropped, so a target beyond the window gives `Inf`.
     if k.window < upper
         upper, certain = _plain(float(k.window)), false
     end
-    left = remaining_hazard(k.profile, start)
     reach = if left === nothing
         nothing
     elseif bound === nothing
@@ -907,12 +943,13 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
         bound * left < target && return oftype(float(target), Inf)
         s -> bound * remaining_hazard(k.profile, s)
     end
-    if reach === nothing && !isfinite(upper) && !_always_ends(k)
+    if reach === nothing && !isfinite(upper) && !(named && _calendar_recurs(k.calendar))
         throw(
             ArgumentError(
                 "a calendar given as a function needs the infectious window to end, " *
-                    "or a bound on the hazard still to come, to invert the cumulative " *
-                    "hazard; give the window an end or use a `Steps` calendar"
+                    "a lower limit on its values, or a bound on the hazard still to " *
+                    "come, to invert the cumulative hazard; give the window an end, " *
+                    "declare `Smooth(f; minimum = ...)` or use a `Steps` calendar"
             )
         )
     end
@@ -925,10 +962,9 @@ function _calendar_invlogccdf(::SmoothCalendar, k::_CalendarScaledKernel, target
     return _implicit_hazard_step(rate, t, t_acc, target)
 end
 
-# A periodic calendar over a constant hazard adds the same positive hazard every
-# period. The cumulative hazard passes any target, and the search ends without a
-# window end.
-_always_ends(k::_CalendarScaledKernel) = k.profile isa Exponential && _calendar_recurs(k.calendar)
+# A periodic calendar over a named distribution, whose survival falls to zero,
+# adds hazard without end: the cumulative hazard passes any target, and the
+# search ends without a window end.
 _calendar_recurs(schedule) = false
 _calendar_recurs(::Seasonal) = true
 
