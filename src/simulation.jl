@@ -230,8 +230,6 @@ function _continue_sellke!(
     changed = continuation_transmission(process, state, continuation)
     routes = changed === nothing ? continuation.rts : changed.routes
     contacts = continuation.contacts
-    # A mass-action route that kept no contacts starts recording them here, so
-    # only the contacts drawn from the resume onwards can be traced.
     if any(_reads_contacts, ivs) && any(rt -> rt[2] isa MassAction, routes)
         routes = map(routes) do (window, route)
             (window, route isa MassAction ? _RecordedContacts(route) : route)

@@ -914,10 +914,8 @@ end
         @test n_new > 100
         @test n_traced == n_new
     end
-    # Ring vaccination reads the same record and resumes.
     state = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
     @test simulate(build([RingVaccination(leaky_efficacy = 0.9)]), state; max_time = 3.0) === state
-    # A run that adds nothing reading contacts resumes as before.
     plain = simulate(build([]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
     @test simulate(build([]), plain; max_time = 2.0) === plain
     started = simulate(build([tracing]); n_initial = 3, max_time = 1.0, rng = StableRNG(1))
