@@ -226,7 +226,7 @@ The built-in [`AbstractVaccineEffect`](@ref): the effects of a vaccine dose
 shared by every vaccination intervention, the same whoever receives it and
 whenever it is given. The built-in vaccinations take these as keywords and
 build the `VaccineEffect` themselves; build one directly only when writing a
-new vaccination intervention (see [A custom vaccination](@ref)).
+new vaccination intervention (see [Custom vaccination](@ref)).
 
 - `leaky_efficacy`: the reduction in the probability that an exposure infects a
   person the vaccine protects. Each exposure is blocked independently with this

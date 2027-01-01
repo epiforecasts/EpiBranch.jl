@@ -111,7 +111,7 @@ The test of correctness for any component: can a plausible new variant be
 added without editing the component's source? If not, the component is
 doing too much, and the varying part should be lifted into a dispatched-on
 trait. The concrete contracts (which methods each axis requires, with
-worked examples) are in [Writing an intervention](tutorials/writing-interventions.md),
+worked examples) are in [Writing an intervention](tutorials/writing-interventions.md), [Intervention hooks](tutorials/intervention-hooks.md),
 [New transmission structures](tutorials/new-structures.md) and the
 [Extension reference](tutorials/extending-reference.md).
 
