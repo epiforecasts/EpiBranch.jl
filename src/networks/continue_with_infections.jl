@@ -274,7 +274,7 @@ function _with_pairs(pairs, extra)
     return identity.(append!(append!(_PendingPair[], pairs), extra))
 end
 
-# Rebuild the introduction of each person an action has changed.
+# Rebuild the introduction of each person changed by an action.
 function _refresh_introductions!(store, hazard, state::SimulationState, changed, intro, sources, group, t)
     peek = _people_to_read(state.individuals)
     for c in changed
@@ -298,8 +298,8 @@ function _refresh_introductions!(store, hazard, state::SimulationState, changed,
     return store
 end
 
-# The introductions of the paused run are drawn again from `t1`: each uninfected person's
-# next introduction, from their law given that none has happened by then.
+# The introductions of the paused run are drawn again from `t1`: the next introduction of
+# each uninfected person, from their law given that none has happened by then.
 function _redraw_introductions!(state::SimulationState, intro, t1, pos)
     source, until = intro
     c = state.continuation::_RaceContinuation
@@ -389,9 +389,9 @@ or one of mass-action mixing ([`HomogeneousProcess`](@ref),
 [`MixingProcess`](@ref)), and have no [`IntroducedCases`](@ref). An
 [`IntroductionHazard`](@ref) is allowed: each person not yet infected who has a rate
 is at risk through it, as through a listed contact with an infector outside the
-population, and it adds to their group's `hazard` and `at_risk`. A person infected this
-way is recorded with `:infection_route = :external`, and a given infection cannot be one,
-as it names an infector. The rates are read once for each person in each call, and the
+population, and it adds to the `hazard` and `at_risk` of their group. A person infected this
+way is recorded with `:infection_route = :external`. A given infection cannot be one,
+because it names an infector. The rates are read once for each person in each call, and the
 introductions the run had drawn beyond `max_time` are drawn again from the end of the
 step, given that none has happened. On a network, interventions
 may propose actions, such as contact tracing and ring vaccination; those due up
