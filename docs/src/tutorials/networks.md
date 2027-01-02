@@ -524,6 +524,8 @@ simulate(model, state; max_time = 10.0)    # carries on from day 5
 
 An intervention can be used if it ends a person's infectious period (isolation) or blocks contacts for good and declares it with `EpiBranch.standing_block`. An intervention that proposes actions, such as [`ContactTracing`](@ref) or [`RingVaccination`](@ref), is also supported: its actions are applied up to each drawn infection and the rest at `max_time`. Any other blocking intervention is refused with an error. The same call works on the state of a [`HomogeneousProcess`](@ref) or a [`MixingProcess`](@ref), where every pair of people is in contact at the rate the model gives it. There, a model with an intervention that reads contacts, such as contact tracing or ring vaccination, is refused with an error.
 
+A model with an `IntroductionHazard` can be continued too. Each person who is not yet infected and has an introduction rate counts as at risk through it, whether or not they have a listed contact, so a group with no contacts to the infected can be reached. Its hazard enters the choice of who is infected, and the summed hazard and the level, as the hazard of a listed contact does. The rate can differ between people, as in the run itself. A person infected this way has `:infection_route = :external` and no infector, so an infection given by `(id, time, infector)` cannot be one. The hazard of every person not yet infected is read once in each call. A run with `IntroducedCases` cannot be continued.
+
 ## Fitting on a network
 
 A `NetworkProcess` model can be fitted to data as well as simulated.

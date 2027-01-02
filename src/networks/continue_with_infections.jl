@@ -196,7 +196,7 @@ end
 function _push_pair(ps::AbstractVector, p)
     isempty(ps) && return [p]
     typeof(p) <: eltype(ps) && return push!(ps, p)
-    return identity.(_PendingPair[ps..., p])
+    return identity.(push!(append!(_PendingPair[], ps), p))
 end
 
 # The same under mass action, with pairs sharing a kernel, group and block time listed together.
@@ -240,6 +240,105 @@ function _pending_pairs(
         end
     end
     return identity.(pairs)
+end
+
+# The pending introduction of person `id`, from the hazard the paused run was given: the
+# person's own law of the time of introduction, in force until `until`. The risks that
+# act on an introduction are read with the person as their own infector, as the race does.
+function _introduction_pair!(pairs, state::SimulationState, id, intro, sources, group, t)
+    source, until = intro
+    target = _realised!(state, id)
+    is_infected(target) && return pairs
+    mult = Float64(target.susceptibility)
+    mult > 0 || return pairs
+    law = community_introduction_law(source, id, target)
+    law === nothing && return pairs
+    stop = min(Float64(until), _standing_block_from(sources, target, target, state))
+    stop > t || return pairs
+    push!(pairs, _PendingPair(0, id, law, 0.0, stop, mult, group(target)))
+    return pairs
+end
+
+# The pending introductions of every uninfected person, read once.
+function _introduction_pairs(state::SimulationState, intro, sources, group, t)
+    pairs = _PendingPair[]
+    for id in eachindex(_people_to_read(state.individuals))
+        _introduction_pair!(pairs, state, id, intro, sources, group, t)
+    end
+    return pairs
+end
+
+# Lists `extra` after `pairs`.
+function _with_pairs(pairs, extra)
+    isempty(extra) && return pairs
+    return identity.(append!(append!(_PendingPair[], pairs), extra))
+end
+
+# Rebuild the introduction of each person an action has changed.
+function _refresh_introductions!(store, hazard, state::SimulationState, changed, intro, sources, group, t)
+    peek = _people_to_read(state.individuals)
+    for c in changed
+        1 <= c <= length(peek) || continue
+        is_infected(peek[c]) && continue
+        gp = get(store, group(_realised!(state, c)), nothing)
+        if gp !== nothing && any(p -> p.infector == 0 && p.target == c, gp.pairs)
+            _add_hazard_to!(hazard, group(_realised!(state, c)), gp, t)
+            filter!(p -> !(p.infector == 0 && p.target == c), gp.pairs)
+            gp.draw = NaN
+        end
+        fresh = _PendingPair[]
+        _introduction_pair!(fresh, state, c, intro, sources, group, t)
+        for p in fresh
+            gp = get!(() -> _GroupPairs(typeof(p)[], t, NaN), store, p.group)
+            _add_hazard_to!(hazard, p.group, gp, t)
+            gp.pairs = _push_pair(gp.pairs, p)
+            gp.draw = NaN
+        end
+    end
+    return store
+end
+
+# The introductions of the paused run are drawn again from `t1`: each uninfected person's
+# next introduction, from their law given that none has happened by then.
+function _redraw_introductions!(state::SimulationState, intro, t1, pos)
+    source, until = intro
+    c = state.continuation::_RaceContinuation
+    b = c.buffers
+    T = eltype(b.best)
+    peek = _people_to_read(state.individuals)
+    for id in eachindex(peek)
+        is_infected(peek[id]) && continue
+        target = _realised!(state, id)
+        m = Float64(target.susceptibility)
+        m > 0 || continue
+        law = community_introduction_law(source, id, target)
+        law === nothing && continue
+        time = _time_at_log_survival(law, log(rand(state.rng)) / m + logccdf(law, t1))
+        time < until || continue
+        k = get(pos, id, 0)
+        k == 0 && continue
+        _propose!(b.queue, b.proposals, b.head, b.best, b.represents, k, 1, T(time), c.may_block)
+    end
+    return state
+end
+
+# Queue the introduction of person `id` at `time`, for the next race step to settle.
+function _propose_introduction!(state::SimulationState, id, time, pos)
+    c = state.continuation::_RaceContinuation
+    b = c.buffers
+    k = get(pos, id, 0)
+    k == 0 && throw(ArgumentError("person $id is not part of the run"))
+    _propose!(b.queue, b.proposals, b.head, b.best, b.represents, k, 1, eltype(b.best)(time), c.may_block)
+    return state
+end
+
+# The paused run with its introductions replaced by `introduction`, and its proposals kept as lists.
+function _with_introduction(c::_RaceContinuation, introduction)
+    return _RaceContinuation(
+        c.rts, c.members, c.contacts, introduction, c.watches, c.projections,
+        c.max_generation, c.stopping_rules, c.capped_generation, c.max_time, c.buffers,
+        true, c.cut_by_max_time, c.interventions, c.transmission, c.introduced
+    )
 end
 
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
@@ -287,7 +386,14 @@ risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
-[`MixingProcess`](@ref)), and have no introductions. On a network, interventions
+[`MixingProcess`](@ref)), and have no [`IntroducedCases`](@ref). An
+[`IntroductionHazard`](@ref) is allowed: each person not yet infected who has a rate
+is at risk through it, as through a listed contact with an infector outside the
+population, and it adds to their group's `hazard` and `at_risk`. A person infected this
+way is recorded with `:infection_route = :external`, and a given infection cannot be one,
+as it names an infector. The rates are read once for each person in each call, and the
+introductions the run had drawn beyond `max_time` are drawn again from the end of the
+step, given that none has happened. On a network, interventions
 may propose actions, such as contact tracing and ring vaccination; those due up
 to each drawn infection are applied before the hazards are listed again, the rest
 at `max_time`. A mass-action model with an intervention that reads contacts, as
@@ -373,11 +479,11 @@ function _continue_with!(model, state::SimulationState, infections, max_time, gr
         ArgumentError("max_time ($max_time) must be past the state's own ($t0)")
     )
     (
-        _timetype(state) === Float64 && continuation.introduction === nothing &&
-            length(introductions(process)) == 0 && !_allows_reinfection(state)
+        _timetype(state) === Float64 && continuation.introduced === nothing &&
+            !_allows_reinfection(state)
     ) || throw(
         ArgumentError(
-            "continue_with_infections! needs Float64 times, no introductions and no " *
+            "continue_with_infections! needs Float64 times, no `IntroducedCases` and no " *
                 "reinfection"
         )
     )
@@ -568,6 +674,22 @@ function _continue_step!(
             )
         end
     end
+    # The introductions of the paused run are listed here as pending infections and drawn
+    # again after the step, so the race has none of its own to settle in between.
+    intro = original.introduction
+    pos = _member_positions(original.members)
+    intro_sources = (
+        transmission_risks(process)...,
+        filter(iv -> risk_applies(iv, nothing), collect(interventions(model)))...,
+    )
+    if intro !== nothing
+        b = original.buffers
+        _reset_proposals!(
+            b.queue, b.proposals, b.head, b.best, b.represents, b.processed, b.openings,
+            original.may_block; introductions = false
+        )
+        state.continuation = _with_introduction(original, (nothing, intro[2]))
+    end
     counts = Dict{Any, Int}()
     for i in infections
         g = given ? group(_realised!(state, i.id)) : first(i)
@@ -583,8 +705,13 @@ function _continue_step!(
     changed = Set{Int}()
     t = t0
     rebuild = true
+    introductions = intro === nothing ? _PendingPair[] :
+        _introduction_pairs(state, intro, intro_sources, group, t)
     store = _group_store(
-        _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
+        _with_pairs(
+            _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t),
+            introductions
+        ), t
     )
     at_risk = Dict{Any, Set{Int}}()
     for gp in values(store), p in gp.pairs
@@ -654,10 +781,12 @@ function _continue_step!(
             infector, open_t = pick.infector, pick.open
         end
         event_time = open_t + (tau - open_t)
+        infector == 0 && _propose_introduction!(state, target, event_time, pos)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
         _step_race!(
-            state, model, _forced_route(infector, target, tau - open_t),
+            state, model,
+            infector == 0 ? ((inf, st) -> ()) : _forced_route(infector, target, tau - open_t),
             event_time; reconcile = false, rebuild
         )
         # Rebuild again when actions are queued, because they can pass the next contact.
@@ -691,14 +820,23 @@ function _continue_step!(
                 _refresh_pairs!(
                     store, hazard, process, state, changed, w, from, ivs, sources, group, t
                 )
+                intro === nothing || _refresh_introductions!(
+                    store, hazard, state, changed, intro, intro_sources, group, t
+                )
                 empty!(changed)
             end
         else
             for (g, gp) in store
                 _add_hazard_to!(hazard, g, gp, t)
             end
+            introductions = intro === nothing ? _PendingPair[] :
+                _introduction_pairs(state, intro, intro_sources, group, t)
             store = _group_store(
-                _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
+                _with_pairs(
+                    _pending_pairs(
+                        process, route, state, w, from, ivs, sources, group, infectors, t
+                    ), introductions
+                ), t
             )
         end
     end
@@ -713,11 +851,12 @@ function _continue_step!(
     _compact_openings!(c.buffers.openings, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
-        original.rts, c.members, c.contacts, c.introduction,
+        original.rts, c.members, c.contacts, intro,
         original.watches, original.projections, c.max_generation, c.stopping_rules,
         c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
         c.interventions, _StepMarker(unwrapped, infectors), c.introduced
     )
+    intro === nothing || _redraw_introductions!(state, intro, t1, pos)
     # A group left out of the counts whose pending contacts all open after the
     # step was never at risk in it.
     filter!(((g, h),) -> h > 0 || haskey(counts, g), hazard)

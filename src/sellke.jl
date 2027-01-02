@@ -1626,9 +1626,12 @@ function _race_queue_buffers(resume, buffers, may_block, m)
 end
 
 # Start the proposal lists afresh for a resumed race. `represents` indexes
-# `proposals` if the race kept lists (`lists`), else `openings`.
+# `proposals` if the race kept lists (`lists`), else `openings`. With
+# `introductions = false` the pending community introductions (the opening of
+# route 0) are dropped along with the contacts.
 function _reset_proposals!(
-        queue, proposals, head, best, represents, processed, openings, lists
+        queue, proposals, head, best, represents, processed, openings, lists;
+        introductions::Bool = true
     )
     T = eltype(best)
     actions = Any[]
@@ -1640,6 +1643,7 @@ function _reset_proposals!(
         (processed[k] || w == 0) && continue
         o = lists ? proposals[w].opening : w
         openings[o].infector != 0 && continue
+        introductions || openings[o].route != 0 || continue
         push!(kept, (k, o, best[k]))
     end
     empty!(proposals)

@@ -1,0 +1,1 @@
+`continue_with_infections!` now accepts a model with an `IntroductionHazard`. A person at risk only through the hazard can be reached, and the hazard enters the choice of people and the summed hazard and level as the hazard of a listed contact does. The rate can differ between people, as in the run itself.
