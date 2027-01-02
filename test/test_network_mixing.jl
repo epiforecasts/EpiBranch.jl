@@ -242,6 +242,33 @@ _by(state, route) = [
         @test person.state[:infection_route] === :mixing
     end
 
+    @testset "a person infected in a step goes on to infect through mixing" begin
+        slow = ModelSpec(
+            NetworkProcess(
+                adjacency, Exponential(10.0);
+                mixing = NetworkMixing(; mixing_by = (:town,), rate = (a, b) -> a == b ? 0.0 : 0.004)
+            );
+            progression = [Transition(:recovered; from = :infection, delay = 5.0, terminal = true)],
+            attributes
+        )
+        children = 0
+        for seed in 1:12
+            state = simulate(slow; initial_cases = [1], max_time = 3.0, rng = StableRNG(seed))
+            state.continuation === nothing && continue
+            target = findfirst(i -> i.id > n && !is_infected(i), individuals(state))
+            target === nothing && continue
+            continue_with_infections!(
+                slow, state, [(id = target, time = 3.5, infector = 1)]; max_time = 4.0
+            )
+            simulate(slow, state; max_time = 12.0)
+            children += count(
+                i -> is_infected(i) && i.parent_id == target &&
+                    i.state[:infection_route] === :mixing, individuals(state)
+            )
+        end
+        @test children > 0
+    end
+
     @testset "continue_with_infections! accepts mixing with contact tracing" begin
         clinical = clinical_presentation(
             incubation_period = LogNormal(0.0, 0.3), prob_asymptomatic = 0.0

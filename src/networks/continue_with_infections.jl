@@ -693,6 +693,7 @@ function _continue_step!(
     mixing = _mixing_route(process, original)
     incremental = route isa Function && mixing === nothing
     changed = Set{Int}()
+    stepped = Int[]
     t = t0
     rebuild = true
     background = _background_of(process)
@@ -809,6 +810,7 @@ function _continue_step!(
             )
         else
             push!(infectors, target)
+            push!(stepped, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
         end
@@ -850,6 +852,7 @@ function _continue_step!(
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
     _compact_openings!(c.buffers.openings, t1)
+    _open_other_routes!(state, c, original, stepped, ivs, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
         original.rts, c.members, c.contacts, c.introduction,
@@ -865,6 +868,22 @@ function _continue_step!(
     )
     at_risk = Dict{Any, Int}(g => length(get(at_risk, g, ())) for g in keys(hazard))
     return (; level, hazard, at_risk)
+end
+
+# The step opens a person it infects on the route it forced only. Opening the others too, from the
+# end of the step, lets a later continuation propose along them, as it does for a person the race
+# infected.
+function _open_other_routes!(state, c, original, stepped, ivs, t1)
+    T = typeof(c.max_time)
+    for ri in 2:length(original.rts), id in stepped
+        ind = individuals(state)[id]
+        w = original.rts[ri][1]
+        open_t = Float64(window_open(ind, w))
+        close_t = Float64(_route_close(ind, w, ivs))
+        (isfinite(open_t) && close_t > t1) || continue
+        _store_opening!(c.members, c.buffers.openings, id, ri, T(max(open_t, t1)), T(close_t))
+    end
+    return nothing
 end
 
 # Keep one opening, the earliest, per open infector and route.
