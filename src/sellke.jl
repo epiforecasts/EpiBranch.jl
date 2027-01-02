@@ -95,7 +95,7 @@ const _ARRIVAL_ROUTE = -2
 # The `route` of the opening a background hazard's infections come through.
 const _BACKGROUND_ROUTE = -3
 
-# Where a `BackgroundHazard`'s proposals have got to: the time of the next one, how
+# Where the proposals of a `BackgroundHazard` have got to: the time of the next one, how
 # many were drawn, and the summary of the last day one was read on. A proposal
 # queued twice runs once, because only the one at `next` does.
 mutable struct _BackgroundClock
@@ -1216,8 +1216,8 @@ function _sellke_race_typed!(
     case_contacts = _case_contacts(contacts, rts, race, max_generation)
     if background !== nothing
         # The next proposal may be queued already, or a step of
-        # `continue_with_infections!` may have emptied the queue or passed over it, so
-        # it is queued again and only the one at the clock's time runs. Proposals
+        # `continue_with_infections!` may have emptied the queue or passed over it.
+        # It is then queued again, and only the one at `clock.next` runs. Proposals
         # are memoryless, so one passed over is redrawn from where the run resumes.
         clock = background.clock
         from_t = resume === nothing ? 0.0 : Float64(resume.max_time)
@@ -1967,7 +1967,7 @@ function _arrive!(race, t)
 end
 
 # The time to the next proposal of the background hazard: proposals are at the
-# bound on the rate per person, for every member, so most are thinned away below.
+# bound on the rate per person, for every member; most are thinned away below.
 function _background_gap(race, bg)
     rng = stream(race.rng, (:background, :gap), bg.clock.events)
     bg.clock.events += 1

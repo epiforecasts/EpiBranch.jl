@@ -284,7 +284,7 @@ function _pending_pairs(
 end
 
 # The background hazard on the people still uninfected at `t`, a cell of them for each
-# group and block time. Each person's rate is the hazard's bound times the share it keeps
+# group and block time. Each person's rate is the bound of the hazard times the share it keeps
 # on the day of `t`, read once, with the summary taken now.
 function _background_pairs(
         hazard::BackgroundHazard, state::SimulationState, sources, group, t, t1
@@ -380,7 +380,7 @@ can be infected. The contacts of `mixing` are listed for every infectious person
 else, and its `keep` is read at the start of the step and held through it. The
 [`BackgroundHazard`](@ref) is read once for each uninfected person, on the day the step
 starts and with its summary taken then, and held through the step. An infection it causes has
-`:infection_route = :background`; a given infection names an infector, so it cannot be a
+`:infection_route = :background`; a given infection names an infector and cannot be a
 background one. The cost of a step grows with the population and the number of infectious
 people. On a network, interventions
 may propose actions, such as contact tracing and ring vaccination; those due up
@@ -565,7 +565,7 @@ end
 _can_contact(process::NetworkProcess, route, from, to) =
     to in _contacts(process.adjacency, from)
 
-# Which of the network's routes a pair is on: its listed contacts (1), or mixing (2).
+# Which route of the network a pair is on: its listed contacts (1), or mixing (2).
 _pair_route(process::NetworkProcess, from, to) =
     to in _contacts(process.adjacency, from) ? 1 : 2
 _pair_route(process, from, to) = 1

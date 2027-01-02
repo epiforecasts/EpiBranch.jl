@@ -4,7 +4,7 @@
 # contacts, and mass action among everyone (`MassAction`), so the simulation runs
 # as a `RoutedNetwork` of those two routes (`_routed_view`). The mass-action route
 # samples its contacts per contact rather than per pair, and is not traceable. A
-# `BackgroundHazard` has no source, so it is not a route: the race draws its
+# `BackgroundHazard` has no source and is not a route; the race draws its
 # proposals itself (see `_background_event!` in sellke.jl).
 
 """
@@ -90,7 +90,7 @@ the one drawn.
 `summary(state, day)`, read on the first proposal of each day that reaches an
 uninfected person, gives the third argument of `keep`: a way to make the rate depend on
 the run so far. With no `summary` the third argument is `nothing`. A person's
-susceptibility multiplies the share, so the product must not exceed 1.
+susceptibility multiplies the share, and the product must not exceed 1.
 
 Infections it causes have `:infection_route = :background`, and interventions protect
 against it as they do against a contact. A run with a background hazard needs a finite

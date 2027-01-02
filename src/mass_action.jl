@@ -52,7 +52,7 @@ directly, at O(N) per case, the cost an unbounded window already incurs.
 
 `keep`, a function `(infector, target, time) -> share` of the two
 [`Individual`](@ref)s and the calendar day, thins the proposed contacts: each is kept
-with the share returned, a number from 0 to 1, so `rate` is the bound on the rate of
+with the share returned, a number from 0 to 1, with `rate` as the bound on the rate of
 a pair. It applies where the route already thins by susceptibility, and to a contact
 redrawn after a block.
 

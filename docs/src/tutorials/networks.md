@@ -523,9 +523,9 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); mixing);
     attributes = (rng, ind) -> (ind.state[:town] = town(ind.id); nothing))
 ```
 
-The route draws its contacts per contact, as a `MixingProcess` does, so a run stays cheap for large populations. It shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. The likelihood does not read `mixing`.
+The route draws its contacts one at a time, as a `MixingProcess` does, which keeps a run cheap for large populations. It shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. The likelihood does not read `mixing`.
 
-A [`BackgroundHazard`](@ref) gives each person a rate of infection that does not depend on who is infectious. It proposes infections at a bound `rate` per person and day for a person drawn at random, and keeps each with the share `keep(person, day, summary)` returns, so no step reads every person. The `summary` function, read on the first proposal of each day, gives the run so far, such as the number of earlier infections in the person's town.
+A [`BackgroundHazard`](@ref) gives each person a rate of infection that does not depend on who is infectious. It proposes infections at a bound `rate` per person and day for a person drawn at random, and keeps each with the share `keep(person, day, summary)` returns. No step reads every person. The `summary` function, read on the first proposal of each day, gives the run so far, such as the number of earlier infections in the person's town.
 
 ```julia
 counts(state, day) = Dict(g => count(p -> is_infected(p) && town(p.id) == g, individuals(state)) for g in 1:2)
@@ -537,7 +537,7 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); background);
 state = simulate(model; initial_cases = [1], max_time = 30.0)
 ```
 
-A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`, and interventions protect against it as they do against a contact. The likelihood refuses it, because its rate depends on the run so far. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected. A step reads the background share once for each uninfected person, on the day it starts, and lists the mixing contacts of every infectious person, with their `keep` read at the start of the step. Its cost therefore grows with the population and the number of infectious people.
+A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`, and interventions protect against it as they do against a contact. The likelihood refuses it, because its rate depends on the run so far. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected. A step reads the background share once for each uninfected person, on the day it starts, and lists the mixing contacts of every infectious person, with their `keep` read at the start of the step. The cost of a step grows with the population and the number of infectious people.
 
 ## Continuing with given infections
 
