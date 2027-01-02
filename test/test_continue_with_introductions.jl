@@ -285,3 +285,13 @@ EpiBranch.competing_risk(::PartialBlock, parent, contact, state) =
         )
     end
 end
+
+@testset "a group's pending pairs take a pair whose law has another type" begin
+    pair(law, infector) = EpiBranch._PendingPair(infector, 2, law, 0.0, 5.0, 1.0, :a)
+    ps = [pair(Exponential(2.0), 1)]
+    both = EpiBranch._push_pair(ps, pair(Gamma(2.0, 1.0), 0))
+    @test length(both) == 2
+    @test [p.infector for p in both] == [1, 0]
+    @test EpiBranch._push_pair(both, pair(Weibull(2.0, 1.0), 3)) |> length == 3
+    @test length(EpiBranch._push_pair(ps, pair(Exponential(3.0), 4))) == 2
+end
