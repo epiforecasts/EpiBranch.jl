@@ -60,6 +60,7 @@ household_sizes
 household_members
 IntroducedCases
 IntroductionHazard
+NetworkMixing
 BackgroundHazard
 introductions
 ModelSpec
