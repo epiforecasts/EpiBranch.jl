@@ -25,7 +25,7 @@
 # the infector of a case is the member whose contact reached it first.
 
 """
-    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from, keep = nothing)
+    MassAction(state, members; mixing_by = (), rate, calendar = nothing, from)
 
 Mass-action contacts among `members` (global ids) of `state`, as the `targets`
 of a `_sellke_race!` route.
@@ -50,19 +50,13 @@ folds into the bound described below, keeping the cost per contact; a plain
 callable has none, so with it in force every pair in a group is drawn
 directly, at O(N) per case, the cost an unbounded window already incurs.
 
-`keep`, a function `(infector, target, time) -> share` of the two
-[`Individual`](@ref)s and the calendar day, thins the proposed contacts: each is kept
-with the share returned, a number from 0 to 1, with `rate` as the bound on the rate of
-a pair. It applies where the route already thins by susceptibility, and to a contact
-redrawn after a block.
-
 Each group's largest susceptibility is also read when the route is built, as the
 bound its proposals are sampled at. A member's susceptibility may fall during the
 run but not rise above that bound, which is how the race already reads it: as set
 when the member is created. The route also records what it left past the run's
 time limit, so build one for each run.
 """
-struct MassAction{T <: Real, S <: Real, U <: Real, C, K}
+struct MassAction{T <: Real, S <: Real, U <: Real, C}
     groups::Vector{Vector{Int}}  # member ids in each mixing group
     group_of::Dict{Int, Int}     # member id → index of its group
     rate::Matrix{T}              # rate[a, b]: one infective in a to one member of b
@@ -76,18 +70,11 @@ struct MassAction{T <: Real, S <: Real, U <: Real, C, K}
     contacts::Vector{Tuple{Int, U}}
     calendar::C                  # `nothing`, or a schedule scaling every rate
     from::Symbol                 # the state each member's window opens at
-    keep::K                      # `nothing`, or `(infector, target, time) -> share to keep`
-end
-
-function MassAction(groups, group_of, rate, max_susceptibility, cut, contacts, calendar, from)
-    return MassAction(
-        groups, group_of, rate, max_susceptibility, cut, contacts, calendar, from, nothing
-    )
 end
 
 function MassAction(
         state::SimulationState, members; mixing_by::Tuple = (), rate,
-        calendar = nothing, from::Symbol = :infection, keep = nothing
+        calendar = nothing, from::Symbol = :infection
     )
     keys = Any[]
     index = Dict{Any, Int}()
@@ -121,7 +108,7 @@ function MassAction(
         groups, group_of, float.(rates), max_susceptibility,
         zeros(Bool, length(groups), length(groups)),
         Tuple{Int, _timetype(state)}[],
-        calendar, from, keep
+        calendar, from
     )
 end
 
@@ -145,46 +132,12 @@ function route_pair_kernel(m::MassAction, infector_id, target_id, state)
     r = m.rate[m.group_of[infector_id], m.group_of[target_id]]
     r > 0 || return nothing
     kernel = Exponential(inv(r))
-    m.calendar === nothing && m.keep === nothing && return kernel
+    m.calendar === nothing && return kernel
     # The race scales this kernel's redraw by elapsed time since the window
     # opened (see `_next_contact`), so the opening it needs is this infector's
     # own, recovered from `from` exactly as it was then.
     opening = _window_open(individuals(state)[infector_id], m.from)
-    m.keep === nothing && return _CalendarScaledKernel(kernel, m.calendar, opening)
-    people = individuals(state)
-    schedule = _PairKeep(m.keep, m.calendar, people[infector_id], people[target_id])
-    return _CalendarScaledKernel(kernel, schedule, opening)
-end
-
-# The share of a pair's contacts a `keep` function leaves, as a calendar schedule
-# so that a redraw after a block thins as the first draw did. It multiplies the route's
-# own calendar, if any.
-struct _PairKeep{K, C, A, B}
-    keep::K
-    calendar::C
-    infector::A
-    target::B
-end
-calendar_shape(::_PairKeep) = SmoothCalendar()
-function calendar_multiplier(s::_PairKeep, t::Real)
-    scale = s.calendar === nothing ? 1.0 : calendar_multiplier(s.calendar, t)
-    return scale * _keep_share(s.keep, s.infector, s.target, t)
-end
-function calendar_bound(s::_PairKeep)
-    s.calendar === nothing && return 1.0
-    bound = calendar_bound(s.calendar)
-    return bound === nothing ? nothing : bound
-end
-
-function _keep_share(keep, infector, target, time)
-    share = keep(infector, target, time)
-    (share isa Real && 0 <= share <= 1) || throw(
-        ArgumentError(
-            "a mixing `keep` must return a share between 0 and 1, got $share for " *
-                "persons $(infector.id) and $(target.id) on day $time"
-        )
-    )
-    return Float64(share)
+    return _CalendarScaledKernel(kernel, m.calendar, opening)
 end
 
 propose_along(m::MassAction, infector_id, state, open_t, close_t, capped, traits) =
@@ -202,8 +155,6 @@ function _propose_own(m::MassAction, infector_id, state, open_t, close_t, capped
     a = m.group_of[infector_id]
     window = close_t - open_t
     contacts = empty!(m.contacts)
-    share = m.keep === nothing ? nothing :
-        (id, t) -> _keep_share(m.keep, infector, individuals(state)[id], t)
     for (b, group) in enumerate(m.groups)
         r = traits ? m.rate[a, b] * infector.infectiousness : m.rate[a, b]
         bound = traits ? r * m.max_susceptibility[b] : r
@@ -220,8 +171,7 @@ function _propose_own(m::MassAction, infector_id, state, open_t, close_t, capped
         rng = kept || capped || isinf(close_t) ? stream(state.rng, infector_id, key) :
             unkept_stream(state.rng, infector_id, key)
         _sample_contacts!(
-            contacts, state, group, r, bound, traits, open_t, window, m.calendar, rng;
-            share
+            contacts, state, group, r, bound, traits, open_t, window, m.calendar, rng
         )
     end
     return contacts
@@ -282,8 +232,7 @@ _recorded_contacts(r::_RecordedContacts) = (id, _) -> get(r.kept, id, ())
 # `_sample_contacts_in_time_order!`, for the first `_TIME_ORDERED_SPAN /
 # envelope`. Each member not yet contacted then draws its own contact time.
 function _sample_contacts!(
-        contacts, state, group, r, bound, traits, open_t, window, calendar, rng;
-        share = nothing
+        contacts, state, group, r, bound, traits, open_t, window, calendar, rng
     )
     pair_rate(id) = traits ? r * individuals(state)[id].susceptibility : r
     check_bound(rate) = rate <= bound || throw(
@@ -301,7 +250,7 @@ function _sample_contacts!(
         head = min(window, oftype(window, _TIME_ORDERED_SPAN / envelope))
         contacted = _sample_contacts_in_time_order!(
             contacts, group, envelope, bound, traits ? pair_rate : nothing, check_bound,
-            calendar, open_t, head, rng; share
+            calendar, open_t, head, rng
         )
         head < window || return nothing
         earlier = contacted === nothing ?
@@ -316,8 +265,7 @@ function _sample_contacts!(
             rate > 0 || continue
             dt = calendar === nothing ? randexp(rng) / rate :
                 rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t))
-            id in earlier || !isfinite(dt) || dt > window ||
-                _push_kept!(contacts, id, open_t, dt, window, rate, calendar, rng, share)
+            id in earlier || !isfinite(dt) || dt > window || push!(contacts, (id, open_t + dt))
         end
         return nothing
     end
@@ -348,26 +296,8 @@ function _sample_contacts!(
             rand(rng) * p < pk || continue
             dt = _time_at_log_survival(kernel, log1p(-rand(rng) * pk))
         end
-        _push_kept!(contacts, id, open_t, dt, window, rate, calendar, rng, share)
+        push!(contacts, (id, open_t + dt))
     end
-    return nothing
-end
-
-# A pair's first candidate contact, `dt` after `open_t`, as a contact. With a `share`
-# function it is kept with that share; a candidate not kept is followed by the
-# pair's next candidate, drawn from its own rate, until one is kept or the window ends.
-function _push_kept!(contacts, id, open_t, dt, window, rate, calendar, rng, ::Nothing)
-    push!(contacts, (id, open_t + dt))
-    return nothing
-end
-function _push_kept!(contacts, id, open_t, dt, window, rate, calendar, rng, share)
-    while rand(rng) >= share(id, open_t + dt)
-        elapsed = dt
-        dt += calendar === nothing ? randexp(rng) / rate :
-            rand(rng, _CalendarScaledKernel(Exponential(inv(rate)), calendar, open_t + elapsed))
-        (isfinite(dt) && dt <= window) || return nothing
-    end
-    push!(contacts, (id, open_t + dt))
     return nothing
 end
 
@@ -382,7 +312,7 @@ const _TIME_ORDERED_SPAN = 1.0
 # members contacted, where it kept one, or `nothing`.
 function _sample_contacts_in_time_order!(
         contacts, group, envelope, bound, pair_rate, check_bound, calendar, open_t,
-        window, rng; share = nothing
+        window, rng
     )
     n = length(group)
     total = n * envelope
@@ -394,12 +324,11 @@ function _sample_contacts_in_time_order!(
         id = group[rand(rng, 1:n)]
         u = rand(rng)
         elapsed <= window || break
-        if pair_rate !== nothing || calendar !== nothing || share !== nothing
+        if pair_rate !== nothing || calendar !== nothing
             rate = pair_rate === nothing ? bound : pair_rate(id)
             pair_rate === nothing || check_bound(rate)
             scale = calendar === nothing ? one(rate) :
                 calendar_multiplier(calendar, open_t + elapsed)
-            share === nothing || (scale *= share(id, open_t + elapsed))
             u * envelope < rate * scale || continue
         end
         if contacted === nothing

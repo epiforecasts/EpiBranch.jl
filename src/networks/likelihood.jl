@@ -61,7 +61,6 @@ function infections(
         model::ModelSpec{<:NetworkProcess}; community_end = _community_end(model.process),
         followup_end = Inf, host_times = ()
     )
-    _refuse_unread(model.process)
     adjacency = model.process.adjacency
     n = length(adjacency)
     length(individuals(state)) == n || throw(
@@ -103,7 +102,6 @@ function Distributions.loglikelihood(
         condition_on::ConditionOn = RecruitedIndex(), susceptibility = nothing,
         layout::Union{Nothing, ContactPairsLayout} = nothing
     )
-    _refuse_unread(model)
     model.edge_kernel isa DiscreteUnivariateDistribution && throw(
         ArgumentError(
             "the likelihood treats the contact interval as continuous; a discrete " *

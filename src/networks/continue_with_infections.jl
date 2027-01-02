@@ -4,7 +4,6 @@
 struct _ForcedStep{P, R}
     process::P
     route::R
-    window::Any     # the route window of the paused race that names the infection
 end
 # `infectors` lists the infected people whose window may still be open. The next step reads
 # it instead of scanning everyone realised.
@@ -19,35 +18,21 @@ const _MAX_STEP_ATTEMPTS = 200
 
 function continuation_transmission(f::_ForcedStep, state, continuation)
     return (;
-        routes = ((f.window, f.route),),
+        routes = ((continuation.rts[1][1], f.route),),
         watches = nothing, projections = nothing, transmission = _StepMarker(nothing),
-        background = nothing,
     )
 end
 
 # A pending contact: window `[open, close)`, kernel measured from `open`.
 struct _PendingPair{T, K, G}
-    infector::Int     # 0 for the background hazard
+    infector::Int
     target::T
     kernel::K
     open::Float64
     close::Float64
     mult::Float64
     group::G
-    route::Int        # the paused race's route the pair belongs to
 end
-_PendingPair(infector, target, kernel, open, close, mult, group) =
-    _PendingPair(infector, target, kernel, open, close, mult, group, 1)
-
-# The hazard on a set of people with a rate each, held for the step: the sum of the
-# rates of the people still in the set, which shrinks as they are infected.
-struct _WeightedRate{S}
-    set::S
-end
-_pair_cumhazard(p::_PendingPair{<:Any, <:_WeightedRate}, s) =
-    p.kernel.set.total * (clamp(s, p.open, p.close) - p.open)
-_pair_hazard(p::_PendingPair{<:Any, <:_WeightedRate}, s) =
-    p.open <= s < p.close ? p.kernel.set.total : 0.0
 
 _pair_cumhazard(p::_PendingPair, s) =
     p.mult * -logccdf(p.kernel, clamp(s - p.open, 0.0, p.close - p.open))
@@ -82,12 +67,10 @@ function _standing_block_from(sources, parent, contact, state)
 end
 
 # Targets that share a kernel and a group, drawn in proportion to `weights`.
-mutable struct _TargetSet
+struct _TargetSet
     ids::Vector{Int}
     weights::Vector{Float64}
-    total::Float64      # the sum of the weights, kept for a set that shrinks
 end
-_TargetSet(ids, weights) = _TargetSet(ids, weights, sum(weights))
 _pick_target(rng, target::Int) = target
 _pick_target(rng, targets::_TargetSet) = targets.ids[_pick(rng, targets.weights)]
 
@@ -129,31 +112,17 @@ function _infector_pairs!(
 end
 
 # Every pair at time `t` with an uninfected target and an infector window not yet closed.
-# `mixing` is the mass-action route of the process beside its listed contacts, as `(window,
-# route)`, or `nothing`.
 function _pending_pairs(
         process::NetworkProcess, route::Function, state::SimulationState, w, from, ivs, sources,
-        group, infectors, t, mixing = nothing
+        group, infectors, t
     )
     _drop_closed!(infectors, state, w, ivs, t)
     pairs = _PendingPair[]
     for i in infectors
         _infector_pairs!(pairs, process, state, i, w, from, ivs, sources, group, t)
-        mixing === nothing || _mass_action_pairs!(
-            pairs, _mass_action(mixing[2]), state, i, mixing[1], ivs, sources, group, t, 2
-        )
     end
     return identity.(pairs)
 end
-
-# The mass-action route inside a route of a run.
-_mass_action(r::MassAction) = r
-_mass_action(r::_TracedProposals) = r.reach
-
-# The mixing route of a paused run of a `NetworkProcess`, as `(window, route)`, or `nothing`.
-_mixing_route(process::NetworkProcess, continuation) =
-    _has_mixing(process) ? continuation.rts[2] : nothing
-_mixing_route(process, continuation) = nothing
 
 # Hazard of a group's pairs over `(t, s]`.
 function _group_hazard(ps, t, s)
@@ -230,102 +199,47 @@ function _push_pair(ps::AbstractVector, p)
     return identity.(_PendingPair[ps..., p])
 end
 
-# The pairs of infector `i` on a mass-action route `route`, with pairs sharing a kernel, group
-# and block time listed together. A route's `keep` is read at the time `t` and held for the step.
-function _mass_action_pairs!(
-        pairs, route::MassAction, state::SimulationState, i, w, ivs, sources, group, t, ri
-    )
-    ind = individuals(state)[i]
-    peek = _people_to_read(state.individuals)
-    open_t = Float64(window_open(ind, w))
-    isfinite(open_t) || return pairs
-    close_t = Float64(_route_close(ind, w, ivs))
-    close_t > t || return pairs
-    a = route.group_of[i]
-    for (b, members) in enumerate(route.groups)
-        r = route.rate[a, b]
-        r > 0 || continue
-        kernel = Exponential(inv(r))
-        route.calendar === nothing ||
-            (kernel = _CalendarScaledKernel(kernel, route.calendar, open_t))
-        cells = Dict{Tuple{Any, Float64}, _TargetSet}()
-        for id in members
-            id == i && continue
-            is_infected(peek[id]) && continue
-            target = _realised!(state, id)
-            sus = Float64(target.susceptibility)
-            route.keep === nothing ||
-                (sus *= _keep_share(route.keep, ind, target, max(t, open_t)))
-            sus > 0 || continue
-            stop = min(close_t, _standing_block_from(sources, ind, target, state))
-            stop > max(t, open_t) || continue
-            cell = get!(() -> _TargetSet(Int[], Float64[]), cells, (group(target), stop))
-            push!(cell.ids, id)
-            push!(cell.weights, sus)
-        end
-        for ((g, stop), cell) in cells
-            mult = Float64(ind.infectiousness) * sum(cell.weights)
-            push!(pairs, _PendingPair(i, cell, kernel, open_t, stop, mult, g, ri))
-        end
-    end
-    return pairs
-end
-
+# The same under mass action, with pairs sharing a kernel, group and block time listed together.
 function _pending_pairs(
         process, route::MassAction, state::SimulationState, w, from, ivs, sources,
-        group, infectors, t, mixing = nothing
+        group, infectors, t
     )
     _drop_closed!(infectors, state, w, ivs, t)
+    people = individuals(state)
+    peek = _people_to_read(state.individuals)
     pairs = _PendingPair[]
     for i in infectors
-        _mass_action_pairs!(pairs, route, state, i, w, ivs, sources, group, t, 1)
+        ind = people[i]
+        open_t = Float64(window_open(ind, w))
+        isfinite(open_t) || continue
+        close_t = Float64(_route_close(ind, w, ivs))
+        close_t > t || continue
+        a = route.group_of[i]
+        for (b, members) in enumerate(route.groups)
+            r = route.rate[a, b]
+            r > 0 || continue
+            kernel = Exponential(inv(r))
+            route.calendar === nothing ||
+                (kernel = _CalendarScaledKernel(kernel, route.calendar, open_t))
+            cells = Dict{Tuple{Any, Float64}, _TargetSet}()
+            for id in members
+                is_infected(peek[id]) && continue
+                target = _realised!(state, id)
+                sus = Float64(target.susceptibility)
+                sus > 0 || continue
+                stop = min(close_t, _standing_block_from(sources, ind, target, state))
+                stop > max(t, open_t) || continue
+                cell = get!(() -> _TargetSet(Int[], Float64[]), cells, (group(target), stop))
+                push!(cell.ids, id)
+                push!(cell.weights, sus)
+            end
+            for ((g, stop), cell) in cells
+                mult = Float64(ind.infectiousness) * sum(cell.weights)
+                push!(pairs, _PendingPair(i, cell, kernel, open_t, stop, mult, g))
+            end
+        end
     end
     return identity.(pairs)
-end
-
-# The background hazard on the people still uninfected at `t`, a cell of them for each
-# group and block time. Each person's rate is the bound of the hazard times the share it keeps
-# on the day of `t`, read once, with the summary taken now.
-function _background_pairs(
-        hazard::BackgroundHazard, state::SimulationState, sources, group, t, t1
-    )
-    peek = _people_to_read(state.individuals)
-    day = floor(t)
-    summary = _background_summary(hazard, state, day)
-    cells = Dict{Tuple{Any, Float64}, _TargetSet}()
-    for id in eachindex(peek)
-        is_infected(peek[id]) && continue
-        target = _realised!(state, id)
-        share = _background_share(hazard, target, day, summary)
-        share > 0 || continue
-        stop = min(t1, _standing_block_from(sources, target, target, state))
-        stop > t || continue
-        cell = get!(() -> _TargetSet(Int[], Float64[]), cells, (group(target), stop))
-        push!(cell.ids, id)
-        push!(cell.weights, hazard.rate * share)
-    end
-    pairs = _PendingPair[]
-    for ((g, stop), cell) in cells
-        cell.total = sum(cell.weights)
-        push!(pairs, _PendingPair(0, cell, _WeightedRate(cell), t, stop, 1.0, g, 0))
-    end
-    return pairs
-end
-
-_background_of(process) = nothing
-_background_of(process::NetworkProcess) = process.background
-
-# A person just infected is no longer at risk through the background hazard.
-function _drop_background!(pairs, target)
-    for p in pairs
-        p.infector == 0 && p.target isa _TargetSet || continue
-        k = findfirst(==(target), p.target.ids)
-        k === nothing && continue
-        p.target.total -= p.target.weights[k]
-        deleteat!(p.target.ids, k)
-        deleteat!(p.target.weights, k)
-    end
-    return pairs
 end
 
 function _forced_route(infector::Int, target::Int, time_from_open::Float64)
@@ -336,14 +250,13 @@ end
 # `reconcile = false` skips the full pass over every realised person and `rebuild = false`
 # the rebuild of the proposals.
 function _step_race!(
-        state::SimulationState, model, route, max_time; reconcile = true, rebuild = true,
-        window = state.continuation.rts[1][1]
+        state::SimulationState, model, route, max_time; reconcile = true, rebuild = true
     )
     process = _process(model)
     generation = state.current_generation
     _continue_sellke!(
         state, state.rng, max_time, interventions(model), transmission_risks(process),
-        recorder(model), _ForcedStep(process, route, window); reconcile, rebuild
+        recorder(model), _ForcedStep(process, route); reconcile, rebuild
     )
     reconcile || (state.current_generation = max(generation, state.current_generation))
     return state
@@ -374,15 +287,7 @@ risk in the step, including one left out of `infections`.
 
 The model must be a [`NetworkProcess`](@ref) with a continuous contact interval,
 or one of mass-action mixing ([`HomogeneousProcess`](@ref),
-[`MixingProcess`](@ref)), and have no introductions. A network's `mixing` and
-`background` hazard are read like its listed contacts: a person at risk only through either
-can be infected. The contacts of `mixing` are listed for every infectious person and everyone
-else, and its `keep` is read at the start of the step and held through it. The
-[`BackgroundHazard`](@ref) is read once for each uninfected person, on the day the step
-starts and with its summary taken then, and held through the step. An infection it causes has
-`:infection_route = :background`; a given infection names an infector and cannot be a
-background one. The cost of a step grows with the population and the number of infectious
-people. On a network, interventions
+[`MixingProcess`](@ref)), and have no introductions. On a network, interventions
 may propose actions, such as contact tracing and ring vaccination; those due up
 to each drawn infection are applied before the hazards are listed again, the rest
 at `max_time`. A mass-action model with an intervention that reads contacts, as
@@ -564,11 +469,6 @@ end
 
 _can_contact(process::NetworkProcess, route, from, to) =
     to in _contacts(process.adjacency, from)
-
-# Which route of the network a pair is on: its listed contacts (1), or mixing (2).
-_pair_route(process::NetworkProcess, from, to) =
-    to in _contacts(process.adjacency, from) ? 1 : 2
-_pair_route(process, from, to) = 1
 _can_contact(process::NetworkProcess, route::MassAction, from, to) =
     _can_contact_mass_action(route, from, to)
 _can_contact(process, route::MassAction, from, to) =
@@ -578,7 +478,7 @@ _can_contact_mass_action(route, from, to) =
     route.rate[route.group_of[from], route.group_of[to]] > 0
 
 # Check one given infection; return its infector, target, time and window opening.
-function _check_given(inf, process, route, state, w, ivs, t, t1, mixing = nothing)
+function _check_given(inf, process, route, state, w, ivs, t, t1)
     people = _people_to_read(state.individuals)
     (1 <= inf.id <= length(people) && 1 <= inf.infector <= length(people)) ||
         throw(ArgumentError("infection of person $(inf.id) by $(inf.infector) names an unknown person"))
@@ -595,15 +495,9 @@ function _check_given(inf, process, route, state, w, ivs, t, t1, mixing = nothin
     is_infected(people[inf.infector]) || throw(
         ArgumentError("infector $(inf.infector) of person $(inf.id) is not infected")
     )
-    ri = _pair_route(process, inf.infector, inf.id)
-    (
-        ri == 1 ? _can_contact(process, route, inf.infector, inf.id) :
-            mixing !== nothing &&
-            _can_contact_mass_action(_mass_action(mixing[2]), inf.infector, inf.id)
-    ) || throw(
+    _can_contact(process, route, inf.infector, inf.id) || throw(
         ArgumentError("person $(inf.infector) has no contact with person $(inf.id)")
     )
-    w = ri == 1 ? w : mixing[1]
     ind = people[inf.infector]
     open_t = Float64(window_open(ind, w))
     (open_t <= time < Float64(_route_close(ind, w, ivs))) || throw(
@@ -617,10 +511,6 @@ end
 
 # An upper bound on the number of uninfected people outside `at_risk` exposed by infections in the step.
 function _people_exposed_later(process::NetworkProcess, route, peek, at_risk)
-    # Mixing and a background hazard reach everyone not yet infected.
-    if _has_mixing(process) || process.background !== nothing
-        return count(p -> !is_infected(p), peek) - length(at_risk)
-    end
     seen = copy(at_risk)
     frontier = collect(at_risk)
     while !isempty(frontier)
@@ -689,21 +579,12 @@ function _continue_step!(
     queue = state.continuation.buffers.queue
     _enqueue!(queue, _Event(floatmax(Float64), 0, -1))
     acting = any(proposes_actions, ivs)
-    # Listing mixing pairs again after each infection is simpler than updating them.
-    mixing = _mixing_route(process, original)
-    incremental = route isa Function && mixing === nothing
+    incremental = route isa Function
     changed = Set{Int}()
-    stepped = Int[]
     t = t0
     rebuild = true
-    background = _background_of(process)
-    background_pairs = background === nothing ? _PendingPair[] :
-        _background_pairs(background, state, sources, group, t, t1)
     store = _group_store(
-        vcat(
-            _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t, mixing),
-            background_pairs
-        ), t
+        _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
     )
     at_risk = Dict{Any, Set{Int}}()
     for gp in values(store), p in gp.pairs
@@ -733,10 +614,7 @@ function _continue_step!(
         if given
             inf = infections[order[next]]
             next += 1
-            infector, target, tau, open_t = _check_given(
-                inf, process, route, state, w, ivs, t, t1, mixing
-            )
-            ri = _pair_route(process, infector, target)
+            infector, target, tau, open_t = _check_given(inf, process, route, state, w, ivs, t, t1)
             winner = group(_realised!(state, target))
             gp = get(store, winner, nothing)
             gp === nothing || (gp.draw = NaN)
@@ -773,23 +651,15 @@ function _continue_step!(
             weights = [_pair_hazard(p, tau) for p in ps]
             pick = ps[_pick(state.rng, weights)]
             target = _pick_target(state.rng, pick.target)
-            infector, open_t, ri = pick.infector, pick.open, pick.route
+            infector, open_t = pick.infector, pick.open
         end
         event_time = open_t + (tau - open_t)
         # The last event and the end of the step are adjacent floats.
         event_time > t || throw(_StuckStep())
-        if infector == 0
-            # The background hazard has no source: it proposes the infection itself.
-            _enqueue!(
-                state.continuation.buffers.queue, _Event(event_time, 0, -(target + 2))
-            )
-            _step_race!(state, model, (inf, st) -> (), event_time; reconcile = false, rebuild)
-        else
-            _step_race!(
-                state, model, _forced_route(infector, target, tau - open_t),
-                event_time; reconcile = false, rebuild, window = original.rts[ri][1]
-            )
-        end
+        _step_race!(
+            state, model, _forced_route(infector, target, tau - open_t),
+            event_time; reconcile = false, rebuild
+        )
         # Rebuild again when actions are queued, because they can pass the next contact.
         rebuild = acting
         t = event_time
@@ -810,7 +680,6 @@ function _continue_step!(
             )
         else
             push!(infectors, target)
-            push!(stepped, target)
             given || (remaining[winner] -= 1)
             haskey(store, winner) && (store[winner].draw = NaN)
         end
@@ -818,10 +687,6 @@ function _continue_step!(
             is_infected(individuals(state)[target]) && _update_pairs!(
                 store, hazard, process, state, target, w, from, ivs, sources, group, t
             )
-            if is_infected(individuals(state)[target])
-                gt = group(individuals(state)[target])
-                haskey(store, gt) && _drop_background!(store[gt].pairs, target)
-            end
             if acting
                 _refresh_pairs!(
                     store, hazard, process, state, changed, w, from, ivs, sources, group, t
@@ -832,14 +697,8 @@ function _continue_step!(
             for (g, gp) in store
                 _add_hazard_to!(hazard, g, gp, t)
             end
-            is_infected(individuals(state)[target]) &&
-                _drop_background!(background_pairs, target)
             store = _group_store(
-                vcat(
-                    _pending_pairs(
-                        process, route, state, w, from, ivs, sources, group, infectors, t, mixing
-                    ), background_pairs
-                ), t
+                _pending_pairs(process, route, state, w, from, ivs, sources, group, infectors, t), t
             )
         end
     end
@@ -852,13 +711,12 @@ function _continue_step!(
     empty!(state.continuation.buffers.queue)
     c = state.continuation::_RaceContinuation
     _compact_openings!(c.buffers.openings, t1)
-    _open_other_routes!(state, c, original, stepped, ivs, t1)
     unwrapped = marker isa _StepMarker ? marker.transmission : marker
     state.continuation = _RaceContinuation(
         original.rts, c.members, c.contacts, c.introduction,
         original.watches, original.projections, c.max_generation, c.stopping_rules,
         c.capped_generation, c.max_time, c.buffers, c.may_block, c.cut_by_max_time,
-        c.interventions, _StepMarker(unwrapped, infectors), c.introduced, original.background
+        c.interventions, _StepMarker(unwrapped, infectors), c.introduced
     )
     # A group left out of the counts whose pending contacts all open after the
     # step was never at risk in it.
@@ -868,22 +726,6 @@ function _continue_step!(
     )
     at_risk = Dict{Any, Int}(g => length(get(at_risk, g, ())) for g in keys(hazard))
     return (; level, hazard, at_risk)
-end
-
-# The step opens a person it infects on the route it forced only. Opening the others too, from the
-# end of the step, lets a later continuation propose along them, as it does for a person the race
-# infected.
-function _open_other_routes!(state, c, original, stepped, ivs, t1)
-    T = typeof(c.max_time)
-    for ri in 2:length(original.rts), id in stepped
-        ind = individuals(state)[id]
-        w = original.rts[ri][1]
-        open_t = Float64(window_open(ind, w))
-        close_t = Float64(_route_close(ind, w, ivs))
-        (isfinite(open_t) && close_t > t1) || continue
-        _store_opening!(c.members, c.buffers.openings, id, ri, T(max(open_t, t1)), T(close_t))
-    end
-    return nothing
 end
 
 # Keep one opening, the earliest, per open infector and route.

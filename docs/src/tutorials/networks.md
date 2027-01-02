@@ -509,36 +509,6 @@ The line list's `index` column is `true` for cases with no infector in the
 network: here, the community introductions. The other cases were infected
 along the network, by someone in their own household or a neighbouring one.
 
-## Transmission between people who are not contacts
-
-A network spreads infection only along its listed contacts. To let infectious people also infect others outside their contacts, such as people in another town, give the `NetworkProcess` a `mixing`, a [`NetworkMixing`](@ref). It is mass action among everyone, with the `mixing_by` attributes and the `rate` of a [`MixingProcess`](@ref), and its hazards add to those of the listed contacts. The optional `keep` is a function of the infector, the target and the day that returns the share of the proposed contacts to keep, with `rate` as the bound, so the hazard can depend on both people and the time.
-
-```julia
-town(id) = id <= 500 ? 1 : 2
-# Contacts across towns at most 1e-5 per pair and day, and only on weekends
-mixing = NetworkMixing(; mixing_by = (:town,), rate = (a, b) -> a == b ? 0.0 : 1.0e-5,
-    keep = (infector, target, day) -> mod(day, 7) >= 5 ? 1.0 : 0.0)
-model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); mixing);
-    progression = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)],
-    attributes = (rng, ind) -> (ind.state[:town] = town(ind.id); nothing))
-```
-
-The route draws its contacts one at a time, as a `MixingProcess` does, which keeps a run cheap for large populations. It shares the network's infectious window and interventions. A person infected through it has `:infection_route = :mixing` and one infected along a listed contact `:network`. Contact tracing reaches listed contacts only. The likelihood does not read `mixing`.
-
-A [`BackgroundHazard`](@ref) gives each person a rate of infection that does not depend on who is infectious. It proposes infections at a bound `rate` per person and day for a person drawn at random, and keeps each with the share `keep(person, day, summary)` returns. No step reads every person. The `summary` function, read on the first proposal of each day, gives the run so far, such as the number of earlier infections in the person's town.
-
-```julia
-counts(state, day) = Dict(g => count(p -> is_infected(p) && town(p.id) == g, individuals(state)) for g in 1:2)
-background = BackgroundHazard((person, day, c) -> min(1.0, 0.1 * c[town(person.id)]);
-    rate = 1.0e-3, summary = counts)
-model = ModelSpec(NetworkProcess(adjacency, Exponential(10.0); background);
-    progression = [Transition(:recovered; from = :infection, delay = Gamma(3.0, 2.0), terminal = true)],
-    attributes = (rng, ind) -> (ind.state[:town] = town(ind.id); nothing))
-state = simulate(model; initial_cases = [1], max_time = 30.0)
-```
-
-A run needs a finite `max_time`. A person infected by it has `:infection_route = :background`, and interventions protect against it as they do against a contact. The likelihood refuses it, because its rate depends on the run so far. `continue_with_infections!` accepts both terms: a person at risk only through either can be infected. A step reads the background share once for each uninfected person, on the day it starts, and lists the mixing contacts of every infectious person, with their `keep` read at the start of the step. The cost of a step grows with the population and the number of infectious people.
-
 ## Continuing with given infections
 
 To follow a recorded course, [`continue_with_infections!`](@ref) continues a paused run with a given number of people infected in each group over the step, in place of the infections the simulation would draw. A group is a function of the person at risk. The people infected are drawn from the hazards of the contacts still pending at the pause, each with its own time, in order of time. A person infected early in the step can therefore infect later in it. It returns, for each group, the summed hazard of its contacts over the step, the level of transmission the count implies (the count divided by that hazard) and the number of people at risk when the step starts. A count above the number of people reachable in its group throws an error at once. Every group with a contact at risk in the step has an entry, including a group with a count of 0 or left out of the counts, whose level is 0.

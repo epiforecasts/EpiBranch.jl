@@ -22,7 +22,7 @@ _contacts(adjacency, i) = Int.(adjacency[i])
 """
     NetworkProcess(adjacency, kernel; from = nothing,
                    until = (:recovered, :died, :isolated), introductions = nothing,
-                   calendar = nothing, mixing = nothing, background = nothing)
+                   calendar = nothing)
 
 Transmission over a fixed contact network: who can infect whom is set by the
 network, and each infectious person infects a neighbour after a random delay,
@@ -73,22 +73,7 @@ day, as the `calendar` of a [`PairKernel`](@ref) does. It is built into the
 kernel, so `kernel` must be a distribution, a function of the pair or a
 `PairKernel` without a calendar of its own.
 
-`mixing` adds transmission between people who are not listed contacts, and
-`background` a hazard on each person that does not depend on who is infectious:
-
-- `mixing` is a [`NetworkMixing`](@ref): mass action among everyone, by the
-  `mixing_by` attributes and `rate` of a [`MixingProcess`](@ref), run beside the listed
-  contacts, with their hazards adding. Its `keep` function of the infector, the
-  target and the day lets the rate depend on both people and the time. It draws its
-  contacts per contact rather than per pair, as a `MixingProcess` does. The infectious
-  window and the interventions that close it are those of the network, and `calendar`
-  does not apply to it. A person infected this way has `:infection_route = :mixing`, and
-  one infected along a listed contact has `:network`. Contact tracing reaches listed
-  contacts only.
-- `background` is a [`BackgroundHazard`](@ref).
-
-With `mixing` every person is created, to read their groups. Otherwise each node is created
-only once an infectious neighbour proposes it a contact
+Each node is created only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
 infected or not), drawing its population characteristics from the same
 per-person streams used for every other draw. Run time scales with
@@ -105,13 +90,11 @@ model = ModelSpec(NetworkProcess(adjacency, Exponential(2.0));
     progression = [Transition(:recovered; from = :infection, delay = 6.0, terminal = true)])
 ```
 """
-struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple, N, M, B} <: FixedPopulationProcess
+struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: Tuple, N} <: FixedPopulationProcess
     adjacency::A                     # adjacency[i] = graph neighbours of node i
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
-    mixing::M                        # NetworkMixing beside the adjacency, or nothing
-    background::B                    # BackgroundHazard, or nothing
 end
 
 function NetworkProcess(
@@ -120,23 +103,13 @@ function NetworkProcess(
         from = nothing,
         until = (:recovered, :died, :isolated),
         introductions = nothing,
-        calendar = nothing, mixing = nothing, background = nothing, kwargs...
+        calendar = nothing, kwargs...
     )
     _reject_removed_keywords("NetworkProcess", kwargs)
     edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
     intros = validate_introductions(introductions, length(adjacency))
-    mixing isa Union{Nothing, NetworkMixing} || throw(
-        ArgumentError("`mixing` must be a NetworkMixing or nothing, not $(typeof(mixing))")
-    )
-    background isa Union{Nothing, BackgroundHazard} || throw(
-        ArgumentError(
-            "`background` must be a BackgroundHazard or nothing, not $(typeof(background))"
-        )
-    )
 
-    return NetworkProcess(
-        adjacency, edge_kernel, InfectiousWindow(from, until), intros, mixing, background
-    )
+    return NetworkProcess(adjacency, edge_kernel, InfectiousWindow(from, until), intros)
 end
 
 """
@@ -186,8 +159,7 @@ function Base.show(io::IO, m::NetworkProcess)
     from = m.window.from === nothing ? "" : ", from=:$(m.window.from)"
     return print(
         io, "NetworkProcess(nodes=$n", n_edges === nothing ? "" : ", edges=$n_edges",
-        ", kernel=$kstr", from, m.mixing === nothing ? "" : ", mixing",
-        m.background === nothing ? "" : ", background",
+        ", kernel=$kstr", from,
         community_hazard_active(_external_hazard(m)) ? ", introductions=$(m.introductions))" : ")"
     )
 end

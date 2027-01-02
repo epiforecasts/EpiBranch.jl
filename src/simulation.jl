@@ -202,15 +202,12 @@ end
 
 # A named tuple of `routes`, `watches`, `projections` and `transmission` where
 # the transmission of the model differs from that of the paused run, else `nothing`.
-continuation_transmission(process, state, continuation) = _marked_transmission(continuation)
-
-function _marked_transmission(continuation)
+function continuation_transmission(process, state, continuation)
     marker = continuation.transmission
     marker isa _StepMarker || return nothing
     return (;
         routes = continuation.rts, watches = continuation.watches,
         projections = continuation.projections, transmission = marker.transmission,
-        background = continuation.background,
     )
 end
 
@@ -249,7 +246,6 @@ function _continue_sellke!(
         watches = changed === nothing ? continuation.watches : changed.watches,
         projections = changed === nothing ? continuation.projections : changed.projections,
         transmission = changed === nothing ? continuation.transmission : changed.transmission,
-        background = changed === nothing ? continuation.background : changed.background,
         retransmit = changed !== nothing, rebuild, max_time,
         max_generation = continuation.max_generation,
         stopping_rules = continuation.stopping_rules, recorder = recorder_,

@@ -257,14 +257,8 @@ function Base.show(io::IO, m::RoutedNetwork)
     )
 end
 
-function simulate_once(model::RoutedNetwork, sim_opts::SimOpts; kwargs...)
-    return _simulate_routed(model, nothing, sim_opts; kwargs...)
-end
-
-# `background` is a `BackgroundHazard` a model with routes of its own carries
-# (see `NetworkProcess`), or `nothing`.
-function _simulate_routed(
-        model::RoutedNetwork, background, sim_opts::SimOpts; interventions, attributes,
+function simulate_once(
+        model::RoutedNetwork, sim_opts::SimOpts; interventions, attributes,
         progression, observation, recorder, rng
     )
     # Every route that did not name its own start takes the model's, or the one
@@ -284,7 +278,7 @@ function _simulate_routed(
     # case's contacts via `_route_contacts`). Interventions never change
     # over a run, so this is decided once.
     tracing = any(_reads_contacts, interventions)
-    routes = Tuple((w, _route_targets(w, tracing, state)) for w in windows)
+    routes = Tuple((w, _route_targets(w, tracing)) for w in windows)
 
     sellke_race!(
         state, collect(1:model.n), rng, sim_opts;
@@ -303,7 +297,6 @@ function _simulate_routed(
         introduction = _race_introduction(model),
         arrivals = introduction_arrivals(model, sim_opts, rng),
         introduced = _find_introduction(IntroducedCases, model),
-        background = _background_run(background),
         seeded = sim_opts.initial_cases,
         contacts = (inf, st) -> _route_contacts(
             routes, interventions, individuals(st)[inf], inf, st.rng
@@ -320,12 +313,8 @@ end
 # `PairKernel`, exactly as `NetworkProcess` resolves its edge kernel (see
 # `_resolve_kernel`). A `reach` that proposes its own contacts is wrapped so
 # that what it proposes can be read back for tracing (`_TracedProposals`).
-function _route_targets(w::RouteWindow, tracing::Bool, state = nothing)
-    if proposes_own_contacts(w.reach)
-        # A route no contact can be traced on has nothing to record.
-        traced = tracing && !(w.traceable isa Real && w.traceable <= 0)
-        return _TracedProposals(_built_reach(w.reach, w, state), traced)
-    end
+function _route_targets(w::RouteWindow, tracing::Bool)
+    proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
         (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.window.from))
