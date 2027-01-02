@@ -295,3 +295,35 @@ end
     @test EpiBranch._push_pair(both, pair(Weibull(2.0, 1.0), 3)) |> length == 3
     @test length(EpiBranch._push_pair(ps, pair(Exponential(3.0), 4))) == 2
 end
+
+@testset "an action applied mid-step rebuilds the introduction of the person it changes" begin
+    adjacency = [[mod1(i + d, 200) for d in (-2, -1, 1, 2)] for i in 1:200]
+    model = ModelSpec(
+        NetworkProcess(
+            adjacency, Exponential(5.0); from = :onset, until = (:recovered,),
+            introductions = IntroductionHazard(rate = 0.002, until = 60.0)
+        );
+        progression = [
+            Transition(:onset; from = :infection, delay = Gamma(2, 1)),
+            Transition(:recovered; from = :onset, delay = 6.0, terminal = true),
+        ],
+        interventions = [
+            ContactTracing(OnSymptomOnset(), 1.0, Dirac(0.1), FlagOnly(follow_up = 21.0)),
+            RingVaccination(
+                leaky_efficacy = 0.0, all_or_nothing_efficacy = 1.0, coverage = 0.5,
+                delay_to_immunity = 0.5
+            ),
+        ]
+    )
+    for seed in 1:3
+        state = simulate(model; n_initial = 3, max_time = 4.0, rng = StableRNG(seed))
+        before = state.cumulative_cases
+        levels = continue_with_infections!(
+            model, state, Dict(:all => 6); max_time = 6.0, group = Returns(:all)
+        )
+        @test state.cumulative_cases == before + 6
+        @test levels.hazard[:all] > 0
+        @test levels.at_risk[:all] > 0
+        @test state.continuation.max_time == 6.0
+    end
+end
