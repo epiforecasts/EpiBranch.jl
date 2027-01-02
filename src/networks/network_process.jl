@@ -76,19 +76,19 @@ kernel, so `kernel` must be a distribution, a function of the pair or a
 `mixing` adds transmission between people who are not listed contacts, and
 `background` a hazard on each person that does not depend on who is infectious:
 
-- `mixing` is the contact interval between an infectious person and everyone
-  outside their listed contacts, in any form `kernel` takes except a per-contact
-  vector. A [`PairKernel`](@ref) can read the attributes of both people and the
-  calendar day. The pairs are not listed. Each infectious person draws a
-  contact time for every other person, so the cost of each case grows with the
-  population. The infectious window and the interventions that close it
-  are those of the network, and `calendar` does not apply to it. A person
-  infected this way has `:infection_route = :mixing`, and one infected along a
-  listed contact has `:network`. Contact tracing reaches listed contacts only.
+- `mixing` is a [`NetworkMixing`](@ref): mass action among everyone, by the
+  `mixing_by` attributes and `rate` of a [`MixingProcess`](@ref), run beside the listed
+  contacts, with their hazards adding. Its `keep` function of the infector, the
+  target and the day lets the rate depend on both people and the time. It draws its
+  contacts per contact rather than per pair, as a `MixingProcess` does. The infectious
+  window and the interventions that close it are those of the network, and `calendar`
+  does not apply to it. A person infected this way has `:infection_route = :mixing`, and
+  one infected along a listed contact has `:network`. Contact tracing reaches listed
+  contacts only.
 - `background` is a [`BackgroundHazard`](@ref).
 
-With `mixing` or a `background` hazard every person is at risk, so every node is created.
-Otherwise each node is created only once an infectious neighbour proposes it a contact
+With `mixing` every person is created, to read their groups. Otherwise each node is created
+only once an infectious neighbour proposes it a contact
 or an intervention reaches it (contact tracing reaches every neighbour,
 infected or not), drawing its population characteristics from the same
 per-person streams used for every other draw. Run time scales with
@@ -110,7 +110,7 @@ struct NetworkProcess{A <: AbstractVector{<:AbstractVector{<:Integer}}, K, I <: 
     edge_kernel::K                   # contact interval: shared, callable, or per-edge
     window::InfectiousWindow{N}
     introductions::I                 # IntroducedCases and IntroductionHazard
-    mixing::M                        # kernel for pairs outside the adjacency, or nothing
+    mixing::M                        # NetworkMixing beside the adjacency, or nothing
     background::B                    # BackgroundHazard, or nothing
 end
 
@@ -125,7 +125,9 @@ function NetworkProcess(
     _reject_removed_keywords("NetworkProcess", kwargs)
     edge_kernel = _validate_kernel(_with_calendar(kernel, calendar), adjacency)
     intros = validate_introductions(introductions, length(adjacency))
-    mixing = _validate_mixing(mixing, adjacency)
+    mixing isa Union{Nothing, NetworkMixing} || throw(
+        ArgumentError("`mixing` must be a NetworkMixing or nothing, not $(typeof(mixing))")
+    )
     background isa Union{Nothing, BackgroundHazard} || throw(
         ArgumentError(
             "`background` must be a BackgroundHazard or nothing, not $(typeof(background))"
@@ -164,10 +166,7 @@ function NetworkProcess(A::AbstractMatrix, kernel; kwargs...)
 end
 
 function _time_type(m::NetworkProcess)
-    return promote_type(
-        _kernel_time_type(m.edge_kernel), _external_time_type(_external_hazard(m)),
-        _kernel_time_type(m.mixing)
-    )
+    return promote_type(_kernel_time_type(m.edge_kernel), _external_time_type(_external_hazard(m)))
 end
 
 # The population is the graph; there is no separate finite susceptible pool.

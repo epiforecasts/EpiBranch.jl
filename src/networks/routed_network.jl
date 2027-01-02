@@ -284,7 +284,7 @@ function _simulate_routed(
     # case's contacts via `_route_contacts`). Interventions never change
     # over a run, so this is decided once.
     tracing = any(_reads_contacts, interventions)
-    routes = Tuple((w, _route_targets(w, tracing)) for w in windows)
+    routes = Tuple((w, _route_targets(w, tracing, state)) for w in windows)
 
     sellke_race!(
         state, collect(1:model.n), rng, sim_opts;
@@ -320,8 +320,12 @@ end
 # `PairKernel`, exactly as `NetworkProcess` resolves its edge kernel (see
 # `_resolve_kernel`). A `reach` that proposes its own contacts is wrapped so
 # that what it proposes can be read back for tracing (`_TracedProposals`).
-function _route_targets(w::RouteWindow, tracing::Bool)
-    proposes_own_contacts(w.reach) && return _TracedProposals(w.reach, tracing)
+function _route_targets(w::RouteWindow, tracing::Bool, state = nothing)
+    if proposes_own_contacts(w.reach)
+        # A route no contact can be traced on has nothing to record.
+        traced = tracing && !(w.traceable isa Real && w.traceable <= 0)
+        return _TracedProposals(_built_reach(w.reach, w, state), traced)
+    end
     adjacency, kernel = w.reach, w.kernel
     return (inf, st) -> (
         (nb, _resolve_kernel(kernel, nb, inf, pos, st, w.window.from))

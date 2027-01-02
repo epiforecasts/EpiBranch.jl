@@ -337,7 +337,7 @@ export serial_interval
 
 # Network and household models. `NetworkProcess(graph, kernel)` for a
 # Graphs.jl graph is in ext/EpiBranchGraphsExt.jl.
-export NetworkProcess, RoutedNetwork, BackgroundHazard
+export NetworkProcess, RoutedNetwork, BackgroundHazard, NetworkMixing
 export infections, NetworkInfections
 export network_infections, routed_network_infections
 export HouseholdProcess, household_sizes, household_members

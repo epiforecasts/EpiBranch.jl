@@ -95,10 +95,14 @@ const _ARRIVAL_ROUTE = -2
 # The `route` of the opening a background hazard's infections come through.
 const _BACKGROUND_ROUTE = -3
 
-# The day of the last tick of a `BackgroundHazard`, so that a tick queued twice
-# runs once.
+# Where a `BackgroundHazard`'s proposals have got to: the time of the next one, how
+# many were drawn, and the summary of the last day one was read on. A proposal
+# queued twice runs once, because only the one at `next` does.
 mutable struct _BackgroundClock
-    last::Float64
+    next::Float64
+    events::Int
+    day::Float64
+    summary::Any
 end
 
 # A run's background hazard and its clock.
@@ -107,9 +111,10 @@ struct _Background{H}
     clock::_BackgroundClock
 end
 _background_run(::Nothing) = nothing
-_background_run(h) = _Background(h, _BackgroundClock(-1.0))
-Base.deepcopy_internal(b::_Background, seen::IdDict) =
-    _Background(b.hazard, _BackgroundClock(b.clock.last))
+_background_run(h) = _Background(h, _BackgroundClock(Inf, 0, NaN, nothing))
+Base.deepcopy_internal(b::_Background, seen::IdDict) = _Background(
+    b.hazard, _BackgroundClock(b.clock.next, b.clock.events, b.clock.day, b.clock.summary)
+)
 
 # One case's window on one route: who it is, which route, and when that window
 # opened and closes. Every proposal a case makes along a route shares one of
@@ -1210,14 +1215,16 @@ function _sellke_race_typed!(
     # ring reaches it.
     case_contacts = _case_contacts(contacts, rts, race, max_generation)
     if background !== nothing
-        # The first tick not yet run. It may be queued already, or a step of
-        # `continue_with_infections!` may have emptied the queue;
-        # `_background_tick!` skips a day it has run.
-        first_tick = max(
-            background.clock.last + 1,
-            resume === nothing ? 0.0 : ceil(Float64(resume.max_time))
-        )
-        _enqueue!(queue, _Event(T(first_tick), 0, -2))
+        # The next proposal may be queued already, or a step of
+        # `continue_with_infections!` may have emptied the queue or passed over it, so
+        # it is queued again and only the one at the clock's time runs. Proposals
+        # are memoryless, so one passed over is redrawn from where the run resumes.
+        clock = background.clock
+        from_t = resume === nothing ? 0.0 : Float64(resume.max_time)
+        if resume === nothing || clock.next <= from_t
+            clock.next = from_t + _background_gap(race, background)
+        end
+        _enqueue!(queue, _Event(T(clock.next), 0, -2))
     end
     if resume === nothing
         for t in arrivals
@@ -1282,7 +1289,7 @@ function _sellke_race_typed!(
             if p == -1
                 _arrive!(race, bt)
             elseif p == -2
-                race.background === nothing || _background_tick!(race, bt)
+                race.background === nothing || _background_event!(race, bt)
             else
                 _background_infection!(race, bt, -p - 2)
             end
@@ -1959,33 +1966,38 @@ function _arrive!(race, t)
     return _propose!(race, k, arrival, t)
 end
 
-# At the start of each day, every uninfected member is exposed to the
-# background hazard at its rate that day, as the events of a Poisson process
-# through the day. The rate is read once, so an infection later in the day does
-# not change it. The next day's tick is queued now.
-function _background_tick!(race, t)
+# The time to the next proposal of the background hazard: proposals are at the
+# bound on the rate per person, for every member, so most are thinned away below.
+function _background_gap(race, bg)
+    rng = stream(race.rng, (:background, :gap), bg.clock.events)
+    bg.clock.events += 1
+    return randexp(rng) / (Float64(bg.hazard.rate) * length(race.processed))
+end
+
+# A proposal of the background hazard at time `t`: a member drawn at random, kept
+# with the share the hazard gives it that day, and proposed an infection if kept. The
+# next proposal is queued. The summary is read on the first proposal of a day that
+# reaches an uninfected person, and no person is read other than the one drawn.
+function _background_event!(race, t)
     bg = race.background
-    day = Float64(_time_value(t))
-    day > bg.clock.last || return nothing
-    bg.clock.last = day
+    time = Float64(_time_value(t))
+    time == bg.clock.next || return nothing
     T = eltype(race.best)
-    _enqueue!(race.queue, _Event(T(day + 1), 0, -2))
-    opening = findfirst(o -> o.route == _BACKGROUND_ROUTE, race.openings)
-    summary = _background_summary(bg.hazard, race.state, day)
-    for k in eachindex(race.processed)
-        race.processed[k] && continue
-        ind = _member!(race.members, race, k)
-        rate = _background_rate(bg.hazard, ind, day, summary)
-        rate > 0 || continue
-        rng = stream(race.rng, (:background, race.members[k]), Int(day))
-        when = day + randexp(rng) / rate
-        while when < day + 1
-            _propose!(race, k, opening, T(when))
-            race.may_block || break
-            when += randexp(rng) / rate
-        end
+    rng = stream(race.rng, (:background, :person), bg.clock.events)
+    k = rand(rng, eachindex(race.processed))
+    u = rand(rng)
+    bg.clock.next = time + _background_gap(race, bg)
+    _enqueue!(race.queue, _Event(T(bg.clock.next), 0, -2))
+    race.processed[k] && return nothing
+    ind = _member!(race.members, race, k)
+    day = floor(time)
+    if bg.clock.day != day
+        bg.clock.day = day
+        bg.clock.summary = _background_summary(bg.hazard, race.state, day)
     end
-    return nothing
+    u < _background_share(bg.hazard, ind, day, bg.clock.summary) || return nothing
+    opening = findfirst(o -> o.route == _BACKGROUND_ROUTE, race.openings)
+    return _propose!(race, k, opening, T(time))
 end
 
 # An infection of member `id` by the background hazard at time `t`, for a step
